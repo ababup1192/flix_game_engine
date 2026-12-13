@@ -17,7 +17,7 @@ def png(path, pixels):
         f.write(chunk(b'IDAT',zlib.compress(data))+chunk(b'IEND',b''))
 
 
-def scatter(bvh, sun):
+def scatter(bvh, sun, passage=False):
     w,h,grid = 128,144,8
     volume = np.empty((h*grid,w*grid,4),dtype=np.uint8)
     rng = np.random.default_rng(324)
@@ -32,7 +32,7 @@ def scatter(bvh, sun):
         # Dust hangs in the sheltered section. Steam rises and drifts from the counter.
         dust = .096*np.exp(-((x+1.06)/.78)**2-((y-8.1)/4.4)**2)
         steam = np.zeros_like(lit)
-        for i in range(7):
+        for i in range(0 if passage else 7):
             d = (z-1.44-.16*i)
             r = .062+.031*i
             steam += (2.03-.277*i)*np.exp(-((x-1.45+.049*i+.071*np.sin(15*z))**2+
@@ -46,5 +46,6 @@ def scatter(bvh, sun):
         dst[:,:,3]=np.floor(opacity+rng.random((h,w)))
         uv=((col+.5/w)/grid,(row+.5/h)/grid,(col+1-.5/w)/grid,(row+1-.5/h)/grid)
         mesh.quad([(-2.45,y,0),(2.45,y,0),(2.45,y,6.1),(-2.45,y,6.1)],WHITE,uv)
-    mesh.save('fog')
-    png('assets/noon-fog.png',volume)
+    if not passage:
+        mesh.save('fog')
+    png('assets/noon-passage-fog.png' if passage else 'assets/noon-fog.png',volume)

@@ -196,7 +196,7 @@ def street(): Unit \ IO =
     run {
         let mode = Flow.Cli.envOr("STREET","shot");
         let end = if (mode == "run") 1800 else if (mode == "film" or mode == "cars") 120 else 3;
-        if (mode == "noon" or mode == "noon-wide") noon(mode == "noon-wide") |> App.launchForBench else
+        if (mode == "noon" or mode == "noon-wide" or mode == "noon-film") noon(mode) |> App.launchForBench else
         if (mode == "alley" or mode == "walk") alley(mode == "walk") |> App.launchForBench else
         if (mode == "play") preview(load()) |> App.launchForBench
         else app(load(),mode,end) |> App.launchForBench

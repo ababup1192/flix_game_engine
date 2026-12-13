@@ -1,4 +1,4 @@
-use fge::{App, Camera3d, Color, LoadProgress, Mat4, Mesh3d, PostStack, Render, Scene3d, ShaderDoc, Texture3d, Vec2, Vec3}
+use fge::{App, Camera3d, Color, LoadProgress, Mat4, Mesh3d, Num, PostStack, Render, Scene3d, ShaderDoc, Texture3d, Vec2, Vec3}
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -41,7 +41,38 @@ def noonStack(): PostStack.Stack =
         |> PostStack.withFxaa(false)
         |> PostStack.withVignette(Some({strength=0.36 | PostStack.vignette()}))
 
-def noon(wide: Bool): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
+type alias NoonFrame = {camera=Camera3d.Camera3d, shot=Int32, time=Float64, focus=Float64, aperture=Float64, frame=Int32}
+
+// Each capture batch includes its own preroll. frame is the index within the cut,
+// so temporal jitter stays in phase across batches and history resets on a cut.
+def noonTake(): Vector[NoonFrame] \ Fs.FileRead + IO =
+    let b = match Fs.FileRead.readBytes("debug/noon-film/take.bin") {
+        case Ok(bytes) => ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        case Err(_) => bug!("Missing camera track. Run python3 noon/record.py")
+    };
+    Vector.range(0,b.capacity()/44) |> Vector.map(i -> {
+        let at = (k: Int32) -> Float32.toFloat64(b.getFloat(44*i + 4*k));
+        let c = Camera3d.camera(Vec3.v3(at(0),at(1),at(2)),at(3),at(4),at(6));
+        { camera={roll=at(5),near=0.043,far=60.0 | c}, focus=at(7), aperture=at(8),
+          shot=Num.floorInt(at(9)),frame=Num.floorInt(at(10)),time=at(10)/60.0 }
+    })
+
+def noonSet(prefix: String, solid: Scene3d.Material3d, mr: String, name: String,
+            lettering: String): List[Scene3d.Instance3d] \ Fs.FileRead + IO =
+    let id = Mat4.identity();
+    let pbr = (m,r) -> solid |> Scene3d.withMetallicRoughness(m,r)
+        |> Scene3d.withMetallicRoughnessTexture(mr);
+    let lit = if (prefix == "noon-detail-") Nil
+        else build(prefix + "lamps",lamps() |> Scene3d.withEmissionIntensity(2.15))(id) :: Nil;
+    build(prefix + "matte",pbr(0.0,1.0))(id) ::
+    build(prefix + "metal",pbr(0.81,0.31))(id) ::
+    build(prefix + "enamel",pbr(0.09,0.45))(id) ::
+    build(prefix + "tile",Scene3d.texturedMaterial(name,ShaderDoc.FilterMode.Linear)
+        |> Scene3d.withMaxMipLevels(4) |> Scene3d.withMetallicRoughness(0.02,0.57))(id) ::
+    build(prefix + "rooms",litPanel(name,0.46))(id) ::
+    build(prefix + "signs",litPanel(lettering,0.86))(id) :: lit
+
+def noon(mode: String): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
     let atlas = noonTexture(".png");
     let lettering = noonTexture("-type.png");
     let fog = noonTexture("-fog.png");
@@ -53,20 +84,24 @@ def noon(wide: Bool): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
     let mr = noonTexture("-mr.png");
     let solid = Scene3d.texturedMaterial(Texture3d.name(wear),ShaderDoc.FilterMode.Linear)
         |> Scene3d.withWrap(Scene3d.Wrap.Repeat) |> Scene3d.withMaxMipLevels(6);
-    let pbr = (m,r) -> solid |> Scene3d.withMetallicRoughness(m,r)
-        |> Scene3d.withMetallicRoughnessTexture(Texture3d.name(mr));
     let shell = noonShell(name,Texture3d.name(lm));
-    let objects = shell ::
-        build("noon-matte",pbr(0.0,1.0))(id) ::
-        build("noon-metal",pbr(0.81,0.31))(id) ::
-        build("noon-enamel",pbr(0.09,0.45))(id) ::
-        build("noon-tile",Scene3d.texturedMaterial(name,ShaderDoc.FilterMode.Linear)
-            |> Scene3d.withMaxMipLevels(4) |> Scene3d.withMetallicRoughness(0.02,0.57))(id) ::
-        build("noon-rooms",litPanel(name,0.46))(id) ::
-        build("noon-signs",litPanel(Texture3d.name(lettering),0.86))(id) ::
-        build("noon-lamps",lamps() |> Scene3d.withEmissionIntensity(2.15))(id) ::
-        build("noon-fog",litPanel(Texture3d.name(fog),1.04)
-            |> Scene3d.withMaxMipLevels(1) |> Scene3d.withAlphaBlend(true))(id) :: Nil;
+    let movie = mode == "noon-film";
+    let wide = mode == "noon-wide";
+    let layer = tex -> litPanel(Texture3d.name(tex),1.04)
+        |> Scene3d.withMaxMipLevels(1) |> Scene3d.withAlphaBlend(true);
+    let air = build("noon-fog",layer(fog))(id);
+    let setOf = prefix -> noonSet(prefix,solid,Texture3d.name(mr),name,Texture3d.name(lettering));
+    let alley = shell :: setOf("noon-");
+    let market = if (movie) List.append(alley,setOf("noon-detail-")) else alley;
+    let passage = if (movie) shell :: setOf("noon-passage-") else Nil;
+    let sideFog = if (movie) {
+        let tex = noonTexture("-passage-fog.png");
+        Some((tex,build("noon-fog",layer(tex))(id)))
+    } else None;
+    let steam = if (movie) {
+        let tex = noonTexture("-steam.png");
+        Some((tex,build("noon-steam",layer(tex))))
+    } else None;
     let eye = if (wide) Vec3.v3(0.0,1.26,3.34) else Vec3.v3(0.0,1.34,0.0);
     let pitch = if (wide) -0.057 else -0.026;
     let fov = if (wide) 0.973 else 0.54;
@@ -83,14 +118,49 @@ def noon(wide: Bool): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
     let lights = lamp(1.24,2.075,7.12,2.17) :: lamp(1.32,2.17,9.16,1.42) ::
         lamp(-1.99,2.14,5.88,0.92) :: lamp(-0.1,2.33,19.7,2.2) ::
         lamp(0.73,1.39,5.6,0.51) :: lamp(-0.8,1.38,2.95,0.27) :: Nil;
-    let cmd = {instances=objects,directionalLight=Some(sun),environment=sky,pointLights=lights,
-        environmentMap=Some(spec),textures=wear :: mr :: atlas :: lettering :: fog :: lm :: probe :: Nil | scene};
+    let maps = wear :: mr :: atlas :: lettering :: fog :: lm :: probe :: Nil;
+    let cmd = {directionalLight=Some(sun),environment=sky,pointLights=lights,
+        environmentMap=Some(spec),textures=maps | scene};
+    let take = if (movie) noonTake() else Vector.range(0,8) |> Vector.map(i ->
+        {camera=camera,shot=0,frame=i,focus=9.85,aperture=0.98,time=0.0});
+    let view = (f: NoonFrame) -> {
+        let side = f#shot >= 3 and f#shot <= 5;
+        let items = if (side) passage else market;
+        let (extras,textures) = match steam {
+            case Some((tex,emit)) if f#shot == 1 =>
+                let t = f#time;
+                let a = emit(Mat4.trs(Vec3.v3(1.536,1.53,7.61),Vec3.v3(0.14*Num.sin(4.7*t),0.0,0.0),Vec3.v3(1.0,0.89+t*0.42,1.0)));
+                let b = emit(Mat4.trs(Vec3.v3(1.535,1.53,7.588),Vec3.v3(0.13*Num.cos(t*5.7),0.0,0.0),Vec3.v3(0.85,0.65+0.4*t,0.78)));
+                (a :: b :: Nil, tex :: maps)
+            case _ => match sideFog {
+                case Some((tex,mist)) if side => (mist :: Nil,tex :: maps)
+                case _ => (air :: Nil,maps)
+            }
+        };
+        let env = if (side) {background=Some(Color.rgb(0.33,0.66,0.93)) | sky} else sky;
+        let lighting = if (side) Nil else lights;
+        let sceneAt = {camera=f#camera,instances=List.append(items,extras),environment=env,
+            pointLights=lighting,textures=textures | cmd};
+        Render.scene3d(Vec2.zero(),sceneAt) :: Nil
+    };
+    noonRun(take,view,scene#size)
+
+def noonRun(take: Vector[NoonFrame], view: NoonFrame -> List[Render.PlacedItem], pixels: Vec2.Vec2): App.App[Int32, IO] =
+    let key = i -> Vector.get(Int32.max(0,i),take);
     let stack = noonStack();
     App.make(-1)
         |> App.addSystem((_,i) -> checked_ecast(i+1))
-        |> App.quitWhen((_,i) -> checked_ecast(i>=7))
-        |> App.withView((_,_) -> checked_ecast(Render.scene3d(Vec2.zero(),cmd) :: Nil))
-        |> App.withPostStack(i -> checked_ecast(stack |> PostStack.withTemporal({
-            previous=if (i > 0) Some(camera) else None, frame=Int32.max(0,i),
-            pixels=scene#size,historyWeight=0.73,shutter=0.0,protectNear=0.0
-        })))
+        |> App.quitWhen((_,i) -> checked_ecast(i>=Vector.length(take)-1))
+        |> App.withView((_,i) -> checked_ecast(view(key(i))))
+        |> App.withPostStack(i -> checked_ecast({
+            let f = key(i);
+            let prev = key(i-1);
+            let continuous = i>0 and f#shot==prev#shot and f#frame==prev#frame+1;
+            stack
+                |> PostStack.withDepthOfField(Some(PostStack.DepthOfField.Physical({
+                    focusDistance=f#focus,fStop=f#aperture})))
+                |> PostStack.withTemporal({
+                    previous=if (continuous) Some(prev#camera) else None,frame=f#frame,
+                    pixels=pixels,historyWeight=0.73,shutter=0.0,protectNear=0.0
+                })
+        }))
