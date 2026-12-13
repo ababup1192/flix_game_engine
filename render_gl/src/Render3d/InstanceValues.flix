@@ -141,7 +141,7 @@ pub mod Render3d.InstanceValues {
         let shadowDepth = f(PackMode.ShadowDepth);
         let material = (d: MaterialBatch[SpanBatch]) -> { handle = d#handle, order = d#order, kind = d#kind, material = d#material, batch = lit(d#batch) };
         let draws = plan#draws;
-        { cmd = plan#cmd, mainPass = plan#mainPass,
+        { cmd = plan#cmd, frustum = plan#frustum, mainPass = plan#mainPass,
           draws = { plain = List.map(lit, draws#plain), skinned = List.map(lit, draws#skinned),
                     opaque = List.map(material, draws#opaque), blended = List.map(material, draws#blended), billboards = draws#billboards },
           shadowPlans = plan#shadowPlans |> List.map(s -> { plain = List.map(shadowDepth, s#plain), skinned = List.map(shadowDepth, s#skinned) | s }),
@@ -166,9 +166,8 @@ pub mod Render3d.InstanceValues {
         let mapped = mapBatches(f, plan);
         if (List.isEmpty(plan#multis)) mapped
         else {
-            let sceneFrustum = Scene3d.frustumOf(plan#cmd#scene);
             let casters = List.map(sp -> if (Render3d.isUnreadFace(sp#light)) None else Some(sp#caster#frustum), mapped#shadowPlans);
-            let numbered = List.map(numberedMultiOf(g, sceneFrustum, casters), plan#multis);
+            let numbered = List.map(numberedMultiOf(g, plan#frustum, casters), plan#multis);
             let draws = mapped#draws;
             let shadowPlans = mapped#shadowPlans |> List.mapWithIndex((k, sp) -> { plain = List.append(sp#plain, shadowExtraOf(numbered, k)) | sp });
             { draws = { plain = List.append(draws#plain, litPlainOf(numbered)), opaque = List.append(draws#opaque, litOpaqueOf(numbered)) | draws },

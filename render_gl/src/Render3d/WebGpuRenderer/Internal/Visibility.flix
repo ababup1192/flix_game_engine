@@ -143,7 +143,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
             let data = Array.get(0, stagingOf(r)#cpuInstances);
             let meshes = Ref.get(storesOf(r)#meshStore);
             let list = staged#list;
-            let frustum = Scene3d.frustumOf(staged#scene);
+            let frustum = staged#frustum;
             let depth = if (split < 0) None else Some(HiZ.build(state#compute, state#pyramids, Array.get(0, state#used), state#groups,
                                                                encoder(), onto#depth, target#width, target#height));
             collect(state, Int32.max(0, split), firstBillboardRowOf(list), Map.empty(), row -> {

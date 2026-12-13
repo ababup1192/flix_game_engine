@@ -111,6 +111,22 @@ mod Render3d.TestMultiMeshPlan {
         let (p, _) = numbered({ spotLights = spot :: Nil | withMulti(crowdAt(4, -20.0), sceneOf(Nil)) });
         Assert.assertEq(expected = (Nil, (4 :: Nil) :: Nil), (counts(p#draws#plain), p#shadowPlans |> List.map(s -> counts(s#plain))))
 
+    /// 同じ群れを同じフレームで 2 台のカメラから見る。原点の群れは z = -5 から見え、同じ向きの z = 10 からは見えない。
+    @Test
+    def testMultiMeshUsesEachScenesFrustum(): Unit \ {Assert, IO} =
+        let front = withMulti(crowd(5), sceneOf(Nil));
+        let behind = { camera = { eye = Vec3.v3(0.0, 0.0, 10.0) | front#camera } | front };
+        let planner = freshPlanner(Render3d.DrawMode.Instanced);
+        let grouped = groupScenes(planner, caps(), 1, cmdOf(front) :: cmdOf(behind) :: Nil);
+        let (plans, _) = planScenes(planner, caps(), Vector#{}, grouped);
+        let (visible, hidden) = match plans {
+            case first :: second :: Nil => (first, second)
+            case _ => bug!("expected two scene plans")
+        };
+        let (_, frontCount) = numberedOf(grouped, visible);
+        let (_, behindCount) = numberedOf(grouped, hidden);
+        Assert.assertEq(expected = (5, 0), (frontCount, behindCount))
+
     /// どの pass の視錐台にも掛からない群れは詰めない（番号が進まない）。
     @Test
     def testInvisibleMultiMeshIsNotPacked(): Unit \ {Assert, IO} =
