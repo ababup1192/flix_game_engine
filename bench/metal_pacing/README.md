@@ -29,3 +29,5 @@ python3 run.py
 - `p95_ms` はフレーム開始間隔の 95 パーセンタイル。`over_60hz_budget` は処理時間だけで 16.67 ms を超えた区間数。
 
 [実測と生データ](../../plans/multimesh-blocks.notes.md#metal-のフレーム間隔2026-12-13)
+
+垂直同期をオフにしても 120 fps に揃う区間については[描画先の取得時間と表示時刻の調査](../../plans/metal-acquire.notes.md)を参照。

@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 405" width="1000" height="405" role="img" aria-labelledby="title desc">
+<title id="title">垂直同期オフでのフレーム処理時間</title>
+<desc id="desc">フレーム10〜38の処理は約8.3ミリ秒で、約7割を描画先の取得に使う。42以降は取得が速くなり、最後の59で再び延びる。</desc>
+<rect width="1000" height="405" rx="16" fill="#101d2b"/>
+<g font-family="system-ui, sans-serif" fill="#eaf3fa">
+<text x="32" y="43" font-size="23" font-weight="bold">描画先の取得とフレーム処理時間</text>
+<text x="967" y="42" font-size="15" text-anchor="end" fill="#aac0d3">TOMORI　12,329 体　/　垂直同期 OFF</text>
+<rect x="33" y="66" width="14" height="14" rx="3" fill="#34d5c0"/><text x="56" y="79" font-size="15">描画先の取得</text>
+<rect x="205" y="66" width="14" height="14" rx="3" fill="#7894cc"/><text x="228" y="79" font-size="15">その他の処理</text>
+<path d="M378 73h36" stroke="#ffc875" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="422" y="79" font-size="15">120 Hz の更新間隔（8.33 ms）</text>
+<path d="M68 340H968" stroke="#344557"/><text x="56" y="345" font-size="13" fill="#aac0d3" text-anchor="end">0</text>
+<path d="M68 292H968" stroke="#344557"/><text x="56" y="297" font-size="13" fill="#aac0d3" text-anchor="end">4</text>
+<path d="M68 244H968" stroke="#344557"/><text x="56" y="249" font-size="13" fill="#aac0d3" text-anchor="end">8</text>
+<path d="M68 196H968" stroke="#344557"/><text x="56" y="201" font-size="13" fill="#aac0d3" text-anchor="end">12</text>
+<path d="M68 148H968" stroke="#344557"/><text x="56" y="153" font-size="13" fill="#aac0d3" text-anchor="end">16</text>
+<path d="M68 100H968" stroke="#344557"/><text x="56" y="105" font-size="13" fill="#aac0d3" text-anchor="end">20</text>
+<g><title>フレーム 10　取得 5.769 ms　処理合計 8.573 ms</title><rect x="70" y="237.13" width="14" height="33.64" fill="#7894cc"/><rect x="70" y="270.77" width="14" height="69.23" fill="#34d5c0"/></g>
+<text x="77" y="363" font-size="14" text-anchor="middle" fill="#aac0d3">10</text>
+<g><title>フレーム 11　取得 5.435 ms　処理合計 7.962 ms</title><rect x="88" y="244.46" width="14" height="30.33" fill="#7894cc"/><rect x="88" y="274.79" width="14" height="65.21" fill="#34d5c0"/></g>
+<g><title>フレーム 12　取得 5.854 ms　処理合計 8.552 ms</title><rect x="106" y="237.38" width="14" height="32.38" fill="#7894cc"/><rect x="106" y="269.76" width="14" height="70.24" fill="#34d5c0"/></g>
+<g><title>フレーム 13　取得 5.505 ms　処理合計 8.575 ms</title><rect x="124" y="237.10" width="14" height="36.84" fill="#7894cc"/><rect x="124" y="273.94" width="14" height="66.06" fill="#34d5c0"/></g>
+<g><title>フレーム 14　取得 5.331 ms　処理合計 8.001 ms</title><rect x="142" y="243.99" width="14" height="32.04" fill="#7894cc"/><rect x="142" y="276.03" width="14" height="63.97" fill="#34d5c0"/></g>
+<g><title>フレーム 15　取得 5.379 ms　処理合計 7.831 ms</title><rect x="160" y="246.03" width="14" height="29.42" fill="#7894cc"/><rect x="160" y="275.45" width="14" height="64.55" fill="#34d5c0"/></g>
+<text x="167" y="363" font-size="14" text-anchor="middle" fill="#aac0d3">15</text>
+<g><title>フレーム 16　取得 6.046 ms　処理合計 8.813 ms</title><rect x="178" y="234.24" width="14" height="33.20" fill="#7894cc"/><rect x="178" y="267.44" width="14" height="72.56" fill="#34d5c0"/></g>
+<g><title>フレーム 17　取得 5.289 ms　処理合計 8.129 ms</title><rect x="196" y="242.45" width="14" height="34.08" fill="#7894cc"/><rect x="196" y="276.53" width="14" height="63.47" fill="#34d5c0"/></g>
+<g><title>フレーム 18　取得 5.505 ms　処理合計 8.320 ms</title><rect x="214" y="240.15" width="14" height="33.79" fill="#7894cc"/><rect x="214" y="273.94" width="14" height="66.06" fill="#34d5c0"/></g>
+<g><title>フレーム 19　取得 5.453 ms　処理合計 8.284 ms</title><rect x="232" y="240.60" width="14" height="33.97" fill="#7894cc"/><rect x="232" y="274.57" width="14" height="65.43" fill="#34d5c0"/></g>
+<g><title>フレーム 20　取得 5.678 ms　処理合計 8.265 ms</title><rect x="250" y="240.82" width="14" height="31.05" fill="#7894cc"/><rect x="250" y="271.87" width="14" height="68.13" fill="#34d5c0"/></g>
+<text x="257" y="363" font-size="14" text-anchor="middle" fill="#aac0d3">20</text>
+<g><title>フレーム 21　取得 5.518 ms　処理合計 7.968 ms</title><rect x="268" y="244.38" width="14" height="29.41" fill="#7894cc"/><rect x="268" y="273.79" width="14" height="66.21" fill="#34d5c0"/></g>
+<g><title>フレーム 22　取得 6.024 ms　処理合計 8.365 ms</title><rect x="286" y="239.62" width="14" height="28.09" fill="#7894cc"/><rect x="286" y="267.71" width="14" height="72.29" fill="#34d5c0"/></g>
+<g><title>フレーム 23　取得 5.702 ms　処理合計 8.016 ms</title><rect x="304" y="243.81" width="14" height="27.77" fill="#7894cc"/><rect x="304" y="271.58" width="14" height="68.42" fill="#34d5c0"/></g>
+<g><title>フレーム 24　取得 6.201 ms　処理合計 8.583 ms</title><rect x="322" y="237.00" width="14" height="28.58" fill="#7894cc"/><rect x="322" y="265.58" width="14" height="74.42" fill="#34d5c0"/></g>
+<g><title>フレーム 25　取得 5.703 ms　処理合計 8.185 ms</title><rect x="340" y="241.78" width="14" height="29.78" fill="#7894cc"/><rect x="340" y="271.56" width="14" height="68.44" fill="#34d5c0"/></g>
+<text x="347" y="363" font-size="14" text-anchor="middle" fill="#aac0d3">25</text>
+<g><title>フレーム 26　取得 6.280 ms　処理合計 8.789 ms</title><rect x="358" y="234.53" width="14" height="30.10" fill="#7894cc"/><rect x="358" y="264.63" width="14" height="75.37" fill="#34d5c0"/></g>
+<g><title>フレーム 27　取得 5.527 ms　処理合計 7.732 ms</title><rect x="376" y="247.21" width="14" height="26.47" fill="#7894cc"/><rect x="376" y="273.68" width="14" height="66.32" fill="#34d5c0"/></g>
+<g><title>フレーム 28　取得 6.117 ms　処理合計 8.251 ms</title><rect x="394" y="240.99" width="14" height="25.61" fill="#7894cc"/><rect x="394" y="266.60" width="14" height="73.40" fill="#34d5c0"/></g>
+<g><title>フレーム 29　取得 6.174 ms　処理合計 8.498 ms</title><rect x="412" y="238.02" width="14" height="27.90" fill="#7894cc"/><rect x="412" y="265.91" width="14" height="74.09" fill="#34d5c0"/></g>
+<g><title>フレーム 30　取得 5.965 ms　処理合計 8.195 ms</title><rect x="430" y="241.66" width="14" height="26.76" fill="#7894cc"/><rect x="430" y="268.42" width="14" height="71.58" fill="#34d5c0"/></g>
+<text x="437" y="363" font-size="14" text-anchor="middle" fill="#aac0d3">30</text>
+<g><title>フレーム 31　取得 6.031 ms　処理合計 8.558 ms</title><rect x="448" y="237.30" width="14" height="30.32" fill="#7894cc"/><rect x="448" y="267.62" width="14" height="72.38" fill="#34d5c0"/></g>
+<g><title>フレーム 32　取得 5.819 ms　処理合計 8.195 ms</title><rect x="466" y="241.66" width="14" height="28.50" fill="#7894cc"/><rect x="466" y="270.17" width="14" height="69.83" fill="#34d5c0"/></g>
+<g><title>フレーム 33　取得 5.988 ms　処理合計 8.443 ms</title><rect x="484" y="238.69" width="14" height="29.46" fill="#7894cc"/><rect x="484" y="268.15" width="14" height="71.85" fill="#34d5c0"/></g>
+<g><title>フレーム 34　取得 6.007 ms　処理合計 8.402 ms</title><rect x="502" y="239.18" width="14" height="28.74" fill="#7894cc"/><rect x="502" y="267.91" width="14" height="72.09" fill="#34d5c0"/></g>
+<g><title>フレーム 35　取得 5.684 ms　処理合計 7.945 ms</title><rect x="520" y="244.66" width="14" height="27.13" fill="#7894cc"/><rect x="520" y="271.79" width="14" height="68.21" fill="#34d5c0"/></g>
+<text x="527" y="363" font-size="14" text-anchor="middle" fill="#aac0d3">35</text>
+<g><title>フレーム 36　取得 6.155 ms　処理合計 8.440 ms</title><rect x="538" y="238.72" width="14" height="27.42" fill="#7894cc"/><rect x="538" y="266.14" width="14" height="73.86" fill="#34d5c0"/></g>
+<g><title>フレーム 37　取得 5.945 ms　処理合計 8.052 ms</title><rect x="556" y="243.38" width="14" height="25.28" fill="#7894cc"/><rect x="556" y="268.66" width="14" height="71.34" fill="#34d5c0"/></g>
+<g><title>フレーム 38　取得 6.217 ms　処理合計 8.388 ms</title><rect x="574" y="239.34" width="14" height="26.05" fill="#7894cc"/><rect x="574" y="265.39" width="14" height="74.61" fill="#34d5c0"/></g>
+<g><title>フレーム 39　取得 10.276 ms　処理合計 12.512 ms</title><rect x="592" y="189.86" width="14" height="26.83" fill="#7894cc"/><rect x="592" y="216.69" width="14" height="123.31" fill="#34d5c0"/></g>
+<g><title>フレーム 40　取得 6.021 ms　処理合計 8.066 ms</title><rect x="610" y="243.21" width="14" height="24.54" fill="#7894cc"/><rect x="610" y="267.75" width="14" height="72.25" fill="#34d5c0"/></g>
+<text x="617" y="363" font-size="14" text-anchor="middle" fill="#aac0d3">40</text>
+<g><title>フレーム 41　取得 6.471 ms　処理合計 8.464 ms</title><rect x="628" y="238.43" width="14" height="23.92" fill="#7894cc"/><rect x="628" y="262.34" width="14" height="77.66" fill="#34d5c0"/></g>
+<g><title>フレーム 42　取得 0.870 ms　処理合計 3.114 ms</title><rect x="646" y="302.63" width="14" height="26.93" fill="#7894cc"/><rect x="646" y="329.56" width="14" height="10.44" fill="#34d5c0"/></g>
+<g><title>フレーム 43　取得 2.866 ms　処理合計 7.063 ms</title><rect x="664" y="255.24" width="14" height="50.36" fill="#7894cc"/><rect x="664" y="305.61" width="14" height="34.39" fill="#34d5c0"/></g>
+<g><title>フレーム 44　取得 4.346 ms　処理合計 6.045 ms</title><rect x="682" y="267.46" width="14" height="20.39" fill="#7894cc"/><rect x="682" y="287.85" width="14" height="52.15" fill="#34d5c0"/></g>
+<g><title>フレーム 45　取得 0.303 ms　処理合計 2.037 ms</title><rect x="700" y="315.56" width="14" height="20.80" fill="#7894cc"/><rect x="700" y="336.36" width="14" height="3.64" fill="#34d5c0"/></g>
+<text x="707" y="363" font-size="14" text-anchor="middle" fill="#aac0d3">45</text>
+<g><title>フレーム 46　取得 0.374 ms　処理合計 1.976 ms</title><rect x="718" y="316.29" width="14" height="19.22" fill="#7894cc"/><rect x="718" y="335.51" width="14" height="4.49" fill="#34d5c0"/></g>
+<g><title>フレーム 47　取得 0.311 ms　処理合計 1.878 ms</title><rect x="736" y="317.47" width="14" height="18.79" fill="#7894cc"/><rect x="736" y="336.26" width="14" height="3.74" fill="#34d5c0"/></g>
+<g><title>フレーム 48　取得 1.394 ms　処理合計 2.846 ms</title><rect x="754" y="305.85" width="14" height="17.42" fill="#7894cc"/><rect x="754" y="323.27" width="14" height="16.73" fill="#34d5c0"/></g>
+<g><title>フレーム 49　取得 0.342 ms　処理合計 1.773 ms</title><rect x="772" y="318.73" width="14" height="17.17" fill="#7894cc"/><rect x="772" y="335.90" width="14" height="4.10" fill="#34d5c0"/></g>
+<g><title>フレーム 50　取得 0.303 ms　処理合計 1.739 ms</title><rect x="790" y="319.14" width="14" height="17.23" fill="#7894cc"/><rect x="790" y="336.37" width="14" height="3.63" fill="#34d5c0"/></g>
+<text x="797" y="363" font-size="14" text-anchor="middle" fill="#aac0d3">50</text>
+<g><title>フレーム 51　取得 0.627 ms　処理合計 2.157 ms</title><rect x="808" y="314.11" width="14" height="18.37" fill="#7894cc"/><rect x="808" y="332.48" width="14" height="7.52" fill="#34d5c0"/></g>
+<g><title>フレーム 52　取得 1.212 ms　処理合計 2.710 ms</title><rect x="826" y="307.48" width="14" height="17.97" fill="#7894cc"/><rect x="826" y="325.45" width="14" height="14.55" fill="#34d5c0"/></g>
+<g><title>フレーム 53　取得 0.369 ms　処理合計 1.803 ms</title><rect x="844" y="318.36" width="14" height="17.21" fill="#7894cc"/><rect x="844" y="335.57" width="14" height="4.43" fill="#34d5c0"/></g>
+<g><title>フレーム 54　取得 0.506 ms　処理合計 1.985 ms</title><rect x="862" y="316.18" width="14" height="17.75" fill="#7894cc"/><rect x="862" y="333.93" width="14" height="6.07" fill="#34d5c0"/></g>
+<g><title>フレーム 55　取得 0.377 ms　処理合計 1.923 ms</title><rect x="880" y="316.93" width="14" height="18.54" fill="#7894cc"/><rect x="880" y="335.47" width="14" height="4.53" fill="#34d5c0"/></g>
+<text x="887" y="363" font-size="14" text-anchor="middle" fill="#aac0d3">55</text>
+<g><title>フレーム 56　取得 1.974 ms　処理合計 3.369 ms</title><rect x="898" y="299.57" width="14" height="16.75" fill="#7894cc"/><rect x="898" y="316.32" width="14" height="23.68" fill="#34d5c0"/></g>
+<g><title>フレーム 57　取得 0.397 ms　処理合計 1.891 ms</title><rect x="916" y="317.31" width="14" height="17.93" fill="#7894cc"/><rect x="916" y="335.24" width="14" height="4.76" fill="#34d5c0"/></g>
+<g><title>フレーム 58　取得 1.631 ms　処理合計 3.311 ms</title><rect x="934" y="300.27" width="14" height="20.16" fill="#7894cc"/><rect x="934" y="320.43" width="14" height="19.57" fill="#34d5c0"/></g>
+<g><title>フレーム 59　取得 16.473 ms　処理合計 17.944 ms</title><rect x="952" y="124.67" width="14" height="17.65" fill="#7894cc"/><rect x="952" y="142.32" width="14" height="197.68" fill="#34d5c0"/></g>
+<text x="959" y="363" font-size="14" text-anchor="middle" fill="#aac0d3">59</text>
+<path d="M68 240H968" stroke="#ffc875" stroke-dasharray="6 4" stroke-width="2"/>
+<text x="31" y="389" font-size="14" fill="#c6d6e3">縦軸は入力処理の開始から表示依頼が戻るまでの時間（ms）</text>
+<text x="966" y="389" font-size="14" text-anchor="end" fill="#c6d6e3">フレーム番号</text>
+</g></svg>
