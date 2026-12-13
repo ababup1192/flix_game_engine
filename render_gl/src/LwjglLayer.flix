@@ -649,7 +649,7 @@ pub mod LwjglLayer {
     /// Platform.Window を GLFW の窓で受ける。
     def handleWindow(ws: WindowState, gl: GlContext, paint: RenderPaint.Paint, f: Unit -> a \ ef): a \ (ef - Platform.Window) + IO =
         // WhyNot: 隠しウィンドウでは 1 に戻さない — 見えないウィンドウの swap は 1 回が 1 秒級に落ちる（ウィンドウを作る所と同じ理由）。
-        let onLoopStart = () -> GLFW.glfwSwapInterval(if (ws#hidden or ws#noVsync) 0 else 1);
+        let beforePoll = first -> if (first) GLFW.glfwSwapInterval(if (ws#hidden or ws#noVsync) 0 else 1) else ();
         let capture = () -> {
             let stack = MemoryStack.stackPush();
             let wBuf = stack.mallocInt(1);
@@ -661,18 +661,17 @@ pub mod LwjglLayer {
             RenderPaint.paintFrame(gl, paint, fbW, fbH, RenderPaint.lastFrame(paint));
             framebufferImage(fbW, fbH)
         };
-        handleGlfwWindow(ws, onLoopStart, () -> presentScreen(ws#present), capture, f)
+        handleGlfwWindow(ws, beforePoll, () -> presentScreen(ws#present), capture, f)
 
-    /// Platform.Window を GLFW の窓で受ける（GL と WebGPU で同じ物）。onLoopStart = 最初の pollEvents で 1 回だけ呼ぶ・present = presentFrame の中身・capture = 直前フレームの絵。
-    def handleGlfwWindow(ws: GlfwWindow[r], onLoopStart: Unit -> Unit \ IO, present: Unit -> Unit \ IO, capture: Unit -> BufferedImage \ IO, f: Unit -> a \ ef): a \ (ef - Platform.Window) + IO =
+    /// Platform.Window を GLFW の窓で受ける。beforePoll は入力の直前に呼び、初回だけ true を渡す。
+    def handleGlfwWindow(ws: GlfwWindow[r], beforePoll: Bool -> Unit \ IO, present: Unit -> Unit \ IO, capture: Unit -> BufferedImage \ IO, f: Unit -> a \ ef): a \ (ef - Platform.Window) + IO =
         let window = ws#window;
         let config = ws#config;
         run f() with handler Platform.Window {
             def pollEvents(k) = {
-                if (not Array.get(0, ws#looping)) {
-                    Array.put(true, 0, ws#looping);
-                    onLoopStart()
-                } else ();
+                let first = not Array.get(0, ws#looping);
+                if (first) Array.put(true, 0, ws#looping) else ();
+                beforePoll(first);
                 LwjglInput.poll(ws#devices);
                 k(())
             }

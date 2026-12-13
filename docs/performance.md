@@ -544,7 +544,10 @@ World に写し、`FrameDiagnostics.summaryLines(d)` をゲームの字の部品
 - `FLIX_GE_FRAME_STATS=1` の行の末尾に、その行の間に読めた GPU の時間の中央値（全体と区間ごと）が出る（例 `GPU 26.0ms（shadow:point 12.1, scene3d 12.3, …・38 回）`）。
 - **見える窓の fps は engine の重さではないことがある（WebGPU）。** `FLIX_GE_FRAME_STATS=1` の行に `画面待ち avg … / p99 …`（`getCurrentTexture` が戻るまで待った時間）が出る。
   これが 1 コマの間隔の半分を超えた窓では `画面の描き先を待っている（engine の仕事は約 N ms・残りは表示の間隔）` と 1 行足す。
-  macOS で画面がロックされている間は、見える窓の描き先がちょうど 120 回/秒で戻るので fps（153 など）が使えない。
+  以前の macOS の計測では画面ロック中に描き先が 120 回/秒の周期で戻り、表示ありの値（153 fps など）から描画性能を判断できなかった。
+  `FLIX_GE_FPS_EVERY_SECOND=1` で毎秒出す fps はアプリのフレーム間隔から計算する。160 fps の上限はなく、ディスプレイの更新回数とも異なる。
+  ネイティブの WebGPU は連続描画で取得待ちが続くと、入力を読む直前に描き先を取得する。待ち時間は引き続きフレーム間隔と画面待ちの両方に含む。
+  [表示待ちの計測と入力のタイミング](../plans/present-overlap.notes.md)に比較条件と結果を記載した。
   HiDPI の画面では窓の画素が倍（縦横 2 倍で 4 倍の画素）になるので、GPU の塗りの分も増える。
   engine の重さは、隠した窓 + `FLIX_GE_HIDDEN=1 FLIX_GE_WINDOW_SIZE=<幅>x<高さ>`（present なしで、窓の大きさの描き先に描く。片方だけなら design の大きさのまま）か、
   frame-stats の間隔から画面待ちを引いた値で見る。GL の swap の待ちは GPU の仕事の終わりを含むので出さない（WebGPU だけ）。

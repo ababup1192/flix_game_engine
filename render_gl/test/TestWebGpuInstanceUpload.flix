@@ -56,7 +56,48 @@ mod Render3d.WebGpuRenderer.Internal.Upload.TestWebGpuInstanceUpload {
 }
 
 mod LwjglLayer.Internal.WebGpuWindowLayer.TestSurfaceResize {
-    use LwjglLayer.Internal.WebGpuWindowLayer.needsResize
+    use LwjglLayer.Internal.WebGpuWindowLayer.{needsResize, freshAcquisition, noteShown, beforeInput, takeScreen, resetAcquisition}
+
+    /// 単発の停止や描画が途切れた後は入力を待たせない。
+    @Test
+    def testLateAfterPause(): Unit \ {Assert, IO} =
+        let a = freshAcquisition();
+        let acquire = () -> checked_ecast((Some(1), 10i64));
+        noteShown(a, 90000000i64, 1i64);
+        beforeInput(a, 2i64, acquire);
+        Assert.assertTrue(Option.isEmpty(Ref.get(a#ready)));
+        noteShown(a, 6000000i64, 3i64);
+        beforeInput(a, 20000000i64, acquire);
+        Assert.assertTrue(Option.isEmpty(Ref.get(a#ready)))
+
+    /// 待ちが続く場合も、連続する poll と present で取得は合計 1 回。失敗も二重取得しない。
+    @Test
+    def testSingleAcquire(): Unit \ {Assert, IO} =
+        let a = freshAcquisition();
+        let calls = Ref.fresh(Static, 0);
+        let acquire = () -> {
+            Ref.put(Ref.get(calls) + 1, calls);
+            ((None: Option[Int32]), 123i64)
+        };
+        noteShown(a, 6000000i64, 1i64);
+        noteShown(a, 6000000i64, 2i64);
+        beforeInput(a, 3i64, acquire);
+        beforeInput(a, 4i64, acquire);
+        Assert.assertEq(expected = 1, Ref.get(calls));
+        Assert.assertEq(expected = (None, 123i64), takeScreen(a, acquire));
+        Assert.assertEq(expected = 1, Ref.get(calls))
+
+    /// リサイズで以前の描き先と待ちの履歴を捨てる。
+    @Test
+    def testResizeAfterAcquire(): Unit \ {Assert, IO} =
+        let a = freshAcquisition();
+        noteShown(a, 6000000i64, 1i64);
+        noteShown(a, 6000000i64, 2i64);
+        beforeInput(a, 3i64, () -> checked_ecast((Some(1), 10i64)));
+        Assert.assertEq(expected = Some((Some(1), 10i64)), Ref.get(a#ready));
+        resetAcquisition(a);
+        Assert.assertEq(expected = (Some(2), 20i64), takeScreen(a, () -> checked_ecast((Some(2), 20i64))));
+        Assert.assertEq(expected = 0i64, Ref.get(a#waitAvg))
 
     /// 重複通知は無視し、最小化からの復帰では元のサイズでも一度だけ描き直す。
     @Test
