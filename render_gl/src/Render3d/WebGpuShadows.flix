@@ -191,7 +191,7 @@ mod Render3d.WebGpuShadows {
             Render3d.WebGpuRenderer.Internal.Visibility.collect(sh#visibility, 0, Render3d.SceneList.firstBillboardRowOf(list), Map.empty(), row -> {
                 let n = Render3d.SceneList.countAt(list, row);
                 let first = Render3d.SceneList.firstInstanceAt(list, row);
-                if (first < draw#firstMulti or n < 1024 or n > 65536) None
+                if (first < draw#firstMulti or not Render3d.WebGpuRenderer.Internal.Visibility.supportsCount(n)) None
                 else match Map.get(Render3d.SceneList.meshAt(list, row), meshes) {
                     case Some(mesh) if mesh#indexCount > 0 and Int32.toInt64(n) * Int32.toInt64(mesh#vertexCount) >= 3000000i64 =>
                         if (Render3d.WebGpuRenderer.Internal.Visibility.worthCompacting(draw#cpuInstances, frustum, first, n, 0, 0))
