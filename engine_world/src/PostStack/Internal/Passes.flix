@@ -136,9 +136,9 @@ pub mod PostStack.Internal.Passes {
     /// 骨組みが場面から受ける形: 霧・TAA・モーションブラーの有無、奥行きのぼかしの半径と読む奥行きの出所。Stack が同じでもこれが替われば組み直す。
     type alias Tail = { fogOn = Bool, temporal = (Bool, Bool), focus = Option[(Float64, String, Bool)] }
 
-    /// 前のコマの骨組み。source = resolveQuality の前の Stack（参照で比べる）・fields = 画面の区分で Quality を決めた後の欄（毎コマの数を差す前）。
+    /// 前のコマの骨組み。source = resolveQuality の前の Stack（参照で比べる）・fields = 画面の区分で Quality を決めた後の設定。
     // WhyNot: Stack を == で比べない — Spec を持つ欄は中身を辿る比べになり、控えで省きたい仕事と同じ重さになる。
-    pub type alias Skel = { source = PostStack.Stack, sizeClass = Display.SizeClass, size = Vec2.Vec2, fields = Fields, tail = Tail, bare = Bare }
+    pub type alias Skel = { source = PostStack.Stack, sizeClass = Display.SizeClass, size = Vec2.Vec2, fields = Fields, tail = Tail, bare = Bare, history = Option[History] }
 
     // WhyNot: Objects.equals で比べない — Flix の値が equals を中身の比べにした時に、木を辿る比べへ黙って戻る。
     def isSameRef(a: x, b: x): Bool =
@@ -152,26 +152,95 @@ pub mod PostStack.Internal.Passes {
 
     /// 控えを使わずに組む（App を通さない描き方と描き出し）。
     pub def build(input: PostStack.BuildInput, f: Fields): Built =
-        let r = assemble(input, f, None);
+        let r = assemble(input, f, None, f#temporal |> Option.map(frameOf(None, input#size)));
         r#built
 
-    /// 前のコマの骨組み prev が同じ Stack・画面の区分・大きさ・場面から決まる形なら、Spec を組み直さずに使い回す。
-    /// params は毎コマ差し込む数（Spec に書き込まれない欄だけ）。
-    pub def buildReusing(prev: Option[Skel], sizeClass: Display.SizeClass, input: PostStack.BuildInput, stack: PostStack.Stack, params: PostStack.PostParams):
-            { plan = Render.PassPlan, present = Render.PlacedItem, issues = List[Issue], skel = Skel } =
-        let same = prev |> Option.filter(k -> k#sizeClass == sizeClass and k#size#x == input#size#x and k#size#y == input#size#y and isSameRef(k#source, PostStack.baseStackOf(stack)));
-        let base = match same {
-            case Some(k) => { temporal = PostStack.fieldsOf(stack)#temporal | k#fields }
-            case None    => PostStack.fieldsOf(PostStack.resolveQuality(sizeClass, stack))
+    // WhyNot: Stack の参照だけで判定すると View で同じ設定を作るたびにシェーダーが変わる。
+    // Param と各フレームで組むパスの値は比較に含めない。深度の入力と有効なパスは Tail でも判定する。
+    def sameShaders(a: Fields, b: Fields): Bool =
+        let x = tuningOf(a#quality);
+        let y = tuningOf(b#quality);
+        a#fxaa == b#fxaa and a#debugView == b#debugView and
+        Option.nonEmpty(a#ambientOcclusion) == Option.nonEmpty(b#ambientOcclusion) and
+        x#basis == y#basis and x#bloomScale == y#bloomScale and x#blurTaps == y#blurTaps and
+        sameTransform(a#viewTransform, b#viewTransform) and
+        sameOption((u,v) -> u#threshold == v#threshold and u#smoothness == v#smoothness and
+            u#size == v#size and u#source == v#source, a#bloom, b#bloom) and
+        sameOption((u,v) -> u#inner == v#inner and u#outer == v#outer and
+            u#center#x == v#center#x and u#center#y == v#center#y, a#vignette, b#vignette) and
+        sameOption((u,v) -> u#contrast == v#contrast and (u#temperature == 0.0) == (v#temperature == 0.0) and
+            sameRgb(u#lift,v#lift) and sameRgb(u#gamma,v#gamma) and sameRgb(u#gain,v#gain), a#colorGrade, b#colorGrade) and
+        sameOption(sameFocus, a#depthOfField, b#depthOfField) and
+        sameOption((u,v) -> u#compositeBlur == v#compositeBlur and u#scanlines == v#scanlines and
+            u#chromaBleed == v#chromaBleed, a#crt, b#crt) and
+        sameOption(sameDistortion, a#distortion, b#distortion) and sameCustom(a#custom, b#custom)
+
+    def sameOption(eq: (t,t) -> Bool, a: Option[t], b: Option[t]): Bool = match (a,b) {
+        case (None, None) => true
+        case (Some(x), Some(y)) => eq(x,y)
+        case _ => false
+    }
+
+    def sameRgb(a: Color, b: Color): Bool = a#r == b#r and a#g == b#g and a#b == b#b
+
+    def sameTransform(a: ViewTransform, b: ViewTransform): Bool = match (a,b) {
+        case (ViewTransform.Standard, ViewTransform.Standard) => true
+        case (ViewTransform.KhronosNeutral, ViewTransform.KhronosNeutral) => true
+        case (ViewTransform.AgX, ViewTransform.AgX) => true
+        case (ViewTransform.AcesNarkowicz(x), ViewTransform.AcesNarkowicz(y)) =>
+            x#whitePoint == y#whitePoint and (x#saturationAfter == 0.0) == (y#saturationAfter == 0.0)
+        case _ => false
+    }
+
+    def sameFocus(a: DepthOfField, b: DepthOfField): Bool = match (a,b) {
+        case (DepthOfField.Physical(_), DepthOfField.Physical(_)) => true
+        case (DepthOfField.DepthBand(x), DepthOfField.DepthBand(y)) => x#band == y#band and x#soft == y#soft and x#blur == y#blur
+        case _ => false
+    }
+
+    def sameDistortion(a: Distortion, b: Distortion): Bool =
+        isDistortionVisible(a) == isDistortionVisible(b) and a#noiseSize == b#noiseSize and match (a#mask,b#mask) {
+            case (DistortionMask.Full, DistortionMask.Full) => true
+            case (DistortionMask.Texture(x), DistortionMask.Texture(y)) => x == y
+            case (DistortionMask.BottomBand(x), DistortionMask.BottomBand(y)) => x#top == y#top and x#soft == y#soft
+            case _ => false
+        }
+
+    // WhyNot: ShaderGen.eqSpec はテクスチャ名が違っても真になり得る。ここでは入力名も同じ場合に限り再利用する。
+    def sameCustom(a: List[CustomPass], b: List[CustomPass]): Bool = match (a,b) {
+        case (Nil, Nil) => true
+        case (x :: xs, y :: ys) =>
+            x#at == y#at and x#name == y#name and x#scale == y#scale and x#reads == y#reads and
+            (isSameRef(x#spec, y#spec) or
+                (ShaderGen.eqSpec(x#spec, y#spec) and ShaderDoc.texNames(x#spec) == ShaderDoc.texNames(y#spec))) and
+            sameCustom(xs,ys)
+        case _ => false
+    }
+
+    pub type alias Reused = { plan = Render.PassPlan, present = Render.PlacedItem, issues = List[Issue], skeleton = Skel }
+
+    pub def buildReusing(prev: Option[Skel], display: Display.Display, input: PostStack.BuildInput, stack: PostStack.Stack): Reused =
+        let sizeClass = display#sizeClass;
+        let sized = prev |> Option.filter(k -> k#sizeClass == sizeClass and k#size#x == input#size#x and k#size#y == input#size#y);
+        let (f, reuse) = match sized {
+            case Some(k) if isSameRef(k#source, stack) => (k#fields, Some((k#tail,k#bare)))
+            case _ =>
+                let fields = PostStack.fieldsOf(PostStack.resolveQuality(sizeClass, stack));
+                (fields, sized |> Option.filter(k -> sameShaders(k#fields, fields)) |> Option.map(k -> (k#tail,k#bare)))
         };
-        let f = PostStack.applyParams(params, base);
-        let r = assemble(input, f, same |> Option.map(k -> (k#tail, k#bare)));
+        let frame = f#temporal |> Option.map(t -> {
+            let scale = display#designScale * display#scaleFactor;
+            frameOf(sized |> Option.flatMap(k -> k#history), Vec2.v2(input#size#x * scale, input#size#y * scale), t)
+        });
+        let r = assemble(input, f, reuse, frame);
         { plan = r#built#plan, present = r#built#present, issues = r#built#issues,
-          skel = { source = PostStack.baseStackOf(stack), sizeClass = sizeClass, size = input#size, fields = base, tail = r#tail, bare = r#bare } }
+          skeleton = { source = stack, sizeClass = sizeClass, size = input#size, fields = f, tail = r#tail, bare = r#bare, history = r#history } }
 
     /// reuse = 前のコマの (場面から受ける形, 骨組み)。形が今と同じ時だけ骨組みを使う。
-    def assemble(original: PostStack.BuildInput, fields: Fields, reuse: Option[(Tail, Bare)]): { built = Built, tail = Tail, bare = Bare } =
-        let (input, f) = temporalWorld(original, fields);
+    def assemble(original: PostStack.BuildInput, fields: Fields, reuse: Option[(Tail, Bare)], frame: Option[Frame]):
+            { built = Built, tail = Tail, bare = Bare, history = Option[History] } =
+        let (input, history) = temporalWorld(original, frame);
+        let f = if (Option.nonEmpty(frame) and Option.isEmpty(history)) { temporal = None | fields } else fields;
         let tune = tuningOf(f#quality);
         let size = input#size;
         let aspect = size#x / size#y;
@@ -207,7 +276,7 @@ pub mod PostStack.Internal.Passes {
         let beforePasses = if (Map.isEmpty(validCustom)) bare#before else List.map(applyCustomParams(validCustom), bare#before);
         let finishing = withMainAndCustom(main, validCustom, bare#finishing);
         let distortPasses = distortEntriesOf(size, f#time, sceneLikeTarget, distortion, bare#distort);
-        let scene = sceneEntries(f,size,scenePass,largest,dp#far,bare#temporal);
+        let scene = sceneEntries(frame,size,scenePass,largest,dp#far,bare#temporal);
         let far = Option.toList(farEntryOf(dp#far, largest));
         // WhyNot: AO は色を描く前に深度が要る。TAA とブラーだけなら色の直後に置き、WebGPU で同じ深度バッファを読めるようにする。
         let ordered = match scene {
@@ -218,7 +287,7 @@ pub mod PostStack.Internal.Passes {
             :: depthEntriesOf(tune, fogNeedsDepthPass and not dp#fogOwnDepth, depthItem)
             :: fogDepthEntriesOf(dp#fogOwnDepth, fogScene) :: fogPasses :: distortPasses
             :: bare#soft :: bare#bloom :: finishing#passes :: Nil);
-        { built = planOf(all, finishing#present, issues), tail = tail, bare = bare }
+        { built = planOf(all, finishing#present, issues), tail = tail, bare = bare, history = history }
 
     /// Spec の面（Const に書き込まれる欄だけで決まる物）を組む。
     def bareOf(size: Vec2.Vec2, aspect: Float64, f: Fields, cs: Customs, tune: Tuning, current: String, afterFog: String,
@@ -599,22 +668,43 @@ pub mod PostStack.Internal.Passes {
     def fullFill(size: Vec2.Vec2, spec: ShaderDoc.Spec): Render.PlacedItem =
         Render.shaderFill(spec, { position = Vec2.zero(), size = size }, 0.0, 0)
 
-    // WhyNot: jittering the final screen would move HUD elements and leave the depth prepass misaligned.
-    def temporalWorld(input: PostStack.BuildInput, f: Fields): (PostStack.BuildInput, Fields) = match (f#temporal, input#world) {
-        case (None, _) => (input, f)
-        case (Some(t), placed :: Nil) => match placed#item {
-            case Render.Item.Scene3d(s) if s#resolution == Scene3d.Resolution.Native and
-                    placed#at#x == 0.0 and placed#at#y == 0.0 and s#size#x == input#size#x and s#size#y == input#size#y =>
-                let cam = jittered(s#camera, t, t#frame);
-                let item = Render.Item.Scene3d({ camera = cam | s });
-                ({ world = { item = item | placed } :: Nil | input }, f)
-            // catch-all-ok: 再投影には単一の全画面 Scene3d のカメラと深度が必要。ほかの描画項目では履歴を使えない。
-            case _ => (input, { temporal = None | f })
-        }
-        case _ => (input, { temporal = None | f })
-    }
+    type alias Frame = { previous = Option[Camera3d.Camera3d], frame = Int32, pixels = Vec2.Vec2,
+                         historyWeight = Float64, shutter = Float64, protectNear = Float64 }
+    pub type alias History = { camera = Camera3d.Camera3d, frame = Int32, pixels = Vec2.Vec2, taa = Bool, blur = Bool }
 
-    def jittered(c: Camera3d.Camera3d, t: PostStack.Temporal, frame: Int32): Camera3d.Camera3d =
+    def frameOf(old: Option[History], pixels: Vec2.Vec2, t: PostStack.Temporal): Frame =
+        let prev = old |> Option.filter(h -> h#pixels#x == pixels#x and h#pixels#y == pixels#y and
+            h#taa == (t#historyWeight > 0.0) and h#blur == (t#shutter > 0.0));
+        let (index, camera, size) = match t#frame {
+            case PostStack.TemporalFrame.Auto => match prev {
+                case None => (0, None, pixels)
+                case Some(h) => (1 + h#frame - (h#frame / 4) * 4, Some(h#camera), pixels)
+            }
+            case PostStack.TemporalFrame.Index(i) =>
+                (i, prev |> Option.filter(h -> i > 0 and i == h#frame + 1) |> Option.map(h -> h#camera), pixels)
+            case PostStack.TemporalFrame.External(e) => (e#frame, e#previous, e#pixels)
+        };
+        { previous = camera, frame = index, pixels = size, historyWeight = t#historyWeight,
+          shutter = t#shutter, protectNear = t#protectNear }
+
+    // WhyNot: ジッター後のカメラを保存すると、次のフレームで前のジッターを二重に適用する。
+    def temporalWorld(input: PostStack.BuildInput, frame: Option[Frame]): (PostStack.BuildInput, Option[History]) =
+        match (frame, input#world) {
+            case (Some(t), placed :: Nil) => match placed#item {
+                case Render.Item.Scene3d(s) if s#resolution == Scene3d.Resolution.Native and
+                        t#pixels#x > 0.0 and t#pixels#y > 0.0 and placed#at#x == 0.0 and placed#at#y == 0.0 and
+                        s#size#x == input#size#x and s#size#y == input#size#y =>
+                    let cam = jittered(s#camera, t, t#frame);
+                    let item = Render.Item.Scene3d({ camera = cam | s });
+                    ({ world = { item = item | placed } :: Nil | input },
+                        Some({ camera = s#camera, frame = t#frame, pixels = t#pixels, taa = t#historyWeight > 0.0, blur = t#shutter > 0.0 }))
+                // catch-all-ok: 再投影には単一の全画面 Scene3d のカメラと深度が必要。
+                case _ => (input, None)
+            }
+            case _ => (input, None)
+        }
+
+    def jittered(c: Camera3d.Camera3d, t: Frame, frame: Int32): Camera3d.Camera3d =
         if (t#historyWeight <= 0.0) c else
         let i = frame - (frame / 4) * 4;
         let (x, y) = match i {
@@ -626,7 +716,7 @@ pub mod PostStack.Internal.Passes {
         { lensShift = { x = c#lensShift#x + x / t#pixels#x, y = c#lensShift#y + y / t#pixels#y } | c }
 
     // WhyNot: the depth texture contains radial distance, not view-space Z.
-    def reprojectionParams(t: PostStack.Temporal, cam: Camera3d.Camera3d, size: Vec2.Vec2, depthRange: Float64): Map[String, Float64] =
+    def reprojectionParams(t: Frame, cam: Camera3d.Camera3d, size: Vec2.Vec2, depthRange: Float64): Map[String, Float64] =
         let prev = Option.getWithDefault(cam, t#previous);
         let old = jittered(prev, t, t#frame - 1);
         let delta = Vec3.sub(cam#eye, prev#eye);
@@ -738,10 +828,10 @@ pub mod PostStack.Internal.Passes {
             List.append(taa,blur)
     }
 
-    def sceneEntries(f: Fields, size: Vec2.Vec2, scene: Entry, largest: Option[(Vec2.Vec2, Scene3d.Scene3dCmd)],
+    def sceneEntries(frame: Option[Frame], size: Vec2.Vec2, scene: Entry, largest: Option[(Vec2.Vec2, Scene3d.Scene3dCmd)],
             far: Option[DepthSource], specs: List[(String, ShaderDoc.Spec)]): List[Entry] =
-        match (f#temporal, largest, far) {
-            case (Some(t), Some((_,cmd)), Some(d)) =>
+        match (frame, largest, far, specs) {
+            case (Some(t), Some((_,cmd)), Some(d), _ :: _) =>
                 let params = reprojectionParams(t,cmd#camera,size,d#range);
                 let (pass,desc) = scene;
                 let first = ({ name = "ps_current" | pass },desc);

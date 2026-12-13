@@ -100,9 +100,9 @@
 | 絵の板を 3D に立てる | `Scene3d.billboard(texture, sourceRect, position, size)` + `withAnchor` / `withBillboardTint` / `unlit` | 炎や光る物は `unlit`。影は既定で落とさず受けない（上の「影」の行） |
 | ドット絵と画素をそろえる / 窓の画素で描く | 場面の `resolution = Scene3d.Resolution.Design` / `Native` | Design の場面に MSAA は掛からない |
 | HDR の Pass | `RenderTarget.withHdr(RenderTarget.windowDescriptor())` を `targets` へ（`App.withPassPlan`） | 透明から始める Pass（`LoadOp.ClearTransparent`）の中の 3D は CPU の描き出しに出ない。`Clear(色)` で始める |
-| 後がけ全部（tonemap・bloom・ビネット・被写界深度・FXAA） | `App.withPostStackParams(Resources.read((res, _) -> res#post), w -> PostStack.noParams())`・値は `assets/post.json` を `PostStack.loadOr` で読み込みの時に 1 回（毎コマ Stack を作る `App.withPostStack` は手順を毎コマ組み直す） | 順・Pass・描き先はエンジンが決める。View の絵に掛かり HUD には掛からない |
+| 後がけ全部（tonemap・bloom・ビネット・被写界深度・FXAA） | `App.withPostStack(Resources.read((res, _) -> res#post))`。設定ファイルは `PostStack.loadOr` で読み込み時に 1 回読む | 順・Pass・描き先はエンジンが決める。View の絵に掛かり HUD には掛からない |
 | bloom | `PostStack.withBloom(Some({ threshold, smoothness, size, strength }))` | しきいは HDR の目盛り（1 を超える所が光る所） |
-| 被写界深度 | `PostStack.withDepthOfField(Some(DepthOfField.Physical({ focusDistance, fStop })))`（m・F 値）か `DepthBand` | 奥行きの絵は PostStack が View の 3D の場面から作る（場面を 2 回組まない）。毎コマ動かすピントは View で |
+| 被写界深度 | `PostStack.withDepthOfField(Some(DepthOfField.Physical({ focusDistance, fStop })))`（m・F 値）か `DepthBand` | 奥行きの絵は PostStack が View の 3D の場面から作る（場面を 2 回組まない）。毎コマ動かすピントも同じ設定で渡す |
 | 細い物の欠け | `RenderTarget.withMsaa(4, ..)` を場面の Pass に | CPU の描き出しには出ない（描き出した絵の縁は固いまま） |
 | 縁をならす | `PostStack.withFxaa(true)` | 曲線の後の表示の値に掛かる |
 | HUD | `App.withHudView` | 後がけ（tonemap・ぼかし）を掛けたくない窓・字幕・メニューは HUD に置く |
@@ -114,9 +114,10 @@
 
 ```flix
 // Main（App を組む所）。View は場面（3D と 2D）を返すだけ。会話の窓・メニューは App.withHudView に置く
-|> App.withPostStackParams(Resources.read((res, _) -> res#post), Resources.read((_, w) -> PostStack.noParams() |> PostStack.withParamsFocusDistance(World.focusOf(w))))
-// 読み込み（res#post）: PostStack.loadOr(PostStack.preset(PostStack.Preset.DuskOutdoor), "assets/post.json")。Stack は毎コマ作らず Res の同じ値を返す
-// （手順の Spec を毎コマ組み直さない）。毎コマ動かす数（露出・ブルームとビネットの強さ・ピント・F 値・時刻）は PostParams の with* だけで渡す
+|> App.withPostStack(Resources.read((res, w) ->
+    res#post |> PostStack.withDepthOfField(Some(PostStack.DepthOfField.Physical({
+        focusDistance = World.focusOf(w), fStop = 2.8
+    })))))
 ```
 
 | 欄 | 何を決めるか |

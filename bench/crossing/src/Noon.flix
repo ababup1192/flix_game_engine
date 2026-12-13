@@ -37,7 +37,6 @@ def noonStack(movie: Bool): PostStack.Stack =
         |> PostStack.withExposure(0.39)
         |> PostStack.withAmbientOcclusion(if (movie) None else Some({gtao=true,radius=0.29,intensity=1.07,taps=16 | PostStack.ambientOcclusion()}))
         |> PostStack.withBloom(Some({threshold=0.88,size=0.029,smoothness=0.22,strength=0.48 | PostStack.bloom()}))
-        |> PostStack.withDepthOfField(Some(PostStack.DepthOfField.Physical({focusDistance=9.85,fStop=0.98})))
         |> PostStack.withColorGrade(Some({contrast=21.0,temperature= -6.0,lift=Color.rgb(0.982,0.994,1.003),gamma=Color.rgb(0.975,0.99,1.02),saturation=1.02 | PostStack.colorGrade()}))
         |> PostStack.withFxaa(false)
         |> PostStack.withVignette(Some({strength=0.36 | PostStack.vignette()}))
@@ -154,9 +153,9 @@ def noon(mode: String): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
             sky=if (side) Some(passageSky) else None,pointLights=lighting,textures=textures | cmd};
         Render.scene3d(Vec2.zero(),sceneAt) :: Nil
     };
-    noonRun(take,view,scene#size,measure,noonStack(movie))
+    noonRun(take,view,measure,movie)
 
-def noonRun(take: Vector[NoonFrame], view: NoonFrame -> List[Render.PlacedItem], pixels: Vec2.Vec2, measure: Bool, stack: PostStack.Stack): App.App[Int32, IO] =
+def noonRun(take: Vector[NoonFrame], view: NoonFrame -> List[Render.PlacedItem], measure: Bool, movie: Bool): App.App[Int32, IO] =
     let key = i -> Vector.get(Int32.max(0,i),take);
     App.make(-1)
         |> App.addSystem((_,i) -> {
@@ -165,17 +164,9 @@ def noonRun(take: Vector[NoonFrame], view: NoonFrame -> List[Render.PlacedItem],
         })
         |> App.quitWhen((_,i) -> checked_ecast(i>=Vector.length(take)-1))
         |> App.withView((_,i) -> checked_ecast(view(key(i))))
-        |> App.withPostStackParams(i -> checked_ecast({
+        |> App.withPostStack(i -> checked_ecast({
             let f = key(i);
-            let prev = key(i-1);
-            let continuous = i>0 and f#shot==prev#shot and f#frame==prev#frame+1;
-            stack |> PostStack.withTemporal({
-                previous=if (continuous) Some(prev#camera) else None,frame=f#frame,
-                pixels=pixels,historyWeight=0.73,shutter=0.0,protectNear=0.0
-            })
-        }),i -> checked_ecast({
-            let f = key(i);
-            PostStack.noParams()
-                |> PostStack.withParamsFocusDistance(f#focus)
-                |> PostStack.withParamsFStop(f#aperture)
+            noonStack(movie)
+                |> PostStack.withDepthOfField(Some(PostStack.DepthOfField.Physical({focusDistance=f#focus,fStop=f#aperture})))
+                |> PostStack.withTemporal({frame=PostStack.TemporalFrame.Index(f#frame),historyWeight=0.73 | PostStack.temporal()})
         }))

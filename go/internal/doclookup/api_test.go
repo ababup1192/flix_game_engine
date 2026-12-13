@@ -171,6 +171,23 @@ func TestSceneEntryPointsKeepExactLookupAndAll(t *testing.T) {
 	}
 }
 
+func TestPostStackParamsMigrationMatchesInstalledAPI(t *testing.T) {
+	digest := "## App — `engine_world/src/App.flix`\n- `pub def withPostStack(f: w -> Stack, app: App[w]): App[w]`\n" +
+		"\n## PostStack — `engine_world/src/PostStack.flix`\n- `pub def withBloom(b: Option[Bloom], s: Stack): Stack`\n"
+	dir := apiEngine(t, digest)
+	for old, want := range map[string]string{
+		"App.withPostStackParams":           "App.withPostStack(w -> stack)",
+		"PostStack.withParamsBloomStrength": "PostStack.withBloom(Some({ strength = value | bloom }), stack)",
+	} {
+		if got := api(t, dir, old, false); !strings.Contains(got, want) {
+			t.Fatal(got)
+		}
+	}
+	if got := api(t, dir, "PostStack.withParamsFloats", false); strings.Contains(got, "移行先") {
+		t.Fatal(got)
+	}
+}
+
 func TestStackGetterMigrationMatchesInstalledAPI(t *testing.T) {
 	digest := "## PostStack — `engine_world/src/PostStack.flix`\n- 設定を読む。\n  `pub def fieldsOf(s: Stack): Fields`\n"
 	dir := apiEngine(t, digest)

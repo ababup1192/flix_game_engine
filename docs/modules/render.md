@@ -8,11 +8,11 @@
 | やりたいこと | モジュール |
 |---|---|
 | 箱や丸を並べて物・キャラを作りたくなった | PxSprite（+PxShade）/ gradPolygon / Terrain。RawDraw は下地とデバッグ用 |
-| 描画物を矩形で切り抜く（スクロールの表示範囲・PiP。スクリーン空間） | Render（clipped / clippedAll）（実例: `templates/sound-novel-starter/src/View.flix`） |
+| 描画物を矩形で切り抜く（スクロールの表示範囲・PiP。スクリーン空間） | Render（clipped / clippedAll） |
 | 画面を覆う・晴らす切り替え演出（フェード・ワイプ） | Transition |
 | 3D の材質に金属・磨いた石・濡れた床の光沢（鏡面ハイライトと空の映り込み）を付ける | Scene3d（withMetallicRoughness / withMetallicRoughnessTexture / withoutMetallicRoughness）・glb は project.json の "gltf" の pbr を真にした時だけ付く（[scene3d.md](../scene3d.md)） |
 | 3D の金属の映り込みに周りの景色（部屋・空のパノラマの絵）を映す・室内の壁の位置を補正する | Scene3d（environmentMap / withEnvironmentIntensity / withEnvironmentBox。Scene3dCmd の environmentMap 欄）（[scene3d.md](../scene3d.md)） |
-| 画面全体の後がけ（トーンマップ・露出・ブルーム・色の仕上げ・ビネット・奥行きのぼかし・FXAA）を値の束で付ける（HUD には掛けない） | PostStack（`App.withPostStackParams`（Stack は 1 回・毎コマの数は `PostStack.PostParams` だけ）・`App.withPostStack`・`PostStack.preset` / `with*` / `loadOr`（`assets/post.json`・schema は [post.schema.json](../post.schema.json)）/ `build`） |
+| 画面全体の後がけ（トーンマップ・露出・ブルーム・色の仕上げ・ビネット・奥行きのぼかし・FXAA）を値の束で付ける（HUD には掛けない） | PostStack（`App.withPostStack`・`PostStack.preset` / `with*` / `loadOr`（`assets/post.json`・schema は [post.schema.json](../post.schema.json)）/ `build`） |
 | 画面を時間で揺らがせる（火山の陽炎・水の中・魔法。画面全体・画面の下側の帯・マスクの絵） | PostStack（`withDistortion(Some({ strength, noiseSize, speed, mask }))` + `withTime(遊びの時計)`・post.json の `distortion`・[scene3d.md](../scene3d.md) の「画面の歪み」） |
 | 3D の場面に地面を這う霧（高さと距離で濃くなる・むらが流れる・街灯がにじむ） | PostStack（`withHeightFog(Some({ color, density, baseHeight, heightFalloff, startDistance, maxOpacity, noise, lightGlow, sunScatter, skyAffect }))`・post.json の `heightFog`・[scene3d.md](../scene3d.md) の「地面を這う霧」） |
 | 池・運河の水の板の見た目の値を Doc（`*.water.json`・docs/water.schema.json）から読む（材質を組む口は写しと映り込みが engine に入ってから足す。今は値だけ） | Water3d（`loadOr`・`defaults`・`Settings`） |
@@ -53,7 +53,7 @@
   - 組み方: 部屋の物を 1 つの列で持ち、**同じ列から world 用と光る Pass 用の 2 回描く**。光る物はそのままの色で、光らない物は `Render.silhouetteAll`（列ごと）か `Render.silhouette`（1 つ・`Option`）で黒の影絵にして奥の灯りを隠す。Pass は `App.withPassPlan` で足し、`PostStack.withBloom(Some({ size = .., strength = .. , source = PostStack.BloomSource.Pass({ name = "glow" }) | PostStack.bloom() }))` で指す（post.json は `"source": { "kind": "Pass", "name": "glow" }`）。写経元は bench/gl_parity の `PostScenes.postStackGlowPass`。
   - fade・turned・Clipped は、列に掛けてから 2 回描けば world と光る Pass の両方に掛かる。
   - 明るさは bloom の `strength` で決める（Pass の色は 0..1・threshold と smoothness は効かない）。Pass は場面の 1 を超えた明るさを持たないので、`Luminance` の時と同じ strength では弱く出る。数倍から合わせる（比べの場面 `bloomCmpPass` は Luminance の 1.0 に対して 5.0）。「この灯りだけ 3 倍」は、ほかの灯りを 1/3 に下げて `strength` を 3 倍にして書く。
-  - 灯りの揺らぎのように strength を毎コマ動かす時は、`withPostStack` で毎コマ新しい Stack を返さない（Pass の並びと Spec を毎コマ組み直す）。Stack は Resources に 1 回作り置き、動かす数だけ `App.withPostStackParams(stackOf, w -> PostStack.noParams() |> PostStack.withParamsBloomStrength(s))` で渡す。
+  - 灯りの揺らぎでブルームの強さを変えるなら `App.withPostStack(w -> post |> PostStack.withBloom(Some({ strength = w#glow | bloom })))`。描画パスの構成とシェーダー定数が同じなら、毎フレーム Stack を作っても描画手順を再利用する。
   - `Render.silhouette` は Shader の面と Scene3d を影絵にしない（None・半透明の水面や 3D の場面が黒い箱になるため）ので、不透明な壁でも灯りを隠さない。隠したい時は、同じ大きさの黒い Box を光る Pass に置く。Add と Multiply の物も None（暗くするオーバーレイやハロが灯りを全部消すため）。
   - 光る Pass の描き先は PostStack の `tune#basis` と `bloomScale` に揃える（手本は Window の 0.5）。fog と distortion は通らない（霧の奥の灯りも光る・歪めても光の位置は歪まない）。
   - 光る Pass の items も字の照合・予算の数え（`warnOverBudget` の上限 2000）・`assetNames` に入る。2 回描くと予算を 2 倍使うが、GPU の手間も実際に 2 倍。
@@ -85,3 +85,16 @@
 | 時間が流れている | Fx・FxDoc（粒）/ Sway（揺れ）/ Anim（コマ替え）/ Scatter / Daylight |
 
 光と影で色そのものを分けたいときは **Color.warm / Color.cool**。
+
+## PostStack の移行
+
+App の旧 `withPostStackParams` は `App.withPostStack` に統合した。固定値と毎フレーム変わる値は、同じコールバックで一つの Stack にまとめる。
+
+```flix
+app |> App.withPostStack(w ->
+    post |> PostStack.withExposure(w#exposure)
+         |> PostStack.withTime(Clock.nowOf(w#playClock)))
+```
+
+- PostStack の旧 `noParams` と `withParams*` は不要。ブルームとビネットは `withBloom`・`withVignette` の `strength` を更新する。ピントと絞りは `withDepthOfField` に渡す。カスタムパスの値は `PostStack.withCustomParams` にまとめる。
+- App の旧 `withPostStackParamsFor` で画面サイズに合わせて品質を変えていた場合は `PostStack.withQuality(PostStack.Quality.Auto)` を使う。ゲーム独自の条件はコールバックで状態から判定する。

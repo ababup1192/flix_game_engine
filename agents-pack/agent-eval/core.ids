@@ -7,7 +7,7 @@ place-center-box          # 中心置き RawDraw.boxAt と左上置き Render.at
 turn-item-fraction        # Render.turned は 1 周 = 1.0
 px-sprite-draw            # PxSprite と旧い Drawable の Sprite
 clock-sounds-on-clock     # soundsOnClock と旧い soundsBetween
-poststack-2d-flicker      # withPostStackParams と毎コマ作る withPostStack
+poststack-2d-flicker      # withPostStack でブルームの強さを動かす
 headless-gif-full         # HeadlessRender の描き出しの口の選び分け
 light-pool-center         # lightAt と glowAt
 mixed-fish-coral-3d       # MultiMesh3d と staticGroup の併用

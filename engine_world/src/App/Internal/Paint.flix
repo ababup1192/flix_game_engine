@@ -76,14 +76,17 @@ pub mod App.Internal.Paint {
                     toItems: (App.ViewCtx, w) -> List[Render.PlacedItem] \ ef): FramePlan \ ef =
         buildFrameReusing(app, design, base, world, toItems, None)
 
+    type alias PostCache = PostStack.Internal.Passes.Skel
+    type alias ShaderFacts = Render.Internal.SpecFacts.Table
+
     /// buildFrame の、前のコマの後がけの骨組み skeleton を使い回す形（実機の毎コマ）。FramePlan#skeleton が次のコマの skeleton。
     pub def buildFrameReusing(app: App[w, ef], design: Vec2.Vec2, base: App.ViewCtx, world: w,
-                    toItems: (App.ViewCtx, w) -> List[Render.PlacedItem] \ ef, skeleton: Option[PostStack.Skeleton]): FramePlan \ ef =
+                    toItems: (App.ViewCtx, w) -> List[Render.PlacedItem] \ ef, skeleton: Option[PostCache]): FramePlan \ ef =
         let r = App.rec(app);
         let layers = sceneLayers(app, design, base, world, toItems);
         let gamePlan = (App.Internal.RecFields.lookOf(r)#passes)(world);
         match App.Internal.RecFields.lookOf(r)#postStack {
-            case None       => { plan = gamePlan, items = worldThenHud(layers#world, layers#hud), skeleton = skeleton }
+            case None       => { plan = gamePlan, items = worldThenHud(layers#world, layers#hud), skeleton = None }
             case Some(post) => App.Internal.RecFields.postStackFnOf(post)({ base = base, design = design, clear = App.Internal.RecFields.lookOf(r)#screenClear, world = world, layers = layers, plan = gamePlan, skeleton = skeleton })
         }
 
@@ -94,33 +97,33 @@ pub mod App.Internal.Paint {
         if (List.isEmpty(hud)) world else List.append(world, hud)
 
     /// 1 コマの Pass の計画と画面の絵。
-    /// skeleton = 次のコマへ持ち回す後がけの骨組み（後がけが無いコマは受け取った物のまま）。
-    pub type alias FramePlan = { plan = Render.PassPlan, items = List[Render.PlacedItem], skeleton = Option[PostStack.Skeleton] }
+    /// skeleton = 次のコマへ持ち回す後がけの骨組みとカメラ履歴（後がけが無いコマでリセット）。
+    pub type alias FramePlan = { plan = Render.PassPlan, items = List[Render.PlacedItem], skeleton = Option[PostCache] }
 
     /// 後がけ（withPostStack）へ渡す 1 コマ。base = View の ViewCtx の元・clear = 画面の地の色・
     /// layers = camera を掛けた View の絵と HUD の絵（sceneLayers）・plan = withPassPlan の計画。
     pub type alias PostInput[w] = {
         base = App.ViewCtx, design = Vec2.Vec2, clear = Color, world = w,
-        layers = { world = List[Render.PlacedItem], hud = List[Render.PlacedItem] }, plan = Render.PassPlan, skeleton = Option[PostStack.Skeleton]
+        layers = { world = List[Render.PlacedItem], hud = List[Render.PlacedItem] }, plan = Render.PassPlan, skeleton = Option[PostCache]
     }
 
     // App の通常の描画ループから直接呼ぶと、エフェクトを使わない Web 版にも Pass の構築処理が残る。
-    pub def applyPostStackParamsFor(stackOf: (Display.SizeClass, w) -> PostStack.Stack \ ef, paramsOf: w -> PostStack.PostParams \ ef, input: PostInput[w]): FramePlan \ ef =
-        applyStack(stackOf(input#base#display#sizeClass, input#world), paramsOf(input#world), postFrameOf(input))
+    pub def applyPostStack(stackOf: w -> PostStack.Stack \ ef, input: PostInput[w]): FramePlan \ ef =
+        applyStack(stackOf(input#world), postFrameOf(input))
 
     /// PostInput から world を除いた物（applyStack を World の型ごとに写さない）。
     type alias PostFrame = { base = App.ViewCtx, design = Vec2.Vec2, clear = Color,
-                             layers = { world = List[Render.PlacedItem], hud = List[Render.PlacedItem] }, plan = Render.PassPlan, skeleton = Option[PostStack.Skeleton] }
+                             layers = { world = List[Render.PlacedItem], hud = List[Render.PlacedItem] }, plan = Render.PassPlan, skeleton = Option[PostCache] }
 
     def postFrameOf(input: PostInput[w]): PostFrame =
         { base = input#base, design = input#design, clear = input#clear, layers = input#layers, plan = input#plan, skeleton = input#skeleton }
 
-    def applyStack(stack: PostStack.Stack, params: PostStack.PostParams, input: PostFrame): FramePlan =
+    def applyStack(stack: PostStack.Stack, input: PostFrame): FramePlan =
         let base = input#base;
         let layers = input#layers;
         let gamePlan = input#plan;
-        let built = PostStack.buildReusing(input#skeleton, base#display#sizeClass,
-            { size = input#design, clear = PostStack.fieldsOf(stack)#background |> Option.getWithDefault(input#clear), world = layers#world }, stack, params);
+        let built = PostStack.Internal.Passes.buildReusing(input#skeleton, base#display,
+            { size = input#design, clear = PostStack.fieldsOf(stack)#background |> Option.getWithDefault(input#clear), world = layers#world }, stack);
         let reserved = gamePlan#passes |> List.filter(p -> String.startsWith(prefix = PostStack.reservedPrefix(), p#name))
             |> List.map(p -> "[post] withPassPlan の Pass '${p#name}' が ps_ で始まる（ps_ は PostStack の Pass。名前を替える）");
         let lines = List.append(built#issues |> List.map(issue -> "[post] ${PostStack.issueText(issue)}"), reserved);
@@ -129,7 +132,7 @@ pub mod App.Internal.Paint {
             // 後がけを掛けない画面（View の絵 + HUD）は、名前が重なった時だけ組む。
             // WhyNot: let で先に組まない — 使うのはこの枝だけなのに、毎コマ world の長さの cons を作る。
             case Err(clashes) =>
-                warnClashesThen(base#warnOnce, clashes, { plan = gamePlan, items = worldThenHud(layers#world, layers#hud), skeleton = Some(built#skeleton) })
+                warnClashesThen(base#warnOnce, clashes, { plan = gamePlan, items = worldThenHud(layers#world, layers#hud), skeleton = None })
         };
         WarnSink.warnAllThen(base#warnOnce, lines, planned)
 
@@ -278,7 +281,7 @@ pub mod App.Internal.Paint {
     pub type alias TileCache =
         { gen = Int32, entries = Map[String, (Int32, String, GpuHandle.TileVao, Int32)], passTargets = Set[String],
           generated = Map[String, GeneratedSeen],
-          preload3d = (Option[GameEngine.StaticKey], Scene3d.PreloadProgress), autoPreload = App.Internal.AutoPreload.State, postSkeleton = Option[PostStack.Skeleton],
+          preload3d = (Option[GameEngine.StaticKey], Scene3d.PreloadProgress), autoPreload = App.Internal.AutoPreload.State, postSkeleton = Option[PostCache],
           specFacts = Render.Internal.SpecFacts.Carried }
 
     /// 作った絵 1 枚の前のコマの覚え。changedRun = key が前のコマと違った状態が続いたコマ数。
@@ -437,7 +440,7 @@ pub mod App.Internal.Paint {
 
     /// submitGpuItems の、面の Spec の答えを facts（App の 1 コマの表）から引く形。None は 1 回きりの呼び出し（Render の pub の関数がそれぞれの表で引く）。
     // WhyNot: None の代わりに SpecFacts.fresh() を渡さない — 純粋な表は closure の中へ畳まれて面ごとに空になりうる（Render.drawShaders の WhyNot）。
-    def submitGpuItemsWith(facts: Option[Render.Internal.SpecFacts.Table], warnOnce: WarnSink.WarnSink, items: List[Render.PlacedItem],
+    def submitGpuItemsWith(facts: Option[ShaderFacts], warnOnce: WarnSink.WarnSink, items: List[Render.PlacedItem],
                            tiles: List[GameEngine.TileMapRenderCmd], staticLayers: List[GameEngine.StaticLayerCmd]):
             Unit \ Platform.Rendering =
         let sceneCmds = Render.drawScenes3d(items);
@@ -459,7 +462,7 @@ pub mod App.Internal.Paint {
         Platform.Draw2d.renderCommands(sprites, tiles, polygons, staticLayers)
 
     /// 面の描画依頼（facts が None なら 1 回きりの Render.drawShaders）。
-    def drawShadersFrom(facts: Option[Render.Internal.SpecFacts.Table], programOf: ShaderDoc.Spec -> GpuHandle.ShaderProgram \ ef,
+    def drawShadersFrom(facts: Option[ShaderFacts], programOf: ShaderDoc.Spec -> GpuHandle.ShaderProgram \ ef,
                         items: List[Render.PlacedItem]): List[DrawCmd.SurfaceRenderCmd] \ ef =
         match facts {
             case Some(t) => Render.Internal.SpecFacts.drawShadersWith(t, programOf, items)
@@ -472,7 +475,7 @@ pub mod App.Internal.Paint {
 
     /// 面か 3D の場面のある画面で、面か場面の後ろに同じ z の描き物を並べた z・面と場面を同じ z に並べた z と、
     /// 値の渡されていない Param を知らせてから shaderCmds を返す（面も場面も無ければ見ない）。
-    def noteSurfaceZ(note: WarnSink.WarnSink, facts: Option[Render.Internal.SpecFacts.Table], items: List[Render.PlacedItem], sceneCmds: List[d], shaderCmds: List[c]): List[c] =
+    def noteSurfaceZ(note: WarnSink.WarnSink, facts: Option[ShaderFacts], items: List[Render.PlacedItem], sceneCmds: List[d], shaderCmds: List[c]): List[c] =
         if (List.isEmpty(shaderCmds) and List.isEmpty(sceneCmds)) shaderCmds
         else
             let lines = Render.surfaceZShared(items) |> List.map(z ->
@@ -481,7 +484,7 @@ pub mod App.Internal.Paint {
             if (List.isEmpty(shaderCmds)) zNoted else noteMissingParams(note, facts, items, zNoted)
 
     /// 面の Spec の Param のうち値の渡されていない物を知らせてから shaderCmds を返す（その値は 0 で描く）。
-    def noteMissingParams(note: WarnSink.WarnSink, facts: Option[Render.Internal.SpecFacts.Table], items: List[Render.PlacedItem], shaderCmds: List[c]): List[c] =
+    def noteMissingParams(note: WarnSink.WarnSink, facts: Option[ShaderFacts], items: List[Render.PlacedItem], shaderCmds: List[c]): List[c] =
         let missing = match facts {
             case Some(t) => Render.Internal.SpecFacts.missingParamsWith(t, items)
             case None    => Render.missingShaderParams(items)
@@ -493,7 +496,7 @@ pub mod App.Internal.Paint {
         noteWorld3dOnSurface(note, facts, items, WarnSink.warnAllThen(note, lines, shaderCmds))
 
     /// World / Normal を読む Spec が 2D の面に置かれていることを知らせてから shaderCmds を返す（その値は 0 で描く）。
-    def noteWorld3dOnSurface(note: WarnSink.WarnSink, facts: Option[Render.Internal.SpecFacts.Table], items: List[Render.PlacedItem], shaderCmds: List[c]): List[c] =
+    def noteWorld3dOnSurface(note: WarnSink.WarnSink, facts: Option[ShaderFacts], items: List[Render.PlacedItem], shaderCmds: List[c]): List[c] =
         let readers = match facts {
             case Some(t) => Render.Internal.SpecFacts.world3dReadersWith(t, items)
             case None    => Render.shadersReadingWorld3d(items)
@@ -537,8 +540,8 @@ pub mod App.Internal.Paint {
     /// facts = このコマの面の Spec の答えの表（resolvePassReads と全部の submitGpuItems で分け合い、最後に TileCache#specFacts へ渡す）。
     /// （欄を足してよいのは App.Internal の型で api-digest に載らないから。字で組むのは buildPainted とテスト 1 か所だけ）
     pub type alias Built = { items = List[Render.PlacedItem], plan = Render.PassPlan, letterbox = Option[List[Render.PlacedItem]],
-                             tiles = List[TileLayerSpec], retained = Bool, postSkeleton = Option[PostStack.Skeleton],
-                             facts = Render.Internal.SpecFacts.Table }
+                             tiles = List[TileLayerSpec], retained = Bool, postSkeleton = Option[PostCache],
+                             facts = ShaderFacts }
 
     /// 組み立てた 1 コマが名前で引く絵とフォント（画面・Pass の中・余りの絵・タイル層のアトラス）。3D の場面の中は数えない。
     pub def assetNamesOf(built: Built): Set[String] =
@@ -706,7 +709,7 @@ pub mod App.Internal.Paint {
     /// レンダーターゲットの列を本編より先に描く（宣言順・resolvePassReads を通した後の計画）。ターゲットの中は
     /// design 座標そのままで、Shader 面と 3D の場面も本編と同じ道（submitGpuItems）で描く。
     /// テクセル寸法は RenderTarget.texelSizeOf（名前の作り方と、描き手の画素の倍率 Target.pixelScale）。
-    def renderPasses(warnOnce: WarnSink.WarnSink, facts: Option[Render.Internal.SpecFacts.Table], design: Vec2.Vec2, plan: Render.PassPlan):
+    def renderPasses(warnOnce: WarnSink.WarnSink, facts: Option[ShaderFacts], design: Vec2.Vec2, plan: Render.PassPlan):
             Unit \ (Platform.Rendering + RenderTarget.Target) =
         let pixelScale = RenderTarget.Target.pixelScale();
         List.forEach(p -> {
@@ -730,7 +733,7 @@ pub mod App.Internal.Paint {
     /// （Platform.Draw2d.fillLetterbox）。
     // WhyNot: テクセルを design の大きさにしない — 余りは窓いっぱいに広げてぼかして見せる所で、小さく描いて 2 つの画素の間をなめらかにつないで広げる方が
     //   ぼけが強く、ぼかしの shader を塗る画素も 1/16 で済む。
-    def drawLetterbox(warnOnce: WarnSink.WarnSink, facts: Option[Render.Internal.SpecFacts.Table], design: Vec2.Vec2, items: List[Render.PlacedItem]):
+    def drawLetterbox(warnOnce: WarnSink.WarnSink, facts: Option[ShaderFacts], design: Vec2.Vec2, items: List[Render.PlacedItem]):
             Unit \ (Platform.Rendering + RenderTarget.Target) =
         let size = n -> Int32.max(1, Float64.tryToInt32(Float64.round(n)) |> Option.getWithDefault(1));
         RenderTarget.Target.beginTarget({ name = letterboxTarget(), width = size(design#x / 4.0), height = size(design#y / 4.0),

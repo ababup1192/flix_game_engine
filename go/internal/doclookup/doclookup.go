@@ -187,13 +187,13 @@ var firstSteps = map[string][]struct{ name, task string }{
 		{"make", "初期状態を渡す"},
 		{"addSystem", "入力と状態から次の状態を作る"},
 		{"withView", "表示する物を返す"},
-		{"withPostStackParams", "固定の PostStack と毎フレームの値を渡す。Pass は自動で再利用"},
+		{"withPostStack", "後がけの設定を返す。描画パスは自動で再利用"},
 		{"launch", "ゲームを起動する"},
 	},
 	"PostStack": {
 		{"preset", "読み込み時に仕上げを選ぶ"},
-		{"noParams", "毎フレームの値を App.withPostStackParams に渡す"},
-		{"withParamsExposure", "露出だけを動かす"},
+		{"withBloom", "ブルームの強さなどを設定する"},
+		{"withExposure", "露出だけを動かす"},
 	},
 }
 
@@ -328,8 +328,26 @@ func sceneUpdateHint(secs []apidigest.Section, name string) string {
 
 func migrationHint(mod, name string) (target, hint string) {
 	switch mod {
+	case "App":
+		if name == "withPostStackParams" || name == "withPostStackParamsFor" {
+			return "withPostStack", "App.withPostStack(w -> stack) です。毎フレーム変わる値も同じ Stack に設定します。"
+		}
 	case "PostStack":
 		switch name {
+		case "noParams", "PostParams":
+			return "preset", "PostStack.preset などで作った Stack です。別のパラメータは不要です。"
+		case "withParamsTime":
+			return "withTime", "PostStack.withTime(time, stack) です。"
+		case "withParamsExposure":
+			return "withExposure", "PostStack.withExposure(stops, stack) です。"
+		case "withParamsBloomStrength":
+			return "withBloom", "PostStack.withBloom(Some({ strength = value | bloom }), stack) です。"
+		case "withParamsVignetteStrength":
+			return "withVignette", "PostStack.withVignette(Some({ strength = value | vignette }), stack) です。"
+		case "withParamsFocusDistance", "withParamsFStop":
+			return "withDepthOfField", "PostStack.withDepthOfField です。ピントと絞りは Physical の focusDistance と fStop で設定します。"
+		case "withParamsFloat", "withParamsFloats":
+			return "withCustomParams", "PostStack.withCustomParams(values, stack) です。値は Map[String, Float64] で渡します。"
 		case "isFxaa":
 			name = "fxaa"
 		case "exposureOf", "viewTransformOf", "bloomOf", "colorGradeOf", "vignetteOf",

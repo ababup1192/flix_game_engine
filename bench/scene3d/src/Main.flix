@@ -135,9 +135,8 @@ mod SceneBench {
     }
 
     /// 後がけの手本: View は場面を返すだけで、トーンマップ・ブルーム・ビネット・FXAA の Pass は PostStack が組む。
-    /// Stack は読み込みで 1 回作った物をそのまま返し、毎コマ動かす時刻だけを PostParams で渡す（手順は組み直さない）。
     pub def withPost(post: Option[PostStack.Stack], app0: App.App[World, IO]): App.App[World, IO] = match post {
-        case Some(s) => app0 |> App.withPostStackParams(_ -> checked_ecast(s), w -> checked_ecast(PostStack.noParams() |> PostStack.withParamsTime(w#now)))
+        case Some(s) => app0 |> App.withPostStack(w -> checked_ecast(s |> PostStack.withTime(w#now)))
         case None    => app0
     }
 

@@ -1086,18 +1086,19 @@ let hole = Ray3d.pickNearest(ray, 50.0, targets) |> Option.map(match (_, hit) ->
 
 ## TAA とカメラモーションブラー
 
-`PostStack.withTemporal` に前回のカメラと描画先の実寸を渡す。既定は両方オフ。
-全画面を覆う `Resolution.Native` の 3D 場面 1 枚を world に置き、HUD は後から合成する。
-複数の場面、部分表示、クリップ、2D との混在では適用しない。
+`PostStack.withTemporal(PostStack.temporal())` で TAA を有効にする。指定しないと TAA もモーションブラーもオフ。
+全画面を覆う `Resolution.Native` の 3D シーン 1 枚を world に置き、HUD は後から合成する。
+複数のシーン、部分表示、クリップ、2D との混在では適用しない。
 
 ```flix
-let stack = PostStack.preset(PostStack.Preset.Neutral)
-    |> PostStack.withTemporal({ frame = frameIndex, previous = lastCamera, pixels = renderSize,
-                                historyWeight = 0.72, shutter = 0.38, protectNear = 0.0 });
-PostStack.build({ size = design, clear = Color.rgb(0.0, 0.0, 0.0), world = Render.scene3d(Vec2.zero(), scene) :: Nil }, stack)
+app |> App.withPostStack(_ ->
+    PostStack.preset(PostStack.Preset.Neutral)
+        |> PostStack.withTemporal({ historyWeight = 0.72, shutter = 0.38 | PostStack.temporal() }))
 ```
 
-- `frame` は描画ごとに進める 0 始まりの連番。`previous` は前に描いたジッター適用前のカメラ。初回、カメラカット、リサイズ、効果の切り替え、描画の中断後は `None` にして履歴と速度をリセットする。`pixels` は実際のカラーターゲットの幅と高さ。0 以下は無効。
+- 通常は `TemporalFrame.Auto` のままでよい。App が描画ごとにカメラと描画サイズを記録する。初回、サイズ変更、TAA やブラーのオン・オフ、対象のシーンが途切れた後は履歴を使わない。
+- カメラのカットや分割収録では `{ frame = PostStack.TemporalFrame.Index(i) | PostStack.temporal() }` を渡す。カット先頭を 0 とし、連番が途切れたときも履歴をリセットする。Auto でのカメラの瞬間移動は自動検出しない。
+- 独自の描画ループで `PostStack.build` を直接呼ぶ場合は `frame = PostStack.TemporalFrame.External({ frame = i, previous = lastCamera, pixels = renderSize })` に従来の 3 項目を移す。`previous` はジッター適用前のカメラで、カット時は `None`。描画先の寸法は画素単位で指定する。
 - `historyWeight` は履歴の最大比率（0〜0.98）。0 でジッターと TAA を切る。色と深度を同じ 4 点パターンでずらして描き、前の画面へ再投影し、履歴を現在の中心と上下左右の色の範囲に収める。画面外・カメラの後ろ・無効な履歴には現在の色を使う。FXAA は独立した設定で、重ねたくなければ `withFxaa(false)`。
 - `shutter` はフレーム間隔に対する露光時間の比（0〜1）。0 でブラーを切る。ジッターを除いた移動方向に 5 点を読み、深度差が大きいサンプルは中心色に戻す。履歴にはブラー前の色を使う。
 - `protectNear` は追走カメラの自車など、手前の履歴とブラーを抑える距離。0 で保護なし。単位は場面の長さ。遠くの動く物体、半透明、反射の速度はカメラの再投影と一致しないので、残像が目立つ場合は履歴比率を下げる。この方式では物体ごとのモーションベクトルを作らない。
@@ -1137,8 +1138,8 @@ let post = PostStack.preset(PostStack.Preset.DuskOutdoor)
     |> PostStack.withDistortion(Some({ mask = PostStack.DistortionMask.BottomBand({ top = 0.5, soft = 0.3 }) | PostStack.distortion() }));
 
 // App の組み立て時
-app |> App.withPostStackParams(Resources.read((res, _) -> res#post),
-    Resources.read((_, w) -> PostStack.noParams() |> PostStack.withParamsTime(Clock.nowOf(w#playClock))))
+app |> App.withPostStack(Resources.read((res, w) ->
+    res#post |> PostStack.withTime(Clock.nowOf(w#playClock))))
 ```
 
 - `strength` = ずらす最大の量（design の px・x と y 別）・`noiseSize` = ノイズの粒（design の px・縦横比を直した丸い粒）・
@@ -1169,8 +1170,8 @@ let post = PostStack.preset(PostStack.Preset.NightOutdoor)
                                       | PostStack.heightFog() }));
 
 // App の組み立て時
-app |> App.withPostStackParams(Resources.read((res, _) -> res#post),
-    Resources.read((_, w) -> PostStack.noParams() |> PostStack.withParamsTime(Clock.nowOf(w#playClock))))
+app |> App.withPostStack(Resources.read((res, w) ->
+    res#post |> PostStack.withTime(Clock.nowOf(w#playClock))))
 ```
 
 効果の値は既定値の関数から欄を書き替えて作る（`PostStack.bloom()`・`vignette()`・`colorGrade()`・`distortion()`・`heightFog()`・`fogNoise()`。
@@ -1221,7 +1222,7 @@ let post = PostStack.preset(PostStack.Preset.NightOutdoor)
     |> PostStack.withAmbientOcclusion(Some({ radius = 0.5, intensity = 2.0 | PostStack.ambientOcclusion() }));
 
 // App の組み立て時
-app |> App.withPostStackParams(Resources.read((res, _) -> res#post), _ -> PostStack.noParams())
+app |> App.withPostStack(Resources.read((res, _) -> res#post))
 ```
 
 post.json なら `"ambientOcclusion": { "radius": 0.5 }`（null で外す）。値は `ScreenEffects3d.AmbientOcclusion`（PostStack.AmbientOcclusion は同じ型）:
@@ -1284,7 +1285,7 @@ let post = PostStack.preset(PostStack.Preset.Neutral)
     |> PostStack.withCrt(Some({ compositeBlur = 1.5, scanlines = 0.3, chromaBleed = 1.5 | PostStack.crt() }));
 
 // App の組み立て時
-app |> App.withPostStackParams(Resources.read((res, _) -> res#post), _ -> PostStack.noParams())
+app |> App.withPostStack(Resources.read((res, _) -> res#post))
 ```
 
 - `compositeBlur` = 横だけのぼかしの半径（design の px。1〜2 でコンポジットの帯域の狭さ。縦はにじませない）。横の 5 点（重み 1・4・6・4・1）を Linear で読む

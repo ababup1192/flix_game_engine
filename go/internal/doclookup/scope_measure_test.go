@@ -29,7 +29,7 @@ var measureQs = []measureQ{
 	{2, "P", "中心 四角 置く", "RawDraw.boxAt"},
 	{3, "P", "傾ける 1周", "Render.turned"},
 	{4, "P", "効果音 時計 時刻表", "Timeline.soundsOnClock"},
-	{5, "P", "後がけ ブルーム 毎コマ", "App.withPostStackParams"},
+	{5, "P", "後がけ ブルーム 毎コマ", "App.withPostStack"},
 	{6, "P", "light", "Render.lightAt"},
 	{7, "P", "y ソート", "Depth.orderAt"},
 	{8, "P", "手前 クリック 当たり", "SortingLayer.pickFrom"},

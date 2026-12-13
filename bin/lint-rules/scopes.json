@@ -49,8 +49,7 @@
     "Polygon": "RawDraw / Render.gradPolygon",
     "Arc": "RawDraw",
     "Text": "Render.text / TextDraw",
-    "TileLayer": "TileScene",
-    "App.withPostStack": "App.withPostStackParams"
+    "TileLayer": "TileScene"
   },
   "plannedOrigin": {
     "talk": {

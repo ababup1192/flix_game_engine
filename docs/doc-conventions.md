@@ -282,13 +282,13 @@ flix_ge_dungeon の assets/ がこの規約の実例になっている:
 ```flix
 // 読み込みで 1 回読んで World（か Resources）に持ち、View の側で渡す
 let post = PostStack.loadOr(PostStack.preset(PostStack.Preset.NightOutdoor), "assets/game.post.json");
-app |> App.withPostStackParams(w -> w#post, w -> PostStack.noParams())
+app |> App.withPostStack(w -> w#post)
 ```
 
 - 効果の欄（`bloom`・`vignette`・`colorGrade`）は欄ごとに出発点へ混ぜる。`null` はその効果を外す
 - `kind` を持つ欄（`viewTransform`・`depthOfField`）は、`kind` が出発点と同じ時だけ欄ごとに混ぜ、違えば丸ごと替える
 - 読めない・壊れている時は 1 行知らせて fallback で続ける（ファイルが無いのは正常で黙る。[error-handling.md](error-handling.md) の「既定値で続ける」）
-- 毎コマ動かす値（時刻・ピントの距離）は Doc に置かず、View で `PostStack.withTime` などを重ねる
+- 毎コマ動かす値（時刻・ピントの距離）は Doc に置かず、`App.withPostStack` の中で `PostStack.withTime` などを重ねる
 
 ## 文書（.md）と .flix のコメントの中で名前・パスを書く記法（doc-refs が読む）
 

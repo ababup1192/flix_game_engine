@@ -661,10 +661,10 @@ pub mod LwjglLayer {
             RenderPaint.paintFrame(gl, paint, fbW, fbH, RenderPaint.lastFrame(paint));
             framebufferImage(fbW, fbH)
         };
-        handleGlfwWindow(ws, beforePoll, () -> presentScreen(ws#present), capture, f)
+        handleGlfwWindow(ws, None, beforePoll, () -> presentScreen(ws#present), capture, f)
 
     /// Platform.Window を GLFW の窓で受ける。beforePoll は入力の直前に呼び、初回だけ true を渡す。
-    def handleGlfwWindow(ws: GlfwWindow[r], beforePoll: Bool -> Unit \ IO, present: Unit -> Unit \ IO, capture: Unit -> BufferedImage \ IO, f: Unit -> a \ ef): a \ (ef - Platform.Window) + IO =
+    def handleGlfwWindow(ws: GlfwWindow[r], offscreen: Option[(Int32, Int32)], beforePoll: Bool -> Unit \ IO, present: Unit -> Unit \ IO, capture: Unit -> BufferedImage \ IO, f: Unit -> a \ ef): a \ (ef - Platform.Window) + IO =
         let window = ws#window;
         let config = ws#config;
         run f() with handler Platform.Window {
@@ -681,7 +681,14 @@ pub mod LwjglLayer {
                 k()
             }
             def getViewportRect(k) = k({ position = Vec2.zero(), size = ws#design })
-            def getDisplay(k) = k(LwjglInput.displayOf(window, ws#design))
+            def getDisplay(k) = k(match offscreen {
+                case None => LwjglInput.displayOf(window, ws#design)
+                // WhyNot: WebGPU の非表示出力はウィンドウの Retina 倍率と独立したテクスチャに描く。
+                case Some((w,h)) =>
+                    let size = Vec2.v2(Int32.toFloat64(w), Int32.toFloat64(h));
+                    let scale = Float64.min(size#x / ws#design#x, size#y / ws#design#y);
+                    { size = size, designScale = scale | Display.desktop(ws#design) }
+            })
             def presentFrame(k) = {
                 present();
                 k(())

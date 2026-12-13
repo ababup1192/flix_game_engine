@@ -250,16 +250,9 @@ pub mod App {
     /// 掛けるのは View（と視差レイヤ）が返す絵の全部で、HUD（withHudView）とデバッグの重ねには掛けない — 掛けたくない UI は HUD に置く。
     /// withTileLayers・withStaticLayer の層は描き手が画面へ直に描き、後がけの面（全画面・不透明・z 0）より奥の層は隠れ、手前の層は後がけ無しで出る（後がけを掛けるなら View の絵にする）。
     /// Pass は withPassPlan の計画の後ろに足される（名前は ps_ で始まる）。View が描かない所の色は PostStack.withBackground（既定は project.json の clearColor）。
-    /// f が毎コマ新しい Stack を作ると、手順（Pass の並びと Spec）も毎コマ組み直す。毎コマ動かす数がある時は withPostStackParams を使う。
+    /// ピントや露出などの数値は毎フレーム変えてよい。描画パスとシェーダーの定数が同じなら、設定を作り直しても再利用する。
     pub def withPostStack(f: w -> PostStack.Stack \ ef, app: App[w, ef]): App[w, ef] =
-        withPostStackParams(f, _ -> PostStack.noParams(), app)
-
-    /// ポストエフェクトの標準設定。stackOf は読み込み時に作った Stack を返し、paramsOf は毎フレーム変わる値だけを渡す。
-    pub def withPostStackParams(stackOf: w -> PostStack.Stack \ ef, paramsOf: w -> PostStack.PostParams \ ef, app: App[w, ef]): App[w, ef] =
-        withPostStackParamsFor((_, w) -> stackOf(w), paramsOf, app)
-    /// withPostStackParams の Display.SizeClass 受け取り版（各 SizeClass の Stack 参照はゲーム側で事前構築して持ち回す）。
-    pub def withPostStackParamsFor(stackOf: (Display.SizeClass, w) -> PostStack.Stack \ ef, paramsOf: w -> PostStack.PostParams \ ef, app: App[w, ef]): App[w, ef] =
-        App.App(App.Internal.RecFields.mapLook(g -> { postStack = Some(App.Internal.RecFields.PostStackFn.PostStackFn(input -> App.Internal.Paint.applyPostStackParamsFor(stackOf, paramsOf, input))) | g }, rec(app)))
+        App.App(App.Internal.RecFields.mapLook(g -> { postStack = Some(App.Internal.RecFields.PostStackFn.PostStackFn(input -> App.Internal.Paint.applyPostStack(f, input))) | g }, rec(app)))
 
     /// 画面の地の色（後がけの場面の Pass を消す色の既定）。実機は起動で project.json の clearColor を入れる。描き出しは ProjectLoader の clearColor を渡す。
     pub def withScreenClear(c: Color, app: App[w, ef]): App[w, ef] = App.App(App.Internal.RecFields.mapLook(g -> { screenClear = c | g }, rec(app)))

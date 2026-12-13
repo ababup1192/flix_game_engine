@@ -176,10 +176,6 @@
   `pub def withPassPlan(f: w -> Render.PassPlan \ ef, app: App[w, ef]): App[w, ef]`
 - 画面全体の後がけ（PostStack: 奥行きのぼかし・ブルーム・色の仕上げ・ビネット・露出・トーンマップ・FXAA）を繋ぐ。
   `pub def withPostStack(f: w -> PostStack.Stack \ ef, app: App[w, ef]): App[w, ef]`
-- ポストエフェクトの標準設定。stackOf は読み込み時に作った Stack を返し、paramsOf は毎フレーム変わる値だけを渡す。
-  `pub def withPostStackParams(stackOf: w -> PostStack.Stack \ ef, paramsOf: w -> PostStack.PostParams \ ef, app: App[w, ef]): App[w, ef]`
-- withPostStackParams の Display.SizeClass 受け取り版（各 SizeClass の Stack 参照はゲーム側で事前構築して持ち回す）。
-  `pub def withPostStackParamsFor(stackOf: (Display.SizeClass, w) -> PostStack.Stack \ ef, paramsOf: w -> PostStack.PostParams \ ef, app: App[w, ef]): App[w, ef]`
 - 画面の地の色（後がけの場面の Pass を消す色の既定）。実機は起動で project.json の clearColor を入れる。描き出しは ProjectLoader の clearColor を渡す。
   `pub def withScreenClear(c: Color, app: App[w, ef]): App[w, ef]`
 - 既定フォント以外に使うフォントの名前を宣言する（project.json の fonts[].name と同じ字）。
@@ -2173,8 +2169,12 @@
   `pub def heightFog(): HeightFog`
 - 後がけの値の束（Godot の Environment・Unity の Volume のように、効果ごとの欄を持つ値 1 つ）。
   `pub type alias Stack = StackData`
-- カメラの再投影。previous はジッター前の前フレームのカメラ（初回・カット・リサイズ時は None）。
-  `pub type alias Temporal = { previous = Option[Camera3d.Camera3d], frame = Int32, pixels = Vec2.Vec2, historyWeight = Float64, shutter = Float64, protectNear = Float64 }`
+- Auto は App が描画ごとに進める。Index はカット内の連番（0 でリセット）。External は独自の描画先で build を使う場合。
+  `pub enum TemporalFrame { case Auto case Index(Int32) case External({ previous = Option[Camera3d.Camera3d], frame = Int32, pixels = Vec2.Vec2 }) }`
+- historyWeight は TAA の履歴比率、shutter は露光時間 / フレーム間隔。protectNear より手前は履歴とブラーを切る。
+  `pub type alias Temporal = { frame = TemporalFrame, historyWeight = Float64, shutter = Float64, protectNear = Float64 }`
+- TAA を有効にし、履歴と描画サイズを App に任せる。ブラーも使うときは shutter を設定する。
+  `pub def temporal(): Temporal`
 - Stack の設定。time は秒。設定の変更は Stack に with* を適用する。
   `pub type alias Fields = { temporal = Option[Temporal], exposure = Float64, viewTransform = ViewTransform, bloom = Option[Bloom], colorGrade = Option[ColorGrade], vignette = Option[Vignette], depthOfField = Option[DepthOfField], fxaa = Bool, custom = List[CustomPass], quality = Quality, msaa = Msaa, debugView = DebugView, background = Option[Color], distortion = Option[Distortion], time = Float64, heightFog = Option[HeightFog], crt = Option[Crt], ambientOcclusion = Option[AmbientOcclusion], customParams = Map[String, Float64] }`
 - 全画面の Native 3D 場面 1 枚に TAA とカメラモーションブラーを指定する。各強度 0 で個別に無効。
@@ -2226,32 +2226,8 @@
   `pub type alias BuildInput = { size = Vec2.Vec2, clear = Color, world = List[Render.PlacedItem] }`
 - 先に描く Pass の計画・world の代わりに画面へ置く面 1 枚・組み方の問題。
   `pub def build(input: BuildInput, s: Stack): { plan = Render.PassPlan, present = Render.PlacedItem, issues = List[Issue] }`
-- `pub type alias PostParams = ParamsData`
-- 何も上書きしない束（Stack の値のまま）。
-  `pub def noParams(): PostParams`
-- 時間で動く後がけ（歪みと霧のむら）の時刻（Stack の withTime と同じ）。
-  `pub def withParamsTime(t: Clock.Time[c], p: PostParams): PostParams`
-- 露出（stop の数。Stack の withExposure と同じ）。
-  `pub def withParamsExposure(stops: Float64, p: PostParams): PostParams`
-- ブルームの強さ（Stack にブルームがある時だけ効く）。
-  `pub def withParamsBloomStrength(s: Float64, p: PostParams): PostParams`
-- ビネットの強さ（Stack にビネットがある時だけ効く）。
-  `pub def withParamsVignetteStrength(s: Float64, p: PostParams): PostParams`
-- ピントの奥行き（Stack の奥行きのぼかしがある時だけ効く。Physical は m・DepthBand は場面の長さ）。
-  `pub def withParamsFocusDistance(d: Float64, p: PostParams): PostParams`
-- Physical の F 値（0 以下にするとぼかさない）。
-  `pub def withParamsFStop(n: Float64, p: PostParams): PostParams`
-- 自分の CustomPass が ShaderDoc.Field.Param で読む任意の浮動小数パラメータを 1 つ差し込む。
-  `pub def withParamsFloat(name: String, value: Float64, p: PostParams): PostParams`
-- 自分の CustomPass が ShaderDoc.Field.Param で読む任意の浮動小数パラメータをまとめて差し込む（同名は m が優先）。
-  `pub def withParamsFloats(m: Map[String, Float64], p: PostParams): PostParams`
-- `pub type alias Skeleton = SkeletonData`
-- 組んだ答え + 次のコマへ持ち回す骨組み。
-  `pub type alias Reused = { plan = Render.PassPlan, present = Render.PlacedItem, issues = List[Issue], skeleton = Skeleton }`
-- build の、前のコマの骨組み prev を使い回す形（App.withPostStack と withPostStackParams の道）。
-  `pub def buildReusing(prev: Option[Skeleton], sizeClass: Display.SizeClass, input: BuildInput, stack: Stack, params: PostParams): Reused`
-- a と b が同じ骨組みの面を持つか（次のコマが組み直さず使い回したか。テストと診断の口）。
-  `pub def isSameSkeleton(a: Skeleton, b: Skeleton): Bool`
+- カスタムパスの ShaderDoc.Field.Param に渡す値。後の指定を優先し、ps_ で始まる名前は予約する。
+  `pub def withCustomParams(values: Map[String, Float64], s: Stack): Stack`
 - Auto を画面の区分で決めた Stack（スマホは Low・ほかは Medium）。App.withPostStack は描く前にこれを通す。
   `pub def resolveQuality(sizeClass: Display.SizeClass, s: Stack): Stack`
 - 問題 1 件の知らせの字。

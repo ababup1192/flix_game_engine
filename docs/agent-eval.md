@@ -100,7 +100,7 @@ others や read にいくつ並べても点にならない（依頼主の決定�
 | turn-item-fraction・rotate-vertices-turns | `Render.turned`・`Render.rotated`（1 周 = 1.0） | `Rot2.fromRadians`・`Vec2.rotated`（ラジアン） |
 | px-sprite-draw | `PxSprite.draw`・`drawQuad` | 旧い Drawable の `Sprite` |
 | clock-sounds-on-clock | `Timeline.soundsOnClock` | `soundsBetween`・`soundsSince`（消えた名前。lint の clock-old-sounds） |
-| poststack-2d-flicker | `App.withPostStackParams` | 毎コマ Stack を返す `withPostStack` |
+| poststack-2d-flicker | `App.withPostStack` と `PostStack.withBloom` | 廃止したパラメータ専用 API |
 | headless-gif-full | `HeadlessRender.renderGifFull` | `SoftRaster` を直に呼ぶ |
 | num-trig-circle | `Num.sin`・`Num.cos`・`Num.tau` | `PortableMath.*` |
 | mixed-fish-coral-3d | 動く群れは `MultiMesh3d.build`・動かない物は `Scene3d.staticGroup` | 片方に寄せる |

@@ -621,5 +621,6 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
         let ps = ws#present;
         let beforePoll = _ -> if (Option.nonEmpty(ps#thread#pool)) () else Option.forEach(s ->
             beforeInput(ps#acquisition, System.nanoTime(), () -> acquireScreen(s)), ps#opened#surface);
-        handleGlfwWindow(ws, beforePoll, () -> presentIfPainted(ps), () -> frameImage(ps), f)
+        let offscreen = if (Option.isEmpty(ps#opened#surface)) Some(Array.get(0, ps#size)) else None;
+        handleGlfwWindow(ws, offscreen, beforePoll, () -> presentIfPainted(ps), () -> frameImage(ps), f)
 }

@@ -42,7 +42,7 @@ mod TestPostStack {
         Assert.assertEq(expected = "ps_scene" :: Nil, passNames(neutral()))
 
     def temporal(weight: Float64, shutter: Float64, previous: Option[Camera3d.Camera3d]): PostStack.Stack =
-        PostStack.withTemporal({ frame = 1, previous = previous, pixels = size(), historyWeight = weight,
+        PostStack.withTemporal({ frame = PostStack.TemporalFrame.External({frame = 1, previous = previous, pixels = size()}), historyWeight = weight,
                                  shutter = shutter, protectNear = 0.0 }, neutral())
 
     def temporalItems(stack: PostStack.Stack, name: String): List[Render.PlacedItem] =
