@@ -658,12 +658,14 @@ pub mod Render3d.WebGpuRenderer {
         let {screen = screen | _} = storesOf(r);
         let (keyA, keyB) = placed#key;
         let boardsId = Render3d.WebGpuShadowBoards.idOf(WebGpuStatic.keyOfCarried(carried), placed#key);
-        let staged = stageScene(r, host, target, inputs, plan, uses, carried, boardsId);
+        let scene = plan#cmd#scene;
+        let variant = passVariantOf(scene);
+        let inView = if (List.isEmpty(carried) or variant#psx) carried
+                     else List.map(WebGpuStatic.forView(plan#frustum), carried);
+        let staged = stageScene(r, host, target, inputs, plan, uses, inView, boardsId);
         let {instances = instances | _} = frameStateOf(r);
         Render3d.WebGpuRenderer.Simulations.encodeCopies(r, host#encoder(), Array.get(0, instances), staged#instanceBase, staged#reserved);
         encodeShadows(r, host, staged, carried, boardsId);
-        let scene = plan#cmd#scene;
-        let variant = passVariantOf(scene);
         let aoView = if (variant#ambientOcclusion) Some(Render3d.WebGpuRenderer.Group0.encodeScreenMask(r, host, target, { key = placed#key, rect = placed#rect }, scene)) else None;
         let sceneGroup = sceneGroupOf(r, target, List.map(st -> st#pass, staged#shadows), staged#environment, variant, aoView, staged#baked);
         Scene3d.Backend.skyWarning(scene) |> Option.forEach(line -> Render3d.ScenePlan.warnOnce(planner, "@sky+background", line));
@@ -673,7 +675,8 @@ pub mod Render3d.WebGpuRenderer {
             Render3d.WebGpuScreenPasses.encodeShow(screen, host, placedKey, (rect#x, rect#y, rect#width, rect#height), (target#width, target#height),
                                           target#color.defaultView(), target#format, scene)
         else {
-            let visible = Render3d.ScenePlan.StaticPlacement.visible(planner#placement, scene, carried);
+            let visible = Render3d.ScenePlan.StaticPlacement.visible(planner#placement, scene, inView)
+                |> List.filter(c -> Set.size(c#skipped) < Render3d.SceneList.firstBillboardRowOf(c#rows#list));
             encodePasses(r, host, target, staged, { carried = visible, targetKey = "${keyA}:${keyB}", scene = scene, frustum = plan#frustum, variant = variant, sceneGroup = sceneGroup });
             noteDrawnColor(r, "${keyA}:${keyB}", target, placed#source)
         }
@@ -856,8 +859,14 @@ pub mod Render3d.WebGpuRenderer {
         shadows |> List.forEach(p -> discard countRowsOf(counts, p#list));
         shadows |> List.forEach(_ -> carried |> List.forEach(c -> WebGpuStatic.addRowCounts(counts, c#shadowCounts)));
         let (callsBefore, meshBefore) = Render3d.Counts.drawCallsSoFar(counts);
-        carried |> List.forEach(c -> WebGpuStatic.addRowCounts(counts, c#litCounts));
-        let drawn = passes |> List.sumWith(match (_, list) -> countRowsOf(counts, list)) + List.sumWith(c -> c#litCounts#drawn + c#rows#combinedAway, carried);
+        let staticDraws = carried |> List.sumWith(c -> {
+            let n = if (Set.isEmpty(c#skipped)) {
+                WebGpuStatic.addRowCounts(counts, c#litCounts);
+                c#litCounts#drawn
+            } else Render3d.WebGpuRows.countVisibleRows(counts, c#rows#list, c#skipped);
+            if (n == 0) 0 else n + c#rows#combinedAway
+        });
+        let drawn = passes |> List.sumWith(match (_, list) -> countRowsOf(counts, list)) + staticDraws;
         let placed = StaticRows.placedCountOf(scene, List.map(c -> c#rows, carried));
         countInstances(counts, placed + StaticRows.multiMeshCountOf(scene), drawn);
         StaticRows.countKinds(counts, scene);

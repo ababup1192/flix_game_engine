@@ -33,6 +33,7 @@ mod Render3d.WebGpuStatic {
     /// textureHandles = 行が読む材質の絵の表の番号（作った時に 1 回集める）・serial = 置いた時の通し番号（影の地図の控えの鍵）・
     /// textureReads = textureRows の行が読む絵の (名前, 使い方)（作った時に 1 回集める・WebGpuMaterials.textureReadsAt）。
     pub type alias Carried = {
+        boxes = List[(Int32, Mesh3d.Bounds)], skipped = Set[Int32],
         rows = CarriedRows, programs = Vector[Option[WebGpuMaterials.Program]], instances = Buffer, values = Buffer, textureRows = Vector[Int32],
         textureReads = Vector[(String, Texture3d.TextureUse)],
         bundles = Ref[Map[String, Bundle], Static], litCounts = RowCounts, shadowCounts = RowCounts, textureHandles = Set[Int32], serial = Int64
@@ -53,7 +54,7 @@ mod Render3d.WebGpuStatic {
 
     /// 積んだ bundle 1 つ。group = 積んだ時の group 0（参照で比べる）・epoch = 積んだ時の材質の絵の世代（WebGpuMaterials.textureEpochOf）・
     /// groups = 積んだ行の group 1（bundle と一緒に手放す）・lastUsed = 最後に流したコマの世代（要素 1 つ）。
-    pub type alias Bundle = { bundle = RenderBundle, group = BindGroup, epoch = Int64, groups = List[BindGroup], lastUsed = Array[Int64, Static] }
+    pub type alias Bundle = { bundle = RenderBundle, group = BindGroup, epoch = Int64, groups = List[BindGroup], lastUsed = Array[Int64, Static], skipped = Set[Int32] }
 
     /// 状態。cache = 集まりの持ち越しの控え・retired = コマを締めた後に手放す物・recorded = bundle を積んだ回数（要素 1 つ・テストが使い回しを見る）・placed = 置いた集まりの数。
     pub type alias StaticCache = { cache = StaticRows.Cache[Carried], retired = Ref[List[Unit -> Unit \ IO], Static], recorded = Array[Int32, Static], placed = Array[Int64, Static] }
@@ -151,9 +152,26 @@ mod Render3d.WebGpuStatic {
                                            Int32.bitwiseOr(BufferUsage.VERTEX, BufferUsage.COPY_DST));
         if (instanceBytes > 0) b#gpu.writeBuffer(instances, 0i64, rows#instances, 0, instanceBytes) else ();
         let textureRows = ownBindingRows(rows#list);
-        { rows = rows, programs = programs, instances = instances, values = WebGpuMaterials.createValuesOf(b#materials, "fge scene3d static values", rows#list#values),
+        { rows = rows, boxes = rowBoxes(rows#list), skipped = Set.empty(), programs = programs, instances = instances, values = WebGpuMaterials.createValuesOf(b#materials, "fge scene3d static values", rows#list#values),
           textureRows = textureRows, textureReads = WebGpuMaterials.textureReadsAt(rows#list, textureRows), bundles = Ref.fresh(Static, Map.empty()), litCounts = rowCountsOf(rows#list), shadowCounts = rowCountsOf(rows#shadowList),
           textureHandles = Set.union(textureHandlesOf(rows#list), textureHandlesOf(rows#shadowList)), serial = serial }
+
+    // WhyNot: 複数体の行では先頭の箱だけで全体を間引けない。頂点を動かす材質も元の箱を越える。
+    def rowBoxes(list: SceneList): List[(Int32, Mesh3d.Bounds)] \ IO =
+        List.range(0, Render3d.SceneList.firstBillboardRowOf(list)) |> List.filterMap(row -> {
+            if (Render3d.SceneList.countAt(list, row) != 1 or Option.exists(m -> Option.nonEmpty(m#worldPositionOffset), Render3d.SceneList.materialAt(list, row))) None
+            else {
+                let f = Render3d.SceneList.headAt(list, row)#fields;
+                if (Option.nonEmpty(f#pose)) None else Scene3d.worldBoundsOf(Scene3d.meshInstance(f#mesh, f#world)) |> Option.map(b -> (row,b))
+            }
+        })
+
+    /// 色の描画で視野に入らない行を控える。影の地図には全行を残す。
+    pub def forView(f: Frustum.Frustum, c: Carried): Carried =
+        let id = Mat4.identity();
+        let skipped = c#boxes |> List.filterMap(match (row, b) ->
+            if (Frustum.intersectsBox(f,b#min,b#max,id)) None else Some(row));
+        if (List.isEmpty(skipped)) c else { skipped = List.toSet(skipped) | c }
 
     /// 置いた集まりの通し番号（作り直すたびに増える）。
     def nextSerial(st: StaticCache): Int64 \ IO =
@@ -191,7 +209,8 @@ mod Render3d.WebGpuStatic {
     pub def runBundle(st: StaticCache, gpu: WebGpu, gen: Int64, c: Carried, key: String, group: BindGroup, epoch: Int64, target: BundleTarget,
                       record: (RenderCommands, Ref[List[BindGroup], Static]) -> Unit \ IO, pass: RenderPass): Unit \ IO =
         let held = Map.get(key, Ref.get(c#bundles));
-        let current = currentOf(held, group, epoch);
+        // WhyNot: 視野ごとに鍵を増やさない。カメラの移動で組み合わせが増えても同じ枠を使う。
+        let current = currentOf(held, group, epoch) |> Option.filter(b -> b#skipped == c#skipped);
         Option.forEach(b -> Array.put(gen, 0, b#lastUsed), current);
         let bundle = match current {
             case Some(b) => b#bundle
@@ -209,7 +228,7 @@ mod Render3d.WebGpuStatic {
         let groups = Ref.fresh(Static, Nil);
         record(checked_cast(encoder), groups);
         let made = encoder.finish();
-        Ref.put(Map.insert(key, { bundle = made, group = group, epoch = epoch, groups = Ref.get(groups), lastUsed = Array#{gen} @ Static }, Ref.get(c#bundles)), c#bundles);
+        Ref.put(Map.insert(key, { bundle = made, group = group, epoch = epoch, groups = Ref.get(groups), skipped = c#skipped, lastUsed = Array#{gen} @ Static }, Ref.get(c#bundles)), c#bundles);
         made
 
     /// held が group 0 group（参照で比べる）と材質の絵の世代 epoch で積んだ bundle ならそれ。

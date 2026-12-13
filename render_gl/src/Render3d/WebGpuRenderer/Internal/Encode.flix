@@ -200,7 +200,9 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
             let mp = materialPassOf(r, target, staged, { base = 0, values = c#values, programs = c#programs, groups = groups, cacheable = false, copy = copy });
             let rows = c#rows#list;
             let (first, end) = carriedSpanOf(part, rows);
-            drawRowsSpan(commands, meshStore, rowDrawerOf(r, host, target, staged, mp), rows, 0, first, end, None)
+            // WhyNot: 行ごと飛ばすと後続の行が再利用する材質の bind も消える。draw だけを省く。
+            let skip = if (Set.isEmpty(c#skipped)) None else Some(row -> checked_ecast(Set.memberOf(row, c#skipped)));
+            drawRowsSpan(commands, meshStore, rowDrawerOf(r, host, target, staged, mp), rows, 0, first, end, skip)
         }, pass))
 
     /// 材質の行を描く時の値と program（base = 行の values を送った位置・groups = 作った group の控え・cacheable = group を控えて使い回すか）。

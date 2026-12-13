@@ -82,6 +82,29 @@ mod Render3d.WebGpuRenderer.TestWebGpuStaticDawn {
 
     def cachedOf(seen: List[(Int32, Int32, Int32)]): List[Int32] = List.map(match (c, _, _) -> c, seen)
 
+    /// 小さい四角だけ視野外に出る。見える行が変わった時だけ bundle を積み直す。
+    @Test
+    def testStaticPartialVisibility(): Unit \ {Assert, IO} = withDawn(gpu -> {
+        let small = Scene3d.withDitherOpacity(0.5, quadAt(1.0));
+        let front = sceneWith(Scene3d.staticGroup("panels", ("a", small) :: ("b", quadAt(5.0)) :: Nil));
+        let side = { scene = { camera = { eye = Vec3.v3(8.0, 0.0, 0.0) | camera() } | front#scene } | front };
+        let frames = (front :: Nil) :: (side :: Nil) :: (side :: Nil) :: Nil;
+        let (_, partial) = framesOf(gpu, 4000000, frames);
+        let (_, back) = framesOf(gpu, 4000000, List.append(frames, (front :: Nil) :: Nil));
+        Assert.assertEq(expected = ((2, 1, 0), (3, 2, 0)), (partial, back))
+    })
+
+    /// カメラの外へ出た行は描かず、同じ視野では再録しない。戻ると元の四角が描かれる。
+    @Test
+    def testStaticVisibilityTracksCamera(): Unit \ {Assert, IO} = withDawn(gpu -> {
+        let front = sceneWith(Scene3d.staticGroup("wall", ("panel", quadAt(1.0)) :: Nil));
+        let away = { scene = { camera = { yaw = 3.14 | camera() } | front#scene } | front };
+        let frames = (front :: Nil) :: (away :: Nil) :: (away :: Nil) :: Nil;
+        let (_, hidden) = framesOf(gpu, 4000000, frames);
+        let (_, back) = framesOf(gpu, 4000000, List.append(frames, (front :: Nil) :: Nil));
+        Assert.assertEq(expected = ((1, 0, 0), (1, 1, 0)), (hidden, back))
+    })
+
     /// 同じ集まりの値を 3 コマ続けて描くと、持ち越しは 1 つのまま、bundle も最初のコマに 1 回積むだけ。
     @Test
     def testSameGroupIsCarriedAcrossFrames(): Unit \ {Assert, IO} = withDawn(gpu -> {
