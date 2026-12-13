@@ -1,0 +1,123 @@
+"""Run one bounded TOMORI sample on Apple Silicon, using the local Dawn fix."""
+from pathlib import Path
+import argparse
+import hashlib
+import os
+import platform
+import selectors
+import statistics
+import subprocess
+import time
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+DAWN = ROOT / "build/dawn/fge-dawn-0.3.4-metal1.jar"
+GAME = HERE / "artifact/metal_pacing.jar"
+JAVA = ["java", "--enable-native-access=ALL-UNNAMED"]
+PERIOD = 16_666_667
+FRAMES = 60
+
+
+def summarize(lines, paced):
+    samples = [tuple(map(int, s.split()[1:])) for s in lines if s.startswith("frame ")]
+    if [i for i, _, _ in samples] != list(range(FRAMES)) or "finished" not in lines:
+        raise ValueError("incomplete sample")
+    if any(work < 0 or work > 250_000_000 for _, work, _ in samples):
+        raise ValueError("invalid frame duration")
+    intervals = [b[2] - a[2] for a, b in zip(samples, samples[1:])]
+    budget = PERIOD if paced else 0
+    if any(dt <= 0 or dt < max(budget, work) for dt, (_, work, _) in zip(intervals, samples)):
+        raise ValueError("frame limit or timestamps invalid")
+    # Use the same 49 intervals for work, gap and rate. No next start for frame 59.
+    times = intervals[10:]
+    active = [work for _, work, _ in samples[10:-1]]
+    gaps = [dt - work for dt, work in zip(times, active)]
+    fastest = min(sum(times[i:i+10]) for i in range(len(times) - 9))
+    result = dict(fps=1e9 / statistics.mean(times),
+                  best_10_fps=10e9 / fastest,
+                  interval_ms=statistics.mean(times) / 1e6,
+                  median_ms=statistics.median(times) / 1e6,
+                  active_ms=statistics.mean(active) / 1e6,
+                  gap_ms=statistics.mean(gaps) / 1e6,
+                  p95_ms=sorted(times)[(95 * len(times) - 1) // 100] / 1e6,
+                  over_60hz_budget=sum(t > PERIOD for t in active))
+    if paced:
+        late = [dt - max(PERIOD, work) for dt, work in zip(times, active)]
+        result["excess_ms"] = statistics.mean(late) / 1e6
+    return result
+
+
+def measure(cmd, env, log):
+    with selectors.DefaultSelector() as selector, subprocess.Popen(
+        cmd, cwd=HERE, env=env, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT, bufsize=0
+    ) as proc:
+        try:
+            selector.register(proc.stdout, selectors.EVENT_READ)
+            started = time.monotonic()
+            deadline = started + 8
+            pending = b""
+            while True:
+                left = min(deadline, started + 15) - time.monotonic()
+                if left <= 0 or not selector.select(left):
+                    raise TimeoutError("no progress")
+                chunk = os.read(proc.stdout.fileno(), 32768)
+                if not chunk:
+                    break
+                log.write(chunk)
+                log.flush()
+                *lines, pending = (pending + chunk).split(b"\n")
+                for line in lines:
+                    if line.startswith(b"frame "):
+                        deadline = time.monotonic() + 1.35
+                    if any(x in line.lower() for x in (b"timeout", b"validation error",
+                            b"exception", b"device lost", b"getcurrenttexture", b"immediate ")):
+                        raise RuntimeError(line.decode(errors="replace"))
+            if proc.wait(timeout=2):
+                raise RuntimeError("abnormal exit")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mode", choices=("60", "fifo", "immediate"), default="60",
+                        help="60 fps (default), uncapped FIFO, or uncapped without VSync (risk of macOS freeze)")
+    mode = parser.parse_args().mode
+    paced = mode == "60"
+    if (platform.system(), platform.machine()) != ("Darwin", "arm64"):
+        raise SystemExit("Apple Silicon macOS required")
+    if not DAWN.is_file() or not GAME.is_file():
+        raise SystemExit("Build local Dawn and metal_pacing.jar first (see README.md)")
+    debug = HERE / "debug"
+    debug.mkdir(exist_ok=True)
+    # build-fatjar can omit the local Metal resource. Check the exact runtime classpath.
+    cp = os.pathsep.join(map(str, (DAWN, GAME)))
+    check = ROOT / "render_gl/native/dawn/MetalLoadCheck.java"
+    env = {k: v for k, v in os.environ.items() if not k.startswith("FLIX_GE_")}
+    env.update(FLIX_GE_BACKEND="webgpu", FLIX_GE_MUTE="1", TOMORI_PACING="guarded", TOMORI_RATE=mode)
+    if mode == "immediate":
+        env["FLIX_GE_NO_VSYNC"] = "1"
+    native = debug / "preflight"
+    subprocess.run(["javac", "-proc:none", "-d", str(debug), "-cp", cp, str(check)],
+                   check=True, timeout=15, env=env)
+    subprocess.run(JAVA + ["-Djava.awt.headless=true", "-cp", cp + os.pathsep + str(debug),
+                           "fge.webgpu.dawn.MetalLoadCheck",
+                           "fixed", str(native)], check=True, timeout=15, env=env)
+    print("JNI", hashlib.sha256((native / "libjWebGPUarm64.dylib").read_bytes()).hexdigest())
+    path = debug / f"frames-{mode}-{time.time_ns()}.log"
+    print(path, flush=True)
+    with path.open("xb") as log:
+        measure(JAVA + ["-XstartOnFirstThread", "-Xss32m", "-Xmx3g", "-cp", cp, "Main"], env, log)
+    lines = path.read_text().splitlines()
+    if (f"paced {str(paced).lower()}" not in lines or "instances 12329" not in lines
+            or "Framebuffer size: 1920x1080" not in lines
+            or not any(s.startswith("[backend] webgpu: Dawn Metal") for s in lines)):
+        raise ValueError("unexpected scene, framebuffer or backend")
+    for name, value in summarize(lines, paced).items():
+        print(f"{name} {value:.4f}")
+
+
+if __name__ == "__main__":
+    main()
