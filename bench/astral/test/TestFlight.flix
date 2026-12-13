@@ -1,5 +1,5 @@
 mod Flight.Test {
-    use fge::{App, GameEngine}
+    use fge::{App, GameEngine, Vec2}
 
     def idle(): App.Frame = {dt = 0.05 | App.emptyFrame()}
 
@@ -15,6 +15,22 @@ mod Flight.Test {
         Assert.assertTrue(Flight.step(space, start)#wave < 0.0 and Flight.step(space, braid)#wave < 0.0
             and fast#wave == warp#wave and fast#boost > 0.0 and fast#warpTime > fast#time
             and Flight.camera(fast)#fovY > Flight.camera(warp)#fovY)
+
+    @Test
+    def testCanvasTapFollowsModeButDragOnlyMovesCamera(): Unit \ Assert =
+        let press = {mouseClicked = true, mouseDown = true | idle()};
+        let release = idle();
+        let start = Flight.initial();
+        let warp = Flight.step(tap(GameEngine.Key.Digit3), start);
+        let down = Flight.step(press, warp);
+        let fast = Flight.step(release, down);
+        let moved = Flight.step({mouseDown = true, cursor = Vec2.v2(20.0, 0.0) | idle()}, down);
+        let drag = Flight.step(release, moved);
+        let galaxy = Flight.step(release, Flight.step(press, start));
+        let braid = Flight.step(release, Flight.step(press, Flight.step(tap(GameEngine.Key.Digit2), start)));
+        Assert.assertTrue(fast#boost > 0.0 and fast#warpTime > fast#time and fast#wave == warp#wave
+            and drag#boost == 0.0 and drag#yaw != warp#yaw
+            and galaxy#wave < 0.0 and braid#wave < 0.0)
 
     @Test
     def testHoldPauseReleaseAndSwitch(): Unit \ Assert =

@@ -22,20 +22,20 @@ mod Flight {
         let dy = if (drag) frame#cursor#y - w#cursor#y else 0.0;
         let travel = if (frame#mouseClicked) 0.0 else w#travel + Float64.abs(dx) + Float64.abs(dy);
         let warp = mode == Crystal.Mode.Warp;
-        let space = hit(GameEngine.Key.Space);
-        let burst = (not warp and space) or (w#held and not frame#mouseDown and travel < 8.0);
+        let tap = w#held and not frame#mouseDown and travel < 8.0 and mode == w#mode;
+        let action = hit(GameEngine.Key.Space) or tap;
         let paused = if (hit(GameEngine.Key.P)) not w#paused else w#paused;
         let dt = if (paused) 0.0 else frame#dt;
         // 短いタップでも加速し、押し続けると最高速を保つ。離した後は約 1 秒で巡航へ戻す。
         let throttle = if (not warp) 0.0 else if (paused) w#throttle
-            else if (space or App.isDown(GameEngine.Key.Space, frame)) 1.0
+            else if (action or App.isDown(GameEngine.Key.Space, frame)) 1.0
             else Float64.max(0.0, w#throttle - dt);
         let boost = if (not warp) 0.0 else Float64.min(throttle, w#boost + 8.0*dt);
         // 経過時間に現在の倍率を掛けると加減速のたびに結晶が飛ぶ。進んだ分だけ積算する。
         let warpTime = if (warp) w#warpTime + dt*(1.0 + 2.5*boost) else w#time + dt;
         { mode = mode, time = w#time + dt, paused = paused,
           boost = boost, throttle = throttle, warpTime = warpTime,
-          wave = if (burst) -0.55 else Float64.min(2.0, w#wave + dt * 1.05),
+          wave = if (action and not warp) -0.55 else Float64.min(2.0, w#wave + dt * 1.05),
           yaw = if (reset) 0.0 else w#yaw + dx * 0.0034,
           pitch = if (reset) 0.0 else Float64.min(1.6, Float64.max(-1.6, w#pitch - dy * 0.0034)),
           distance = if (reset) 49.0 else Float64.min(83.0, Float64.max(13.0, w#distance - 2.5 * frame#wheel)),
