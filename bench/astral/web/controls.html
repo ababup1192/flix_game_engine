@@ -1,0 +1,120 @@
+<style>
+/* This demo has no audio tracks. */
+#fge-audio-unlock { display:none!important }
+#fge-canvas { cursor:grab }
+#fge-canvas:active { cursor:grabbing }
+#astral {
+  position:fixed; inset:0; pointer-events:none; opacity:0; transition:opacity .45s;
+  --ice:#9ef8ff; --pad:clamp(18px,3vw,54px); color:#f2faff;
+  font:500 13px/1.2 -apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN",sans-serif;
+  background:linear-gradient(180deg,#01041485,transparent 16%,transparent 76%,#010312ab);
+}
+#astral.live { opacity:1 }
+#astral.live button { pointer-events:auto }
+#astral header, #astral footer { position:absolute; left:max(var(--pad),env(safe-area-inset-left)); right:max(var(--pad),env(safe-area-inset-right)); display:flex; justify-content:space-between; align-items:center }
+#astral header { top:max(4vh,env(safe-area-inset-top)) }
+#astral footer { bottom:max(4vh,env(safe-area-inset-bottom)) }
+#astral header>div,#astral nav,#astral button { display:flex; align-items:center; gap:10px }
+#astral .mark { width:40px;height:40px;filter:drop-shadow(0 0 12px #4ae4ffaa) }
+#astral strong { font:600 19px/1.1 Avenir,"Helvetica Neue",sans-serif; letter-spacing:.3em }
+#astral .jp { letter-spacing:.52em; color:#c1d5ed; font-size:11px; padding-left:14px; border-left:1px solid #b0dfff59 }
+#astral .stats { letter-spacing:.09em; font:500 12px ui-monospace,Menlo,monospace; font-variant-numeric:tabular-nums; text-shadow:0 1px 5px black }
+#astral small { color:#b2bfd7; font-size:10px; letter-spacing:.16em }
+#astral output { color:var(--ice); min-width:4.5em;text-align:right }
+#astral button {
+  cursor:pointer; justify-content:center; position:relative; min-height:44px; min-width:44px;
+  padding:0 15px; border:1px solid transparent; color:#c3cade;
+  background:transparent; border-radius:24px; font:inherit; letter-spacing:.08em;
+  white-space:nowrap; transition:background .2s,color .2s,transform .2s;
+}
+#astral button:hover,#astral button:focus-visible { color:white; background:#9eefff26;outline:1px solid #adffff55 }
+#astral button:active { transform:scale(.95) }
+#astral nav { gap:3px; padding:4px; border:1px solid #aed2ff35; border-radius:28px; background:#060a1fa6; backdrop-filter:blur(14px) }
+#astral button[aria-pressed=true] { color:var(--ice); background:#76d9ff26; border-color:#99ffff40 }
+#astral button svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round }
+#astral .icon {padding:0}
+#astral .burst { color:#ffcf99 }
+#astral .divider { height:18px; border-left:1px solid #bedcff33; margin:0 4px }
+#astral #hint {position:absolute;bottom:calc(4vh + 70px);left:var(--pad);color:#dfedff;letter-spacing:.08em;font-size:12px;text-shadow:0 1px 4px #000}
+#astral.live #hint {animation:astral-fade 9s forwards}
+@keyframes astral-fade {0%,75%{opacity:.9}100%{opacity:0}}
+#astral [aria-pressed=true] .pause,#astral [aria-pressed=false] .play {display:none}
+@media(max-width:720px),(max-height:480px) {
+ #astral {--pad:12px;font-size:11px}
+ #astral .jp,#astral small,#astral #hint,#astral button span {display:none}
+ #astral strong {font-size:15px}
+ #astral button {min-width:38px;min-height:38px;padding:0 9px}
+ #astral nav {padding:2px;gap:0}
+ #astral .stats {font-size:11px;gap:4px}
+ #astral .mark {width:30px;height:30px}
+}
+</style>
+<div id="astral" lang="ja">
+<header>
+<div>
+<svg class="mark" viewBox="0 0 48 48" aria-hidden="true">
+ <path fill="#80eeff" d="M27 1 32 24 21 47 16 23Z"/>
+ <path fill="#f7feff" d="M27 1 25 23 16 23Z M21 47 25 23 32 24Z"/>
+ <ellipse transform="rotate(-28 24 24)" stroke="#bce5ff" stroke-width="1.3" cx="24" cy="24" rx="24" ry="7.5" fill="none"/>
+ <circle cx="41" cy="11" r="2.3" fill="#ffcd96"/>
+</svg>
+<strong>ASTRAL</strong><span class="jp">星潮</span>
+</div>
+<div class="stats">30,000 <small>CRYSTALS</small><span class="divider"></span><output id="speed" aria-live="off">— fps</output></div>
+</header>
+<div id="hint">ドラッグで視点移動　·　スクロールでズーム　·　H で表示切替</div>
+<footer>
+<nav aria-label="結晶の軌道">
+<button data-key="Digit1" aria-label="銀河" title="銀河 (1)" aria-pressed="true"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="11" ry="5" transform="rotate(-32 12 12)"/><circle cx="12" cy="12" r="2.3" fill="currentColor"/><path d="M2 10q5-8 14-7M22 14q-5 8-14 7"/></svg><span>銀河</span></button>
+<button data-key="Digit2" aria-label="螺旋" title="螺旋 (2)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 12C6 3 2 7 2 12s4 9 10 0 10-5 10 0-4 9-10 0Z"/><path d="M9 4c6-2 10 5 5 13s-11 1-6-6"/></svg><span>螺旋</span></button>
+<button data-key="Digit3" aria-label="ワープ" title="ワープ (3)" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="m3 5 5 4m13-4-5 4M3 19l5-4m13 4-5-4M12 2v4m0 12v4M2 12h3m14 0h3"/></svg><span>ワープ</span></button>
+</nav>
+<nav aria-label="操作">
+<button class="burst" data-key="Space" aria-label="衝撃波" title="衝撃波 (Space)"><svg viewBox="0 0 24 24"><path d="m12 1 1.7 8.9L22 12l-8.3 2.1L12 23l-1.7-8.9L2 12l8.3-2.1Z"/><path d="m4 4 3 3m10 10 3 3m0-16-3 3M7 17l-3 3"/></svg><span>衝撃波</span></button>
+<span class="divider"></span>
+<button class="icon" data-key="KeyP" aria-pressed="false" aria-label="一時停止または再開" title="一時停止・再開 (P)"><svg viewBox="0 0 24 24"><path class="pause" stroke-width="3" d="M8 5v14M16 5v14"/><path class="play" d="M7 4v16l12-8Z"/></svg></button>
+<button class="icon" data-key="KeyR" aria-label="視点リセット" title="視点リセット (R)"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/></svg></button>
+<button class="icon" id="expand" aria-label="全画面" title="全画面 (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
+</nav>
+</footer>
+</div>
+<script>
+(() => {
+ const hud = document.getElementById('astral');
+ const speed = hud.querySelector('output');
+ const modes = hud.querySelectorAll('[data-key^=Digit]');
+ const pause = hud.querySelector('[data-key=KeyP]');
+ let ready = false, lastTime = 0, lastFrame = 0;
+ function tick(now) {
+   const frames = window.fgeStats?.cpuRing?.count || 0;
+   if (!ready && frames > 2 && window.fgeBootTimes?.firstPresentAt >= 0) {
+     ready = true; hud.classList.add('live'); lastTime = now; lastFrame = frames;
+   }
+   if (ready && now - lastTime >= 1000) {
+     speed.value = ((frames - lastFrame)*1000/(now-lastTime)).toFixed(1)+' fps';
+     lastFrame = frames; lastTime = now;
+   }
+   requestAnimationFrame(tick);
+ }
+ requestAnimationFrame(tick);
+ const full = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+ const expand = hud.querySelector('#expand');
+ if (document.fullscreenEnabled) expand.onclick = full;
+ else expand.style.display='none';
+ window.addEventListener('keydown',e => {
+   if (!ready || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+   if (e.code==='KeyH') hud.classList.toggle('live');
+   if (e.code==='KeyF' && document.fullscreenEnabled) full();
+   if (e.code==='KeyP') pause.setAttribute('aria-pressed',pause.getAttribute('aria-pressed')!=='true');
+   if (/^Digit[123]$/.test(e.code)) modes.forEach(b=>b.setAttribute('aria-pressed',b.dataset.key===e.code));
+ });
+ hud.querySelectorAll('[data-key]').forEach(button=>{
+   button.onclick=()=>{
+     const code = button.dataset.key;
+     window.dispatchEvent(new KeyboardEvent('keydown',{code}));
+     window.dispatchEvent(new KeyboardEvent('keyup',{code}));
+     button.blur();
+   };
+ });
+})();
+</script>

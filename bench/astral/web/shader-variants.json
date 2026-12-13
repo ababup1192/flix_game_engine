@@ -1,0 +1,17 @@
+{
+  "materialShapes": [
+    {
+      "blend": false,
+      "cutout": false,
+      "doubleSided": true,
+      "lightmap": false,
+      "metallicRoughness": false,
+      "normalMap": false,
+      "readsTextures": false,
+      "skinned": false,
+      "uv": false
+    }
+  ],
+  "variants": [""],
+  "version": 1
+}

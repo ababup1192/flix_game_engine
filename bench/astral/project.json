@@ -1,0 +1,6 @@
+{
+  "title": "星潮  /  ASTRAL",
+  "designWidth": 1920, "designHeight": 1080, "windowScale": 0.67,
+  "clearColor": {"r": 0.009, "g": 0.012, "b": 0.045},
+  "maxDeltaTime": 0.065, "textures": [], "fonts": [], "sounds": []
+}
