@@ -29,6 +29,17 @@ mod Render3d.WebGpuRenderer.Internal.Upload.TestWebGpuInstanceUpload {
         Assert.assertEq(expected = (0, 16384) :: Nil, writes(a, 16384, b, 16384));
         Assert.assertEq(expected = (0, 0, 16384, 16384), (a.position(), b.position(), a.limit(), b.limit()))
 
+    /// 比較範囲はバイト位置 0 が基準。現在位置・上限が異なっていても最終バイトの差を検知する。
+    @Test
+    def testCompareFromStart(): Unit \ {Assert, IO} =
+        let a = ByteBuffer.allocateDirect(8192);
+        let b = ByteBuffer.allocateDirect(8192);
+        discard b.putInt(8188, 1);
+        discard a.position(128);
+        discard b.limit(4096);
+        Assert.assertEq(expected = (4096, 4096) :: Nil, writes(a, 8192, b, 8192));
+        Assert.assertEq(expected = (128, 4096), (a.position(), b.limit()))
+
     /// 12,329 体の先頭 123 体だけを更新。終端側も 4 KiB の倍数とは限らない。
     @Test
     def testMovingPrefix(): Unit \ {Assert, IO} =

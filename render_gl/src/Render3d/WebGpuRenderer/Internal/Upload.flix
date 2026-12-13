@@ -126,13 +126,20 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
     def sendMulti(data: ByteBuffer, bytes: Int32, old: ByteBuffer, valid: Int32, send: (Int32, Int32) -> Unit \ IO): Unit \ IO =
         if (valid == 0) send(0, bytes)
         else {
-            let a = data.duplicate();
-            let b = old.duplicate();
+            // WhyNot: WASM で数 MB を 1 バイトずつ比べない。1 体もブロックも 4 バイトの倍数。
+            // FloatBuffer の比較では +0/-0 や NaN のビットの違いを見落とす。
+            let words = (buf: ByteBuffer) -> {
+                let view = buf.duplicate();
+                discard view.clear();
+                view.order(data.order()).asIntBuffer()
+            };
+            let a = words(data);
+            let b = words(old);
             let same = (lo: Int32, hi: Int32) -> {
-                discard a.limit(hi);
-                discard a.position(lo);
-                discard b.limit(hi);
-                discard b.position(lo);
+                discard a.limit(hi / 4);
+                discard a.position(lo / 4);
+                discard b.limit(hi / 4);
+                discard b.position(lo / 4);
                 a.equals(unchecked_cast(b as Object))
             };
             let common = Int32.min(bytes, valid);
