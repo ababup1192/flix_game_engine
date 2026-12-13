@@ -49,10 +49,10 @@ mod Render3d.WebGpuRenderer.TestWebGpuPointShadowsDawn {
             |> Scene3d.withMaterial(glossy);
         let skinned = Scene3d.meshInstance(Render3d.FakeGl.skinnedTriangle(), Mat4.identity()) |> Scene3d.withPose(Render3d.FakeGl.poseAt(0.5));
         let plain = Scene3d.meshInstance(Render3d.FakeGl.plainTriangle(), Mat4.translate(Vec3.v3(-1.0, 0.0, 0.0)));
-        let base = { pointLights = lamp() :: Nil, textures = tex :: Nil,
+        let base = { lightUnits = units, pointLights = lamp() :: Nil, textures = tex :: Nil,
                      sky = Some(Scene3d.gradientSky(Color.rgb(0.2, 0.3, 0.6), Color.rgb(0.7, 0.7, 0.8), Color.rgb(0.3, 0.2, 0.1))) |
-                     Render3d.FakeGl.sceneOf(skinned :: plain :: textured :: Nil) } |> Scene3d.withLightUnits(units);
-        let scene = if (pointShadows) Scene3d.withPointShadows({ maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() }, base) else base;
+                     Render3d.FakeGl.sceneOf(skinned :: plain :: textured :: Nil) };
+        let scene = if (pointShadows) { pointShadows = Some({ maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() }) | base } else base;
         Render3d.FakeGl.cmdOf(scene)
 
     /// 場面 cmd を 1 回の prepare で描いた時の (積んだ pass の数, device の誤りの数)。
@@ -104,7 +104,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuPointShadowsDawn {
         });
         let base = { pointLights = lampAt(-1.0, -1.0) :: lampAt(1.0, -1.0) :: lampAt(-1.0, 1.0) :: lampAt(1.0, 1.0) :: Nil, billboards = boards
                    | Render3d.FakeGl.sceneOf(Scene3d.meshInstance(Render3d.FakeGl.plainTriangle(), Mat4.identity()) :: Nil) };
-        Render3d.FakeGl.cmdOf(Scene3d.withPointShadows({ maxShadowedLights = 4, mapSize = 32 | Scene3d.pointShadowMap() }, base))
+        Render3d.FakeGl.cmdOf({ pointShadows = Some({ maxShadowedLights = 4, mapSize = 32 | Scene3d.pointShadowMap() }) | base })
 
     /// 面ごとの行の値の合計が値の buffer より大きい場面でも、値の buffer を先に場面の分だけ取るので device の誤り（書く範囲が buffer に入らない）が無い。
     @Test
@@ -132,7 +132,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuPointShadowsDawn {
                 |> Scene3d.withCastShadows(true));
         let base = { pointLights = lamp() :: Nil, billboards = boards
                    | Render3d.FakeGl.sceneOf(Scene3d.meshInstance(Render3d.FakeGl.plainTriangle(), Mat4.identity()) :: Nil) };
-        Render3d.FakeGl.cmdOf(Scene3d.withPointShadows({ maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() }, base))
+        Render3d.FakeGl.cmdOf({ pointShadows = Some({ maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() }) | base })
 
     /// 場面 cmd を同じ描き手で 2 コマ描いた時の、2 コマ目に pass を省いた面の数。versions = コマごとの板の絵の版・flipped = 絵がレンダーターゲットか・
     /// withGroup = 板の絵の group を持つか（持たなければ板の行は描けない）。

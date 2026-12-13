@@ -319,12 +319,11 @@ mod Render3d.ScenePlan {
         let tables = freshTables();
         let spec = passSpecOf(scene#output);
         let variant = Render3d.ProgramKey.passVariantOf(scene);
-        let placed = List.toArray(Static, items);
         let shadow = match spec {
-            case ScenePassSpec.Color       => Some(placeWorkOf(grouping(planner, tables, _ -> false, _ -> false, false, variant, false), List.toArray(Static, List.filter(castsShadow, items))))
+            case ScenePassSpec.Color       => Some(placeWorkOf(grouping(planner, tables, _ -> false, _ -> false, false, variant, false), List.filter(castsShadow, items)))
             case ScenePassSpec.DepthOut(_) => None
         };
-        { tables = tables, lit = placeWorkOf(grouping(planner, tables, _ -> false, materialWantedIn(spec), coverage, variant, Scene3d.Internal.ScreenInputs.reflectionsOff(scene)), placed), shadow = shadow,
+        { tables = tables, lit = placeWorkOf(grouping(planner, tables, _ -> false, materialWantedIn(spec), coverage, variant, Scene3d.Internal.ScreenInputs.reflectionsOff(scene)), items), shadow = shadow,
           litGroups = Ref.fresh(Static, None), shadowGroups = Ref.fresh(Static, None) }
 
     /// c の物を count 個まで分け進める。全部を分け終えたら真。
@@ -345,10 +344,20 @@ mod Render3d.ScenePlan {
         (Ref.get(c#litGroups) |> Option.getWithDefault(Nil), Ref.get(c#shadowGroups) |> Option.getWithDefault(Nil),
          MutList.toArray(Static, c#tables#requests) |> Array.toVector, c#tables#members)
 
-    def placeWorkOf(g: Grouping, placed: Array[Scene3d.Instance3d, Static]): PlaceWork \ IO =
-        let n = Array.length(placed);
+    def placeWorkOf(g: Grouping, items: List[Scene3d.Instance3d]): PlaceWork \ IO =
+        let n = List.length(items);
+        let placed = Array.empty(Static, n);
+        copyInstances(items, placed, 0);
         { g = g, split = freshSplit(), placed = placed, draws = Array.empty(Static, n), placements = Array.empty(Static, n),
           levels = Array.repeat(Static, n, 0), subs = Array.repeat(Static, n, 0), next = Array#{0} @ Static }
+
+    // List.toArray の zipWithIndex は描画のたびに全インスタンス分のペアとリストを作る。
+    def copyInstances(items: List[Scene3d.Instance3d], dst: Array[Scene3d.Instance3d, Static], i: Int32): Unit \ IO = match items {
+        case Nil => ()
+        case item :: rest =>
+            Array.put(item, i, dst);
+            copyInstances(rest, dst, i + 1)
+    }
 
     /// w の物を count 個まで分け進める。全部を分け終えたら真。
     def placeSome(w: PlaceWork, count: Int32): Bool \ IO =
@@ -428,9 +437,12 @@ mod Render3d.ScenePlan {
     /// instances を候補に分ける。候補の並びは、(形, batch の鍵) が初めて来た順・その中は材質の絵の名前の並びが初めて来た順（Render3d.Batch.groupInOrder と
     /// groupByTextures の並びと同じ）。batch の鍵が無い物は 1 体の候補。
     def groupWith(g: Grouping, instances: List[Scene3d.Instance3d]): List[Group] \ IO =
-        let w = placeWorkOf(g, List.toArray(Static, instances));
-        discard placeSome(w, Int32.maxValue());
-        spansOfWork(w)
+        if (List.isEmpty(instances)) Nil
+        else {
+            let w = placeWorkOf(g, instances);
+            discard placeSome(w, Int32.maxValue());
+            spansOfWork(w)
+        }
 
     def freshSplit(): Split \ IO =
         { buckets = (new HashMap(): HashMap[String, Object]), firstTexture = MutList.empty(Static), subCount = MutList.empty(Static),

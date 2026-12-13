@@ -91,8 +91,8 @@ def testPointLightBillboardCastersFaceTheLight(): Unit \ Assert =
     let lamp = { position = Vec3.v3(0.0, 2.0, 5.0), color = Color.rgb(1.0, 1.0, 1.0), intensity = 1.0, range = 6.0 };
     let floor = Scene3d.meshInstance(Mesh3d.fromPolygons({ points = Vec3.v3(-5.0, 0.0, 0.0) :: Vec3.v3(0.0, 0.0, 9.0) :: Vec3.v3(5.0, 0.0, 0.0) :: Nil,
                                                           color = Color.rgb(1.0, 1.0, 1.0) } :: Nil), Mat4.identity());
-    let scene = { billboards = shadowBoard() :: caster :: distant :: Nil, pointLights = lamp :: Nil, instances = floor :: Nil
-                | Scene3d.scene(camera, { x = 160.0, y = 90.0 }) } |> Scene3d.withPointShadows(Scene3d.pointShadowMap());
+    let scene = { pointShadows = Some(Scene3d.pointShadowMap()), billboards = shadowBoard() :: caster :: distant :: Nil, pointLights = lamp :: Nil, instances = floor :: Nil
+                | Scene3d.scene(camera, { x = 160.0, y = 90.0 }) };
     let found = Scene3d.PointShadows.atlasOf(scene) |> Option.toList |> List.flatMap(a -> a#lights)
         |> List.flatMap(l -> Scene3d.PointShadows.castingBillboardsOf(scene, l)) |> List.map(pair -> { let (_, r) = pair; (r#x, r#y, r#z) });
     Assert.assertEq(expected = (0.0, 0.0, -1.0) :: Nil, found)

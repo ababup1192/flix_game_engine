@@ -35,10 +35,10 @@ mod TestShadowmaskBake {
     def lid(): Scene3d.Instance3d = placed("lid", quad(0.7, 1.3, 1.0, true) :: quad(0.7, 1.3, 1.0, false) :: Nil)
 
     def sceneOf(instances: List[Scene3d.Instance3d]): Scene3d.Scene3dCmd =
-        { instances = instances,
+        { pointShadows = Some(Scene3d.pointShadowMap()), instances = instances,
           pointLights = { position = Vec3.v3(1.0, 2.2, 1.0), color = { r = 1.0, g = 1.0, b = 1.0 }, intensity = 2.0, range = 6.0 } :: Nil,
           environment = { ambient = { r = 0.1, g = 0.1, b = 0.1 } | Scene3d.scene(camera(), { x = 32.0, y = 32.0 })#environment }
-          | Scene3d.scene(camera(), { x = 32.0, y = 32.0 }) } |> Scene3d.withPointShadows(Scene3d.pointShadowMap())
+          | Scene3d.scene(camera(), { x = 32.0, y = 32.0 }) }
 
     def render(scene: Scene3d.Scene3dCmd): BufferedImage \ IO =
         let req: SoftRaster.RasterReq =
@@ -119,9 +119,9 @@ mod SoftRaster3d.PointShadows.TestBakedPages {
         let camera = { near = 0.1, far = 100.0 | Camera3d.camera(Vec3.v3(1.0, 4.0, -2.0), 0.0, 0.95, 1.0) };
         let floor = Mesh3d.fromPolygons({ points = Vec3.v3(0.0, 0.0, 0.0) :: Vec3.v3(0.0, 0.0, 2.0) :: Vec3.v3(2.0, 0.0, 2.0) :: Vec3.v3(2.0, 0.0, 0.0) :: Nil,
                                           color = { r = 1.0, g = 1.0, b = 1.0 } } :: Nil);
-        let scene = { instances = Scene3d.meshInstance(floor, Mat4.identity()) :: Nil,
+        let scene = { pointShadows = Some(Scene3d.pointShadowMap()), instances = Scene3d.meshInstance(floor, Mat4.identity()) :: Nil,
                       pointLights = { position = Vec3.v3(1.0, 2.2, 1.0), color = { r = 1.0, g = 1.0, b = 1.0 }, intensity = 2.0, range = 6.0 } :: Nil
-                      | Scene3d.scene(camera, { x = 32.0, y = 32.0 }) } |> Scene3d.withPointShadows(Scene3d.pointShadowMap());
+                      | Scene3d.scene(camera, { x = 32.0, y = 32.0 }) };
         let atlas = match Scene3d.PointShadows.atlasOf(Scene3d.Backend.pickLights(scene)) { case Some(a) => a case None => bug!("atlas が無い") };
         let light = match List.head(atlas#lights) { case Some(l) => l case None => bug!("灯りが無い") };
         let at = (i: Int32) -> i == light#pointIndex;

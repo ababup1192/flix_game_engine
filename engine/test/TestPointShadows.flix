@@ -17,7 +17,7 @@ mod TestPointShadows {
         Scene3d.meshInstance(mesh, Mat4.identity())
 
     def sceneWith(lamps: List[Scene3d.PointLight], m: Scene3d.PointShadowMap): Scene3d.Scene3dCmd =
-        { instances = floorTriangle() :: Nil, pointLights = lamps | Scene3d.scene(camera(), Vec2.v2(160.0, 90.0)) } |> Scene3d.withPointShadows(m)
+        { pointShadows = Some(m), instances = floorTriangle() :: Nil, pointLights = lamps | Scene3d.scene(camera(), Vec2.v2(160.0, 90.0)) }
 
     def atlasOf(lamps: List[Scene3d.PointLight], m: Scene3d.PointShadowMap): Scene3d.PointShadows.Atlas =
         match Scene3d.PointShadows.atlasOf(sceneWith(lamps, m)) {
@@ -40,7 +40,7 @@ mod TestPointShadows {
     /// 置いた物が無い場面では、設定が Some でも影の材料を作らない。
     @Test
     def testEmptySceneHasNoPointShadows(): Unit \ Assert =
-        let scene = { pointLights = lamp(0.0) :: Nil | Scene3d.scene(camera(), Vec2.v2(160.0, 90.0)) } |> Scene3d.withPointShadows(Scene3d.pointShadowMap());
+        let scene = { pointShadows = Some(Scene3d.pointShadowMap()), pointLights = lamp(0.0) :: Nil | Scene3d.scene(camera(), Vec2.v2(160.0, 90.0)) };
         Assert.assertEq(expected = true, Option.isEmpty(Scene3d.PointShadows.atlasOf(scene)))
 
     /// 影を落とす灯りが 0 本の場面でも、設定が Some なら材料は Some（灯りの出入りでプログラムを替えない）。
@@ -159,7 +159,7 @@ mod TestPointShadows {
     /// variantOf は場面の設定どおり（pointShadows が Some なら影を読み、光の量の読み方は場面のまま）。
     @Test
     def testVariantOfScene(): Unit \ Assert =
-        let scene = sceneWith(Nil, Scene3d.pointShadowMap()) |> Scene3d.withLightUnits(Scene3d.LightUnits.Physical);
+        let scene = { lightUnits = Scene3d.LightUnits.Physical | sceneWith(Nil, Scene3d.pointShadowMap()) };
         Assert.assertEq(expected = (true, Some(Scene3d.LightUnits.Physical)), { let v = LightModel3d.variantOf(scene); (v#pointShadows, v#lightUnits) })
 
     /// 端末の区分ごとの影の重さ: 点光源の影の (本数, 一辺) と太陽の影の一辺が Small・Medium・Large で (1, 256, 1024)・(2, 512, 2048)・(4, 512, 2048)。

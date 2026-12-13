@@ -119,6 +119,27 @@ mod Render3d.TestMaterialIntern {
         let againA = List.last(frames) |> Option.flatMap(List.head);
         Assert.assertEq(expected = Some(false), Option.flatMap(a -> Option.map(b -> isSameObject(a, b), againA), firstA))
 
+    /// 同名の列を分けても、前の世代の材質と今の世代の材質がそれぞれ元の参照に戻る。
+    @Test
+    def testTextureRowsPreserveBothGenerations(): Unit \ {Assert, IO} =
+        let p = planner();
+        let texture = i -> Scene3d.texturedMaterial("page${Int32.toString(i)}", ShaderDoc.FilterMode.Nearest);
+        let read = i -> Render3d.ScenePlan.internOf(p, fieldsOf(texture(i)));
+        let old = read(0);
+        discard internFrames(p, treesOf("other", 128) :: Nil);
+        let first = read(1);
+        let plain = () -> Render3d.ScenePlan.internOf(p, fieldsOf(solidNamed(first#spec#name, 0.25)));
+        let untextured = plain();
+        List.range(2, 17) |> List.forEach(i -> discard read(i));
+        Assert.assertTrue(isSameObject(old, read(0)));
+        Assert.assertTrue(isSameObject(first, read(1)));
+        Assert.assertTrue(isSameObject(untextured, plain()));
+        let linear = Render3d.ScenePlan.internOf(p, fieldsOf(Scene3d.texturedMaterial("page1", ShaderDoc.FilterMode.Linear)));
+        Assert.assertTrue(not isSameObject(first, linear));
+        discard internFrames(p, treesOf("next", 128) :: Nil);
+        Assert.assertTrue(isSameObject(old, read(0)));
+        Assert.assertTrue(isSameObject(first, read(1)))
+
     /// 同じ名前の材質が絵の数だけ 1 つの列に並ぶ最悪の形（絵 100 枚 × 1 体ずつ作り直す 1,000 体）の 1 コマの時間（温めた後の 10 コマの平均）を出す（知らせるだけ・門にしない）。
     @Test
     def testSameNameRowCostIsReported(): Unit \ {Assert, IO} =

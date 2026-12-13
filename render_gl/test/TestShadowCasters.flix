@@ -8,7 +8,7 @@ mod Render3d.TestShadowCasters {
 
     /// FakeGl のカメラ（原点から 5 だけ手前・+Z を見る）の場面に、置いた物と灯りを並べた物（点光源の影つき・影を落とす灯りは 2 本まで）。
     def sceneWith(instances: List[Scene3d.Instance3d], lamps: List[Scene3d.PointLight]): Scene3d.Scene3dCmd =
-        { pointLights = lamps | Render3d.FakeGl.sceneOf(instances) } |> Scene3d.withPointShadows({ maxShadowedLights = 2, mapSize = 32 | Scene3d.pointShadowMap() })
+        { pointShadows = Some({ maxShadowedLights = 2, mapSize = 32 | Scene3d.pointShadowMap() }), pointLights = lamps | Render3d.FakeGl.sceneOf(instances) }
 
     /// 位置 p・届く長さ range（far = max(2, range)）の点光源。
     def lampAt(p: Vec3.Vec3, range: Float64): Scene3d.PointLight = { position = p, color = { r = 1.0, g = 1.0, b = 1.0 }, intensity = 1.0, range = range }

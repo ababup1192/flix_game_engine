@@ -30,7 +30,7 @@ mod TestScene3dBakedShadows {
     def floor(): Scene3d.Instance3d = floorAt("floor", Mat4.identity())
 
     def sceneOf(instances: List[Scene3d.Instance3d]): Scene3d.Scene3dCmd =
-        { instances = instances, pointLights = lamp() :: Nil | Scene3d.scene(camera(), Vec2.v2(160.0, 90.0)) } |> Scene3d.withPointShadows(Scene3d.pointShadowMap())
+        { pointShadows = Some(Scene3d.pointShadowMap()), instances = instances, pointLights = lamp() :: Nil | Scene3d.scene(camera(), Vec2.v2(160.0, 90.0)) }
 
     def orBug(r: Result[String, a]): a = match r {
         case Ok(x)  => x
@@ -229,13 +229,13 @@ mod TestScene3dBakedShadows {
     @Test
     def testBakedBeforePointShadowsIsNotUsed(): Unit \ Assert + IO =
         let b = bakedOf(floor());
-        let early = Scene3d.withBakedShadows(b, { pointShadows = None | sceneOf(floor() :: Nil) }) |> Scene3d.withPointShadows(Scene3d.pointShadowMap());
+        let early = { pointShadows = Some(Scene3d.pointShadowMap()) | Scene3d.withBakedShadows(b, { pointShadows = None | sceneOf(floor() :: Nil) }) };
         Assert.assertEq(expected = (false :: Nil, false), (marks(early), Scene3d.preloadVariantOf(early)#bakedShadows))
 
     @Test
     def testBakedBeforePointShadowsIsReported(): Unit \ Assert + IO =
         let b = bakedOf(floor());
-        let early = Scene3d.withBakedShadows(b, { pointShadows = None | sceneOf(floor() :: Nil) }) |> Scene3d.withPointShadows(Scene3d.pointShadowMap());
+        let early = { pointShadows = Some(Scene3d.pointShadowMap()) | Scene3d.withBakedShadows(b, { pointShadows = None | sceneOf(floor() :: Nil) }) };
         Assert.assertEq(expected = Some("@baked-order"), Scene3d.Internal.Baked.orderWarningOf(early) |> Option.map(fst))
 
     @Test

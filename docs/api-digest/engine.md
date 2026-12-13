@@ -1689,16 +1689,12 @@
   `pub def pointShadowMap(): PointShadowMap`
 - 端末の区分ごとの点光源の影（PostStack.resolveQuality と同じく区分で重さを決める）。
   `pub def pointShadowMapFor(sizeClass: Display.SizeClass): PointShadowMap`
-- 場面に点光源の影を付ける（Scene3dCmd の pointShadows = Some(m)）。
-  `pub def withPointShadows(m: PointShadowMap, scene: Scene3dCmd): Scene3dCmd`
 - 動かない点光源の影を前もってベイクした物（engine_tools の ShadowmaskBake.bake が書く JSON と絵。中身は Internal）。
   `pub type alias BakedShadows = Scene3d.Internal.Baked.Baked`
 - 場面にベイクした影を付ける: 名前（withName）・材質・形・world がベイクした時と合う置いた物（instances と集まりの中）は、点光源の影の地図を読まずにベイクした値で受ける
   `pub def withBakedShadows(b: BakedShadows, scene: Scene3dCmd): Scene3dCmd`
 - 光の量の読み方（Godot の Use Physical Light Units に当たる切り替え）。
   `pub enum LightUnits with Eq, ToString { case Legacy case Physical }`
-- 場面の光の量の読み方を替える（Scene3dCmd の lightUnits）。
-  `pub def withLightUnits(u: LightUnits, scene: Scene3dCmd): Scene3dCmd`
 - 距離のかすみ。目からの距離が near から far へ向かって color に寄る。
   `pub type alias DistanceFog = { color = Color, near = Float64, far = Float64 }`
 - 場面全体の光。ambient = どこにでも当たる光の色・hemisphere = 上を向く面ほど明るくする量（0 で無し）・
@@ -1713,8 +1709,6 @@
   `pub def psxOff(): PsxLook`
 - PS1 の GPU に近い値（15 ビットの色・PS1 の表のディザ・1 画素の頂点の揺れ・完全なアフィン）。大きな床と壁は流れが強いので affineTextureMapping を下げる。
   `pub def psxPreset(): PsxLook`
-- 場面の PS1 風の描き方を替える（Scene3dCmd の psx）。
-  `pub def withPsx(look: PsxLook, scene: Scene3dCmd): Scene3dCmd`
 - 書き出す物。Color = 色・Depth = 目からの奥行きの灰色（near で黒・near + range で白。ピントの Pass の入力）。
   `pub enum Output { case Color case Depth({ near = Float64, range = Float64 }) }`
 - uv が 0..1 の外へ出た時の読み方。Repeat = 繰り返す・Clamp = 端の色を伸ばす。
@@ -1894,8 +1888,6 @@
   `pub def screenInputsFieldsOf(s: ScreenInputs): ScreenInputsFields`
 - 空の場面（環境光は白・光なし・かすみなし・地の色なし・Native・色を書き出す・zIndex 0・時刻 0・絵なし・空なし・1 m = 1・点光源の影なし・Legacy の光・PS1 風は切る）。
   `pub def scene(camera: Camera3d.Camera3d, size: Vec2.Vec2): Scene3dCmd`
-- 1 m が場面の長さのいくつかを言う（既定 1 = glTF・Blender と同じ）。Blender の 1 m を 16 で置いた場面は 16。
-  `pub def withUnitsPerMeter(k: Float64, scene: Scene3dCmd): Scene3dCmd`
 - 動かない物の集まりの中身。name = 診断と知らせに出す名前・items = (鍵, 置いた物) の並び・removed = 描かない物の鍵（withoutItems）・
   `pub type alias StaticGroupFields = { name = String, items = List[(String, Instance3d)], removed = Set[String], tint = Color }`
 - 動かない物の集まり（Unity の Static・Unreal の Mobility = Static に当たる）。場面の groups に載せると、中の物は instances と同じ絵で描かれ、

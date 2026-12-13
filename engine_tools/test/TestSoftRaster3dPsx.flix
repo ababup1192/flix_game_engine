@@ -40,25 +40,25 @@ mod TestSoftRaster3dPsx {
     @Test
     def testOffLooksTheSame(): Unit \ {Assert, IO} =
         let look = { dither = Scene3d.DitherPattern.Bayer4x4, ditherStrength = 2.0 | Scene3d.psxOff() };
-        Assert.assertEq(expected = pixels(render(grayPlate())), pixels(render(Scene3d.withPsx(look, grayPlate()))))
+        Assert.assertEq(expected = pixels(render(grayPlate())), pixels(render({ psx = look | grayPlate() })))
 
     /// 5 ビット・ディザなしでは、板の画素の赤は 31 段の値（q × 255 / 31 を丸めた物）のどれか。
     @Test
     def testFiveBitsLandOnThirtyOneSteps(): Unit \ {Assert, IO} =
-        let img = render(Scene3d.withPsx({ colorDepth = 5, dither = Scene3d.DitherPattern.Off | Scene3d.psxOff() }, grayPlate()));
+        let img = render({ psx = { colorDepth = 5, dither = Scene3d.DitherPattern.Off | Scene3d.psxOff() } | grayPlate() });
         let steps = List.range(0, 32) |> List.map(q -> Float64.round(Int32.toFloat64(q) * 255.0 / 31.0) |> Float64.tryToInt32 |> Option.getWithDefault(-1));
         Assert.assertTrue(List.memberOf(red(img, 4, 4), steps))
 
     /// 板の灰（8 bit で 130）は 31 段の値に無いので、5 ビットに丸めると丸めない時と違う値になる。
     @Test
     def testFiveBitsChangeTheGray(): Unit \ {Assert, IO} =
-        let img = render(Scene3d.withPsx({ colorDepth = 5, dither = Scene3d.DitherPattern.Off | Scene3d.psxOff() }, grayPlate()));
+        let img = render({ psx = { colorDepth = 5, dither = Scene3d.DitherPattern.Off | Scene3d.psxOff() } | grayPlate() });
         Assert.assertFalse(red(img, 4, 4) == red(render(grayPlate()), 4, 4))
 
     /// ディザの表は 4×4 の格子で画素ごとに足す量を変えるので、同じ色の板でも隣り合う画素の値が分かれる。
     @Test
     def testDitherSplitsAFlatColor(): Unit \ {Assert, IO} =
-        let img = render(Scene3d.withPsx({ colorDepth = 5 | Scene3d.psxOff() }, grayPlate()));
+        let img = render({ psx = { colorDepth = 5 | Scene3d.psxOff() } | grayPlate() });
         let row = List.range(2, 6) |> List.map(x -> red(img, x, 4)) |> List.toSet;
         Assert.assertTrue(Set.size(row) > 1)
 
@@ -70,7 +70,7 @@ mod TestSoftRaster3dPsx {
     @Test
     def testVertexSnapMovesAnEdge(): Unit \ {Assert, IO} =
         let s = sceneOf(plate(Color.rgb(1.0, 0.0, 0.0), 2.0, -0.7, 1.0) :: Nil);
-        Assert.assertTrue(red(render(Scene3d.withPsx({ vertexSnap = 2.0 | Scene3d.psxOff() }, s)), 2, 4) > 0)
+        Assert.assertTrue(red(render({ psx = { vertexSnap = 2.0 | Scene3d.psxOff() } | s }), 2, 4) > 0)
 
     def pairOf(uv: { x = Float64, y = Float64 }): (Float64, Float64) = (uv#x, uv#y)
 

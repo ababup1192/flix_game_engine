@@ -59,13 +59,13 @@ Unity の Shadowmask・Unreal の Stationary Light に当たる。点光源が�
 灯りごとの「影に入っているか」を前もってベイクし、ベイクした物は点光源の影の地図を読まずに受ける。地図を読む回数が減るので、灯りの多い夜の場面がスマホで軽くなる。
 
 - **ベイクする**（PC だけ・`engine_tools`）: `ShadowmaskBake.bake({ texelSize = 0.25, path = "assets/shadowmask/canal.json", maxChannels = 6 }, scene)`。
-  場面は遊ぶ時と同じ灯りと点光源の影（`withPointShadows`）で、**遊ぶ時に動く物（人・車・扉・骨つきの物・MultiMesh・影を落とすビルボード）を外した物**を渡す
+  場面は遊ぶ時と同じ灯りと点光源の影（`pointShadows`）で、**遊ぶ時に動く物（人・車・扉・骨つきの物・MultiMesh・影を落とすビルボード）を外した物**を渡す
   （渡した物の影は全部ベイクした絵に入り、動かしても絵に残る）。JSON と、その横に `canal_0.png`・`canal_1.png`（灯り 3 本ごとに 1 枚・最大 2 枚）を書く。
   答え（`ShadowmaskBake.BakeOutput`）の `report` に、ベイクした物の数・絵の大きさ・ベイクしなかった灯りと物の数・影を落とすがベイクしない静物の数が 1 行ずつ入る。
   書けない道は `Err`。ゲームの `bin/fge task bake` などの入口から呼ぶ
-- **読む**（遊ぶ側）: 読み込みで `Scene3d.BakedShadows.load("assets/shadowmask/canal.json")`（`Option` を返す）、毎コマ `withPointShadows` の**後**に `Scene3d.withBakedShadows(b, scene)`
+- **読む**（遊ぶ側）: 読み込みで `Scene3d.BakedShadows.load("assets/shadowmask/canal.json")`（`Option` を返す）、毎コマ `pointShadows` の**設定後**に `Scene3d.withBakedShadows(b, scene)`
   （`Option.map` で包む）。ファイルが無ければ何も知らせずに `None`（影の地図だけで描く）・壊れている・版が違う・絵が足りないか大きさが違う時は 1 行知らせて `None`。
-  `withPointShadows` より前に呼ぶと置いた物に当てず、描き手が `@baked-order` を 1 回知らせる
+  `pointShadows` の設定より前に呼ぶと置いた物に当てず、描き手が `@baked-order` を 1 回知らせる
 - **ベイクする物**: 名前（`Scene3d.withName`・場面の中で一意）と材質があり、骨・lightmap・自分の 2 本目の uv の無い、軸にそろった平らな面の形（ボクセル・箱）。
   面ごとに頂点を持つ形にする（離れた面が頂点の番号を分け合う形は 2 本目の uv を 1 つしか持てないので、ベイクせず報告する）。
   staticGroup の中か外かは問わない。staticGroup の中の材質のある物に名前が無い・名前が重なる時は誤り。軸にそろっていない形はベイクせずに報告し、影の地図で受ける。

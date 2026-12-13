@@ -435,8 +435,8 @@ mod TestDrawHash {
         let base = sceneAt(Mat4.identity());
         let at = (s: Scene3d.Scene3dCmd -> Scene3d.Scene3dCmd) ->
             keyOf(inputs(), { req = { scenes = { scene = s(base#scene) | base } :: Nil | f#req } | f });
-        let shadows = (m: Scene3d.PointShadowMap) -> (s: Scene3d.Scene3dCmd) -> Scene3d.withPointShadows(m, s);
-        let physical = (upm: Float64) -> (s: Scene3d.Scene3dCmd) -> { unitsPerMeter = upm | Scene3d.withLightUnits(Scene3d.LightUnits.Physical, s) };
+        let shadows = (m: Scene3d.PointShadowMap) -> (s: Scene3d.Scene3dCmd) -> { pointShadows = Some(m) | s };
+        let physical = (upm: Float64) -> (s: Scene3d.Scene3dCmd) -> { unitsPerMeter = upm, lightUnits = Scene3d.LightUnits.Physical | s };
         let legacyUpm = (s: Scene3d.Scene3dCmd) -> { unitsPerMeter = 16.0 | s };
         let same = (s: Scene3d.Scene3dCmd) -> s;
         Assert.assertTrue(at(same) != at(shadows(Scene3d.pointShadowMap()))
@@ -448,7 +448,7 @@ mod TestDrawHash {
     def psxKeyOf(look: Option[Scene3d.PsxLook]): String =
         let f = frame();
         let base = sceneAt(Mat4.identity());
-        let scene = look |> Option.map(l -> Scene3d.withPsx(l, base#scene)) |> Option.getWithDefault(base#scene);
+        let scene = look |> Option.map(l -> { psx = l | base#scene }) |> Option.getWithDefault(base#scene);
         keyOf(inputs(), { req = { scenes = { scene = scene | base } :: Nil | f#req } | f })
 
     // PS1 風を切った場面の鍵は欄を足す前のまま（切った値の中身が違っても同じ）。

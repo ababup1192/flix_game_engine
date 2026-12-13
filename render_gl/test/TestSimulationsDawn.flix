@@ -139,7 +139,7 @@ mod GpuOffscreen.TestSimulationsDawn {
     def shadowScene(mm: MultiMesh3d.MultiMesh3d): Scene3d.RenderCmd =
         let lamp = { position = Vec3.zero(), color = { r = 1.0, g = 1.0, b = 1.0 }, intensity = 1.0, range = 40.0 };
         let base = { pointLights = lamp :: Nil, multiMeshes = mm :: Nil | Scene3d.scene(camera(), { x = 64.0, y = 64.0 }) };
-        { at = Vec2.zero(), clip = None, scene = Scene3d.withPointShadows({ maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() }, base) }
+        { at = Vec2.zero(), clip = None, scene = { pointShadows = Some({ maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() }) | base } }
 
     /// mms を 1 コマずつ順に描き、2 コマ目以降に描き直しを省いた影の面の数を足した物。
     def skippedAfterFirst(gpu: WebGpu, mms: List[MultiMesh3d.MultiMesh3d]): Int32 \ IO =

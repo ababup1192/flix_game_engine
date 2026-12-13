@@ -66,14 +66,10 @@ mod Render3d.ScenePlan.MaterialIntern {
         match findIn(Ref.get(t#now), key, m) {
             case Some(e) => valueWithFieldsOf(e, m)
             case None    => match findIn(Ref.get(t#before), key, m) {
-                case Some(e) => takeFromBefore(t, key, e); addTree(t, key, e); valueWithFieldsOf(e, m)
-                case None    => match (if (crowded) findInRow(t, unchecked_cast(name as Object), m) else None) {
-                    case Some(e) => valueWithFieldsOf(e, m)
-                    case None    =>
-                        addTree(t, key, { tree = m, byFields = Ref.fresh(Static, m :: Nil) });
-                        if (not crowded and rowLengthOf(Ref.get(t#now), key) > rowLimit()) discard t#crowded.add(name) else ();
-                        m
-                }
+                case Some(e) => takeFromBefore(t, key, e); addTree(t, key, crowded, e); valueWithFieldsOf(e, m)
+                case None =>
+                    addTree(t, key, crowded, { tree = m, byFields = Ref.fresh(Static, m :: Nil) });
+                    m
             }
         }
 
@@ -82,16 +78,15 @@ mod Render3d.ScenePlan.MaterialIntern {
         if (crowded) unchecked_cast(String.intercalate("\u0000", m#spec#name :: (Scene3d.Backend.materialTexReadsOf(m) |> List.map(fst))) as Object)
         else unchecked_cast(m#spec#name as Object)
 
-    /// 混む前に名前だけの鍵で入れた木（今と 1 つ前の世代）。
-    def findInRow(t: MaterialIntern, key: Object, m: Scene3d.MaterialFields): Option[TreeEntry] \ IO =
-        match findIn(Ref.get(t#now), key, m) {
-            case Some(e) => Some(e)
-            case None    => findIn(Ref.get(t#before), key, m)
-        }
-
-    def rowLengthOf(table: HashMap[Object, Object], key: Object): Int32 \ IO =
-        let found = table.get(key);
-        if (Objects.isNull(found)) 0 else List.length(unchecked_cast(found as List[TreeEntry]))
+    // 古い列を残すと、新しい鍵で見つからないたびに最大 17 本の木を再比較する。
+    // 世代と byFields は維持する。テクスチャのない木は元と同じ鍵になるので、先に列を外す。
+    def splitRow(table: HashMap[Object, Object], key: Object): Unit \ IO =
+        let old = table.remove(key);
+        if (Objects.isNull(old)) ()
+        else List.forEach(e -> {
+            let dest = rowKeyOf(true, e#tree);
+            discard prependTree(table, dest, e)
+        }, unchecked_cast(old as List[TreeEntry]))
 
     /// table の key の列で m と同じ木の控え（無ければ None）。
     def findIn(table: HashMap[Object, Object], key: Object, m: Scene3d.MaterialFields): Option[TreeEntry] \ IO =
@@ -125,13 +120,21 @@ mod Render3d.ScenePlan.MaterialIntern {
         let rest = List.filter(x -> not isSameObject(x#tree, e#tree), unchecked_cast(before.get(key) as List[TreeEntry]));
         discard before.put(key, unchecked_cast(rest as Object))
 
-    /// e を今の世代の key の列へ足す。
-    def addTree(t: MaterialIntern, key: Object, e: TreeEntry): Unit \ IO =
-        let now = Ref.get(t#now);
-        let found = now.get(key);
+    def prependTree(table: HashMap[Object, Object], key: Object, e: TreeEntry): List[TreeEntry] \ IO =
+        let found = table.get(key);
         let known: List[TreeEntry] = if (Objects.isNull(found)) Nil else unchecked_cast(found as List[TreeEntry]);
-        discard now.put(key, unchecked_cast((e :: known) as Object));
-        Ref.put(Ref.get(t#treeCount) + 1, t#treeCount)
+        let row = e :: known;
+        discard table.put(key, unchecked_cast(row as Object));
+        row
+
+    def addTree(t: MaterialIntern, key: Object, crowded: Bool, e: TreeEntry): Unit \ IO =
+        Ref.put(Ref.get(t#treeCount) + 1, t#treeCount);
+        let row = prependTree(Ref.get(t#now), key, e);
+        if (not crowded and List.length(row) > rowLimit()) {
+            discard t#crowded.add(e#tree#spec#name);
+            splitRow(Ref.get(t#now), key);
+            splitRow(Ref.get(t#before), key)
+        } else ()
 
     /// m の木と Lazy を c の物にした値。木の外の欄（params・cutout・kind を決める欄）は m のまま。
     def withTreeOf(c: Scene3d.MaterialFields, m: Scene3d.MaterialFields): Scene3d.MaterialFields =

@@ -407,13 +407,12 @@ mod TownScene {
     pub def sceneOfBoards(res: Res, boards: List[Scene3d.Billboard3d], camera: Camera3d.Camera3d, size: Vec2.Vec2, billboards: List[Scene3d.Billboard3d],
                           instances: List[Scene3d.Instance3d]): Scene3d.Scene3dCmd =
         let look = res#look;
-        { groups = res#group :: Nil, instances = List.append(nightInstances(res), instances), billboards = List.append(boards, billboards),
+        { lightUnits = look#lightUnits, pointShadows = if (look#lampIntensity <= 0.0) None else look#pointShadows,
+          groups = res#group :: Nil, instances = List.append(nightInstances(res), instances), billboards = List.append(boards, billboards),
           directionalLight = Some(sunOf(look)), textures = res#textures, pointLights = lampLights(res),
           environment = { ambient = look#ambient, hemisphere = look#hemisphere, toonSteps = 0,
                           fog = Some({ color = look#fog, near = look#fogNear, far = look#fogFar }), background = Some(look#sky) }
           | Scene3d.scene(camera, size) }
-            |> Scene3d.withLightUnits(look#lightUnits)
-            |> (sc -> if (look#lampIntensity <= 0.0) sc else look#pointShadows |> Option.map(m -> Scene3d.withPointShadows(m, sc)) |> Option.getWithDefault(sc))
 
     /// 広場のにぎやかしの板と足元の影。t = 時刻（コマと揺れ）・drop = i 番目の板の (上からの高さ m, 縦の倍率, 横の倍率)（None はまだ出ていない）。
     pub def decorBoards(res: Res, t: Float64, drop: Int32 -> Option[(Float64, Float64, Float64)]): List[(Scene3d.Billboard3d, Option[Scene3d.Instance3d])] =

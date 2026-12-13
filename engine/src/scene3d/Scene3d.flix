@@ -116,17 +116,14 @@ pub mod Scene3d {
         case Display.SizeClass.Large  => pointShadowMap()
     }
 
-    /// 場面に点光源の影を付ける（Scene3dCmd の pointShadows = Some(m)）。
-    pub def withPointShadows(m: PointShadowMap, scene: Scene3dCmd): Scene3dCmd = { pointShadows = Some(m) | scene }
-
     /// 動かない点光源の影を前もってベイクした物（engine_tools の ShadowmaskBake.bake が書く JSON と絵。中身は Internal）。
     /// ゲームは Scene3d.BakedShadows.load で読んで withBakedShadows へ渡すだけ。
     pub type alias BakedShadows = Scene3d.Internal.Baked.Baked
 
     /// 場面にベイクした影を付ける: 名前（withName）・材質・形・world がベイクした時と合う置いた物（instances と集まりの中）は、点光源の影の地図を読まずにベイクした値で受ける
-    /// （灯りの範囲にベイクしていない物・影を落とすビルボード・MultiMesh が入った時だけ、地図も読んで暗い方を使う）。点光源の影（withPointShadows）が無い場面では、どの物にも当てず絵も足さない。
+    /// （灯りの範囲にベイクしていない物・影を落とすビルボード・MultiMesh が入った時だけ、地図も読んで暗い方を使う）。点光源の影（pointShadows）が無い場面では、どの物にも当てず絵も足さない。
     /// 形か world か影の地図の設定がベイクした時と違う物は影の地図で受け、描き手が 1 回知らせる。毎コマ呼んでよい（集まりは焼き終えていれば同じ値を返す）。
-    /// withPointShadows の後に呼ぶ（前に呼ぶと置いた物に当てず、後から点光源の影を付けた時に描き手が 1 回知らせる）。
+    /// pointShadows を設定してから呼ぶ（前に呼ぶと置いた物に当てず、後から点光源の影を付けた時に描き手が 1 回知らせる）。
     pub def withBakedShadows(b: BakedShadows, scene: Scene3dCmd): Scene3dCmd =
         if (Option.isEmpty(scene#pointShadows)) { bakedShadows = Some(Scene3d.Internal.Baked.unappliedOf(b)) | scene } else Scene3d.Internal.Baked.applyTo(b, scene)
 
@@ -138,9 +135,6 @@ pub mod Scene3d {
         case Legacy
         case Physical
     }
-
-    /// 場面の光の量の読み方を替える（Scene3dCmd の lightUnits）。
-    pub def withLightUnits(u: LightUnits, scene: Scene3dCmd): Scene3dCmd = { lightUnits = u | scene }
 
     /// 距離のかすみ。目からの距離が near から far へ向かって color に寄る。
     pub type alias DistanceFog = { color = Color, near = Float64, far = Float64 }
@@ -177,9 +171,6 @@ pub mod Scene3d {
 
     /// PS1 の GPU に近い値（15 ビットの色・PS1 の表のディザ・1 画素の頂点の揺れ・完全なアフィン）。大きな床と壁は流れが強いので affineTextureMapping を下げる。
     pub def psxPreset(): PsxLook = { colorDepth = 5, dither = DitherPattern.Psx, ditherStrength = 1.0, vertexSnap = 1.0, affineTextureMapping = 1.0 }
-
-    /// 場面の PS1 風の描き方を替える（Scene3dCmd の psx）。
-    pub def withPsx(look: PsxLook, scene: Scene3dCmd): Scene3dCmd = { psx = look | scene }
 
     /// 書き出す物。Color = 色・Depth = 目からの奥行きの灰色（near で黒・near + range で白。ピントの Pass の入力）。
     // WhyNot: with Eq を付けない — Depth の欄に名前を残すためのレコードには Eq が無い。比べたい所は match で開く。
@@ -636,7 +627,7 @@ pub mod Scene3d {
 
     /// 太陽の影の地図に描く（Unity の Cast Shadows・Godot の cast_shadow）。地図の中では、同じ大きさの板を地面に垂直に立て、
     /// 太陽の方へ向けて（billboardShadowRightOf）絵の α < 0.5 を捨てて描くので、影は絵の形で太陽の向きに伸びる。
-    /// 点光源の影（withPointShadows）の地図にも、板を光の方へ向けて描く（Scene3d.PointShadows.castingBillboardsOf）。スポットの影の地図には描かない。影の地図の無い場面では何もしない。
+    /// 点光源の影（pointShadows）の地図にも、板を光の方へ向けて描く（Scene3d.PointShadows.castingBillboardsOf）。スポットの影の地図には描かない。影の地図の無い場面では何もしない。
     // WhyNot: スポットの影に入れない — スポットの影の判定は光の式の木の中（spotShadow）で受ける点を動かせず、ビルボードが自分の影を受けて黒くなる。
     pub def withCastShadows(on: Bool, b: Billboard3d): Billboard3d =
         let BillboardData.BillboardData(r) = b;
@@ -678,9 +669,9 @@ pub mod Scene3d {
     /// environmentMap = metallic と roughness を持つ材質の映り込みが読む周りの景色（environmentMap。None なら空のグラデーションを映す）・
     /// directionalLight = 太陽（1 つまで。None なら無し。使うかどうかは directionalLightOf で決める）・
     /// groups = 動かない物の集まり（staticGroup。中の物は instances と同じに描かれる。読むのは instancesOf）・multiMeshes = 同じ形をたくさん（MultiMesh3d.build。既定 Nil）・
-    /// unitsPerMeter = 1 m が場面の長さのいくつか（withUnitsPerMeter。Legacy の光では描き方は変えず、m で受ける値（PostStack の奥行きのぼかし）と Physical の光の逆二乗が読む）・
-    /// pointShadows = 点光源の影（withPointShadows。None なら影なし）・lightUnits = 光の量の読み方（withLightUnits。既定 Legacy）・
-    /// psx = PS1 風の描き方（withPsx。既定 psxOff = 全部切る）・screenInputs = 画面の上の技（SSAO）の入力（PostStack が入れる。ゲームは書かない・既定 None）。
+    /// unitsPerMeter = 1 m が場面の長さのいくつか（Legacy の光では描き方は変えず、m で受ける値（PostStack の奥行きのぼかし）と Physical の光の逆二乗が読む）・
+    /// pointShadows = 点光源の影（None なら影なし）・lightUnits = 光の量の読み方（既定 Legacy）・
+    /// psx = PS1 風の描き方（既定 psxOff = 全部切る）・screenInputs = 画面の上の技（SSAO）の入力（PostStack が入れる。ゲームは書かない・既定 None）。
     pub type alias Scene3dCmd = { size = Vec2.Vec2, camera = Camera3d.Camera3d, instances = List[Instance3d], groups = List[StaticGroup], multiMeshes = List[MultiMesh3d.MultiMesh3d], billboards = List[Billboard3d],
                                   pointLights = List[PointLight], spotLights = List[SpotLight], directionalLight = Option[DirectionalLight], environment = Environment3d,
                                   resolution = Resolution, output = Output, zIndex = Int32, time = Float64,
@@ -715,9 +706,6 @@ pub mod Scene3d {
           environment = { ambient = Color.rgb(1.0, 1.0, 1.0), hemisphere = 0.0, toonSteps = 0, fog = None, background = None },
           resolution = Resolution.Native, output = Output.Color, zIndex = 0, time = 0.0, textures = Nil, sky = None, environmentMap = None,
           unitsPerMeter = 1.0, pointShadows = None, lightUnits = LightUnits.Legacy, psx = psxOff(), screenInputs = None, bakedShadows = None, maxPointLights = None }
-
-    /// 1 m が場面の長さのいくつかを言う（既定 1 = glTF・Blender と同じ）。Blender の 1 m を 16 で置いた場面は 16。
-    pub def withUnitsPerMeter(k: Float64, scene: Scene3dCmd): Scene3dCmd = { unitsPerMeter = k | scene }
 
     // ── 動かない物の集まり ──
 

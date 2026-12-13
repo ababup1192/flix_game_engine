@@ -387,7 +387,7 @@ mod TestPostStack {
 
     @Test
     def testPhysicalFocusIsPassedInSceneUnits(): Unit \ Assert =
-        let world = Render.scene3d(Vec2.zero(), Scene3d.scene(camera(), size()) |> Scene3d.withUnitsPerMeter(16.0)) :: Nil;
+        let world = Render.scene3d(Vec2.zero(), { unitsPerMeter = 16.0 | Scene3d.scene(camera(), size()) }) :: Nil;
         Assert.assertEq(expected = Some(128.0), paramOf("ps_focus", built(world, neutral() |> PostStack.withDepthOfField(Some(physical(8.0, 2.8))))#present))
 
     @Test

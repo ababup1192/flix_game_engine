@@ -236,7 +236,7 @@ mod Render3d.TestPointShadowVariants {
     def smallMap(): Scene3d.PointShadowMap = { maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() }
 
     def lampScene(lights: List[Scene3d.PointLight]): Scene3d.Scene3dCmd =
-        { pointLights = lights | sceneOf(triangle() :: Nil) } |> Scene3d.withPointShadows(smallMap())
+        { pointShadows = Some(smallMap()), pointLights = lights | sceneOf(triangle() :: Nil) }
 
     @Test
     def testSceneWithoutShadowedLampsKeepsPs(): Unit \ Assert =
@@ -248,7 +248,7 @@ mod Render3d.TestPointShadowVariants {
 
     @Test
     def testPhysicalSceneIsPu(): Unit \ Assert =
-        Assert.assertEq(expected = "+pu", Render3d.ProgramKey.variantKeyOf(Render3d.ProgramKey.shaderVariantOf(Scene3d.withLightUnits(Scene3d.LightUnits.Physical, sceneOf(triangle() :: Nil)))))
+        Assert.assertEq(expected = "+pu", Render3d.ProgramKey.variantKeyOf(Render3d.ProgramKey.shaderVariantOf({ lightUnits = Scene3d.LightUnits.Physical | sceneOf(triangle() :: Nil) })))
 
     // ── uniform の値 ──
 
@@ -329,7 +329,7 @@ mod Render3d.TestPointShadowVariants {
 
     @Test
     def testShrunkAtlasWarnsOnce(): Unit \ {Assert, IO} =
-        let scene = { pointLights = lamp() :: Nil | sceneOf(triangle() :: Nil) } |> Scene3d.withPointShadows({ maxShadowedLights = 1, mapSize = 4096 | Scene3d.pointShadowMap() });
+        let scene = { pointShadows = Some({ maxShadowedLights = 1, mapSize = 4096 | Scene3d.pointShadowMap() }), pointLights = lamp() :: Nil | sceneOf(triangle() :: Nil) };
         let state = freshState();
         let printed = Render3d.FakeGl.stderrOf(() -> {
             paint(recordingGl(freshRecorded()), state, cmdOf(scene) :: Nil);

@@ -98,7 +98,7 @@ mod Render3d.TestMultiMeshPlan {
     @Test
     def testPointShadowFacesShareOnePacking(): Unit \ {Assert, IO} =
         let lamp = { position = Vec3.v3(0.2, 1.0, 0.0), color = { r = 1.0, g = 1.0, b = 1.0 }, intensity = 1.0, range = 10.0 };
-        let scene = { pointLights = lamp :: Nil | withMulti(crowd(6), sceneOf(Nil)) } |> Scene3d.withPointShadows({ maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() });
+        let scene = { pointShadows = Some({ maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() }), pointLights = lamp :: Nil | withMulti(crowd(6), sceneOf(Nil)) };
         let (p, used) = numbered(scene);
         let faces = p#shadowPlans |> List.filter(s -> List.exists(b -> b#count == 6, s#plain));
         let firsts = faces |> List.flatMap(s -> List.map(b -> b#first, s#plain)) |> List.toSet;

@@ -285,7 +285,7 @@ shadeAll(n, i -> ShaderEval.evalCompiled(compiled, u, v, time))
 
 ## 7. 残っている二乗の一覧
 
-**最終確認日: 2026-12-07**（`UiHierarchy.childrenOf`・`Painter.zOrdered`・`TileLayer.sourceIdAt` を今のコードに合わせ、名前が無くなった 2 件（`Sprite.buildMaskData`・`ShaderEval.neighborCells`）を消した）
+**最終確認日: 2026-12-07**（`UiHierarchy.childrenOf`・`Painter.zOrdered`・`TileLayer.sourceIdAt` を今のコードに合わせ、名前が無くなった 2 件（~~`Sprite.buildMaskData`~~・~~`ShaderEval.neighborCells`~~）を消した）
 
 `bin/fge quadratic`（2026-10-15）が機械で見るのは、fold の中で蓄積を `List.append` の
 第 1 引数に置く形と、文字列の蓄積に 1 回ごとに足す形だけ（コミット時は足した行だけ）。
@@ -657,7 +657,7 @@ GL の backend（WebGL2 と PC の GL）は、場面の値（View・Proj・光�
 
 ### 点光源の影と群れの区画分け
 
-`Scene3d.withPointShadows` の影は灯り 1 本につき 6 面を描き、`MultiMesh3d` の群れは境界が群れ全体で 1 つなので、視錐台に少しでも掛かる面すべてに**群れの全員**を描く。
+`pointShadows` の影は灯り 1 本につき 6 面を描き、`MultiMesh3d` の群れは境界が群れ全体で 1 つなので、視錐台に少しでも掛かる面すべてに**群れの全員**を描く。
 たいまつの range が 11 m なら 1 つの面に本当に映る人は数十〜百数十人なのに、1,999 人が 16 面すべてに描かれる。
 動く群れ（plaza の人）は毎コマ位置が変わるので影の控えにも当たらず、省けるのは描く量だけ。engine は直さず、**ゲームが群れを地面の格子（区画）ごとの `MultiMesh3d` に分けて `multiMeshes` に並べる**。
 

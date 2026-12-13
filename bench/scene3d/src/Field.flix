@@ -231,7 +231,7 @@ mod Field {
         else {
             let lampAt = (k: Int32) -> { position = Vec3.v3(kit#extent * (Int32.toFloat64(k) + 0.5) / Int32.toFloat64(n) - kit#extent / 2.0, 3.0, kit#extent / 2.0),
                                           color = Color.rgb(1.0, 0.9, 0.7), intensity = 2.0, range = kit#extent };
-            { pointLights = List.range(0, n) |> List.map(lampAt) | scene } |> Scene3d.withPointShadows({ maxShadowedLights = n, mapSize = 256 | Scene3d.pointShadowMap() })
+            { pointShadows = Some({ maxShadowedLights = n, mapSize = 256 | Scene3d.pointShadowMap() }), pointLights = List.range(0, n) |> List.map(lampAt) | scene }
         }
 
     /// 画面全体に場面を 1 つ置いた描き物の列。

@@ -262,7 +262,7 @@ mod Draw {
         let (ar, ag, ab) = f#ambient#color;
         let k = f#ambient#intensity;
         let sun = { color = screenColor(f#sun#color), intensity = f#sun#intensity * lightScale() | Scene3d.directionalLight(flip(f#sun#direction)) };
-        { instances = (if (kit#path == Path.PerObject) perObject() else Nil) ::: posed ::: kit#scenery,
+        { unitsPerMeter = 1.0, lightUnits = Scene3d.LightUnits.Physical, instances = (if (kit#path == Path.PerObject) perObject() else Nil) ::: posed ::: kit#scenery,
           textures = (churn |> Option.map(c -> Map.valuesOf(c#looks) |> List.map(look -> look#texture)) |> Option.getWithDefault(Nil))
                      ::: (kit#fox |> Option.map(fox -> fox#model#textures) |> Option.getWithDefault(Nil)) ::: kit#sceneryTextures,
           multiMeshes = if (kit#path == Path.Batched) multiMeshes(kit, t) else Nil,
@@ -271,8 +271,6 @@ mod Draw {
           environment = { ambient = screenColor((ar * k, ag * k, ab * k)), hemisphere = 0.0, toonSteps = 0, fog = None, background = Some(screenColor(f#clearColor)) },
           resolution = Scene3d.Resolution.Native
           | Scene3d.scene(cameraOf(Scenes.cameraAt(f, t)), Vec2.v2(Scenes.width(), Scenes.height())) }
-            |> Scene3d.withLightUnits(Scene3d.LightUnits.Physical)
-            |> Scene3d.withUnitsPerMeter(1.0)
 
     pub def items(kit: Kit, churn: Option[Churn], posed: List[Scene3d.Instance3d], t: Float64): List[Render.PlacedItem] = Render.scene3d(Vec2.zero(), scene(kit, churn, posed, t)) :: Nil
 

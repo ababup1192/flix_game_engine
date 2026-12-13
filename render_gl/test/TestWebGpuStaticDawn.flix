@@ -154,7 +154,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuStaticDawn {
     def testPointShadowedBundlesAreKeptPerFace(): Unit \ {Assert, IO} = withDawn(gpu -> {
         let lamp = { position = Vec3.v3(0.0, 0.0, 6.0), color = { r = 1.0, g = 1.0, b = 1.0 }, intensity = 1.0, range = 20.0 };
         let shadowed = { maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() };
-        let lit = (cmd: Scene3d.RenderCmd) -> { scene = Scene3d.withPointShadows(shadowed, { pointLights = lamp :: Nil | cmd#scene }) | cmd };
+        let lit = (cmd: Scene3d.RenderCmd) -> { scene = { pointShadows = Some(shadowed), pointLights = lamp :: Nil | cmd#scene } | cmd };
         let frame = lit(sceneWith(town())) :: Nil;
         let (seen, (recorded, _, errors)) = framesOf(gpu, 4000000, frame :: frame :: frame :: Nil);
         Assert.assertEq(expected = (1 :: 1 :: 1 :: Nil, 7, 0), (cachedOf(seen), recorded, errors))
@@ -213,7 +213,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuStaticDawn {
     def testPointShadowCacheIsReusedAcrossFrames(): Unit \ {Assert, IO} = withDawn(gpu -> {
         let lamp = { position = Vec3.v3(0.0, 0.0, 6.0), color = { r = 1.0, g = 1.0, b = 1.0 }, intensity = 1.0, range = 20.0 };
         let shadowed = { maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() };
-        let frame = { scene = Scene3d.withPointShadows(shadowed, { pointLights = lamp :: Nil | sceneWith(town())#scene }) | sceneWith(town()) } :: Nil;
+        let frame = { scene = { pointShadows = Some(shadowed), pointLights = lamp :: Nil | sceneWith(town())#scene } | sceneWith(town()) } :: Nil;
         Assert.assertEq(expected = ((0, 6) :: (0, 0) :: (0, 0) :: Nil, 0), shadowCacheCountsOf(gpu, frame :: frame :: frame :: Nil))
     })
 
@@ -222,7 +222,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuStaticDawn {
     def testPointShadowCacheRedrawsWhenLightMoves(): Unit \ {Assert, IO} = withDawn(gpu -> {
         let lampAt = (z: Float64) -> { position = Vec3.v3(0.0, 0.0, z), color = { r = 1.0, g = 1.0, b = 1.0 }, intensity = 1.0, range = 20.0 };
         let shadowed = { maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() };
-        let frameAt = (z: Float64) -> { scene = Scene3d.withPointShadows(shadowed, { pointLights = lampAt(z) :: Nil | sceneWith(town())#scene }) | sceneWith(town()) } :: Nil;
+        let frameAt = (z: Float64) -> { scene = { pointShadows = Some(shadowed), pointLights = lampAt(z) :: Nil | sceneWith(town())#scene } | sceneWith(town()) } :: Nil;
         Assert.assertEq(expected = ((0, 6) :: (0, 6) :: Nil, 0), shadowCacheCountsOf(gpu, frameAt(6.0) :: frameAt(5.0) :: Nil))
     })
 

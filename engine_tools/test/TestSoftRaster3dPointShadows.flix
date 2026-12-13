@@ -37,26 +37,26 @@ mod SoftRaster3d.TestSoftRaster3dPointShadows {
     @Test
     def testBoardShadowsTheFloorBelowTheLamp(): Unit \ {Assert, IO} =
         let lit = centerRed(sceneOf(true));
-        let shadowed = centerRed(sceneOf(true) |> Scene3d.withPointShadows(shadowMap()));
+        let shadowed = centerRed({ pointShadows = Some(shadowMap()) | sceneOf(true) });
         Assert.assertTrue(shadowed < lit)
 
     /// 影の中の光は 1 − strength 倍: 影なしの光の量 × 0.2 と 1 段の差で合う。
     @Test
     def testShadowKeepsOneMinusStrength(): Unit \ {Assert, IO} =
         let open = centerRed(sceneOf(false));
-        let shadowed = centerRed(sceneOf(true) |> Scene3d.withPointShadows(shadowMap()));
+        let shadowed = centerRed({ pointShadows = Some(shadowMap()) | sceneOf(true) });
         let expected = Texture3d.linearToSrgb(Texture3d.srgbToLinear(Int32.toFloat64(open) / 255.0) * 0.2) * 255.0;
         Assert.assertTrue(Float64.abs(Int32.toFloat64(shadowed) - expected) <= 2.0)
 
     /// 影を落とす物が無ければ、影ありの設定でも絵は影なしと画素まで同じ。
     @Test
     def testNoCasterKeepsPixels(): Unit \ {Assert, IO} =
-        Assert.assertEq(expected = allPixels(sceneOf(false)), allPixels(sceneOf(false) |> Scene3d.withPointShadows(shadowMap())))
+        Assert.assertEq(expected = allPixels(sceneOf(false)), allPixels({ pointShadows = Some(shadowMap()) | sceneOf(false) }))
 
     /// 上限 0 本の設定は影なしと画素まで同じ。
     @Test
     def testZeroShadowedLightsKeepsPixels(): Unit \ {Assert, IO} =
-        Assert.assertEq(expected = allPixels(sceneOf(true)), allPixels(sceneOf(true) |> Scene3d.withPointShadows({ maxShadowedLights = 0 | shadowMap() })))
+        Assert.assertEq(expected = allPixels(sceneOf(true)), allPixels({ pointShadows = Some({ maxShadowedLights = 0 | shadowMap() }) | sceneOf(true) }))
 
     /// Physical の光: 拡散の点光源の光は intensity × 窓 / d² / π（d = 4 m・窓はほぼ 1）。
     @Test
@@ -94,7 +94,7 @@ mod SoftRaster3d.TestSoftRaster3dPointShadows {
     // ════════════════════════════════════════════════════════════════════
 
     def shadowedLight(m: Scene3d.PointShadowMap): (Scene3d.PointShadows.Atlas, Scene3d.PointShadows.ShadowedPointLight) =
-        let found = Scene3d.PointShadows.atlasOf(sceneOf(true) |> Scene3d.withPointShadows(m))
+        let found = Scene3d.PointShadows.atlasOf({ pointShadows = Some(m) | sceneOf(true) })
             |> Option.flatMap(a -> List.head(a#lights) |> Option.map(light -> (a, light)));
         match found {
             case Some(pair) => pair

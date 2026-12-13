@@ -100,16 +100,13 @@ mod Lighting {
         let glow = Scene3d.material({ name = "lamp-head", cycleRate = 0.0, bindings = Nil,
                                       out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid(warm), alpha = ShaderDoc.Field.Const(1.0) }) })
             |> Scene3d.withEmission(ShaderDoc.Shade.Solid(warm)) |> Scene3d.withEmissionIntensity(2.0);
-        let base = { instances = Scene3d.meshInstance(solid, Mat4.identity()) :: (Scene3d.meshInstance(heads, Mat4.identity()) |> Scene3d.withMaterial(glow)) :: Nil,
-                     billboards = people(cfg, t),
-                     pointLights = spots |> List.map(lampLight(cfg)),
-                     environment = { ambient = rgb(0.10, 0.11, 0.16), hemisphere = 0.03, toonSteps = 0,
-                                     fog = Some({ color = rgb(0.04, 0.05, 0.09), near = 10.0, far = 30.0 }), background = Some(rgb(0.03, 0.035, 0.07)) }
-                   | Scene3d.scene(camera(t), design()) } |> Scene3d.withLightUnits(cfg#units) |> withSun(cfg#sun);
-        match cfg#shadows {
-            case Some(m) => Scene3d.withPointShadows(m, base)
-            case None    => base
-        }
+        { lightUnits = cfg#units, pointShadows = cfg#shadows,
+          instances = Scene3d.meshInstance(solid, Mat4.identity()) :: (Scene3d.meshInstance(heads, Mat4.identity()) |> Scene3d.withMaterial(glow)) :: Nil,
+          billboards = people(cfg, t),
+          pointLights = spots |> List.map(lampLight(cfg)),
+          environment = { ambient = rgb(0.10, 0.11, 0.16), hemisphere = 0.03, toonSteps = 0,
+                          fog = Some({ color = rgb(0.04, 0.05, 0.09), near = 10.0, far = 30.0 }), background = Some(rgb(0.03, 0.035, 0.07)) }
+          | Scene3d.scene(camera(t), design()) } |> withSun(cfg#sun)
 
     /// 夕方の低い太陽（影つき）と、少し明るい ambient。
     def withSun(on: Bool, scene: Scene3d.Scene3dCmd): Scene3d.Scene3dCmd =
@@ -158,14 +155,14 @@ mod LightingStill {
             case Err(why) => println("[lighting] 家具を読めない: ${why}")
             case Ok(meshes) =>
                 let room = Room.scene(Room.kitOf(meshes), 0.0);
-                let physical = room |> Scene3d.withLightUnits(Scene3d.LightUnits.Physical) |> Scene3d.withUnitsPerMeter(16.0);
+                let physical = { unitsPerMeter = 16.0, lightUnits = Scene3d.LightUnits.Physical | room };
                 write(cfg, "room_shadow_off", room);
-                write(cfg, "room_shadow_on", Scene3d.withPointShadows(roomShadows(), room));
+                write(cfg, "room_shadow_on", { pointShadows = Some(roomShadows()) | room });
                 write(cfg, "room_units_legacy", room);
                 write(cfg, "room_units_physical", physical);
                 write(cfg, "room_units_physical_pi", brighter(Lighting.pi(), physical));
-                write(cfg, "room_units_physical_pi_shadow", Scene3d.withPointShadows(roomShadows(), brighter(Lighting.pi(), physical)));
-                List.forEach(k -> write(cfg, "room_units_physical_x${Int32.toString(k)}", Scene3d.withPointShadows(roomShadows(), brighter(Lighting.pi() * Int32.toFloat64(k), physical))), 2 :: 3 :: 4 :: 6 :: Nil)
+                write(cfg, "room_units_physical_pi_shadow", { pointShadows = Some(roomShadows()) | brighter(Lighting.pi(), physical) });
+                List.forEach(k -> write(cfg, "room_units_physical_x${Int32.toString(k)}", { pointShadows = Some(roomShadows()) | brighter(Lighting.pi() * Int32.toFloat64(k), physical) }), 2 :: 3 :: 4 :: 6 :: Nil)
         };
         let base = Lighting.defaultConfig();
         write(cfg, "lamps_shadow_off", Lighting.lampsScene(base, 2.0));

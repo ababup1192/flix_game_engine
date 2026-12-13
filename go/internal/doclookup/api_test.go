@@ -231,3 +231,26 @@ func TestSceneBackendMigration(t *testing.T) {
 		}
 	}
 }
+
+func TestSceneUpdatesFollowInstalledFields(t *testing.T) {
+	const header = "## Scene3d — `engine/src/scene3d/Scene3d.flix`\n"
+	const fields = "- `pub type alias Scene3dCmd = { lightUnits = LightUnits, unitsPerMeter = Float64, pointShadows = Option[PointShadowMap], psx = PsxLook }`\n"
+	dir := apiEngine(t, header+fields)
+	for name, want := range map[string]string{
+		"withLightUnits":    "{ lightUnits = units | scene }",
+		"withUnitsPerMeter": "{ unitsPerMeter = scale | scene }",
+		"withPointShadows":  "{ pointShadows = Some(shadowMap) | scene }",
+		"withPsx":           "{ psx = look | scene }",
+	} {
+		if got := api(t, dir, "Scene3d."+name, false); !strings.Contains(got, want) {
+			t.Fatal(got)
+		}
+	}
+	old := apiEngine(t, header+fields+"- `pub def withPsx(look: PsxLook, scene: Scene3dCmd): Scene3dCmd`\n")
+	missing := apiEngine(t, header+"- `pub type alias Scene3dCmd = { time = Float64 }`\n")
+	for _, sdk := range []string{old, missing} {
+		if got := api(t, sdk, "Scene3d.withPsx", false); strings.Contains(got, "移行先") {
+			t.Fatal(got)
+		}
+	}
+}

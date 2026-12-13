@@ -8,6 +8,8 @@ GL と WebGPU（窓・ブラウザ）と CPU（画面なしの描き出し・テ
 
 ゲーム側の入口は `bin/fge api Scene3d` の基本の 7 関数。配置は `placeMany` に渡せばよく、光源の選択と描画順の計算も描画時に行う。
 `Scene3d.Backend` はレンダラーと診断ツールが判定を共有するための API。移行先は `bin/fge api` に旧名をモジュール名付きで渡すと分かる。
+光の単位や影などの設定は `{ lightUnits = Scene3d.LightUnits.Physical, pointShadows = Some(shadowMap) | scene }` のようにまとめて更新する。
+プリセットを後で適用する場合は `let applyLook = (s: Scene3d.Scene3dCmd) -> { psx = look | s };` と書ける。
 名前とディザの不透明度は `let fields = Scene3d.instanceFieldsOf(i);` で取り出した値の `fields#name` と `fields#ditherOpacity` を読む。
 
 ## 目次
@@ -126,8 +128,9 @@ let flashlight = { color = Color.rgb(1.0, 0.95, 0.85), intensity = 3.0, range = 
 ### 点光源の影（街灯・たいまつの放射状の影）
 
 ```flix
-let scene = { pointLights = lamps | Scene3d.scene(camera, size) }
-    |> Scene3d.withPointShadows({ maxShadowedLights = 2 | Scene3d.pointShadowMap() });
+let scene = { pointLights = lamps,
+              pointShadows = Some({ maxShadowedLights = 2 | Scene3d.pointShadowMap() })
+              | Scene3d.scene(camera, size) };
 ```
 
 光から見た 6 方向（+X・−X・+Y・−Y・+Z・−Z）の深度を、1 面 = 1 layer の 2d-array（GPU。CPU の描き手は 1 枚の絵に並べる。以降も atlas と呼ぶ）に描き、受ける点が落ちる方向の面を引く（Unity・Unreal の Shadow Atlas・Bevy の PointLightShadowMap）。
@@ -157,7 +160,8 @@ GL・WebGPU・CPU が同じ約束（`Scene3d.PointShadows.atlasOf` の doc）で
 ### 光の量の読み方（Legacy / Physical）
 
 ```flix
-let scene = Scene3d.scene(camera, size) |> Scene3d.withLightUnits(Scene3d.LightUnits.Physical) |> Scene3d.withUnitsPerMeter(16.0);
+let scene = { lightUnits = Scene3d.LightUnits.Physical, unitsPerMeter = 16.0
+              | Scene3d.scene(camera, size) };
 ```
 
 | 項 | `Legacy`（既定） | `Physical` |
@@ -168,7 +172,7 @@ let scene = Scene3d.scene(camera, size) |> Scene3d.withLightUnits(Scene3d.LightU
 
 - `Physical` の intensity は点・スポットが 1 m の所の照度（cd に当たる）・太陽が照度（lux に当たる）。単位の型（lux・cd・EV100）はまだ無い
 - 今の値のまま切り替えると拡散が 1/π に暗く、光の近くが明るく遠くが暗くなる。intensity（拡散を同じ明るさにするなら π 倍）と ambient を決め直す
-- 場面の長さが m でない時は `Scene3d.withUnitsPerMeter`（逆二乗を m で測る）。`Legacy` では unitsPerMeter は描き方を変えない
+- 場面の長さが m でない時は `unitsPerMeter`（逆二乗を m で測る）。`Legacy` では unitsPerMeter は描き方を変えない
 
 ### 太陽（平行光源）と、その影
 
@@ -215,7 +219,7 @@ let base = Scene3d.scene(camera, size);
   格子をまたぐコマだけ控えを描き直す。n は 2〜8 から選ぶ（小さいほど描き直しが減り、影が粗くなる）
 - **太陽の向きを毎コマ変えても控えは持ち越す**: 影の地図に使う向きだけ、前に使った向きから 0.25° 以上ずれるまで前の向きのまま使い、ずれたコマに今の向きで
   描き直す（日没の動画で控えを毎コマ捨てない）。太陽の光による陰影と動く物の影は毎コマ正確な向きのままなので、`Scene3d.directionalLight` は毎コマ渡してよい。
-  動かない太陽と 1 枚だけ描く場面は今と同じ画。毎コマ外れるのは、点光源（`withPointShadows`）を毎コマ動かした時
+  動かない太陽と 1 枚だけ描く場面は今と同じ画。毎コマ外れるのは、点光源（`pointShadows`）を毎コマ動かした時
 - 半透明の物は影を落とさない。cutout の穴の影は埋まる（スポットの影と同じ）
 - **距離に応じたソフトシャドウ（`softness`・PCSS）**: 既定（`0.0`）は固定幅 PCF（`pcfRadius`）。`{ softness = 0.01 | Scene3d.directionalShadow() }` のように正の値を渡すと、
   遮蔽物からの距離に応じてぼけ幅（penumbra）が広がる 16 タップ Vogel ディスクの PCSS（シェーダー変種 `+pcss`）で描く。
@@ -234,7 +238,7 @@ let hero = Scene3d.billboard("chars", frame, at, { x = 0.9, y = 1.6 })
     |> Scene3d.withShadowCasterScale(Vec2.v2(0.6, 0.7))   // 影に描く板だけ細く・短く（既定 (1, 1)）
 ```
 
-| 何が | 太陽の影 | 点光源の影（`withPointShadows`） | スポットの影 |
+| 何が | 太陽の影 | 点光源の影（`pointShadows`） | スポットの影 |
 |---|---|---|---|
 | 落とす（`withCastShadows(true)`） | する | する（板を灯りの方へ向けて立てる） | しない（地図に描かない） |
 | 受ける（`withReceiveShadows(true)`） | する | しない | しない |
@@ -653,7 +657,7 @@ let fish = MultiMesh3d.build(fishMesh, n, i -> Mat4.mul(Mat4.translate(posOf(i))
 - 毎コマ作り直してよい（参照が同じ値を続けて渡すコマは、描き手が詰めた並びを持ち越す。ポーズ中は詰めない）
 - 影を落とさなくてよい群れ（遠い草など）は `MultiMesh3d.withCastShadows(false)`。色の pass・奥行きには今どおり描き、影の地図（太陽・スポット・点光源）にだけ描かない。毎コマ掛け直しても控えは外れない（群れの 1 体ずつの値を持つ `transforms` の参照は変わらない）。島の木のような `staticGroup` の中の物は `Scene3d.withInstanceCastShadows(false)`
 - 群れ全体の境界で視錐台の外を間引く（1 体ずつは間引かない）。マップ全体に散らばる物（草・木）は区画（数十 m 角）ごとに分け、弾は届かない距離で消す
-- 点光源の影（`Scene3d.withPointShadows`）がある場面では、群れが数百体を超えたら区画ごとの `MultiMesh3d` に分けて `multiMeshes` に並べる。1 辺は点光源の range の約 1.1〜1.3 倍（range 11 m・広場 50 m で 3×3〜4×4）、細かい 8×8 は draw が増えて逆効果。1,999 人・たいまつ 4 本で 2.87 → 2.1 ms。灯り 1 本・500 人以下は分けない（数と理由は [performance.md](performance.md) の「点光源の影と群れの区画分け」）
+- 点光源の影（`pointShadows`）がある場面では、群れが数百体を超えたら区画ごとの `MultiMesh3d` に分けて `multiMeshes` に並べる。1 辺は点光源の range の約 1.1〜1.3 倍（range 11 m・広場 50 m で 3×3〜4×4）、細かい 8×8 は draw が増えて逆効果。1,999 人・たいまつ 4 本で 2.87 → 2.1 ms。灯り 1 本・500 人以下は分けない（数と理由は [performance.md](performance.md) の「点光源の影と群れの区画分け」）
 - 影は落とす（スポット・太陽・点光源。並びは 1 回だけ詰めて影の pass と共有する）。奥行きの書き出し（`Output.Depth`）にも書く
 - 半透明の材質は不透明として描く（中の 1 体ずつを奥から手前に並べられないため。細い粒は cutout の材質にする）
 - 骨の重みを持つ形はバインドポーズで描く（骨で動く物は instances に `withPose` で置く）
@@ -1208,15 +1212,16 @@ post.json なら `"ambientOcclusion": { "radius": 0.5 }`（null で外す）。�
 
 ## PS1 風の描き方（色の丸めとディザ・頂点の揺れ・アフィンの uv）
 
-PSX 風シェーダーの界隈の手を、場面ごとに選んで掛ける（`Scene3d.withPsx`）。どれも既定は切で、切っている時は今までと同じプログラムと同じ絵になる。
+場面ごとに `psx` で指定する。既定は全項目が無効で、通常の描画と同じプログラムを使う。
 
 ```flix
-// 15 ビットの色 + PS1 の表のディザ（まずはこれだけ）
-{ resolution = Scene3d.Resolution.Design | Scene3d.scene(camera, size) } |> Scene3d.withPsx({ colorDepth = 5 | Scene3d.psxOff() })
+let base = { resolution = Scene3d.Resolution.Design | Scene3d.scene(camera, size) };
+// 15 ビットの色と PS1 のディザ
+let color = { psx = { colorDepth = 5 | Scene3d.psxOff() } | base };
 // 頂点の揺れと弱いアフィンも足す
-|> Scene3d.withPsx({ colorDepth = 5, vertexSnap = 1.0, affineTextureMapping = 0.35 | Scene3d.psxOff() })
-// PS1 の GPU に近い値（大きな床と壁は流れが強い）
-|> Scene3d.withPsx(Scene3d.psxPreset())
+let custom = { psx = { vertexSnap = 1.0, affineTextureMapping = 0.35 | color#psx } | color };
+// PS1 の GPU に近いプリセット
+let preset = { psx = Scene3d.psxPreset() | base };
 ```
 
 | 欄 | 値 | 効き方 |
@@ -1258,7 +1263,7 @@ app |> App.withPostStackParams(Resources.read((res, _) -> res#post), _ -> PostSt
 - `scanlines` = 走査線の濃さ（0..1。design の画素の行の境目を `1 − scanlines` まで暗くする。平均の明るさは `scanlines ÷ 2` だけ下がる）。
   窓の画素で読むので、窓が design の 2 倍以上の時だけ見える（gl-parity の 320×180 の窓では効かない）
 - `chromaBleed` = 色の信号だけを足す横のにじみ（design の px）。明るさ（Rec.601 の重み）は `compositeBlur` の半径のまま、色（rgb − 明るさ）を `compositeBlur + chromaBleed` の半径で広げる
-- PS1 風の色の丸めとディザ（`Scene3d.withPsx`）は場面の中で掛かるので、にじみはその後: ディザの網目が横に溶けて中間色に見える
+- PS1 風の色の丸めとディザ（`psx`）は場面の中で掛かるので、にじみはその後: ディザの網目が横に溶けて中間色に見える
 - 掛かる範囲は View の絵の全部（2D も）。HUD（`App.withHudView`）には掛からない（字幕をにじませたくなければ HUD に置く）
 - どれも 0 以下なら Pass を足さない（使わない時の絵は前と同じ）。`Neutral` の preset だけで掛ける時も、場面を Pass へ描いて写し直す分だけ絵が変わりうるので、
   にじみを使わないゲームは `App.withPostStack` を付けない
@@ -1319,7 +1324,7 @@ GL・WebGPU・CPU は同じ式を書く（GLSL の `r3d_colorDepth`・`r3d_verte
 
 `App.withPreload3d({ textures = .., variants = .. | App.preload3d(key, instances) })` は、遊びの途中で初めて出る物の形・絵・材質のプログラムを GPU へ上げる。`key` と `variants` は毎コマ読み、`instances` と `textures` は `key` か `variants` が変わった時と Doc の読み直しの時だけ読む。3D の場面が 1 つも出ていないタイトルの間でも上がる。
 
-- `variants` = 既定の版に足して組むシェーダーの変種。点光源の影（`withPointShadows`）か `Physical` の光の場面を出すなら `Scene3d.preloadVariantOf(その場面)` を渡す（`+ps`・`+pu` の材質と頂点の色のプログラムも先に組む）。空なら既定の版だけ
+- `variants` = 既定の版に足して組むシェーダーの変種。点光源の影（`pointShadows`）か `Physical` の光の場面を出すなら `Scene3d.preloadVariantOf(その場面)` を渡す（`+ps`・`+pu` の材質と頂点の色のプログラムも先に組む）。空なら既定の版だけ
 
 - 描かないので、置く場所は何でもよい。骨つきの物は姿勢を付けたまま渡すと、骨つきの版のプログラムも組める。
 - `Instance3d` は `tex3d:` の絵の名前しか持たないので、中身は `textures` で渡す（無い絵は 1 回知らせる）。描く時は今まで通り場面の `textures` にも載せる。

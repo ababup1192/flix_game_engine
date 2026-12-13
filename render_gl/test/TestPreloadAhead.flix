@@ -69,9 +69,9 @@ mod Render3d.TestPreloadAhead {
     /// 描き手の持ち越しの行の版（coverage を除く carriedKeyOf）と同じ字になる。
     @Test
     def testAutoSceneVariantMatchesCarriedKey(): Unit \ Assert =
-        let shadows = Scene3d.withPointShadows(Scene3d.pointShadowMap(), scene());
+        let shadows = { pointShadows = Some(Scene3d.pointShadowMap()) | scene() };
         let scenes = scene() :: { output = Scene3d.Output.Depth({ near = 1.0, range = 10.0 }) | scene() } :: shadows ::
-                     { lightUnits = Scene3d.LightUnits.Physical | scene() } :: Scene3d.withPsx(Scene3d.psxPreset(), scene()) ::
+                     { lightUnits = Scene3d.LightUnits.Physical | scene() } :: { psx = Scene3d.psxPreset() | scene() } ::
                      { output = Scene3d.Output.Depth({ near = 1.0, range = 10.0 }) | shadows } :: Nil;
         let autoKeyOf = (s: Scene3d.Scene3dCmd) -> match s#output {
             case Scene3d.Output.Color    => "color" + Scene3d.Backend.preloadVariantKey(Scene3d.preloadVariantOf(s))

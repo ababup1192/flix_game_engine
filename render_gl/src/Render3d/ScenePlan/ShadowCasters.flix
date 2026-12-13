@@ -15,7 +15,7 @@ mod Render3d.ScenePlan.ShadowCasters {
     /// solid（影を落とす物）を 1 回分け、casters の読む面のある点光源ごとに届く球に掛かる物を選ぶ。
     pub def sharedOf(planner: Planner, tables: Tables, solid: List[Scene3d.Instance3d], casters: List[(ShadowLight, ShadowCaster)]): Shared \ IO =
         let g = Render3d.ScenePlan.grouping(planner, tables, _ -> false, _ -> false, false, Render3d.ProgramKey.defaultShaderVariant(), false);
-        let w = Render3d.ScenePlan.placeWorkOf(g, List.toArray(Static, solid));
+        let w = Render3d.ScenePlan.placeWorkOf(g, solid);
         discard Render3d.ScenePlan.placeSome(w, Int32.maxValue());
         let fields = Array.map(Static, Scene3d.instanceFieldsOf, w#placed);
         // WhyNot: 読まない面だけの灯りの届く球を求めない — その面は物を選ばない（shadowPlansOf が Nil にする）。

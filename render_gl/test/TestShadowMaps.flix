@@ -97,8 +97,7 @@ mod Render3d.TestShadowMaps {
 
     /// 影を落とす灯り 2 本（x = −1 と 1）の atlas（slot 0・1）。
     def twoLampAtlas(): Scene3d.PointShadows.Atlas =
-        let scene = { pointLights = lampAt(-1.0) :: lampAt(1.0) :: Nil | Render3d.FakeGl.sceneOf(Scene3d.meshInstance(Render3d.FakeGl.plainTriangle(), Mat4.identity()) :: Nil) }
-            |> Scene3d.withPointShadows({ maxShadowedLights = 2, mapSize = 32 | Scene3d.pointShadowMap() });
+        let scene = { pointShadows = Some({ maxShadowedLights = 2, mapSize = 32 | Scene3d.pointShadowMap() }), pointLights = lampAt(-1.0) :: lampAt(1.0) :: Nil | Render3d.FakeGl.sceneOf(Scene3d.meshInstance(Render3d.FakeGl.plainTriangle(), Mat4.identity()) :: Nil) };
         match Scene3d.PointShadows.atlasOf(Scene3d.Backend.pickLights(scene)) {
             case Some(a) => a
             case None    => bug!("atlas が無い")

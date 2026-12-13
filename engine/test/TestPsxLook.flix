@@ -11,7 +11,7 @@ mod TestPsxLook {
 
     @Test
     def testPresetTurnsPsxOn(): Unit \ Assert =
-        Assert.assertTrue(Scene3d.Psx.isOn(Scene3d.withPsx(Scene3d.psxPreset(), plain())#psx))
+        Assert.assertTrue(Scene3d.Psx.isOn({ psx = Scene3d.psxPreset() | plain() }#psx))
 
     @Test
     def testColorDepthAloneTurnsPsxOn(): Unit \ Assert =
@@ -100,5 +100,5 @@ mod TestPsxLook {
 
     @Test
     def testPreloadVariantKeyHasPsx(): Unit \ Assert =
-        Assert.assertEq(expected = "+psx", Scene3d.Backend.preloadVariantKey(Scene3d.preloadVariantOf(Scene3d.withPsx(Scene3d.psxPreset(), plain()))))
+        Assert.assertEq(expected = "+psx", Scene3d.Backend.preloadVariantKey(Scene3d.preloadVariantOf({ psx = Scene3d.psxPreset() | plain() })))
 }

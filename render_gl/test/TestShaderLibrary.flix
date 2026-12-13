@@ -249,9 +249,9 @@ mod Render3d.TestShaderLibrary {
                         multiMeshes = MultiMesh3d.build(plainTriangle(), 3, _ -> Mat4.identity()) |> MultiMesh3d.withMaterial(textured()) |> (mm -> mm :: Nil),
                         billboards = board() :: Nil, spotLights = shadowSpot() :: Nil | mixed };
         let lamp = { position = Vec3.v3(0.0, 1.0, 0.0), color = { r = 1.0, g = 1.0, b = 1.0 }, intensity = 1.0, range = 10.0 };
-        let shadowed = { pointLights = lamp :: Nil | grouped } |> Scene3d.withPointShadows({ maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() });
+        let shadowed = { pointShadows = Some({ maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() }), pointLights = lamp :: Nil | grouped };
         let ao = { screenInputs = Some(Scene3d.screenInputs({ depth = "d", depthRange = 10.0, ambientOcclusion = Some(ScreenEffects3d.ambientOcclusion()), show = None, reflections = true })) | grouped };
-        grouped :: Scene3d.withPsx(Scene3d.psxPreset(), grouped) :: shadowed :: depth(grouped) :: ao :: Nil
+        grouped :: { psx = Scene3d.psxPreset() | grouped } :: shadowed :: depth(grouped) :: ao :: Nil
 
     /// 表 table だけを引く描き手で場面 all を target へ描いた時の (標準エラー, instanced の draw の数)。
     def paintWith(table: Map[String, String], target: Scene3dRenderer.Dest, all: List[Scene3d.Scene3dCmd]): (String, Int32) \ IO =
@@ -284,7 +284,7 @@ mod Render3d.TestShaderLibrary {
         let recorded = Render3d.ShaderLibrary.loadCollection(path) |> Result.getWithDefault(emptyCollection());
         Assert.assertFalse(String.contains(substr = "shader-variants.json", fst(paintWith(tableOf(recorded), dest(), scenes()))))
 
-    def psxLit(): Scene3d.Scene3dCmd = Scene3d.withPsx(Scene3d.psxPreset(), sceneOf(Scene3d.meshInstance(plainTriangle(), Mat4.identity()) :: Nil))
+    def psxLit(): Scene3d.Scene3dCmd = { psx = Scene3d.psxPreset() | sceneOf(Scene3d.meshInstance(plainTriangle(), Mat4.identity()) :: Nil) }
 
     @Test
     def testMissingVariantIsReported(): Unit \ {Assert, IO} =

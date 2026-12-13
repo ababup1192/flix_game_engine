@@ -279,6 +279,11 @@ func migrationFor(secs []apidigest.Section, mod, name string) string {
 		}
 		return false
 	}
+	if mod == "Scene3d" {
+		if hint := sceneUpdateHint(secs, name); hint != "" {
+			return hint
+		}
+	}
 	target, hint := migrationHint(mod, name)
 	if target != "" {
 		if hasDef(mod, target) {
@@ -291,6 +296,32 @@ func migrationFor(secs []apidigest.Section, mod, name string) string {
 			return strings.ReplaceAll(hint, "Scene3d."+name, "Scene3d.Backend."+name)
 		}
 		return "Scene3d.Backend." + name + " です（描画バックエンド用）。"
+	}
+	return ""
+}
+
+// Scene3dCmd の単純な更新は、使用中の型に該当欄がある場合だけ案内する。
+func sceneUpdateHint(secs []apidigest.Section, name string) string {
+	var field, value string
+	switch name {
+	case "withLightUnits":
+		field, value = "lightUnits", "units"
+	case "withUnitsPerMeter":
+		field, value = "unitsPerMeter", "scale"
+	case "withPointShadows":
+		field, value = "pointShadows", "Some(shadowMap)"
+	case "withPsx":
+		field, value = "psx", "look"
+	default:
+		return ""
+	}
+	scene, ok := apidigest.Find(secs, "Scene3d")
+	if ok {
+		for _, entry := range scene.Entries {
+			if strings.HasPrefix(entry.Decl, "`pub type alias Scene3dCmd = {") && strings.Contains(entry.Decl, " "+field+" = ") {
+				return "{ " + field + " = " + value + " | scene } です。複数の設定は同時に更新できます。"
+			}
+		}
 	}
 	return ""
 }

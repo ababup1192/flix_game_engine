@@ -8,7 +8,7 @@ mod Render3d.TestPsxVariant {
 
     def plain(): Scene3d.Scene3dCmd = Scene3d.scene(camera(), Vec2.v2(320.0, 240.0))
 
-    def psxScene(): Scene3d.Scene3dCmd = Scene3d.withPsx(Scene3d.psxPreset(), plain())
+    def psxScene(): Scene3d.Scene3dCmd = { psx = Scene3d.psxPreset() | plain() }
 
     def psx(): Render3d.ProgramKey.ShaderVariant = { pointShadows = false, physicalUnits = false, psx = true, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false }
 

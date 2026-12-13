@@ -45,6 +45,5 @@ mod PsxRoom {
     /// 向き yaw の部屋を、板目の床を足して Design の解像度・PS1 風の値 look で描く描き物の列。
     pub def items(kit: Kit, look: Scene3d.PsxLook, yaw: Float64): List[Render.PlacedItem] =
         let base = Room.scene(kit#room, yaw);
-        Render.scene3d(Vec2.zero(), { instances = kit#floor :: base#instances, textures = kit#texture :: Nil, resolution = Scene3d.Resolution.Design | base }
-                                    |> Scene3d.withPsx(look)) :: Nil
+        Render.scene3d(Vec2.zero(), { psx = look, instances = kit#floor :: base#instances, textures = kit#texture :: Nil, resolution = Scene3d.Resolution.Design | base }) :: Nil
 }

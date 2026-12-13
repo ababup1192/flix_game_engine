@@ -816,9 +816,8 @@ mod Scenes {
                       shape(upQuad(-1.2, 1.2, 6.5, 7.5, -0.5, c8(200, 80, 60)) :: Nil) :: Nil | shadowScene(false) }
 
     def pointShadowPhysical3d(): Scene =
-        let shadowed = Scene3d.withPointShadows({ maxShadowedLights = 2, mapSize = 256, bias = 0.03 | Scene3d.pointShadowMap() }, lampScene());
-        let physical = { pointLights = lampScene()#pointLights |> List.map(l -> { intensity = l#intensity * 12.566370614359172 | l }) | lampScene() }
-            |> Scene3d.withLightUnits(Scene3d.LightUnits.Physical);
+        let shadowed = { pointShadows = Some({ maxShadowedLights = 2, mapSize = 256, bias = 0.03 | Scene3d.pointShadowMap() }) | lampScene() };
+        let physical = { lightUnits = Scene3d.LightUnits.Physical, pointLights = lampScene()#pointLights |> List.map(l -> { intensity = l#intensity * 12.566370614359172 | l }) | lampScene() };
         { name = "pointShadowPhysical3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
             Render.scene3d({ x = 0.0, y = 0.0 }, shadowed) ::
             Render.scene3d({ x = 160.0, y = 0.0 }, physical) :: Nil }
@@ -831,8 +830,7 @@ mod Scenes {
         let box = shape(boxOf(Vec3.v3(-1.5, -2.0, 8.5), Vec3.v3(1.5, 2.5, 11.5), c8(120, 120, 140)))
             |> (if (quiet) Scene3d.withInstanceCastShadows(false) else x -> x);
         let floor = shape(upQuad(-8.0, 8.0, 2.0, 18.0, -2.0, c8(200, 200, 200)) :: Nil);
-        Scene3d.withPointShadows({ maxShadowedLights = 1, mapSize = 256, bias = 0.03 | Scene3d.pointShadowMap() },
-                                 { pointLights = lamp :: Nil, spotLights = Nil, instances = floor :: box :: Nil | shadowScene(false) })
+        { pointShadows = Some({ maxShadowedLights = 1, mapSize = 256, bias = 0.03 | Scene3d.pointShadowMap() }), pointLights = lamp :: Nil, spotLights = Nil, instances = floor :: box :: Nil | shadowScene(false) }
 
     def castShadowsOff3d(): Scene =
         { name = "castShadowsOff3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
@@ -1097,8 +1095,7 @@ mod Scenes {
     // psxSkin3d: 骨つきの板（Pose）に頂点の丸めと色の丸め。
     def psxFloor3d(): Scene =
         let tex = parityTexture();
-        let scene = floorScene3d(floorMesh(Some(1.0)), Scene3d.texturedMaterial(Texture3d.name(tex), ShaderDoc.FilterMode.Nearest), tex)
-            |> Scene3d.withPsx(Scene3d.psxPreset());
+        let scene = { psx = Scene3d.psxPreset() | floorScene3d(floorMesh(Some(1.0)), Scene3d.texturedMaterial(Texture3d.name(tex), ShaderDoc.FilterMode.Nearest), tex) };
         { name = "psxFloor3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
             Render.scene3d({ x = 40.0, y = 20.0 }, scene) :: Nil }
 
@@ -1113,8 +1110,8 @@ mod Scenes {
                                       Vec3.v3(0.3, -2.6, 8.0), { x = 1.7, y = 1.7 }) |> Scene3d.unlit;
         let flat = flatScene({ x = 240.0, y = 140.0 }, 1, plate :: Nil, board :: Nil);
         let look = { affineTextureMapping = 0.5, dither = Scene3d.DitherPattern.Bayer4x4, vertexSnap = 2.0 | Scene3d.psxPreset() };
-        let scene = { textures = tex :: Nil, groups = Scene3d.staticGroup("psxBox", ("box", box) :: Nil) :: Nil, resolution = Scene3d.Resolution.Design,
-                      environment = { hemisphere = 0.3, ambient = c8(180, 180, 180) | flat#environment } | flat } |> Scene3d.withPsx(look);
+        let scene = { psx = look, textures = tex :: Nil, groups = Scene3d.staticGroup("psxBox", ("box", box) :: Nil) :: Nil, resolution = Scene3d.Resolution.Design,
+                      environment = { hemisphere = 0.3, ambient = c8(180, 180, 180) | flat#environment } | flat };
         { name = "psxBox3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
             Render.scene3d({ x = 40.0, y = 20.0 }, scene) :: Nil }
 
@@ -1123,9 +1120,9 @@ mod Scenes {
         let left = Scene3d.meshInstance(skinPlate(), Mat4.translate(Vec3.v3(-2.5, 0.0, 0.0))) |> Scene3d.withPose(skinBendPose(0.7));
         let right = Scene3d.meshInstance(skinPlate(), Mat4.translate(Vec3.v3(2.5, 0.0, 0.0)))
             |> Scene3d.withMaterial(stripeMaterial()) |> Scene3d.withPose(skinBendPose(-0.7));
-        let scene = { instances = back :: left :: right :: Nil, spotLights = skinBendSpot() :: Nil, zIndex = 1,
+        let scene = { psx = { affineTextureMapping = 0.0 | Scene3d.psxPreset() }, instances = back :: left :: right :: Nil, spotLights = skinBendSpot() :: Nil, zIndex = 1,
                       environment = { ambient = c8(90, 90, 90), hemisphere = 0.0, toonSteps = 0, fog = None, background = Some(c8(10, 10, 30)) }
-                      | Scene3d.scene(flatCamera(), { x = 240.0, y = 140.0 }) } |> Scene3d.withPsx({ affineTextureMapping = 0.0 | Scene3d.psxPreset() });
+                      | Scene3d.scene(flatCamera(), { x = 240.0, y = 140.0 }) };
         { name = "psxSkin3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
             Render.scene3d({ x = 40.0, y = 20.0 }, scene) :: Nil }
 

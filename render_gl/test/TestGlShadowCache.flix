@@ -12,7 +12,7 @@ mod Render3d.TestGlShadowCache {
         let base = sceneOf(Nil);
         let shadowed = { maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() };
         let group = Scene3d.staticGroup("town", ("a", triangle()) :: Nil);
-        cmdOf(Scene3d.withPointShadows(shadowed, { pointLights = lampAt(z) :: Nil, groups = group :: Nil | base }))
+        cmdOf({ pointShadows = Some(shadowed), pointLights = lampAt(z) :: Nil, groups = group :: Nil | base })
 
     /// cmds を 1 コマずつ同じ描き手で描き、コマごとの (控えを使い回した数, 描き直した数)。
     def countsOf(frames: List[Scene3d.RenderCmd]): List[(Int32, Int32)] \ IO =
@@ -62,7 +62,7 @@ mod Render3d.TestGlShadowCache {
         let shadowed = { maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() };
         let group = Scene3d.staticGroup("town", ("a", triangle()) :: Nil);
         let cam = { eye = Vec3.v3(camera, 0.0, 0.0) | base#camera };
-        cmdOf(Scene3d.withPointShadows(shadowed, { pointLights = lampAt(z) :: Nil, groups = group :: Nil, instances = moving :: Nil, camera = cam | base }))
+        cmdOf({ pointShadows = Some(shadowed), pointLights = lampAt(z) :: Nil, groups = group :: Nil, instances = moving :: Nil, camera = cam | base })
 
     // カメラだけが動くコマは、灯りも物も同じなので 6 面とも pass を積まない。
     @Test
@@ -81,7 +81,7 @@ mod Render3d.TestGlShadowCache {
             |> Scene3d.withCastShadows(true);
         let base = sceneOf(triangle() :: Nil);
         let shadowed = { maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() };
-        cmdOf(Scene3d.withPointShadows(shadowed, { pointLights = lampAt(5.0) :: Nil, billboards = if (withBoard) board :: Nil else Nil | base }))
+        cmdOf({ pointShadows = Some(shadowed), pointLights = lampAt(5.0) :: Nil, billboards = if (withBoard) board :: Nil else Nil | base })
 
     // 絵が見つからなくて描けない板の入る面は、次のコマも描き直す（描けた面だけ省く）。
     @Test
