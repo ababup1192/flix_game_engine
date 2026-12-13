@@ -52,7 +52,7 @@ mod Flight {
           pitch = pitch, yaw = yaw, roll = roll, near = 1.3, far = 260.0, fovY = 0.98 + 0.12*w#boost, lensShift = Vec2.zero() }
 
     def view(field: Crystal.Field, w: Flight): List[Render.PlacedItem] =
-        let flying = Crystal.fly(field, w#mode, w#time, Vec3.v3(w#wave, w#warpTime, w#boost));
+        let flying = Crystal.fly(field, w#mode, {time=w#time, wave=w#wave, warpTime=w#warpTime, boost=w#boost});
         let scene = Scene3d.scene(camera(w), Vec2.v2(1920.0, 1080.0));
         let space = { instances = field#sky :: Nil, multiMeshes = flying :: field#stars :: Nil, time = w#time | scene };
         Render.scene3d(Vec2.zero(), space) :: Nil

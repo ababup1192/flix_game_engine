@@ -14,22 +14,70 @@ mod TestMultiMesh3d {
 
     def crowd(n: Int32): MultiMesh3d.MultiMesh3d = MultiMesh3d.build(box(), n, worldAt)
 
-    /// 時刻と操作だけが変わる時は seed のブロックを共有し、CPU からは動いた行列を読める。
+    /// 個体とフレームの最後の入力まで使い、どちらが上限を超えても値の欠落を許さない。
     @Test
-    def testAnimatedInstancesShareSeeds(): Unit \ {Assert, IO} =
-        let animate = MultiMesh3d.animated({mesh=box(), count=257, material=glass(), color=_ -> Color.rgb(0.8,0.7,0.6),
-            seed=i -> (Vec3.v3(Int32.toFloat64(i),0.0,0.0), Vec3.v3(0.0,2.0,0.0), Vec3.v3(0.0,0.0,3.0))});
+    def testMotionInputLimitsPreserveMatrices(): Unit \ Assert = region rc {
         let zero = MultiMesh3d.Signal.F(0.0);
         let one = MultiMesh3d.Signal.F(1.0);
-        let sample = animate({position=(MultiMesh3d.Signal.Ax + MultiMesh3d.Signal.Time,MultiMesh3d.Signal.By,MultiMesh3d.Signal.Cz),
-            rotation=(zero,MultiMesh3d.Signal.ControlY,zero), scale=(one,one,one+one)});
-        let first = sample({time=0.0,control=Vec3.zero()});
-        let next = sample({time=4.0,control=Vec3.v3(0.0,0.5,0.0)});
+        let verifyInputs = (n,m) -> {
+            let make = MultiMesh3d.animated(rc, {mesh=box(), count=1, material=glass(), seed=_ -> 10.0, color=_ -> Color.rgb(1.0,1.0,1.0)},
+                (item, frame) -> {
+                    let fixed = Vector.range(0,n) |> Vector.map(i -> item(x -> x + Int32.toFloat64(i)));
+                    let changing = Vector.range(0,m) |> Vector.map(i -> frame(t -> t - Int32.toFloat64(i)));
+                    pickLast -> {
+                        let x = if (pickLast) Vector.get(n-1,fixed) else Vector.foldLeft((a,b) -> a+b,zero,fixed);
+                        let y = if (pickLast) Vector.get(m-1,changing) else Vector.foldLeft((a,b) -> a+b,zero,changing);
+                        {position=(x,y,x+y),rotation=(zero,zero,zero),scale=(one,one,one)}
+                    }
+                });
+            let last = make(true)(7.0);
+            Assert.assertTrue(Option.isEmpty(MultiMesh3d.Backend.blocksOf(last)#cpuMotion));
+            let x = 9.0 + Int32.toFloat64(n);
+            let y = 8.0 - Int32.toFloat64(m);
+            let expectedAt = (a,b) -> MultiMesh3d.fieldsOf(MultiMesh3d.build(box(),1,_ -> Mat4.translate(Vec3.v3(a,b,a+b))))#transforms;
+            Assert.assertEq(expected=expectedAt(x,y),MultiMesh3d.fieldsOf(last)#transforms);
+            let mm = make(false)(7.0);
+            Assert.assertEq(expected=expectedAt((x+10.0)*Int32.toFloat64(n)*0.5,(y+7.0)*Int32.toFloat64(m)*0.5),MultiMesh3d.fieldsOf(mm)#transforms);
+            let backend = MultiMesh3d.Backend.blocksOf(mm);
+            Assert.assertEq(expected=n <= 9 and m <= 4,Option.isEmpty(backend#cpuMotion) and Option.isEmpty(backend#bounds));
+            Assert.assertEq(expected=n > 9 or m > 4,Option.nonEmpty(backend#cpuMotion))
+        };
+        verifyInputs(9,4);
+        verifyInputs(10,4);
+        verifyInputs(9,5)
+    }
+
+    /// 時刻と操作だけが変わる時は seed のブロックを共有し、CPU からは動いた行列を読める。
+    @Test
+    def testAnimatedInstancesShareSeeds(): Unit \ {Assert, IO} = region rc {
+        let zero = MultiMesh3d.Signal.F(0.0);
+        let one = MultiMesh3d.Signal.F(1.0);
+        let animate = MultiMesh3d.animated(rc, {mesh=box(), count=257, material=glass(), color=_ -> Color.rgb(0.8,0.7,0.6),
+            seed=i -> {x=Int32.toFloat64(i), y=2.0, z=3.0}}, (item, frame) -> {
+                let x = item(s -> s#x);
+                let y = item(s -> s#y);
+                let z = item(s -> s#z);
+                let time = frame(f -> f#time);
+                let turn = frame(f -> f#turn);
+                moving -> {position=(if (moving) x+time else x,y,z),
+                    rotation=(zero,if (moving) turn else zero,zero), scale=(one,one,one+one)}
+            });
+        let sample = animate(true);
+        let first = sample({time=0.0,turn=0.0});
+        let next = sample({time=4.0,turn=0.5});
         let last = mm -> unchecked_cast(Vector.get(1,MultiMesh3d.Backend.blocksOf(mm)#transforms)#rows as Object);
         let expectedMesh = MultiMesh3d.build(box(),257,i -> Mat4.trs(Vec3.v3(Int32.toFloat64(i)+4.0,2.0,3.0),Vec3.v3(0.0,0.5,0.0),Vec3.v3(1.0,1.0,2.0)));
         Assert.assertEq(expected=(true,true,false,MultiMesh3d.fieldsOf(expectedMesh)#transforms),
             (Objects.equals(last(first),last(next)),Option.isEmpty(MultiMesh3d.Backend.blocksOf(next)#bounds),
-             MultiMesh3d.Backend.blocksOf(next)#castShadows,MultiMesh3d.fieldsOf(next)#transforms))
+             MultiMesh3d.Backend.blocksOf(next)#castShadows,MultiMesh3d.fieldsOf(next)#transforms));
+        let shadow = MultiMesh3d.withCastShadows(true, next);
+        Assert.assertTrue(Option.nonEmpty(MultiMesh3d.Backend.blocksOf(shadow)#cpuMotion));
+        Assert.assertEq(expected = MultiMesh3d.fieldsOf(next)#transforms, MultiMesh3d.fieldsOf(shadow)#transforms);
+        let fixed = animate(false);
+        let a = fixed({time=0.0,turn=0.0});
+        let b = fixed({time=3.0,turn=0.8});
+        Assert.assertTrue(Objects.equals(last(a),last(b)) and not Option.isEmpty(MultiMesh3d.Backend.blocksOf(a)#bounds))
+    }
 
     /// 境目をまたぐ範囲を更新しても元の行列は変わらず、範囲外のブロックは参照を共有する。
     @Test

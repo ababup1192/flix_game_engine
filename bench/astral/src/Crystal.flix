@@ -51,8 +51,10 @@ mod Crystal {
             |> Scene3d.withDoubleSided(true)
 
     // WhyNot: 各フレームで同じ乱数を計算しない。位相、帯、広がり、高さ、サイズ、速度は固定。
-    type alias Seed = (Vec3.Vec3, Vec3.Vec3, Vec3.Vec3)
-    pub type alias Field = { galaxy = MultiMesh3d.Animation, braid = MultiMesh3d.Animation, warp = MultiMesh3d.Animation,
+    type alias Seed = { phase = Float64, arm = Float64, spread = Float64, height = Float64,
+                        size = Float64, speed = Float64, core = Float64 }
+    type alias Frame = { time = Float64, wave = Float64, warpTime = Float64, boost = Float64 }
+    pub type alias Field = { galaxy = MultiMesh3d.Animation[Frame], braid = MultiMesh3d.Animation[Frame], warp = MultiMesh3d.Animation[Frame],
                              stars = MultiMesh3d.MultiMesh3d, sky = Scene3d.Instance3d }
 
     def seed(i: Int32): Seed =
@@ -60,9 +62,9 @@ mod Crystal {
         let width = if (i >= 26900) 3.8 else 0.18 + 0.91 * random(i, 6.4);
         let size = random(i, 4.23);
         let scale = 0.12 + 0.34 * size * size * size + (if (random(i, 3.2) > 0.981) 0.38 else 0.0);
-        (Vec3.v3(random(i, 0.61), arm, width * (random(i, 12.8) - 0.5)),
-         Vec3.v3(width * (random(i, 7.1) - 0.5), scale, random(i, 9.1)),
-         Vec3.v3(if (i < 2100) 1.0 else 0.0, 0.0, 0.0))
+        { phase = random(i,0.61), arm = arm, spread = width * (random(i,12.8) - 0.5),
+          height = width * (random(i,7.1) - 0.5), size = scale, speed = random(i,9.1),
+          core = if (i < 2100) 1.0 else 0.0 }
 
     def tint(i: Int32): Color =
         let p = random(i, 11.1);
@@ -114,32 +116,38 @@ mod Crystal {
         });
         mesh(pos, rgb, ids)
 
-    pub def create(): Field =
+    pub def create(): Field = region rc {
         let m = shard();
         let mat = material();
-        let animate = MultiMesh3d.animated({mesh=m, count=count(), seed=seed, color=tint, material=mat});
+        let animate = MultiMesh3d.animated(rc, {mesh=m, count=count(), seed=seed, color=tint, material=mat}, motion);
         let stars = MultiMesh3d.build(m, 5200, star)
             |> MultiMesh3d.withColors(i -> Color.rgb(0.5 + 0.5*random(i, 3.0), 0.68, 1.0))
             |> MultiMesh3d.withMaterial(mat);
         let sky = Scene3d.meshInstance(nebula(), Mat4.identity()) |> Scene3d.withMaterial(mat);
-        { galaxy = animate(motion(Mode.Galaxy)), braid = animate(motion(Mode.Braid)),
-          warp = animate(motion(Mode.Warp)), stars = stars, sky = sky }
+        { galaxy = animate(Mode.Galaxy), braid = animate(Mode.Braid), warp = animate(Mode.Warp), stars = stars, sky = sky }
+    }
 
     pub enum Mode with Eq { case Galaxy case Braid case Warp }
 
     /// 初期値と時刻から各結晶の位置・回転・拡縮を求める。3 モードで同じ初期値を使う。
-    def motion(mode: Mode): MultiMesh3d.Motion =
-        let (phase,arm,spread) = (MultiMesh3d.Signal.Ax,MultiMesh3d.Signal.Ay,MultiMesh3d.Signal.Az);
-        let (height,size,speed) = (MultiMesh3d.Signal.Bx,MultiMesh3d.Signal.By,MultiMesh3d.Signal.Bz);
-        let core = MultiMesh3d.Signal.Cx;
-        let t = MultiMesh3d.Signal.Time;
-        let wave = MultiMesh3d.Signal.ControlX;
+    def motion(item: MultiMesh3d.Input[Seed, r], frame: MultiMesh3d.Input[Frame, r]): (Mode -> MultiMesh3d.Motion) \ r =
+        let phase = item(s -> s#phase);
+        let arm = item(s -> s#arm);
+        let spread = item(s -> s#spread);
+        let height = item(s -> s#height);
+        let size = item(s -> s#size);
+        let speed = item(s -> s#speed);
+        let core = item(s -> s#core);
+        let t = frame(w -> w#time);
+        let wave = frame(w -> w#wave);
+        let warpTime = frame(w -> w#warpTime);
+        let boost = frame(w -> w#boost);
         let roll = phase * F(tau()) + t * (F(1.1) + speed);
         let pulse = Max(F(0.0), F(1.0) - Abs(wave - phase * F(0.54)) * F(1.8));
         let burst = pulse * pulse * (F(3.0) - F(2.0)*pulse);
         let kick = F(1.0) + burst * (F(0.55) + speed * F(1.4));
         let width = size * (F(1.0) + burst);
-        match mode {
+        mode -> match mode {
             case Mode.Galaxy =>
                 let u = Fract(phase - t * (F(0.038) + F(0.018)*speed));
                 let base = Mix(F(5.0) + F(34.0)*u, F(4.7) + spread*F(1.4), core);
@@ -160,8 +168,8 @@ mod Crystal {
                   rotation=(roll, F(-1.5707963) - F(2.0)*a - F(0.56)*Sin(b), F(0.57)*Cos(b)),
                   scale=(width*F(1.52), width, width) }
             case Mode.Warp =>
-                let u = Fract(phase - MultiMesh3d.Signal.ControlY*(F(0.12) + F(0.09)*speed));
-                let length = F(3.2) + F(4.0)*MultiMesh3d.Signal.ControlZ;
+                let u = Fract(phase - warpTime*(F(0.12) + F(0.09)*speed));
+                let length = F(3.2) + F(4.0)*boost;
                 let a = arm + F(0.26)*t + F(5.3)*u + spread*F(1.3);
                 let r = (F(11.5) + F(2.5)*height + F(3.9)*Sin(F(8.0)*u + arm + F(0.8)*t))*kick;
                 let q = width * Max(F(0.002), Min(F(1.0), F(20.0)*(F(1.0)-u)));
@@ -169,11 +177,11 @@ mod Crystal {
                   rotation=(roll, F(1.5707963) + F(0.17)*Sin(a), F(-0.17)*Cos(a)), scale=(q*length, q, q) }
         }
 
-    pub def fly(field: Field, mode: Mode, t: Float64, control: Vec3.Vec3): MultiMesh3d.MultiMesh3d =
+    pub def fly(field: Field, mode: Mode, frame: Frame): MultiMesh3d.MultiMesh3d =
         let sample = match mode {
             case Mode.Galaxy => field#galaxy
             case Mode.Braid => field#braid
             case Mode.Warp => field#warp
         };
-        sample({time=t, control=control})
+        sample(frame)
 }

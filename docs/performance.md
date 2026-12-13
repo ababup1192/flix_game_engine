@@ -703,6 +703,7 @@ GL の backend（WebGL2 と PC の GL）は、場面の値（View・Proj・光�
 | 集まりの色を変える | `Scene3d.withGroupTint`（毎コマ変えてよい） | 色ごとに `staticGroup` を作り直す | 色だけ替わったコマは 1 体ごとの色の列だけ上げ直す | `@static-group-rebuild-hint` |
 | 物を透かす（前に来た葉・壁） | `Scene3d.withDitherOpacity` | 材質を半透明に替える（`withAlphaBlend` を毎コマ） | 材質の鍵が変わって batch が分かれ、重なりの前後も崩れる | `@material-rebuild-hint` |
 | 1 体ごとに色を替える | `Scene3d.withTint` | 色の違う材質を毎コマ作る | 1 体ごとの値なので材質も batch も変わらない | `@material-rebuild-hint` |
+| 初期値と時刻で動く 3D の粒・群れ | 読み込み時に [MultiMesh3d.animated](scene3d.md) で動きを作り、View では時刻や操作だけ渡す | 毎コマ CPU で全員の行列を更新する | 固定の式は再利用し、動く式は GPU を優先する。風・波と併用する場合や入力数の上限を超える場合は CPU で計算する | `MultiMesh3d.animated` が CPU で動く理由を描画時に一度知らせる |
 | 同じ形の動く粒・群れ・弾・草が 2,000 体以上 | `MultiMesh3d.build` を場面の `multiMeshes` に載せる | `instances` に 1 体ずつ | 1 回の instanced draw になる | — |
 | 後から届く素材（段の glb・絵）を遊びを止めずに解く | `App.withDecodeBudget` で `LoadProgress.DecodeBudget` の `Idle(ms)`（タップ待ち・タイトル）か `Covered(ms)`（暗転中）を返し、解きを 1 コマに収める | 届いたコマにまとめて解く・解く間ずっと止める | 1 コマに解く量を決めるので止まりが 1 回の ms の上限に収まる | — |
 | 法線マップを流す（水・溶岩・川・同じ絵の細かい凹凸） | 読み込みで 1 回 `Scene3d.withNormalLayers(絵, a, Some(b))` の材質を作って Resources に持ち、場面の `time` を進める | 毎コマ `Texture3d.from*` で法線マップの絵を作り直して流す | 絵の作り直しは毎コマ CPU と GPU への上げ直し。流れは場面の時刻だけで進み、CPU の仕事は増えない | `bin/fge view-perf`（`Texture3d.from*`） |

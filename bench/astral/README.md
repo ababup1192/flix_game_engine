@@ -2,6 +2,8 @@
 
 Flix Game Engine の WebGPU / WebGL2 デモ。銀河の中心のリングを含む結晶 3 万個を `MultiMesh3d.animated` で動かす。色と初期値を起動時に作り、各フレームの位置・回転・拡縮を頂点シェーダーで求める。遠景の星 5,200 個は固定の MultiMesh、星雲は球面メッシュ。結晶の面の明暗には頂点カラーを使う。
 
+[Crystal.create](src/Crystal.flix) で各結晶の初期値を 3 モードで共有する。`motion` は `item` で結晶ごとの値、`frame` で全体の値を選ぶ。[Flight.view](src/Flight.flix) から毎フレーム渡すのは `time`・`wave`・`warpTime`・`boost` の 4 つ。GPU に渡す順序とシェーダーの生成はエンジンが担当する。
+
 ## 実行
 
 リポジトリ直下から以下を実行する。Web 用のエンジンをビルド済みで変更がなければ、最初の行は省略できる。

@@ -654,8 +654,32 @@ let fish = MultiMesh3d.build(fishMesh, n, i -> Mat4.mul(Mat4.translate(posOf(i))
 { multiMeshes = fish :: Nil | Scene3d.scene(camera, size) }
 ```
 
-- 初期値と時刻で動きが決まる装飾は [星潮の結晶](../bench/astral/src/Crystal.flix) のように `MultiMesh3d.animated` で動かせる。起動時にメッシュ・個数・初期値（1 体に Vec3 を 3 本）・色・材質を渡し、位置・回転・拡縮を `MultiMesh3d.Signal` の式で指定する。返ってきた `Animation` に毎フレーム `{ time = t, control = Vec3.zero() }` を渡す。WebGPU と GL では頂点シェーダーが個体ごとの行列を計算する。Web のシェーダーを事前生成する場合は同じ材質の `wind = true` のバリアントを含める。
-- `animated` では移動後の境界を CPU で計算しないため、群れ全体のカリングと影の投影は無効。風・波とは併用できない。個体の行列を取り出すときや、材質・行列を上書きするとき、影の投影を有効にするときは CPU で式を計算する。物理や当たり判定で個体の位置を追う場合は `build` と `withTransforms` が向いている。
+初期値と時刻で動きが決まる装飾は `MultiMesh3d.animated` で作る。たとえば横一列に並び、順番に上下する群れでは、各個体の横位置を `item`、時刻を `frame` で選ぶ。位置・回転・拡縮には `MultiMesh3d.Signal` の式を使う。`F` や `Sin` は式を組み立てる enum のコンストラクタ。`+`・`-`・`*` も式を組み立てる。
+
+```flix
+// 起動時に一度作り、sample を保持する。m はメッシュ、n は個数、mat は材質。
+let sample = region rc {
+    let make = MultiMesh3d.animated(rc, {
+        mesh = m, count = n, material = mat,
+        seed = i -> Int32.toFloat64(i), color = _ -> Color.rgb(1.0, 1.0, 1.0)
+    }, (item, frame) -> {
+        let x = item(i -> i);
+        let t = frame(f -> f#time);
+        let zero = MultiMesh3d.Signal.F(0.0);
+        let one = MultiMesh3d.Signal.F(1.0);
+        _ -> { position = (x, MultiMesh3d.Signal.Sin(t + x), zero),
+               rotation = (zero, t, zero), scale = (one, one, one) }
+    });
+    make(())
+};
+// View では時刻だけを渡す。
+{ multiMeshes = sample({time = seconds}) :: Nil | Scene3d.scene(camera, size) }
+```
+
+- 動きが 1 種類なら `make(())`。複数あれば [星潮の結晶](../bench/astral/src/Crystal.flix) のように、起動時に `make(mode)` で銀河やワープなどの動きをモードごとに作る。毎フレーム使うのは選んだモードの `Animation` だけ。
+- `frame` の値を使わないモードは初回の行列を再利用する。動くモードでは、式に使う `item` が 9 個以内、`frame` が 4 個以内なら WebGPU と GL の頂点シェーダーで個体の行列を計算する。同じ入力は `let` で共有する。上限を超える場合や材質で風・波を使う場合も同じ式を CPU で計算し、描画時に理由を一度知らせる。
+- `animated` の影の投影は初期状態で無効。GPU で動かす群れは移動後の境界が CPU にないため、群れ全体のカリングを省く。行列を取り出すとき、材質・行列を上書きするとき、影の投影を有効にするときは CPU で式を計算する。物理や当たり判定で個体を追う場合は `build` と `withTransforms` を使う。
+
 - 配置が変わらない間は同じ値を渡す。描き手が詰めた並びを再利用する。
 - 行列だけ変わるなら、初回に作った `fish` を `fish |> MultiMesh3d.withTransforms(i -> Mat4.trs(posOf(i), Vec3.v3(0.0, yawOf(i), 0.0), Vec3.one()))` で更新する。色・材質・影の設定はそのまま。回転はラジアンで Z → X → Y の順。
 - 一部だけ動かすときは `fish |> MultiMesh3d.withTransformsIn({start = 10, end = 20}, worldOf)` で 10〜19 番の行列だけ計算する。添字は元の群れのもの。行列と境界は更新範囲と重なる 256 体単位のブロックだけ作り直し、全体の境界は各ブロックの境界から求める。色や発光などが同じなら、描画時も変わらないブロックのデータを再利用する。WebGPU は転送先の先頭で前回のデータを再利用できる場合、先頭と末尾の一致する範囲の転送を省く。

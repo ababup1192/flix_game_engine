@@ -29,8 +29,13 @@ pub mod Render3d.MultiMeshPlan {
             }
         })
 
-    def noteMisuse(planner: Planner, r: { mesh = Mesh3d.Mesh3d, blendRequested = Bool | rest }): Unit \ IO =
+    def noteMisuse(planner: Planner, r: { mesh = Mesh3d.Mesh3d, blendRequested = Bool, cpuMotion = Option[String] | rest }): Unit \ IO =
         let shape = Mesh3d.contentHash(r#mesh);
+        match r#cpuMotion {
+            case Some(reason) => warnOnce(planner, "multimesh-cpu:" + shape + reason,
+                "scene3d: MultiMesh3d.animated が CPU で動きを計算します。理由は " + reason)
+            case None => ()
+        };
         if (r#blendRequested)
             warnOnce(planner, "multimesh-blend:" + shape, "scene3d: 半透明の材質は MultiMesh3d では不透明として描く — 透けて重なって見せたい大きな板は instances へ。"
                 + "細い粒（雨・火の粉）は cutout の材質で MultiMesh のままで良い（engine の docs/scene3d.md の「描く量」）")

@@ -1173,14 +1173,16 @@
 - 中身（描き手と engine_tools 専用。ゲームは build・withColors・withMaterial で作る）。
   `pub type alias MultiMeshFields = Fields[Vector[Float64]]`
 - `pub type alias MultiMesh3d = MultiMeshData`
-- GPU で動かす 1 体の値。A・B・C は seed の 3 本の Vec3、Time と Control は毎フレーム渡す値。四則のうち + - * は演算子で書ける。
-  `pub enum Signal with Eq, Order { case Ax, Ay, Az, Bx, By, Bz, Cx, Cy, Cz case Time, ControlX, ControlY, ControlZ case F(Float64) case Add(Signal, Signal), Sub(Signal, Signal), Mul(Signal, Signal) case Sin(Signal), Cos(Signal), Abs(Signal), Fract(Signal) case Min(Signal, Signal), Max(Signal, Signal), Mix(Signal, Signal, Signal) }`
+- 動きを表すスカラー式。F は定数、+ - * は演算子で書ける。入力は animated から受け取る。
+  `pub enum Signal with Eq, Order { case Input(Slot), F(Float64) case Add(Signal, Signal), Sub(Signal, Signal), Mul(Signal, Signal) case Sin(Signal), Cos(Signal), Abs(Signal), Fract(Signal) case Min(Signal, Signal), Max(Signal, Signal), Mix(Signal, Signal, Signal) }`
 - 位置・回転（ラジアンで Z → X → Y）・拡縮の式。それぞれ (x,y,z)。
   `pub type alias Motion = { position = (Signal, Signal, Signal), rotation = (Signal, Signal, Signal), scale = (Signal, Signal, Signal) }`
-- 時刻と操作の値を渡して現在の群れを得る。個体数・色・seed は固定。
-  `pub type alias Animation = { time = Float64, control = Vec3.Vec3 } -> MultiMesh3d`
-- 初期値から各体の動きを頂点シェーダーで求める。起動時に群れを作り、動きごとに式を渡して Animation を作る。
-  `pub def animated(setup: { mesh = Mesh3d.Mesh3d, count = Int32, seed = Int32 -> (Vec3.Vec3, Vec3.Vec3, Vec3.Vec3), color = Int32 -> Color, material = Scene3d.Material3d }): Motion -> Animation`
+- 初期値またはフレームから、式で使う値を選ぶ。登録は初期化時だけ。
+  `pub type alias Input[a: Type, r: Eff] = (a -> Float64) -> Signal \ r`
+- 毎フレーム、ゲームの状態を渡して現在の群れを得る。
+  `pub type alias Animation[f] = f -> MultiMesh3d`
+- 影を落とさない群れを作る。初期値とフレームの値を選び、動きの種類ごとに式を返す。種類が 1 つなら () を使う。
+  `pub def animated(rc: Region[r], setup: { mesh = Mesh3d.Mesh3d, count = Int32, seed = Int32 -> s, color = Int32 -> Color, material = Scene3d.Material3d }, describe: (Input[s, r], Input[f, r]) -> (k -> Motion) \ r): (k -> Animation[f]) \ r`
 - mesh を n 体、i 体目を worldOf(i) の行列で置く（行列の下の行は読まない）。群れ全体の境界もここで出す。
   `pub def build(mesh: Mesh3d.Mesh3d, n: Int32, worldOf: Int32 -> Mat4.Mat4): MultiMesh3d`
 - 全体の行列だけを更新する。色・材質・影の設定は元の群れから引き継ぐ。
