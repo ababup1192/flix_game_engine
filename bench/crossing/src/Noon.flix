@@ -1,6 +1,7 @@
 use fge::{App, Camera3d, Color, LoadProgress, Mat4, Mesh3d, Num, PostStack, Render, Scene3d, ShaderDoc, Texture3d, Vec2, Vec3}
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.lang.System
 
 // This cut loads its own textures so normal benchmark runs need no Cycles assets.
 def noonData(file: String): Vector[Int8] \ Fs.FileRead =
@@ -45,8 +46,8 @@ type alias NoonFrame = {camera=Camera3d.Camera3d, shot=Int32, time=Float64, focu
 
 // Each capture batch includes its own preroll. frame is the index within the cut,
 // so temporal jitter stays in phase across batches and history resets on a cut.
-def noonTake(): Vector[NoonFrame] \ Fs.FileRead + IO =
-    let b = match Fs.FileRead.readBytes("debug/noon-film/take.bin") {
+def noonTake(file: String): Vector[NoonFrame] \ Fs.FileRead + IO =
+    let b = match Fs.FileRead.readBytes("debug/noon-film/" + file) {
         case Ok(bytes) => ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         case Err(_) => bug!("Missing camera track. Run python3 noon/record.py")
     };
@@ -85,7 +86,8 @@ def noon(mode: String): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
     let solid = Scene3d.texturedMaterial(Texture3d.name(wear),ShaderDoc.FilterMode.Linear)
         |> Scene3d.withWrap(Scene3d.Wrap.Repeat) |> Scene3d.withMaxMipLevels(6);
     let shell = noonShell(name,Texture3d.name(lm));
-    let movie = mode == "noon-film";
+    let measure = mode == "noon-run";
+    let movie = mode == "noon-film" or measure;
     let wide = mode == "noon-wide";
     let layer = tex -> litPanel(Texture3d.name(tex),1.04)
         |> Scene3d.withMaxMipLevels(1) |> Scene3d.withAlphaBlend(true);
@@ -121,7 +123,7 @@ def noon(mode: String): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
     let maps = wear :: mr :: atlas :: lettering :: fog :: lm :: probe :: Nil;
     let cmd = {directionalLight=Some(sun),environment=sky,pointLights=lights,
         environmentMap=Some(spec),textures=maps | scene};
-    let take = if (movie) noonTake() else Vector.range(0,8) |> Vector.map(i ->
+    let take = if (movie) noonTake(if (measure) "run.bin" else "take.bin") else Vector.range(0,8) |> Vector.map(i ->
         {camera=camera,shot=0,frame=i,focus=9.85,aperture=0.98,time=0.0});
     let view = (f: NoonFrame) -> {
         let side = f#shot >= 3 and f#shot <= 5;
@@ -143,13 +145,16 @@ def noon(mode: String): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
             pointLights=lighting,textures=textures | cmd};
         Render.scene3d(Vec2.zero(),sceneAt) :: Nil
     };
-    noonRun(take,view,scene#size)
+    noonRun(take,view,scene#size,measure)
 
-def noonRun(take: Vector[NoonFrame], view: NoonFrame -> List[Render.PlacedItem], pixels: Vec2.Vec2): App.App[Int32, IO] =
+def noonRun(take: Vector[NoonFrame], view: NoonFrame -> List[Render.PlacedItem], pixels: Vec2.Vec2, measure: Bool): App.App[Int32, IO] =
     let key = i -> Vector.get(Int32.max(0,i),take);
     let stack = noonStack();
     App.make(-1)
-        |> App.addSystem((_,i) -> checked_ecast(i+1))
+        |> App.addSystem((_,i) -> {
+            if (measure) println("frame ${i+1} ${System.nanoTime()}") else ();
+            i+1
+        })
         |> App.quitWhen((_,i) -> checked_ecast(i>=Vector.length(take)-1))
         |> App.withView((_,i) -> checked_ecast(view(key(i))))
         |> App.withPostStack(i -> checked_ecast({
