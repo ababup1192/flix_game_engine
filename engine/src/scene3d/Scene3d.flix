@@ -235,6 +235,7 @@ pub mod Scene3d {
     pub enum WorldPositionOffset {
         case Wind(Wind)
         case Waves(Waves)
+        case Motion(MultiMesh3d.Internal.Motion.Frame)
     }
 
     /// Gerstner 波の組（水面・海）。1 組の基準の値から向き・長さ・高さの違う 4 本の波を導いて重ねる（Scene3d.Internal.Wind.waveRows の比）。

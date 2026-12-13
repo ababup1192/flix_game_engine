@@ -19,6 +19,34 @@ pub mod Render3d.ShaderLibrary {
     /// 材質の frag の字の、材質の部品の字を入れる所。
     pub def materialPartPlaceholder(): String = "/*@R3D_MATERIAL_PLACEHOLDER@*/"
 
+    /// 頂点の変形の版だけが持つ、インスタンスの行列を求める式の差し込み位置。
+    pub def motionPlaceholder(): String = "/*@R3D_MOTION@*/\n"
+
+    /// 材質を組む時に 1 度だけ、MultiMesh の式と Mat4.trs と同じ順の回転を入れる。
+    pub def withMotion(wgsl: Bool, m: Scene3d.MaterialFields, template: String): String =
+        match MultiMesh3d.Backend.motionSource(wgsl, m) {
+            case None => template
+            case Some(source) =>
+                let body = source + motionMatrices(wgsl);
+                String.replace(src=motionPlaceholder(),dst=body,template)
+        }
+
+    // WhyNot: 法線に model を掛けない。非一様な拡縮の逆転置には回転と各軸の倍率の逆数が要る。
+    def motionMatrices(wgsl: Bool): String =
+        let vec = if (wgsl) "vec3f" else "vec3";
+        let v4 = if (wgsl) "vec4f" else "vec4";
+        let mat = if (wgsl) "mat4x4f" else "mat4";
+        let decl = if (wgsl) "    let " else "    vec3 ";
+        let column = (name, value) -> decl + "r3d_" + name + " = " + vec + "(" + value + ");\n";
+        let axes = scale -> v4 + "(r3d_x * " + scale + ".x, 0.0), " + v4 + "(r3d_y * " + scale + ".y, 0.0), " + v4 + "(r3d_z * " + scale + ".z, 0.0), ";
+        decl + "r3d_c = cos(r3d_rotation);\n" + decl + "r3d_s = sin(r3d_rotation);\n" +
+        column("x","r3d_c.y*r3d_c.z + r3d_s.y*r3d_s.x*r3d_s.z, r3d_c.x*r3d_s.z, r3d_c.y*r3d_s.x*r3d_s.z - r3d_s.y*r3d_c.z") +
+        column("y","r3d_s.y*r3d_s.x*r3d_c.z - r3d_c.y*r3d_s.z, r3d_c.x*r3d_c.z, r3d_s.y*r3d_s.z + r3d_c.y*r3d_s.x*r3d_c.z") +
+        column("z","r3d_s.y*r3d_c.x, -r3d_s.x, r3d_c.y*r3d_c.x") +
+        decl + "r3d_inv = sign(r3d_scale) / max(abs(r3d_scale), " + vec + "(1e-20));\n" +
+        "    model = " + mat + "(" + axes("r3d_scale") + v4 + "(r3d_position, 1.0));\n" +
+        "    normalMatrix = " + mat + "(" + axes("r3d_inv") + v4 + "(0.0, 0.0, 0.0, 1.0));\n"
+
     /// 材質の frag の字の、cutout の α の式を入れる所（名前なので、木の print は括弧を付けずに置く）。
     pub def cutoutAlphaPlaceholder(): String = "r3d_cutoutAlphaPlaceholder"
 

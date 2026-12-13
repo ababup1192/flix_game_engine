@@ -25,6 +25,47 @@ pub mod MultiMesh3d {
 
     pub type alias MultiMesh3d = MultiMeshData
 
+    /// GPU で動かす 1 体の値。A・B・C は seed の 3 本の Vec3、Time と Control は毎フレーム渡す値。四則のうち + - * は演算子で書ける。
+    pub enum Signal with Eq, Order {
+        case Ax, Ay, Az, Bx, By, Bz, Cx, Cy, Cz
+        case Time, ControlX, ControlY, ControlZ
+        case F(Float64)
+        case Add(Signal, Signal), Sub(Signal, Signal), Mul(Signal, Signal)
+        case Sin(Signal), Cos(Signal), Abs(Signal), Fract(Signal)
+        case Min(Signal, Signal), Max(Signal, Signal), Mix(Signal, Signal, Signal)
+    }
+
+    instance Add[Signal] { pub def add(a: Signal, b: Signal): Signal = Signal.Add(a,b) }
+    instance Sub[Signal] { pub def sub(a: Signal, b: Signal): Signal = Signal.Sub(a,b) }
+    instance Mul[Signal] { pub def mul(a: Signal, b: Signal): Signal = Signal.Mul(a,b) }
+
+    /// 位置・回転（ラジアンで Z → X → Y）・拡縮の式。それぞれ (x,y,z)。
+    pub type alias Motion = { position = (Signal, Signal, Signal), rotation = (Signal, Signal, Signal), scale = (Signal, Signal, Signal) }
+
+    /// 時刻と操作の値を渡して現在の群れを得る。個体数・色・seed は固定。
+    pub type alias Animation = { time = Float64, control = Vec3.Vec3 } -> MultiMesh3d
+
+    /// 初期値から各体の動きを頂点シェーダーで求める。起動時に群れを作り、動きごとに式を渡して Animation を作る。
+    /// 風・波と同じく頂点を動かす材質を使う。影を落とさない装飾用。描き出しでは CPU で同じ式を解く。
+    pub def animated(setup: { mesh = Mesh3d.Mesh3d, count = Int32, seed = Int32 -> (Vec3.Vec3, Vec3.Vec3, Vec3.Vec3),
+                              color = Int32 -> Color, material = Scene3d.Material3d }): Motion -> Animation = region seeds {
+        let seed = i -> {
+            let (a,b,c) = setup#seed(i);
+            Mat4.ofLinearRows(a,b,c)
+        };
+        let base = build(setup#mesh,setup#count,seed) |> withColors(setup#color) |> withMaterial(setup#material);
+        // WhyNot: 純粋な初期化やシェーダー生成がラムダ内にインライン化されると毎フレーム全体を作り直す。
+        let MultiMeshData.MultiMeshData(r) = Ref.get(Ref.fresh(seeds, base));
+        // WhyNot: seed の位置で視錐台から落とさない。影の pass も seed を行列として読んでしまう。
+        motion -> region programs {
+            let program = Ref.get(Ref.fresh(programs, MultiMesh3d.Internal.Motion.compile(motion)));
+            frame -> {
+                let material = Option.map(m -> Scene3d.Internal.Wind.withMotion({program=program,time=frame#time,control=frame#control},m), r#material);
+                MultiMeshData.MultiMeshData({material=material, bounds=None, castShadows=false | r})
+            }
+        }
+    }
+
     /// mesh を n 体、i 体目を worldOf(i) の行列で置く（行列の下の行は読まない）。群れ全体の境界もここで出す。
     pub def build(mesh: Mesh3d.Mesh3d, n: Int32, worldOf: Int32 -> Mat4.Mat4): MultiMesh3d =
         let count = Int32.max(0, n);
@@ -42,7 +83,7 @@ pub mod MultiMesh3d {
         let start = Int32.max(0, range#start);
         let end = Int32.min(n, range#end);
         if (start >= end) mm else {
-            let MultiMeshData.MultiMeshData(r) = mm;
+            let MultiMeshData.MultiMeshData(r) = resolved(mm);
             let blocks = if (start == 0 and end == n) buildBlocks(r#mesh, n, worldOf)
                 else Vector.map(b -> {
                     let count = Vector.length(b#rows) / 12;
@@ -179,7 +220,7 @@ pub mod MultiMesh3d {
     /// 材質を付ける。半透明の材質は不透明として描く（中の 1 体ずつを奥から手前に並べられないため）。描き手は初めて描くコマに 1 回知らせる。
     // WhyNot: 半透明を描き手の側で落とさない — 計画と CPU の描き手（toInstances）の 2 か所で落とすことになり、片方の直し忘れで絵が食い違う。
     pub def withMaterial(m: Scene3d.Material3d, mm: MultiMesh3d): MultiMesh3d =
-        let MultiMeshData.MultiMeshData(r) = mm;
+        let MultiMeshData.MultiMeshData(r) = resolved(mm);
         let blend = Scene3d.materialFieldsOf(m)#blend;
         MultiMeshData.MultiMeshData({ material = Some(if (blend) Scene3d.withAlphaBlend(false, m) else m), blendRequested = blend | r })
 
@@ -187,12 +228,24 @@ pub mod MultiMesh3d {
     /// 影を落とさなくてよい遠い草のように、影の地図の draw と頂点を減らしたい群れに使う。引数の順は `Scene3d.withInstanceCastShadows` と同じ。
     // WhyNot: 体ごとの欄にしない — 群れ単位で足り、体ごとの欄は 1 体 12 float の並びを伸ばす。transforms・colors の参照は変えない（描き手の控えの鍵）。
     pub def withCastShadows(on: Bool, mm: MultiMesh3d): MultiMesh3d =
-        let MultiMeshData.MultiMeshData(r) = mm;
+        let MultiMeshData.MultiMeshData(r) = if (on) resolved(mm) else mm;
         MultiMeshData.MultiMeshData({ castShadows = on | r })
+
+    // WhyNot: CPU の描き出しや、材質・行列を上書きする時に内部の seed を行列として見せない。
+    def resolved(mm: MultiMesh3d): MultiMesh3d =
+        let MultiMeshData.MultiMeshData(r) = mm;
+        match Option.flatMap(m -> Scene3d.Internal.Wind.motionOf(Scene3d.materialFieldsOf(m)), r#material) {
+            case None => mm
+            case Some(frame) =>
+                let rows = Vector.flatten(Vector.map(b -> b#rows,r#transforms));
+                let blocks = buildBlocks(r#mesh,countOf(mm),i -> MultiMesh3d.Internal.Motion.matrixAt(frame,rows,12*i));
+                MultiMeshData.MultiMeshData({transforms=blocks,bounds=combinedBounds(blocks),
+                    material=Option.map(Scene3d.withoutWorldPositionOffset,r#material) | r})
+        }
 
     /// 連続した行列を読む（CPU の描き出しと engine_tools 専用）。描画時は Backend.blocksOf を使う。
     pub def fieldsOf(mm: MultiMesh3d): MultiMeshFields =
-        let MultiMeshData.MultiMeshData(r) = mm;
+        let MultiMeshData.MultiMeshData(r) = resolved(mm);
         let blocks = r#transforms;
         let rows = if (Vector.length(blocks) == 1) Vector.get(0, blocks)#rows
                    else Vector.flatten(Vector.map(b -> b#rows, blocks));

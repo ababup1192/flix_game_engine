@@ -39,6 +39,7 @@
     "Ref.fresh": "region の効果がある"
   },
   "exempt": {
+    "engine/src/scene3d/MultiMesh3d.flix::animated": "初期値のブロックとモーションのコンパイル結果をそれぞれ Ref でラムダの外に固定している",
     "engine/src/scene3d/Scene3d.flix::placeMany": "Placement.build の結果を Ref でラムダの外に固定し、毎フレーム既存のシーンに適用する",
     "engine/src/scene3d/LightVolume3d.flix::projector": "projectorWithBands の返す関数を Ref でラムダの外に固定している",
     "engine/src/scene3d/LightVolume3d.flix::projectorWithBands": "材質とメッシュを Ref でラムダの外に固定し、毎フレーム視点と透過率を渡す",

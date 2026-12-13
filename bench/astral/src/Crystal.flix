@@ -1,6 +1,8 @@
 mod Crystal {
     use fge::{Color, Mat4, Mesh3d, MultiMesh3d, Num, Scene3d, ShaderDoc, Vec3}
 
+    use fge::MultiMesh3d.Signal.{F, Sin, Cos, Abs, Fract, Min, Max, Mix}
+
     pub def count(): Int32 = 30000
 
     def tau(): Float64 = 6.283185307179586
@@ -49,8 +51,8 @@ mod Crystal {
             |> Scene3d.withDoubleSided(true)
 
     // WhyNot: 各フレームで同じ乱数を計算しない。位相、帯、広がり、高さ、サイズ、速度は固定。
-    pub type alias Seed = (Float64, Float64, Float64, Float64, Float64, Float64)
-    pub type alias Field = { seeds = Vector[Seed], swarm = MultiMesh3d.MultiMesh3d,
+    type alias Seed = (Vec3.Vec3, Vec3.Vec3, Vec3.Vec3)
+    pub type alias Field = { galaxy = MultiMesh3d.Animation, braid = MultiMesh3d.Animation, warp = MultiMesh3d.Animation,
                              stars = MultiMesh3d.MultiMesh3d, sky = Scene3d.Instance3d }
 
     def seed(i: Int32): Seed =
@@ -58,7 +60,9 @@ mod Crystal {
         let width = if (i >= 26900) 3.8 else 0.18 + 0.91 * random(i, 6.4);
         let size = random(i, 4.23);
         let scale = 0.12 + 0.34 * size * size * size + (if (random(i, 3.2) > 0.981) 0.38 else 0.0);
-        (random(i, 0.61), arm, width * (random(i, 12.8) - 0.5), width * (random(i, 7.1) - 0.5), scale, random(i, 9.1))
+        (Vec3.v3(random(i, 0.61), arm, width * (random(i, 12.8) - 0.5)),
+         Vec3.v3(width * (random(i, 7.1) - 0.5), scale, random(i, 9.1)),
+         Vec3.v3(if (i < 2100) 1.0 else 0.0, 0.0, 0.0))
 
     def tint(i: Int32): Color =
         let p = random(i, 11.1);
@@ -113,55 +117,63 @@ mod Crystal {
     pub def create(): Field =
         let m = shard();
         let mat = material();
-        let seeds = Vector.range(0, count()) |> Vector.map(seed);
-        let swarm = MultiMesh3d.build(m, count(), _ -> Mat4.identity())
-            |> MultiMesh3d.withColors(tint) |> MultiMesh3d.withMaterial(mat);
+        let animate = MultiMesh3d.animated({mesh=m, count=count(), seed=seed, color=tint, material=mat});
         let stars = MultiMesh3d.build(m, 5200, star)
             |> MultiMesh3d.withColors(i -> Color.rgb(0.5 + 0.5*random(i, 3.0), 0.68, 1.0))
             |> MultiMesh3d.withMaterial(mat);
         let sky = Scene3d.meshInstance(nebula(), Mat4.identity()) |> Scene3d.withMaterial(mat);
-        { seeds = seeds, swarm = swarm, stars = stars, sky = sky }
+        { galaxy = animate(motion(Mode.Galaxy)), braid = animate(motion(Mode.Braid)),
+          warp = animate(motion(Mode.Warp)), stars = stars, sky = sky }
 
     pub enum Mode with Eq { case Galaxy case Braid case Warp }
 
-    def transform(i: Int32, s: Seed, mode: Mode, t: Float64, wave: Float64): Mat4.Mat4 =
-        let (phase, arm, spread, height, size, speed) = s;
-        let roll = phase * tau() + t * (1.1 + speed);
-        let pulse = Float64.max(0.0, 1.0 - Float64.abs(wave - phase * 0.54) * 1.8);
-        let burst = pulse * pulse * (3.0 - 2.0*pulse);
-        let kick = 1.0 + burst * (0.55 + speed * 1.4);
-        let width = size * (1.0 + burst);
-        let angle = (phase + arm) * tau();
+    /// 初期値と時刻から各結晶の位置・回転・拡縮を求める。3 モードで同じ初期値を使う。
+    def motion(mode: Mode): MultiMesh3d.Motion =
+        let (phase,arm,spread) = (MultiMesh3d.Signal.Ax,MultiMesh3d.Signal.Ay,MultiMesh3d.Signal.Az);
+        let (height,size,speed) = (MultiMesh3d.Signal.Bx,MultiMesh3d.Signal.By,MultiMesh3d.Signal.Bz);
+        let core = MultiMesh3d.Signal.Cx;
+        let t = MultiMesh3d.Signal.Time;
+        let wave = MultiMesh3d.Signal.ControlX;
+        let roll = phase * F(tau()) + t * (F(1.1) + speed);
+        let pulse = Max(F(0.0), F(1.0) - Abs(wave - phase * F(0.54)) * F(1.8));
+        let burst = pulse * pulse * (F(3.0) - F(2.0)*pulse);
+        let kick = F(1.0) + burst * (F(0.55) + speed * F(1.4));
+        let width = size * (F(1.0) + burst);
         match mode {
             case Mode.Galaxy =>
-                let u = fract(phase - t * (0.038 + 0.018*speed));
-                let core = i < 2100;
-                let base = if (core) 4.7 + spread * 1.4 else 5.0 + 34.0*u;
-                let a = if (core) angle + t * (0.9 + speed) else arm - base * 0.161 + 0.23*t + spread * 0.55;
-                let r = base * kick;
-                let y = if (core) 0.52*height else height * (2.2 + 0.11*r) + (0.4 + u) * Num.sin(a*2.0 + t*0.54);
-                let edge = if (core) 0.74 else Float64.min(1.0, 24.0 * Float64.min(u, 1.0-u));
-                let q = width * Float64.max(0.002, edge);
-                Mat4.trs(Vec3.v3(r*Num.cos(a), y + 12.0*burst*height, r*Num.sin(a)),
-                    Vec3.v3(roll, -1.5707963 - a, spread * 0.26), Vec3.v3(q * (1.0 + u), q, q))
+                let u = Fract(phase - t * (F(0.038) + F(0.018)*speed));
+                let base = Mix(F(5.0) + F(34.0)*u, F(4.7) + spread*F(1.4), core);
+                let a = Mix(arm - base*F(0.161) + F(0.23)*t + spread*F(0.55),
+                            (phase + arm)*F(tau()) + t*(F(0.9) + speed), core);
+                let r = base*kick;
+                let y = Mix(height*(F(2.2) + F(0.11)*r) + (F(0.4)+u)*Sin(a*F(2.0) + t*F(0.54)), F(0.52)*height, core);
+                let edge = Mix(Min(F(1.0), F(24.0)*Min(u, F(1.0)-u)), F(0.74), core);
+                let q = width * Max(F(0.002),edge);
+                { position=(r*Cos(a), y + F(12.0)*burst*height, r*Sin(a)),
+                  rotation=(roll, F(-1.5707963) - a, spread*F(0.26)), scale=(q*(F(1.0)+u), q, q) }
             case Mode.Braid =>
-                let a = phase*tau() + t*(0.33 + speed*0.23);
-                let b = 3.0*a + arm + 0.72*t;
-                let r = (16.5 + 7.2*Num.cos(b) + spread*4.0) * kick;
-                let y = 8.3*Num.sin(b) + height*4.0 + 9.0*height*burst;
-                Mat4.trs(Vec3.v3(r*Num.cos(2.0*a), y, r*Num.sin(2.0*a)),
-                    Vec3.v3(roll, -1.5707963 - 2.0*a - 0.56*Num.sin(b), 0.57*Num.cos(b)), Vec3.v3(width*1.52, width, width))
+                let a = phase*F(tau()) + t*(F(0.33) + speed*F(0.23));
+                let b = F(3.0)*a + arm + F(0.72)*t;
+                let r = (F(16.5) + F(7.2)*Cos(b) + spread*F(4.0)) * kick;
+                let y = F(8.3)*Sin(b) + height*F(4.0) + F(9.0)*height*burst;
+                { position=(r*Cos(F(2.0)*a), y, r*Sin(F(2.0)*a)),
+                  rotation=(roll, F(-1.5707963) - F(2.0)*a - F(0.56)*Sin(b), F(0.57)*Cos(b)),
+                  scale=(width*F(1.52), width, width) }
             case Mode.Warp =>
-                let u = fract(phase - t * (0.12 + 0.09*speed));
-                let a = arm + 0.26*t + 5.3*u + spread * 1.3;
-                let r = (11.5 + 2.5*height + 3.9*Num.sin(8.0*u + arm + 0.8*t)) * kick;
-                let z = u * 122.0 - 53.0;
-                let q = width * Float64.max(0.002, Float64.min(1.0, 20.0*(1.0-u)));
-                Mat4.trs(Vec3.v3(r*Num.cos(a), r*Num.sin(a), z),
-                    Vec3.v3(roll, 1.5707963 + 0.17*Num.sin(a), -0.17*Num.cos(a)), Vec3.v3(q*3.2, q, q))
+                let u = Fract(phase - MultiMesh3d.Signal.ControlY*(F(0.12) + F(0.09)*speed));
+                let length = F(3.2) + F(4.0)*MultiMesh3d.Signal.ControlZ;
+                let a = arm + F(0.26)*t + F(5.3)*u + spread*F(1.3);
+                let r = (F(11.5) + F(2.5)*height + F(3.9)*Sin(F(8.0)*u + arm + F(0.8)*t))*kick;
+                let q = width * Max(F(0.002), Min(F(1.0), F(20.0)*(F(1.0)-u)));
+                { position=(r*Cos(a), r*Sin(a), u*F(122.0) - F(53.0)),
+                  rotation=(roll, F(1.5707963) + F(0.17)*Sin(a), F(-0.17)*Cos(a)), scale=(q*length, q, q) }
         }
 
-    pub def fly(field: Field, mode: Mode, t: Float64, wave: Float64): MultiMesh3d.MultiMesh3d =
-        let seeds = field#seeds;
-        field#swarm |> MultiMesh3d.withTransforms(i -> transform(i, Vector.get(i,seeds), mode, t, wave))
+    pub def fly(field: Field, mode: Mode, t: Float64, control: Vec3.Vec3): MultiMesh3d.MultiMesh3d =
+        let sample = match mode {
+            case Mode.Galaxy => field#galaxy
+            case Mode.Braid => field#braid
+            case Mode.Warp => field#warp
+        };
+        sample({time=t, control=control})
 }

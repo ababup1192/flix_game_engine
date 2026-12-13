@@ -645,7 +645,8 @@ mod Render3d.Material {
         noteMaterialBuild(counts, label, reason);
         let fragment = Render3d.ShaderLibrary.materialGlsl(shaders, kind, m#cutout, glsl);
         let vertex = Render3d.ShaderLibrary.optionalGlsl(shaders,
-            ShaderSourceKey.MaterialVertex({ skinned = kind#skinned, uv = kind#uv, lightmap = Render3d.ProgramKey.readsUv2(kind), psx = kind#variant#psx, wind = kind#wind, tint = kind#vertexTint }));
+            ShaderSourceKey.MaterialVertex({ skinned = kind#skinned, uv = kind#uv, lightmap = Render3d.ProgramKey.readsUv2(kind), psx = kind#variant#psx, wind = kind#wind, tint = kind#vertexTint }))
+            |> Option.map(v -> Render3d.ShaderLibrary.withMotion(false,m,v));
         let (program, sources) = match (vertex, fragment) {
             case (Some(vs), Some(fs)) => match RenderShader.tryCreateProgram(gl, vs, fs, label) {
                 case Some(p) => (p, vs :: fs :: Nil)

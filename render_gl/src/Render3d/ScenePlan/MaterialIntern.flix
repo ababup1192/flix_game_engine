@@ -206,6 +206,7 @@ mod Render3d.ScenePlan.MaterialIntern {
     def isSameWind(a: Scene3d.MaterialFields, b: Scene3d.MaterialFields): Bool = match (a#worldPositionOffset, b#worldPositionOffset) {
         case (None, None)       => true
         case (Some(_), Some(_)) => Scene3d.Internal.Wind.uniformOf(a) == Scene3d.Internal.Wind.uniformOf(b)
+            and Render3d.ProgramKey.motionKey(a) == Render3d.ProgramKey.motionKey(b)
         case _                  => false
     }
 

@@ -33,7 +33,9 @@
 #astral button[aria-pressed=true] { color:var(--ice); background:#76d9ff26; border-color:#99ffff40 }
 #astral button svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round }
 #astral .icon {padding:0}
-#astral .burst { color:#ffcf99 }
+#astral .burst { color:#ffcf99; touch-action:none; user-select:none; -webkit-user-select:none }
+#astral .burst[data-warp=true] .wave,#astral .burst:not([data-warp=true]) .boost { display:none }
+#astral .burst[data-warp=true].down { color:#fff; background:#ffb45240; box-shadow:0 0 18px #ffb45255 }
 #astral .divider { height:18px; border-left:1px solid #bedcff33; margin:0 4px }
 #astral #hint {position:absolute;bottom:calc(4vh + 70px);left:var(--pad);color:#dfedff;letter-spacing:.08em;font-size:12px;text-shadow:0 1px 4px #000}
 #astral.live #hint {animation:astral-fade 9s forwards}
@@ -70,7 +72,9 @@
 <button data-key="Digit3" aria-label="ワープ" title="ワープ (3)" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="m3 5 5 4m13-4-5 4M3 19l5-4m13 4-5-4M12 2v4m0 12v4M2 12h3m14 0h3"/></svg><span>ワープ</span></button>
 </nav>
 <nav aria-label="操作">
-<button class="burst" data-key="Space" aria-label="衝撃波" title="衝撃波 (Space)"><svg viewBox="0 0 24 24"><path d="m12 1 1.7 8.9L22 12l-8.3 2.1L12 23l-1.7-8.9L2 12l8.3-2.1Z"/><path d="m4 4 3 3m10 10 3 3m0-16-3 3M7 17l-3 3"/></svg><span>衝撃波</span></button>
+<button class="burst" data-key="Space" aria-label="衝撃波" title="衝撃波 (Space)">
+<svg class="wave" viewBox="0 0 24 24"><path d="m12 1 1.7 8.9L22 12l-8.3 2.1L12 23l-1.7-8.9L2 12l8.3-2.1Z"/><path d="m4 4 3 3m10 10 3 3m0-16-3 3M7 17l-3 3"/></svg>
+<svg class="boost" viewBox="0 0 24 24"><path d="m4 12 8-8 8 8M4 20l8-8 8 8"/></svg><span>衝撃波</span></button>
 <span class="divider"></span>
 <button class="icon" data-key="KeyP" aria-pressed="false" aria-label="一時停止または再開" title="一時停止・再開 (P)"><svg viewBox="0 0 24 24"><path class="pause" stroke-width="3" d="M8 5v14M16 5v14"/><path class="play" d="M7 4v16l12-8Z"/></svg></button>
 <button class="icon" data-key="KeyR" aria-label="視点リセット" title="視点リセット (R)"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/></svg></button>
@@ -84,6 +88,7 @@
  const speed = hud.querySelector('output');
  const modes = hud.querySelectorAll('[data-key^=Digit]');
  const pause = hud.querySelector('[data-key=KeyP]');
+ const action = hud.querySelector('[data-key=Space]');
  let ready = false, lastTime = 0, lastFrame = 0;
  function tick(now) {
    const frames = window.fgeStats?.cpuRing?.count || 0;
@@ -106,14 +111,41 @@
    if (e.code==='KeyH') hud.classList.toggle('live');
    if (e.code==='KeyF' && document.fullscreenEnabled) full();
    if (e.code==='KeyP') pause.setAttribute('aria-pressed',pause.getAttribute('aria-pressed')!=='true');
-   if (/^Digit[123]$/.test(e.code)) modes.forEach(b=>b.setAttribute('aria-pressed',b.dataset.key===e.code));
+   if (e.code==='Space') action.classList.add('down');
+   if (/^Digit[123]$/.test(e.code)) {
+     modes.forEach(b=>b.setAttribute('aria-pressed',b.dataset.key===e.code));
+     const warp = e.code==='Digit3';
+     const name = warp ? '加速' : '衝撃波';
+     action.dataset.warp = warp;
+     action.querySelector('span').textContent = name;
+     action.setAttribute('aria-label',name);
+     action.title = warp ? '加速 (Space 長押しで維持)' : '衝撃波 (Space)';
+   }
  });
+ window.addEventListener('keyup',e=>{ if (e.code==='Space') action.classList.remove('down'); });
+ const send = (type,code) => window.dispatchEvent(new KeyboardEvent(type,{code}));
+ let pointer = null;
+ action.onpointerdown=e=>{
+   if (pointer!==null || e.button!==0) return;
+   action.setPointerCapture(e.pointerId);
+   pointer = e.pointerId;
+   send('keydown','Space');
+ };
+ function release() {
+   if (pointer===null) return;
+   pointer = null;
+   send('keyup','Space');
+ }
+ action.onlostpointercapture=e=>{ if (e.pointerId===pointer) release(); };
+ window.addEventListener('blur',()=>{ release(); action.classList.remove('down'); });
  hud.querySelectorAll('[data-key]').forEach(button=>{
-   button.onclick=()=>{
-     const code = button.dataset.key;
-     window.dispatchEvent(new KeyboardEvent('keydown',{code}));
-     window.dispatchEvent(new KeyboardEvent('keyup',{code}));
+   button.onclick=e=>{
      button.blur();
+     // ポインターは押した時点で入力済み。キーボードや支援技術の click はここで扱う。
+     if (button===action && e.detail>0) return;
+     const code = button.dataset.key;
+     send('keydown',code);
+     send('keyup',code);
    };
  });
 })();
