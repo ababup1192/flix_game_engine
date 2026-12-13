@@ -18,19 +18,22 @@ PERIOD = 16_666_667
 FRAMES = 60
 
 
-def summarize(lines, paced):
+def summarize(lines, paced, hud=False):
     samples = [tuple(map(int, s.split()[1:])) for s in lines if s.startswith("frame ")]
-    if [i for i, _, _ in samples] != list(range(FRAMES)) or "finished" not in lines:
+    expected = range(-90, 300) if hud else range(FRAMES)
+    if [i for i, _, _ in samples] != list(expected) or "finished" not in lines:
         raise ValueError("incomplete sample")
-    if any(work < 0 or work > 250_000_000 for _, work, _ in samples):
+    if any(work < 0 or work > (500_000_000 if i == -90 else 250_000_000)
+           for i, work, _ in samples):
         raise ValueError("invalid frame duration")
     intervals = [b[2] - a[2] for a, b in zip(samples, samples[1:])]
     budget = PERIOD if paced else 0
     if any(dt <= 0 or dt < max(budget, work) for dt, (_, work, _) in zip(intervals, samples)):
         raise ValueError("frame limit or timestamps invalid")
-    # Use the same 49 intervals for work, gap and rate. No next start for frame 59.
-    times = intervals[10:]
-    active = [work for _, work, _ in samples[10:-1]]
+    # No next start for the final frame. Use the same intervals for work, gap and rate.
+    warmup = 90 if hud else 10
+    times = intervals[warmup:]
+    active = [work for _, work, _ in samples[warmup:-1]]
     gaps = [dt - work for dt, work in zip(times, active)]
     fastest = min(sum(times[i:i+10]) for i in range(len(times) - 9))
     result = dict(fps=1e9 / statistics.mean(times),
@@ -102,8 +105,8 @@ def measure(cmd, env, log):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("60", "fifo", "immediate", "offscreen"), default="60",
-                        help="60 fps (default), uncapped FIFO, uncapped without VSync (risk of macOS freeze), or offscreen")
+    parser.add_argument("--mode", choices=("60", "fifo", "hud", "immediate", "offscreen"), default="60",
+                        help="60 fps (default), FIFO, FIFO with Metal HUD, without VSync (risk of macOS freeze), or offscreen")
     parser.add_argument("--count", type=int, help="offscreen frames after 30 warm-up frames (1-300, default 60)")
     parser.add_argument("--read-every-frame", action="store_true",
                         help="synchronously read each offscreen frame without encoding or writing images")
@@ -140,6 +143,10 @@ def main():
     label = "readback" if args.read_every_frame else mode
     path = debug / f"frames-{label}-{time.time_ns()}.log"
     print(path, flush=True)
+    if mode == "hud":
+        env.update(MTL_HUD_ENABLED="1", MTL_HUD_LOG_ENABLED="1",
+                   MTL_HUD_ELEMENTS="layersize,layerscale,fps,frameinterval,gputime,presentdelay,framenumber",
+                   OS_ACTIVITY_DT_MODE="YES")
     with path.open("xb") as log:
         measure(JAVA + ["-XstartOnFirstThread", "-Xss32m", "-Xmx3g", "-cp", cp, "Main"], env, log)
     lines = path.read_text().splitlines()
@@ -152,7 +159,7 @@ def main():
     else:
         if f"paced {str(paced).lower()}" not in lines:
             raise ValueError("wrong pacing mode")
-        result = summarize(lines, paced)
+        result = summarize(lines, paced, hud=mode == "hud")
     for name, value in result.items():
         print(f"{name} {value:.4f}")
 

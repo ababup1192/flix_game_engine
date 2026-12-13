@@ -1,0 +1,195 @@
+--- a/src/dawn/native/metal/QueueMTL.mm
++++ b/src/dawn/native/metal/QueueMTL.mm
+@@ -40,6 +40,8 @@
+ #include "dawn/platform/tracing/TraceEvent.h"
+
+ namespace dawn::native::metal {
++
++void ProbeSubmit(Queue*, CommandRecordingContext*, uint32_t, CommandBufferBase* const*);
+
+ ResultOrError<Ref<Queue>> Queue::Create(Device* device, const QueueDescriptor* descriptor) {
+     Ref<Queue> queue = AcquireRef(new Queue(device, descriptor));
+@@ -233,6 +235,7 @@
+             DAWN_TRY(ToBackend(commands[i])->FillCommands(commandContext));
+         }
+         TRACE_EVENT_END0(GetDevice()->GetPlatform(), Recording, "CommandBufferMTL::FillCommands");
++        ProbeSubmit(this, commandContext, commandCount, commands);
+
+         DAWN_TRY(SubmitPendingCommandBuffer());
+
+--- a/src/dawn/native/metal/SwapChainMTL.mm
++++ b/src/dawn/native/metal/SwapChainMTL.mm
+@@ -27,6 +27,12 @@
+
+ #include "dawn/native/metal/SwapChainMTL.h"
+
++#include <algorithm>
++#include <cstdio>
++#include <cstdlib>
++#include <functional>
++#include "dawn/native/CommandBuffer.h"
++#include "dawn/native/PassResourceUsage.h"
+ #include "dawn/native/ChainUtils.h"
+ #include "dawn/native/Surface.h"
+ #include "dawn/native/metal/DeviceMTL.h"
+@@ -36,6 +42,43 @@
+ #import <QuartzCore/CAMetalLayer.h>
+
+ namespace dawn::native::metal {
++
++// TOMORI only. One thread, one window, one final pass, immediate surface.present().
++namespace {
++struct Probe {
++    SwapChain* owner = nullptr;
++    Queue* queue = nullptr;
++    TextureBase* texture = nullptr;
++    std::function<void(id<MTLCommandBuffer>)> onDraw;
++    unsigned submits = 0;
++    bool scheduled = false;
++};
++thread_local Probe probe;
++thread_local int sequence = 0;
++const bool verify = std::getenv("TOMORI_HASH") != nullptr;
++const bool fuse = std::getenv("TOMORI_FUSE") && std::getenv("TOMORI_FUSE")[0] == '1';
++}  // namespace
++
++void ProbeSubmit(Queue* queue, CommandRecordingContext* ctx, uint32_t count,
++                 CommandBufferBase* const* commands) {
++    if (!probe.owner) return;
++    if (++probe.submits != 1 || queue != probe.queue || count != 1) {
++        fprintf(stderr, "BENCH_INVALID submit\n");
++        return;
++    }
++    const auto& passes = commands[0]->GetResourceUsages().renderPasses;
++    size_t hits = 0;
++    for (const auto& pass : passes) {
++        hits += std::count(pass.textures.begin(), pass.textures.end(), probe.texture);
++    }
++    if (hits != 1 || std::count(passes.back().textures.begin(), passes.back().textures.end(),
++                                probe.texture) != 1) {
++        fprintf(stderr, "BENCH_INVALID pass\n");
++        return;
++    }
++    ctx->EndBlit();
++    probe.onDraw(ctx->GetCommands());
++}
+
+ // static
+ ResultOrError<Ref<SwapChain>> SwapChain::Create(Device* device,
+@@ -69,12 +112,16 @@
+     mLayer = static_cast<CAMetalLayer*>(GetSurface()->GetMetalLayer());
+     DAWN_ASSERT(mLayer != nullptr);
+
++    const unsigned buffers = std::getenv("TOMORI_TWO") ? 2 : 3;
++    [*mLayer setMaximumDrawableCount:buffers];
++    fprintf(stderr, "buffers %lu\n", (unsigned long)[*mLayer maximumDrawableCount]);
++
+     CGSize size = {};
+     size.width = GetWidth();
+     size.height = GetHeight();
+     [*mLayer setDrawableSize:size];
+
+-    [*mLayer setFramebufferOnly:(GetUsage() == wgpu::TextureUsage::RenderAttachment)];
++    [*mLayer setFramebufferOnly:(!verify && GetUsage() == wgpu::TextureUsage::RenderAttachment)];
+     [*mLayer setDevice:ToBackend(GetDevice())->GetMTLDevice()];
+     [*mLayer setPixelFormat:MetalPixelFormat(GetDevice(), GetFormat())];
+
+@@ -93,10 +140,17 @@
+ MaybeError SwapChain::PresentImpl() {
+     DAWN_ASSERT(mCurrentDrawable != nullptr);
+
+-    Queue* queue = ToBackend(GetDevice()->GetQueue());
+-    CommandRecordingContext* commandContext = queue->GetPendingCommandContext();
+-    [commandContext->GetCommands() presentDrawable:*mCurrentDrawable];
+-    DAWN_TRY(queue->SubmitPendingCommandBuffer());
++    if (probe.owner != this || probe.submits != 1 || probe.scheduled != fuse) {
++        fprintf(stderr, "BENCH_INVALID present\n");
++    }
++    if (!probe.scheduled) {
++        Queue* queue = ToBackend(GetDevice()->GetQueue());
++        CommandRecordingContext* commandContext = queue->GetPendingCommandContext();
++        [commandContext->GetCommands() presentDrawable:*mCurrentDrawable];
++        DAWN_TRY(queue->SubmitPendingCommandBuffer());
++    }
++    fprintf(stderr, "probe %d %d %u\n", sequence, probe.scheduled, probe.submits);
++    probe = {};
+
+     mTexture->APIDestroy();
+     mTexture = nullptr;
+@@ -109,7 +163,9 @@
+ ResultOrError<SwapChainTextureInfo> SwapChain::GetCurrentTextureImpl() {
+     @autoreleasepool {
+         DAWN_ASSERT(mCurrentDrawable == nullptr);
++        const double start = CACurrentMediaTime();
+         mCurrentDrawable = [*mLayer nextDrawable];
++        const double acquired = CACurrentMediaTime();
+
+         if (mCurrentDrawable == nullptr) {
+             SwapChainTextureInfo info;
+@@ -124,6 +180,55 @@
+                                            NSPRef<id<MTLTexture>>([*mCurrentDrawable texture]));
+
+         SwapChainTextureInfo info;
++        if (probe.owner || ![*mLayer displaySyncEnabled] ||
++            GetUsage() != wgpu::TextureUsage::RenderAttachment) {
++            fprintf(stderr, "BENCH_INVALID layer\n");
++            return DAWN_VALIDATION_ERROR("Unexpected benchmark layer");
++        }
++        const int index = ++sequence;
++        probe.owner = this;
++        probe.queue = ToBackend(GetDevice()->GetQueue());
++        probe.texture = mTexture.Get();
++        probe.onDraw = [this, index, start, acquired](id<MTLCommandBuffer> cb) {
++            if (verify && (index == 91 || index == 190 || index == 370)) {
++                id<MTLTexture> tex = [*mCurrentDrawable texture];
++                const NSUInteger w = tex.width, h = tex.height;
++                id<MTLBuffer> buf = [tex.device newBufferWithLength:w*h*4
++                                                           options:MTLResourceStorageModeShared];
++                id<MTLBlitCommandEncoder> blit = [cb blitCommandEncoder];
++                [blit copyFromTexture:tex sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0,0,0)
++                           sourceSize:MTLSizeMake(w,h,1) toBuffer:buf destinationOffset:0
++                  destinationBytesPerRow:w*4 destinationBytesPerImage:w*h*4];
++                [blit endEncoding];
++                [cb addCompletedHandler:^(id<MTLCommandBuffer> done) {
++                    auto* data = static_cast<const uint32_t*>(buf.contents);
++                    uint64_t hash = 14695981039346656037ull;
++                    size_t varying = 0;
++                    for (size_t i=0; i<w*h; ++i) {
++                        hash = (hash ^ data[i]) * 1099511628211ull;
++                        varying += data[i] != data[0];
++                    }
++                    fprintf(stderr, "pixels %d %lu %lu %zu %llx\n", index, w, h, varying, hash);
++                }];
++#if !__has_feature(objc_arc)
++                [buf release];
++#endif
++            }
++            [cb addCompletedHandler:^(id<MTLCommandBuffer> done) {
++                fprintf(stderr, "gpu %d %.9f %.9f %ld\n", index, done.GPUStartTime,
++                        done.GPUEndTime, (long)done.status);
++            }];
++            const double ready = CACurrentMediaTime();
++            [*mCurrentDrawable addPresentedHandler:^(id<MTLDrawable> drawable) {
++                fprintf(stderr, "shown %d %.9f %.9f %.9f %.9f\n", index, start, acquired, ready,
++                        drawable.presentedTime);
++            }];
++            if (fuse) {
++                [cb presentDrawable:*mCurrentDrawable];
++                probe.scheduled = true;
++            }
++        };
++
+         info.texture = mTexture;
+         info.status = wgpu::SurfaceGetCurrentTextureStatus::SuccessOptimal;
+         // TODO(dawn:2320): Check for optimality
+@@ -132,6 +237,10 @@
+ }
+
+ void SwapChain::DetachFromSurfaceImpl() {
++    if (probe.owner == this) {
++        fprintf(stderr, "BENCH_INVALID detached before present\n");
++        probe = {};
++    }
+     DAWN_ASSERT((mTexture == nullptr) == (mCurrentDrawable == nullptr));
+
+     if (mTexture != nullptr) {

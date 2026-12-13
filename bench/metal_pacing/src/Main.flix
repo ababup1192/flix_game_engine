@@ -79,17 +79,19 @@ def pace(start: Int64): Unit \ IO =
         pace(start)
     }
 
-def loop(draw: Int32 -> Unit \ ef, paced: Bool, i: Int32): Unit \ ef + IO + Platform.Window =
-    if (i == 60) println("finished") else {
+def loop(draw: Int32 -> Unit \ ef, paced: Bool, i: Int32, end: Int32): Unit \ ef + IO + Platform.Window =
+    if (i == end) println("finished") else {
         let start = System.nanoTime();
         Platform.Window.pollEvents();
         if (Platform.Window.shouldClose()) () else {
-            draw(i);
+            draw(if (i < 0) 0 else i);
             let dt = System.nanoTime() - start;
             println("frame ${i} ${dt} ${start}");
-            if (dt > 250000000i64) println("timeout") else {
+            // Metal HUD can compile its own pipelines on the first warm-up frame.
+            let limit = if (i == -90) 500000000i64 else 250000000i64;
+            if (dt > limit) println("timeout") else {
                 if (paced) pace(start) else ();
-                loop(draw, paced, i + 1)
+                loop(draw, paced, i + 1, end)
             }
         }
     }
@@ -114,7 +116,8 @@ def render(): Unit \ IO =
         };
         let paced = Flow.Cli.envOr("TOMORI_RATE", "60") == "60";
         println("paced ${paced}");
-        loop(draw, paced, 0)
+        if (Flow.Cli.envOr("TOMORI_RATE", "") == "hud") loop(draw, false, -90, 300)
+        else loop(draw, paced, 0, 60)
     } with LwjglLayer.withProject(".") with Fs.FileRead.runWithIO
 
 def offscreen(): Unit \ IO + Fs.FileRead =

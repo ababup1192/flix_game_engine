@@ -13,6 +13,18 @@ def sample(intervals, work=3_000_000):
 
 
 class PacingTest(unittest.TestCase):
+    def test_hud_excludes_warmup_and_limits_startup_to_first_frame(self):
+        lines = [f"frame {i} 1000000 {i * 10000000}" for i in range(-90, 300)] + ["finished"]
+        lines[0] = "frame -90 317000000 -1220000000"
+        lines[-2] = "frame 299 1000000 3000000000"
+        result = run.summarize(lines, False, hud=True)
+        self.assertAlmostEqual(result["fps"], 299 / 3)
+        self.assertEqual(result["active_ms"], 1)
+        for bad in (lines[1:], ["frame -90 500000001 -1500000000"] + lines[1:],
+                    ["frame -90 1000000 -1200000000", "frame -89 250000001 -1140000000"] + lines[2:]):
+            with self.assertRaises(ValueError):
+                run.summarize(bad, False, hud=True)
+
     def test_offscreen_includes_final_readback(self):
         lines = ["frame -30", "frame -20", "frame -10", "lit 21", "frame 0",
                  "lit 19", "result frames 10 ns 20000000 readback_ns 5000000", "finished", "readbacks 1"]

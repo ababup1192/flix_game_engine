@@ -16,8 +16,14 @@ python3 run.py
 
 - 既定は 60 fps 上限で垂直同期あり。 `--mode fifo` はソフトウェアの上限を外し、垂直同期を維持する。
 - **垂直同期オフの `immediate` は Mac 全体がフリーズするリスクがある。** 過去に同じ Mac で WindowServer の停止と GPU 障害が発生した。自動テストや連続実行には使わない。
-- ウィンドウ表示時は 60 フレームで終了。全モードでフレームの処理が 250 ms を超えたときや、最初の進捗ログ以降 1.35 秒間進捗ログがないときに打ち切る。プロセスの監視では OS 全体の停止を防げない。
+- 通常のウィンドウ計測は 60 フレームで終了。処理が 250 ms を超えたときや、最初の進捗ログ以降 1.35 秒間進捗ログがないときに打ち切る。プロセスの監視では OS 全体の停止を防げない。
 - fat jar にローカルの修正版が入らない場合がある。起動スクリプトは修正版をクラスパスの先頭に置き、MetalLoadCheck で JNI を確認してから同じ jar で起動する。配布版の安全対策は変更しない。
+
+## Metal Performance HUD で比較する
+
+`python3 run.py --mode hud` は垂直同期オンのまま、起動するプロセスだけで [Metal Performance HUD](https://developer.apple.com/documentation/xcode/monitoring-your-metal-apps-graphics-performance) を有効にする。最初の 90 枚は時刻 0 の絵でウォームアップする。HUD の初期化が重いため最初の 1 枚だけ 500 ms、以降は 250 ms で打ち切る。続く 300 枚の開始時刻から 299 区間を集計する。
+
+端末の `fps` はアプリの更新速度。HUD の表示間隔と GPU 時間は macOS のログの `metal-HUD:` に出るが、環境によって数値が伏せられる。[Unity・Godot との比較と Metal の提示時刻の実測](../../plans/metal-sync.notes.md) に集計範囲と制約を記載した。`present-probe.patch` はこの実験の記録用で、通常のビルドや HUD 計測では適用しない。
 
 ## オフスクリーンのスループット
 
