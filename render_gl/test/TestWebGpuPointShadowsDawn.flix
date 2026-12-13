@@ -2,6 +2,7 @@
 // 組まずに通すのは、Dawn のネイティブを配っていない機種と adapter が無い機械だけ（TestWgslDawn と同じ。`[scene3d-dawn] SKIP:` の行を出す）。
 // WhyNot: mod TestWebGpuPointShadowsDawn にしない — Render3d.WebGpuRenderer の Host と prepare を、2D の描き手を通さずに呼ぶ。
 mod Render3d.WebGpuRenderer.TestWebGpuPointShadowsDawn {
+    import fge.webgpu.BufferUsage
     import fge.webgpu.AddressMode
     import fge.webgpu.BindGroupDesc
     import fge.webgpu.BindGroupLayout
@@ -202,5 +203,36 @@ mod Render3d.WebGpuRenderer.TestWebGpuPointShadowsDawn {
         let drawn = secondFrameSkipped(gpu, boardScene(), "1" :: "1" :: Nil, false, true);
         let missing = secondFrameSkipped(gpu, boardScene(), "1" :: "1" :: Nil, false, false);
         Assert.assertTrue(missing < drawn)
+    })
+
+    /// カメラに映るのは原点側の 768 体、スポットの中は画面外の 256 体だけ。影の間接描画は後者を読む。
+    @Test
+    def testShadowIndirectUsesLightFrustum(): Unit \ {Assert, IO} = withDawn(gpu -> {
+        let mesh = Mesh3d.fromPolygons(List.range(0, 1000) |> List.map(i -> {
+            let y = Int32.toFloat64(i) * 0.0001;
+            { points = Vec3.v3(0.0, y, 0.0) :: Vec3.v3(0.1, y, 0.0) :: Vec3.v3(0.0, y, 0.1) :: Nil, color = Color.rgb(1.0, 1.0, 1.0) }
+        }));
+        let crowd = MultiMesh3d.build(mesh, 1024, i -> Mat4.translate(Vec3.v3(if (i < 256) 12.0 else 0.0, 0.0, 0.0)));
+        let light = { position = Vec3.v3(12.0, 5.0, 0.0), target = Vec3.v3(12.0, 0.0, 0.0) | Render3d.FakeGl.shadowSpot() };
+        let cmd = Render3d.FakeGl.cmdOf({ multiMeshes = crowd :: Nil, spotLights = light :: Nil | Render3d.FakeGl.sceneOf(Nil) });
+        let layout = pasteLayout(gpu);
+        let image = imageLayout(gpu);
+        let renderer = Render3d.WebGpuRenderer.create(gpu, layout, image);
+        let encoder = gpu.createCommandEncoder("test light culling");
+        let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> checked_ecast(()),
+                           skip = (_, _) -> checked_ecast(()), textureOf = _ -> checked_ecast(None), textureById = _ -> checked_ecast(None),
+                           groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
+        discard prepare(renderer, host, dest(), cmd :: Nil);
+        let staging = gpu.createBuffer("test shadow count", 4i64, Int32.bitwiseOr(BufferUsage.COPY_DST, BufferUsage.MAP_READ));
+        let slot = Array.get(0, Render3d.WebGpuRenderer.storesOf(renderer)#shadows#visibility#slots);
+        Option.forEach(s -> encoder.copyBufferToBuffer(s#args, 4i64, staging, 0i64, 4i64), slot);
+        gpu.submit(encoder.finish());
+        let count = Render3d.WebGpuRenderer.directBytes(4);
+        gpu.readBuffer(staging, 0i64, 4, count);
+        staging.destroy();
+        Render3d.WebGpuRenderer.release(renderer);
+        image.release();
+        layout.release();
+        Assert.assertEq(expected = (256, 0), (count.getInt(0), gpu.errorCount()))
     })
 }

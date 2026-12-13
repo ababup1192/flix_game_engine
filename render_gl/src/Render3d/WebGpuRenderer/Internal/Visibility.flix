@@ -1,6 +1,7 @@
-// 色の pass の手前で、MultiMesh の可視な体を元の順に詰める。影の地図は元の並びを読む。
+// 色と影は視点が違うため、可視な MultiMesh の列を共有しない。
 pub mod Render3d.WebGpuRenderer.Internal.Visibility {
     use Render3d.WebGpuRenderer.{Renderer, SceneTarget, StagedPass, frameStateOf, stagingOf, storesOf, directBytes}
+    use Render3d.WebGpuRenderer.Internal.HiZ
     import fge.webgpu.Buffer
     import fge.webgpu.BufferUsage
     import fge.webgpu.BindGroup
@@ -14,14 +15,15 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
     /// 1 つの submit で複数のカメラ・行を描く間、出力と引数を上書きしない。次の submit から再利用する。
     pub type alias State = {
         compute = Compute, slots = Array[Option[Slot], Static], used = Array[Int32, Static],
-        header = ByteBuffer, groups = Ref[List[BindGroup], Static], kernels = (Kernel, Kernel, Kernel)
+        pyramids = HiZ.Cache, masked = Kernel, header = ByteBuffer, groups = Ref[List[BindGroup], Static], kernels = (Kernel, Kernel, Kernel)
     }
     pub type alias Slot = { visible = Buffer, masks = Buffer, args = Buffer, capacity = Int32 }
 
     pub def create(gpu: WebGpu): State \ IO =
         { compute = Render3d.Internal.Compute.create(gpu), slots = Array.repeat(Static, 4, None),
-          used = Array#{0} @ Static, header = directBytes(32), groups = Ref.fresh(Static, Nil),
-          kernels = (kernel("mark", lazy mark()), kernel("prefix", lazy prefix()), kernel("scatter", lazy scatter())) }
+          used = Array#{0} @ Static, header = directBytes(36), pyramids = Array.repeat(Static, 4, None),
+          masked = depthKernel(), groups = Ref.fresh(Static, Nil),
+          kernels = (kernel("mark", lazy mark(false)), kernel("prefix", lazy prefix()), kernel("scatter", lazy scatter())) }
 
     pub def afterSubmit(state: State): Unit \ IO =
         Array.put(0, 0, state#used);
@@ -35,6 +37,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
 
     pub def release(state: State): Unit \ IO =
         Array.forEach(s -> Option.forEach(destroy, s), state#slots);
+        HiZ.release(state#pyramids);
         Render3d.Internal.Compute.release(state#compute)
 
     def allocate(gpu: WebGpu, n: Int32): Slot \ IO =
@@ -43,7 +46,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
         { capacity = n,
           visible = gpu.createBuffer("fge visible", bytes, Int32.bitwiseOr(storage, Int32.bitwiseOr(BufferUsage.COPY_SRC, BufferUsage.VERTEX))),
           masks = gpu.createBuffer("fge masks", Int32.toInt64(((n + 31) / 32) * 8), storage),
-          args = gpu.createBuffer("fge indirect", 32i64, Int32.bitwiseOr(storage, Int32.bitwiseOr(BufferUsage.INDIRECT, Int32.bitwiseOr(BufferUsage.COPY_SRC, BufferUsage.COPY_DST)))) }
+          args = gpu.createBuffer("fge indirect", 36i64, Int32.bitwiseOr(storage, Int32.bitwiseOr(BufferUsage.INDIRECT, Int32.bitwiseOr(BufferUsage.COPY_SRC, BufferUsage.COPY_DST)))) }
 
     def take(state: State, count: Int32): Slot \ IO =
         let i = Array.get(0, state#used);
@@ -60,27 +63,38 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
                 made
         }
 
-    /// 引数の先頭 5 語は drawIndexedIndirect。残りは元の先頭・体数・32 体ずつのブロック数。
+    /// 引数の先頭 5 語は drawIndexedIndirect。残りは元の先頭・体数・32 体ずつのブロック数・遠景用インデックスの数。
     /// firstInstance は常に 0。indirect-first-instance の無い device でも同じ道を通す。
     pub def compact(state: State, encoder: CommandEncoder, camera: Buffer, input: Buffer, first: Int32, n: Int32, indices: Int32): Slot \ IO =
+        compactWith(state, encoder, camera, input, first, n, indices, 0, None)
+
+    pub def compactWith(state: State, encoder: CommandEncoder, camera: Buffer, input: Buffer, first: Int32, n: Int32, indices: Int32, lodCount: Int32, depth: Option[Buffer]): Slot \ IO =
         let slot = take(state, n);
         let blocks = (n + 31) / 32;
         let data = state#header;
-        discard data.putInt(0, indices).putInt(4, 0).putInt(8, 0).putInt(12, 0).putInt(16, 0).putInt(20, first).putInt(24, n).putInt(28, blocks);
+        discard data.putInt(0, indices).putInt(4, 0).putInt(8, 0).putInt(12, 0).putInt(16, 0).putInt(20, first).putInt(24, n).putInt(28, blocks).putInt(32, lodCount);
         let c = state#compute;
-        c#gpu.writeBuffer(slot#args, 0i64, data, 0, 32);
+        c#gpu.writeBuffer(slot#args, 0i64, data, 0, 36);
         let (a, b, d) = state#kernels;
-        let group = Render3d.Internal.Compute.bindGroupOf(c, a, camera :: input :: slot#masks :: slot#visible :: slot#args :: Nil);
+        let buffers = camera :: input :: slot#masks :: slot#visible :: slot#args :: Nil;
+        let group = Render3d.Internal.Compute.bindGroupOf(c, a, buffers);
+        let (test, maskGroup) = match depth {
+            case None => (a, group)
+            case Some(z) =>
+                let g = Render3d.Internal.Compute.bindGroupOf(c, state#masked, buffers ::: (z :: Nil));
+                Ref.put(g :: Ref.get(state#groups), state#groups);
+                (state#masked, g)
+        };
         Ref.put(group :: Ref.get(state#groups), state#groups);
         let pass = Render3d.Internal.Compute.beginPass(encoder, "fge MultiMesh cull", None);
-        Render3d.Internal.Compute.dispatch(c, pass, a, group, blocks);
+        Render3d.Internal.Compute.dispatch(c, pass, test, maskGroup, blocks);
         Render3d.Internal.Compute.dispatch(c, pass, b, group, 1);
         Render3d.Internal.Compute.dispatch(c, pass, d, group, blocks);
         pass.end();
         slot
 
     // WhyNot: 全体が見えている時はコピーの分だけ損をする。16 点の標本は経路の選択だけに使い、可視判定は GPU で全件行う。
-    def worthCompacting(data: ByteBuffer, frustum: Frustum.Frustum, first: Int32, n: Int32, i: Int32, outside: Int32): Bool \ IO =
+    pub def worthCompacting(data: ByteBuffer, frustum: Frustum.Frustum, first: Int32, n: Int32, i: Int32, outside: Int32): Bool \ IO =
         if (outside >= 6) true
         else if (i >= 16) false
         else {
@@ -89,7 +103,38 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
             worthCompacting(data, frustum, first, n, i + 1, outside + (if (Frustum.containsPoint(frustum, pos)) 0 else 1))
         }
 
-    pub def prepare(r: Renderer, encoder: Unit -> CommandEncoder \ IO, target: SceneTarget, staged: StagedPass): Map[Int32, Slot] \ IO =
+    def eligible(staged: StagedPass, row: Int32, meshes: Map[Int32, Render3d.WebGpuRows.MeshBuffers]): Option[Render3d.WebGpuRows.MeshBuffers] \ IO =
+        let list = staged#list;
+        let n = countAt(list, row);
+        if (firstInstanceAt(list, row) < staged#firstMulti or n < 1024 or n > 65536) None
+        else if (Option.exists(m -> m#blend or Option.nonEmpty(m#worldPositionOffset), materialAt(list, row))) None
+        else Map.get(meshAt(list, row), meshes) |> Option.filter(mesh ->
+            mesh#indexCount > 0 and Int32.toInt64(n) * Int32.toInt64(mesh#vertexCount) >= 3000000i64)
+
+    def firstCandidate(staged: StagedPass, row: Int32, end: Int32, meshes: Map[Int32, Render3d.WebGpuRows.MeshBuffers]): Int32 \ IO =
+        if (row >= end) -1
+        else match eligible(staged, row, meshes) {
+            case Some(_) => row
+            case None => firstCandidate(staged, row + 1, end, meshes)
+        }
+
+    // WhyNot: 前フレームの深度は、移動・カメラ切り替えで手前の物まで隠す。先に描く物がないときは分割しない。
+    pub def splitAt(r: Renderer, target: SceneTarget, staged: StagedPass, onto: Render3d.WebGpuRenderer.PassTarget): Int32 \ IO =
+        let frame = frameStateOf(r);
+        let state = frame#visibility;
+        let limits = state#compute#gpu.limits();
+        let full = (0, 0, target#width, target#height);
+        if (target#samples != 1 or onto#viewport != full or onto#scissor != full or
+            Array.get(0, state#used) >= Array.length(state#slots) or limits.maxStorageBuffersPerShaderStage() < 5 or
+            HiZ.bytes(target#width, target#height) > limits.maxStorageBufferBindingSize() or
+            Array.get(0, frame#instances).size() > limits.maxStorageBufferBindingSize()) -1
+        else {
+            let row = firstCandidate(staged, 0, firstBillboardRowOf(staged#list), Ref.get(storesOf(r)#meshStore));
+            if (row == 0 and List.isEmpty(staged#carried)) -1 else row
+        }
+
+    pub def prepare(r: Renderer, encoder: Unit -> CommandEncoder \ IO, target: SceneTarget, staged: StagedPass,
+                    split: Int32, onto: Render3d.WebGpuRenderer.PassTarget): Map[Int32, Slot] \ IO =
         let state = frameStateOf(r)#visibility;
         let input = Array.get(0, frameStateOf(r)#instances);
         let limits = state#compute#gpu.limits();
@@ -99,23 +144,22 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
             let meshes = Ref.get(storesOf(r)#meshStore);
             let list = staged#list;
             let frustum = Scene3d.frustumOf(staged#scene);
-            collect(state, 0, firstBillboardRowOf(list), Map.empty(), row -> {
+            let depth = if (split < 0) None else Some(HiZ.build(state#compute, state#pyramids, Array.get(0, state#used), state#groups,
+                                                               encoder(), onto#depth, target#width, target#height));
+            collect(state, Int32.max(0, split), firstBillboardRowOf(list), Map.empty(), row -> {
                 let n = countAt(list, row);
                 let first = firstInstanceAt(list, row);
-                if (first < staged#firstMulti or n < 1024 or n > 65536) None
-                else if (Option.exists(m -> m#blend or Option.nonEmpty(m#worldPositionOffset), materialAt(list, row))) None
-                else match Map.get(meshAt(list, row), meshes) {
-                    // scene3d の narrow で、軽い形は 3 dispatch の費用が勝つ。頂点の総数も見る。
-                    case Some(mesh) if mesh#indexCount > 0 and Int32.toInt64(n) * Int32.toInt64(mesh#vertexCount) >= 3000000i64 =>
-                        if (worthCompacting(data, frustum, first, n, 0, 0))
-                            Some(compact(state, encoder(), target#camera, input, staged#instanceBase + first, n, mesh#indexCount))
+                match eligible(staged, row, meshes) {
+                    case Some(mesh) =>
+                        if (split >= 0 or mesh#lodCount > 0 or worthCompacting(data, frustum, first, n, 0, 0))
+                            Some(compactWith(state, encoder(), target#camera, input, staged#instanceBase + first, n, mesh#indexCount, mesh#lodCount, depth))
                         else None
-                    case _ => None
+                    case None => None
                 }
             })
         }
 
-    def collect(state: State, row: Int32, end: Int32, jobs: Map[Int32, Slot], jobAt: Int32 -> Option[Slot] \ IO): Map[Int32, Slot] \ IO =
+    pub def collect(state: State, row: Int32, end: Int32, jobs: Map[Int32, Slot], jobAt: Int32 -> Option[Slot] \ IO): Map[Int32, Slot] \ IO =
         if (row >= end or Array.get(0, state#used) >= Array.length(state#slots)) jobs
         else {
             let next = match jobAt(row) {
@@ -149,8 +193,14 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
         "@group(0) @binding(3) var<storage, read_write> dst: array<Instance>;" ::
         "@group(0) @binding(4) var<storage, read_write> args: array<u32>;" :: Nil
 
-    // 境界 0 は未設定。頂点シェーダーと同じ拡張をして完全に外の体だけを除く。
-    def mark(): List[String] =
+    def depthKernel(): Kernel =
+        let base = kernel("Hi-Z mark", lazy (HiZ.testSource() ::: mark(true)));
+        { bindings = base#bindings ::: (Access.ReadOnly :: Nil) | base }
+
+    // WhyNot: 同じ列の近景と遠景を別に描くと同じ深度で順が変わる。全て小さいときだけ行単位で LOD を選ぶ。
+    def mark(depth: Bool): List[String] =
+        let hidden = if (depth) " || occluded(center, r)" else "";
+        "var<workgroup> detailed: atomic<u32>;" ::
         "var<workgroup> bits: atomic<u32>;" ::
         "@compute @workgroup_size(32)" ::
         "fn cs_main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) lane: u32) {" ::
@@ -161,22 +211,33 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
         "    let r = (abs(cam.view[0]) + abs(cam.view[1]) + abs(cam.view[2])) * extent;" ::
         "    let span = abs(cam.proj[0]) * r.x + abs(cam.proj[1]) * r.y + abs(cam.proj[2]) * r.z + abs(cam.proj[3]) * r.w;" ::
         "    let outside = any(abs(center.xyz) > center.www + span.xyz + span.www + vec3f(0.001));" ::
-        "    if (!(extent > 0.0 && outside)) { atomicOr(&bits, 1u << lane); }" ::
+        ("    if (!(extent > 0.0 && (outside" + hidden + "))) {") ::
+        "      atomicOr(&bits, 1u << lane);" ::
+        "      let diameter = max(span.x, span.y) + span.w;" ::
+        "      if (args[8] > 0u && !(extent > 0.0 && diameter < 0.04 * (center.w - span.w))) { atomicStore(&detailed, 1u); }" ::
+        "    }" ::
         "  }" ::
         "  workgroupBarrier();" ::
-        "  if (lane == 0u) { masks[id.x / 32u] = vec2u(atomicLoad(&bits), 0u); }" ::
+        "  if (lane == 0u) { masks[id.x / 32u] = vec2u(atomicLoad(&bits), atomicLoad(&detailed)); }" ::
         "}" :: Nil
 
     // WhyNot: atomicAdd だけで出力先を決めると同じ深度での前後が入れ替わる。32 体のマスクの順位を使い並びを保つ。
     def prefix(): List[String] =
         Render3d.Internal.Kernels.scan64() ::: (
+        "var<workgroup> fullDetail: atomic<u32>;" ::
         "@compute @workgroup_size(64)" ::
         "fn cs_main(@builtin(local_invocation_index) lane: u32) {" ::
         "  let width = (args[7] + 63u) / 64u;" ::
         "  let start = width * lane;" ::
         "  let stop = min(start + width, args[7]);" ::
         "  var sum = 0u;" ::
-        "  for (var i = start; i < stop; i++) { sum += countOneBits(masks[i].x); }" ::
+        "  var detail = 0u;" ::
+        "  for (var i = start; i < stop; i++) { sum += countOneBits(masks[i].x); detail |= masks[i].y; }" ::
+        "  if (detail != 0u) { atomicStore(&fullDetail, 1u); }" ::
+        "  workgroupBarrier();" ::
+        "  if (lane == 0u && args[8] > 0u && atomicLoad(&fullDetail) == 0u) {" ::
+        "    args[2] = args[0]; args[0] = args[8];" ::
+        "  }" ::
         "  var base = scan64(lane, sum);" ::
         "  if (lane == 63u) { args[1] = base + sum; }" ::
         "  for (var i = start; i < stop; i++) {" ::

@@ -11,7 +11,7 @@
 #                COUNT=1000（物の数）・SHAPES=1（形の種類。each で物ごとに違う形）・MATS=1（材質の種類）・MOVING=100（動く物の %）・
 #                ALPHA=0（半透明の物の %）・SHADOW=1（太陽の影）・GROUP=1（動かない物を Scene3d.staticGroup の集まり 1 つで渡す）。FRAMES=240 で 1 区間で測るコマ数・REPEAT=4 で同じ条件を続けて測る回数・
 #                VERTS=24（形ごとの頂点の数の目安。箱の面を割って増やす）
-#                MULTI=1 NARROW=1（MultiMesh の大半が画面の外にある場面。NARROW=0 と比べる）
+#                MULTI=1 NARROW=1（MultiMesh の大半が画面の外にある場面。NARROW=0 と比べる）。NARROW=2 は格子の手前に壁を置く
 #   make run FIRST=1 … 初めての 1 回（src/First.flix）: 物を置かずに回した後に集まりを初めて載せるコマ（区間 first）・同じ名前の別の値の集まりへ替えるコマ（rebuild）の
 #                最悪（frame_max・split_max・draw_max）を出す。Field のつまみ（COUNT・SHAPES・MATS・VERTS）が効く。起動し直して 3 回流す
 #   make run FIRST=preload … 集まりを App.withPreload3d の groups・scenes で頭から宣言して先に作らせ（区間 ahead）、120 コマ目に初めて載せる（区間 first）

@@ -19,7 +19,8 @@ mod Render3d.WebGpuRows {
     /// GPU に置いた形 1 つ。vertices = 頂点を交互に並べた buffer（並びはこのファイルの頭）・stride = 頂点 1 つのバイト数・
     /// hasUv = uv とタンジェントの欄を持つ（36 バイト目から）・tangented = タンジェントの欄に値を書いた（法線マップの材質で描く形だけ。それ以外は 0 のまま）・uv2At = 2 本目の uv の位置（バイト・2 本目の uv つきの形だけ）・
     /// skinAt = ジョイントの番号と重みの位置（バイト・重みつきの形だけ）・indices = 添え字（u32）。
-    pub type alias MeshBuffers = { vertices = Buffer, indices = Buffer, indexCount = Int32, vertexCount = Int32, stride = Int32, hasUv = Bool, tangented = Ref[Bool, Static],
+    /// lodCount = 元の indexCount 個の後に続く遠景用の数。0 は元の形だけ。
+    pub type alias MeshBuffers = { vertices = Buffer, indices = Buffer, indexCount = Int32, lodCount = Int32, vertexCount = Int32, stride = Int32, hasUv = Bool, tangented = Ref[Bool, Static],
                                    uv2At = Option[Int32], skinAt = Option[Int32] }
 
     /// 形の表の番号 → GPU に置いた形。
@@ -97,14 +98,18 @@ mod Render3d.WebGpuRows {
         let vertexBytes = 4 * Array.length(vertices);
         let vertexData = ByteBuffer.allocateDirect(vertexBytes).order(ByteOrder.LITTLE_ENDIAN);
         discard vertexData.asFloatBuffer().put(vertices);
-        let indexBytes = 4 * Int32.max(1, indexCount);
+        // WhyNot: 遠景用を別の buffer にすると、距離ごとの描画でバインドの切り替えが増える。
+        let lod = Render3d.Internal.GridLod.indicesOf(mesh);
+        let lodCount = List.length(lod);
+        let indexBytes = 4 * Int32.max(1, indexCount + lodCount);
         let indexData = ByteBuffer.allocateDirect(indexBytes).order(ByteOrder.LITTLE_ENDIAN);
-        discard indexData.asIntBuffer().put(unchecked_cast(indices as Array[Int32, Static]));
+        let out = indexData.asIntBuffer().put(unchecked_cast(indices as Array[Int32, Static]));
+        List.forEach(i -> { discard out.put(i) }, lod);
         let vertexBuffer = gpu.createBuffer("fge mesh3d vertices", Int32.toInt64(vertexBytes), Int32.bitwiseOr(BufferUsage.VERTEX, BufferUsage.COPY_DST));
         gpu.writeBuffer(vertexBuffer, 0i64, vertexData, 0, vertexBytes);
         let indexBuffer = gpu.createBuffer("fge mesh3d indices", Int32.toInt64(indexBytes), Int32.bitwiseOr(BufferUsage.INDEX, BufferUsage.COPY_DST));
         gpu.writeBuffer(indexBuffer, 0i64, indexData, 0, indexBytes);
-        { vertices = vertexBuffer, indices = indexBuffer, indexCount = indexCount, vertexCount = n, stride = 4 * floatsPerVertex(mesh),
+        { vertices = vertexBuffer, indices = indexBuffer, indexCount = indexCount, lodCount = lodCount, vertexCount = n, stride = 4 * floatsPerVertex(mesh),
           hasUv = Option.nonEmpty(Mesh3d.uvs(mesh)), tangented = Ref.fresh(Static, false), uv2At = Mesh3d.uvs2(mesh) |> Option.map(_ -> 4 * uv2FloatAt(mesh)), skinAt = Mesh3d.skinJoints(mesh) |> Option.map(_ -> 4 * skinFloatAt(mesh)) }
 
     /// 形のタンジェントの欄を、上げてある頂点の buffer へ書く（書いてある・uv の無い形は何もしない）。法線マップの材質で描く前に呼ぶ。

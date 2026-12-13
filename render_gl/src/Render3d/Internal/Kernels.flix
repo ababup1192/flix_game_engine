@@ -42,11 +42,12 @@ pub mod Render3d.Internal.Kernels {
 
     def declOf(index: Int32, x: Binding): String =
         let space = match x#access {
-            case Access.Uniform   => "uniform"
-            case Access.ReadOnly  => "storage, read"
-            case Access.ReadWrite => "storage, read_write"
+            case Access.Uniform   => "<uniform>"
+            case Access.ReadOnly  => "<storage, read>"
+            case Access.ReadWrite => "<storage, read_write>"
+            case Access.DepthTexture => ""
         };
-        "@group(0) @binding(${index}) var<${space}> ${x#name}: ${x#wgslType};"
+        "@group(0) @binding(${index}) var${space} ${x#name}: ${x#wgslType};"
 
     def kernelOf(name: String, bindings: List[Binding], parts: List[List[String]]): Kernel =
         let all = bindingOf("params", Access.Uniform, "Params") :: bindings;

@@ -680,6 +680,7 @@ pub mod Render3d.WebGpuRenderer {
         let carriedKey = WebGpuStatic.keyOfCarried(carried);
         let shadowDraw: WebGpuShadows.ShadowDraw =
             { encoder = encoderOf(), notePass = notePass, stamp = stamp, meshStore = meshStore, instances = Array.get(0, instancesHolder), instanceBase = staged#instanceBase,
+              firstMulti = staged#firstMulti, cpuInstances = Array.get(0, stagingOf(r)#cpuInstances),
               poseGroup = staged#poseGroup, vertexModule = vertexModule, skinnedModule = skinnedModule, emptyLayout = emptyLayout,
               emptyGroup = emptyGroup, poseLayout = poseLayout,
               created = () -> Render3d.Counts.count(counts, Render3d.Counts.Counter.TargetRebuilds, 1),

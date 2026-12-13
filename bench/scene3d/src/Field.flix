@@ -19,6 +19,7 @@ mod Field {
     pub enum Framing with Eq {
         case Full
         case Narrow
+        case Wall
     }
 
     /// つまみ。count = 物の数・materials = 材質の種類・movingPercent = 毎コマ位置と向きを変える物の割合（%）・
@@ -35,7 +36,11 @@ mod Field {
           movingPercent = BenchRun.intKnob("moving", 100, knobs),
           translucentPercent = BenchRun.intKnob("alpha", 0, knobs),
           sunShadow = Map.get("shadow", knobs) == Some("1"),
-          framing = if (Map.get("narrow", knobs) == Some("1")) Framing.Narrow else Framing.Full,
+          framing = match Map.get("narrow", knobs) {
+              case Some("1") => Framing.Narrow
+              case Some("2") => Framing.Wall
+              case _ => Framing.Full
+          },
           cutout = Map.get("cutout", knobs) == Some("1"),
           lamps = Int32.max(0, BenchRun.intKnob("lamps", 0, knobs)),
           delivery = if (Map.get("multi", knobs) == Some("1")) Delivery.Multi else if (Map.get("group", knobs) == Some("1")) Delivery.Grouped else Delivery.PerFrame,
@@ -52,7 +57,7 @@ mod Field {
             case Shapes.Shared(k) => Int32.toString(k)
             case Shapes.PerObject => BenchRun.quoted("each")
         };
-        ("n", Int32.toString(c#count)) :: ("shapes", shapes) :: ("mats", Int32.toString(c#materials)) :: ("narrow", if (c#framing == Framing.Narrow) "1" else "0") ::
+        ("n", Int32.toString(c#count)) :: ("shapes", shapes) :: ("mats", Int32.toString(c#materials)) :: ("narrow", match c#framing { case Framing.Full => "0" case Framing.Narrow => "1" case Framing.Wall => "2" }) ::
         ("moving", Int32.toString(c#movingPercent)) :: ("alpha", Int32.toString(c#translucentPercent)) ::
         ("shadow", if (c#sunShadow) "1" else "0") :: ("group", if (c#delivery == Delivery.Grouped) "1" else "0") :: ("multi", if (c#delivery == Delivery.Multi) "1" else "0") :: ("cutout", if (c#cutout) "1" else "0") :: ("lamps", Int32.toString(c#lamps)) :: ("dither", Int32.toString(c#ditherPercent)) :: ("verts", Int32.toString(24 * c#faceGrid * c#faceGrid)) :: Nil
 
@@ -156,9 +161,15 @@ mod Field {
             { mesh = mesh, material = material, at = at, phase = Int32.toFloat64(i) * 2.39996, moves = Int32.modulo(i, 100) < c#movingPercent,
               resting = instanceOf(mesh, material, Mat4.translate(at)) }
         });
+        let walls = if (c#framing != Framing.Wall) Nil else {
+            let z = extent * 0.12;
+            let h = extent * 0.4;
+            let x = extent * 0.23;
+            quad(Vec3.v3(-x, 0.0, z), Vec3.v3(-x, h, z), Vec3.v3(x, h, z), Vec3.v3(x, 0.0, z), Color.rgb(0.6, 0.5, 0.4)) :: Nil
+        };
         let groundMesh = Mesh3d.fromPolygons(
             quad(Vec3.v3(0.0 - extent, 0.0, 0.0 - extent / 2.0), Vec3.v3(0.0 - extent, 0.0, extent * 1.5),
-                 Vec3.v3(extent, 0.0, extent * 1.5), Vec3.v3(extent, 0.0, 0.0 - extent / 2.0), Color.rgb(0.42, 0.46, 0.40)) :: Nil);
+                 Vec3.v3(extent, 0.0, extent * 1.5), Vec3.v3(extent, 0.0, 0.0 - extent / 2.0), Color.rgb(0.42, 0.46, 0.40)) :: walls);
         { config = c, extent = extent, ground = Scene3d.meshInstance(groundMesh, Mat4.identity()), placed = placed,
           allResting = placed |> List.map(p -> p#resting),
           resting = Scene3d.staticGroup("field", placed |> List.filter(p -> not p#moves) |> List.mapWithIndex((i, p) -> (Int32.toString(i), p#resting))),

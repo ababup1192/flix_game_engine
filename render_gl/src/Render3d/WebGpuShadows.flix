@@ -50,7 +50,8 @@ mod Render3d.WebGpuShadows {
     pub type alias Shadows = {
         gpu = WebGpu, table = Render3d.ShadowMaps.Table, targets = Ref[Map[Key, ShadowTarget], Static], layout = BindGroupLayout,
         pipelines = Ref[Map[(Int32, Option[Int32]), RenderPipeline], Static], written = Ref[Set[Key], Static], cpuCamera = ByteBuffer,
-        cache = Render3d.WebGpuShadowCache.Cache, boards = Render3d.WebGpuShadowBoards.Boards
+        cache = Render3d.WebGpuShadowCache.Cache, boards = Render3d.WebGpuShadowBoards.Boards,
+        visibility = Render3d.WebGpuRenderer.Internal.Visibility.State
     }
 
     /// 影の地図の pass を積む材料（どれも 3D の描き手 Render3d.WebGpuRenderer の持ち物）。encoder と notePass = 2D の描き手から借りる encoder と、pass を積んだ知らせ・
@@ -64,6 +65,7 @@ mod Render3d.WebGpuShadows {
     /// boards = その板を控えへ描く関数（pass, 積み先, 光の目の group 0, bundle の鍵。太陽の地図の pass でなければ何もしない・Render3d.WebGpuShadowBoards.drawHeld）。
     pub type alias ShadowDraw = {
         encoder = CommandEncoder, notePass = Unit -> Unit \ IO, stamp = (RenderPassDesc, String) -> Unit \ IO, meshStore = MeshStore, instances = Buffer, instanceBase = Int32, poseGroup = Option[BindGroup],
+        firstMulti = Int32, cpuInstances = ByteBuffer,
         vertexModule = ShaderModule, skinnedModule = ShaderModule, emptyLayout = BindGroupLayout, emptyGroup = BindGroup, poseLayout = BindGroupLayout,
         created = Unit -> Unit \ IO, unbound = Int32 -> Unit \ IO,
         carried = List[(RenderPass, String, BindGroup, (RenderCommands, SceneList, Buffer) -> Unit \ IO) -> Unit \ IO], carriedKey = String,
@@ -85,6 +87,7 @@ mod Render3d.WebGpuShadows {
         { gpu = gpu, table = Render3d.ShadowMaps.fresh(), targets = Ref.fresh(Static, Map.empty()), layout = gpu.createBindGroupLayout(layoutDesc),
           pipelines = Ref.fresh(Static, Map.empty()), written = Ref.fresh(Static, Set.empty()),
           cpuCamera = ByteBuffer.allocateDirect(Render3dWgsl.cameraBytes()).order(ByteOrder.LITTLE_ENDIAN),
+          visibility = Render3d.WebGpuRenderer.Internal.Visibility.create(gpu),
           cache = Render3d.WebGpuShadowCache.create(gpu), boards = Render3d.WebGpuShadowBoards.fresh(gpu, depthFormat()) }
 
     /// device の上に作った物を全部手放す。この後 sh は使えない。
@@ -94,6 +97,7 @@ mod Render3d.WebGpuShadows {
         Ref.put(Map.empty(), sh#pipelines);
         Render3d.WebGpuShadowCache.release(sh#cache);
         Render3d.WebGpuShadowBoards.release(sh#boards);
+        Render3d.WebGpuRenderer.Internal.Visibility.release(sh#visibility);
         sh#layout.release()
 
     /// group 0（光の目）の layout（ビルボードの影の地図の pipeline も同じ layout で作る）。
@@ -101,6 +105,7 @@ mod Render3d.WebGpuShadows {
 
     /// encoder を submit した後に呼ぶ（どの描き先の光の目の値も書き直せる）。
     pub def afterSubmit(sh: Shadows): Unit \ IO =
+        Render3d.WebGpuRenderer.Internal.Visibility.afterSubmit(sh#visibility);
         Ref.put(Set.empty(), sh#written);
         Render3d.WebGpuShadowCache.afterSubmit(sh#cache)
 
@@ -175,6 +180,28 @@ mod Render3d.WebGpuShadows {
             Render3d.ShadowMaps.withLayerCarry(sh#table, pass, draw#carriedKey, draw#noteShadow, () -> Render3d.ShadowCacheTable.noteUsed(sh#cache#table),
                 () -> encodeInto(sh, gen, draw, staged, target)))
 
+    // WhyNot: 色の可視リストは流用しない。画面外の物も影を落とす。点光源の面が色の描画枠を使い切らないよう出力も分ける。
+    def prepareShadows(sh: Shadows, draw: ShadowDraw, pass: ShadowPass, camera: Buffer): Map[Int32, Render3d.WebGpuRenderer.Internal.Visibility.Slot] \ IO =
+        let limits = sh#gpu.limits();
+        if (draw#instances.size() > limits.maxStorageBufferBindingSize() or limits.maxStorageBuffersPerShaderStage() < 4) Map.empty()
+        else {
+            let list = pass#list;
+            let meshes = Ref.get(draw#meshStore);
+            let frustum = Frustum.ofClipMatrix(pass#map#view);
+            Render3d.WebGpuRenderer.Internal.Visibility.collect(sh#visibility, 0, Render3d.SceneList.firstBillboardRowOf(list), Map.empty(), row -> {
+                let n = Render3d.SceneList.countAt(list, row);
+                let first = Render3d.SceneList.firstInstanceAt(list, row);
+                if (first < draw#firstMulti or n < 1024 or n > 65536) None
+                else match Map.get(Render3d.SceneList.meshAt(list, row), meshes) {
+                    case Some(mesh) if mesh#indexCount > 0 and Int32.toInt64(n) * Int32.toInt64(mesh#vertexCount) >= 3000000i64 =>
+                        if (Render3d.WebGpuRenderer.Internal.Visibility.worthCompacting(draw#cpuInstances, frustum, first, n, 0, 0))
+                            Some(Render3d.WebGpuRenderer.Internal.Visibility.compact(sh#visibility, draw#encoder, camera, draw#instances, draw#instanceBase + first, n, mesh#indexCount))
+                        else None
+                    case _ => None
+                }
+            })
+        }
+
     /// 影の地図の pass を積む。全部の行を描けたら真（絵の group が無い板・draw を積まない旗で描けなかった行があれば偽。Render3d.ShadowMaps.withLayerCarry は偽の面の鍵を控えない）。
     def encodeInto(sh: Shadows, gen: Int64, draw: ShadowDraw, staged: StagedShadow, target: ShadowTarget): Bool \ IO =
         let pass = staged#pass;
@@ -196,6 +223,7 @@ mod Render3d.WebGpuShadows {
             let staticsWith = (rp: RenderPass, g: BindGroup, k: String) -> { draw#carried |> List.forEach(runCarried -> runCarried(rp, k, g, drawCarried)); draw#boards(pass, rp, g, k) };
             let statics = (rp: RenderPass) -> staticsWith(rp, group, bundleKey);
             let cached = if (skipped) None else cacheOf(sh, gen, draw, pass, statics, (rp, g, i) -> staticsWith(rp, g, bundleKey + ":shift${i}"));
+            let jobs = if (skipped or draw#firstMulti == Int32.maxValue()) Map.empty() else prepareShadows(sh, draw, pass, camera);
             let desc = new RenderPassDesc("fge scene3d shadow map");
             discard desc.clearDepth(view, 1.0);
             draw#stamp(desc, Render3d.GpuSpans.shadowSpanOf(pass#map#sampling));
@@ -207,7 +235,11 @@ mod Render3d.WebGpuShadows {
             rp.setBindGroup(0, group);
             Option.forEach(g -> rp.setBindGroup(2, g), draw#poseGroup);
             rp.setVertexBuffer(1, draw#instances, 0i64, draw#instances.size());
-            if (skipped) () else drawRows(checked_cast(rp), draw#meshStore, drawerOf(sh, draw, missed, staged#valuesBase, pass#rightPerBillboard), pass#list, draw#instanceBase);
+            if (skipped) () else {
+                let indirect = if (Map.isEmpty(jobs)) None else Some(Render3d.WebGpuRenderer.Internal.Visibility.draw(rp, draw#instances, jobs));
+                Render3d.WebGpuRows.drawRowsSpan(checked_cast(rp), draw#meshStore, drawerOf(sh, draw, missed, staged#valuesBase, pass#rightPerBillboard),
+                                                pass#list, draw#instanceBase, 0, Render3d.SceneList.rowCountOf(pass#list), indirect)
+            };
             if (skipped or Option.nonEmpty(cached)) () else statics(rp);
             rp.end();
             not skipped and Array.get(0, missed) == 0

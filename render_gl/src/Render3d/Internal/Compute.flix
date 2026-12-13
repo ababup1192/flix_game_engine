@@ -9,6 +9,7 @@ pub mod Render3d.Internal.Compute {
     import fge.webgpu.BindGroupLayoutDesc
     import fge.webgpu.Buffer
     import fge.webgpu.BufferBindingType
+    import fge.webgpu.TextureSampleType
     import fge.webgpu.CommandEncoder
     import fge.webgpu.ComputePass
     import fge.webgpu.ComputePipeline
@@ -22,6 +23,7 @@ pub mod Render3d.Internal.Compute {
         case Uniform
         case ReadOnly
         case ReadWrite
+        case DepthTexture
     }
 
     /// kernel 1 本: name = pipeline の鍵と label・bindings = group 0 の binding 0, 1, … の種類・source = WGSL の字（入口は cs_main・pipeline を作る時だけ組む）。
@@ -47,11 +49,14 @@ pub mod Render3d.Internal.Compute {
         Map.forEach((_, b) -> { b#pipeline.release(); b#layout.release() }, Ref.get(c#built));
         Ref.put(Map.empty(), c#built)
 
-    def bufferTypeOf(a: Access): BufferBindingType = match a {
-        case Access.Uniform   => BufferBindingType.UNIFORM
-        case Access.ReadOnly  => BufferBindingType.READ_ONLY_STORAGE
-        case Access.ReadWrite => BufferBindingType.STORAGE
-    }
+    def addBinding(desc: BindGroupLayoutDesc, a: Access, i: Int32): Unit \ IO =
+        let stage = ShaderStage.COMPUTE;
+        match a {
+            case Access.Uniform      => discard desc.buffer(i, stage, BufferBindingType.UNIFORM)
+            case Access.ReadOnly     => discard desc.buffer(i, stage, BufferBindingType.READ_ONLY_STORAGE)
+            case Access.ReadWrite    => discard desc.buffer(i, stage, BufferBindingType.STORAGE)
+            case Access.DepthTexture => discard desc.texture(i, stage, TextureSampleType.DEPTH)
+        }
 
     /// kernels を先に全部作る（初めて使うコマで止まらないように、描き手を作る時に呼ぶ）。
     pub def buildPipelines(c: Compute, kernels: List[Kernel]): Unit \ IO =
@@ -63,7 +68,7 @@ pub mod Render3d.Internal.Compute {
             case Some(b) => b
             case None =>
                 let desc = new BindGroupLayoutDesc(k#name);
-                List.zipWithIndex(k#bindings) |> List.forEach(p -> discard desc.buffer(fst(p), ShaderStage.COMPUTE, bufferTypeOf(snd(p))));
+                List.zipWithIndex(k#bindings) |> List.forEach(p -> addBinding(desc, snd(p), fst(p)));
                 let layout = c#gpu.createBindGroupLayout(desc);
                 let module = c#gpu.createShaderModule(k#name, force k#source);
                 let pipeline = c#gpu.createComputePipeline(new ComputePipelineDesc(k#name).bindGroupLayout(layout).compute(module, "cs_main"));

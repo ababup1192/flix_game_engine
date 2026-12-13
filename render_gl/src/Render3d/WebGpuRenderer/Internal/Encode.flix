@@ -79,27 +79,29 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         let RendererData.RendererData({counts = counts, materials = materials | _}) = r;
         let {instances = instancesHolder | _} = frameStateOf(r);
         let {meshStore = meshStore, sky = sky | _} = storesOf(r);
-        let {carried = carried, instanceBase = instanceBase, list = list, poseGroup = poseGroup, sceneGroup = sceneGroup, sky = drawsSky, spec = spec,
+        let {instanceBase = instanceBase, list = list, poseGroup = poseGroup, sceneGroup = sceneGroup, sky = drawsSky, spec = spec,
              valuesBase = valuesBase, variant = variant | _} = staged;
         let late = isLate(part);
         let skip = Render3d.GpuSpans.skipsColorDraws();
-        let jobs = match part {
-            case ScenePart.Whole if staged#firstMulti != Int32.maxValue() and not variant#psx and not skip and Render3d.WebGpuRenderer.LitPipelines.isColorPass(spec) =>
-                Render3d.WebGpuRenderer.Internal.Visibility.prepare(r, host#encoder, target, staged)
-            case _ => Map.empty()
+        let candidate = match part {
+            case ScenePart.Whole => staged#firstMulti != Int32.maxValue() and not variant#psx and not skip and Render3d.WebGpuRenderer.LitPipelines.isColorPass(spec)
+            case _ => false
         };
-        let pass = beginScenePass(host, spec, onto, late);
-        pass.setBindGroup(0, sceneGroup);
+        let split = if (candidate) Render3d.WebGpuRenderer.Internal.Visibility.splitAt(r, target, staged, onto) else -1;
+        let prepare = () -> Render3d.WebGpuRenderer.Internal.Visibility.prepare(r, host#encoder, target, staged, split, onto);
+        let ready = if (candidate and split < 0) prepare() else Map.empty();
+        let initial = beginScenePass(host, spec, onto, late);
+        initial.setBindGroup(0, sceneGroup);
         let code = layoutCodeOf(variant);
         if (not late and drawsSky and Render3d.WebGpuRenderer.LitPipelines.isColorPass(spec)) {
-            WebGpuSky.draw(sky, pass, target#format, target#samples, (code, sceneLayoutOf(r, code)));
+            WebGpuSky.draw(sky, initial, target#format, target#samples, (code, sceneLayoutOf(r, code)));
             Render3d.Counts.countDrawCall(counts, Render3d.Counts.BatchBreak.Sky)
         } else ();
         let instances = Array.get(0, instancesHolder);
-        let rebind = () -> {
-            if (List.isEmpty(carried)) () else pass.setBindGroup(0, sceneGroup);
-            Option.forEach(g -> pass.setBindGroup(2, g), poseGroup);
-            pass.setVertexBuffer(1, instances, 0i64, instances.size())
+        let bind = (p: RenderPass, sceneBound: Bool) -> {
+            if (sceneBound) () else p.setBindGroup(0, sceneGroup);
+            Option.forEach(g -> p.setBindGroup(2, g), poseGroup);
+            p.setVertexBuffer(1, instances, 0i64, instances.size())
         };
         let copy = copyOfPart(part);
         let carriedBefore = match part {
@@ -108,12 +110,23 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
             case ScenePart.Mid(_)  => CarriedPart.EarlyCopy
             case _                 => CarriedPart.BeforeCopy
         };
-        runCarried(r, host, target, staged, pass, carriedBefore, copy);
+        runCarried(r, host, target, staged, initial, carriedBefore, copy);
         // WhyNot: bundle を流した後に group 0 を付け直さずに描かない — bundle を流すと pass の bind group と頂点の buffer は付いていない形に戻る。
-        rebind();
+        bind(initial, List.isEmpty(staged#carried));
         let mp = materialPassOf(r, target, staged, { base = valuesBase, values = WebGpuMaterials.valuesBufferOf(materials), programs = WebGpuMaterials.currentPrograms(materials),
                                                       groups = WebGpuMaterials.frameGroupsOf(materials), cacheable = true, copy = copy });
         let drawer = rowDrawerOf(r, host, target, staged, mp);
+        let (pass, jobs) = if (split < 0) (initial, ready) else {
+            drawRowsSpan(checked_cast(initial), meshStore, drawer, list, instanceBase, 0, split, None);
+            initial.end();
+            let jobs = prepare();
+            // WhyNot: 先に描いた空・静的な物・遮蔽物は再描画しない。色と深度をロードし、pass の状態だけ付け直す。
+            let rest = beginScenePass(host, spec, { clear = None | onto }, true);
+            bind(rest, false);
+            Ref.put(BoundPipeline.Unbound, mp#bound);
+            Array.put(-1, 0, mp#groupRow);
+            (rest, jobs)
+        };
         // WhyNot: 色の pass の不透明の行・ビルボードの行・半透明の行を GL の drawPass のように 3 回に分けて流さない — 行の順（SceneList の頭）がその 3 つの順で、
         //   GL が分ける理由の深度の書き込みと blend は WebGPU では pipeline ごとに決まっている。分けるのは写しを読む行の前後だけ。
         if (skip) ()
@@ -127,13 +140,13 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
             // bundle を流すと pass の pipeline と bind group が外れるので、mp の控えも付いていない形へ戻す。
             let carriedThen = (carriedPart: CarriedPart, first: Int32, end: Int32) -> {
                 runCarried(r, host, target, staged, pass, carriedPart, None);
-                rebind();
+                bind(pass, List.isEmpty(staged#carried));
                 Ref.put(BoundPipeline.Unbound, mp#bound);
                 Array.put(-1, 0, mp#groupRow);
                 draw(first, end)
             };
             match part {
-                case ScenePart.Whole    => draw(0, n)
+                case ScenePart.Whole    => draw(Int32.max(0, split), n)
                 case ScenePart.Early(mid) => { draw(0, fc); draw(fb, fl); if (mid) () else draw(fl, fd) }
                 case ScenePart.Mid(_)   => { draw(fc, fx); draw(fl, fd) }
                 case ScenePart.Late(_)  => { draw(fx, fb); draw(fd, n) }

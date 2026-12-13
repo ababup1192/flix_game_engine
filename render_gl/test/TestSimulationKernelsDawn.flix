@@ -6,6 +6,9 @@
 mod Render3d.Internal.SimulationRunner.TestSimulationKernelsDawn {
     import fge.webgpu.Buffer
     import fge.webgpu.BufferUsage
+    import fge.webgpu.RenderPassDesc
+    import fge.webgpu.TextureUsage
+    import fge.webgpu.TextureFormat
     import fge.webgpu.WebGpu
     import java.nio.ByteBuffer
     import java.nio.ByteOrder
@@ -349,4 +352,46 @@ mod Render3d.Internal.SimulationRunner.TestSimulationKernelsDawn {
             input.destroy()
         })
 
+    /// 端の欠けたタイルと 32px 境界で、手前・奥・接する箱を分ける。近い箱が残る場合は元のインデックスを保つ。
+    @Test
+    def testDepthPyramidAndLod(): Unit \ {Assert, IO} =
+        withDawn(gpu -> {
+            let state = Render3d.WebGpuRenderer.Internal.Visibility.create(gpu);
+            let camera = gpu.createBuffer("test identity", 128i64, Int32.bitwiseOr(BufferUsage.UNIFORM, BufferUsage.COPY_DST));
+            let input = gpu.createBuffer("test source", 512i64, Int32.bitwiseOr(BufferUsage.STORAGE, BufferUsage.COPY_DST));
+            let data = ByteBuffer.allocateDirect(512).order(ByteOrder.LITTLE_ENDIAN);
+            List.range(0, 4) |> List.forEach(i -> { discard data.putFloat(i * 20, 1.0f32).putFloat(64 + i * 20, 1.0f32) });
+            gpu.writeBuffer(camera, 0i64, data, 0, 128);
+            let depth = gpu.createTexture("test wall", 67, 41, TextureFormat.DEPTH24_PLUS, Int32.bitwiseOr(TextureUsage.RENDER_ATTACHMENT, TextureUsage.TEXTURE_BINDING), 1, 1);
+            let staging = gpu.createBuffer("test arguments", 12i64, Int32.bitwiseOr(BufferUsage.COPY_DST, BufferUsage.MAP_READ));
+            let measure = (radius: Float32, wall: Float64) -> {
+                let point = (i: Int32, x: Float32, z: Float32, r: Float32) -> {
+                    let at = i * 128;
+                    discard data.putFloat(at + 48, x).putFloat(at + 52, 0.0f32).putFloat(at + 56, z).putFloat(at + 60, 1.0f32).putFloat(at + 108, r)
+                };
+                point(0, 0.0f32, 0.6f32, 0.01f32);
+                point(1, 0.98f32, 0.6f32, 0.01f32);
+                point(2, 0.0f32, 0.01f32, 0.01f32);
+                point(3, 0.0f32, -0.7f32, radius);
+                gpu.writeBuffer(input, 0i64, data, 0, 512);
+                let encoder = gpu.createCommandEncoder("test occlusion");
+                encoder.beginRenderPass(new RenderPassDesc("wall").clearDepth(depth.defaultView(), wall)).end();
+                let z = Render3d.WebGpuRenderer.Internal.HiZ.build(state#compute, state#pyramids, 0, state#groups, encoder, depth.defaultView(), 67, 41);
+                let slot = Render3d.WebGpuRenderer.Internal.Visibility.compactWith(state, encoder, camera, input, 0, 4, 96, 24, Some(z));
+                encoder.copyBufferToBuffer(slot#args, 0i64, staging, 0i64, 12i64);
+                gpu.submit(encoder.finish());
+                Render3d.WebGpuRenderer.Internal.Visibility.afterSubmit(state);
+                gpu.readBuffer(staging, 0i64, 12, data);
+                (data.getInt(0), data.getInt(4), data.getInt(8))
+            };
+            let small = measure(0.01f32, 0.5);
+            let large = measure(0.4f32, 0.5);
+            let removed = measure(0.01f32, 1.0);
+            Render3d.WebGpuRenderer.Internal.Visibility.release(state);
+            depth.destroy();
+            staging.destroy();
+            camera.destroy();
+            input.destroy();
+            Assert.assertEq(expected = ((24, 2, 96), (96, 2, 0), (24, 4, 96), 0), (small, large, removed, gpu.errorCount()))
+        })
 }
