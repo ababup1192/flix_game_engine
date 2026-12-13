@@ -1017,7 +1017,7 @@
    {
     "from": "app",
     "to": "drawing",
-    "refs": 22
+    "refs": 17
    },
    {
     "from": "backend_cpu",
