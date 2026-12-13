@@ -6,7 +6,7 @@ keywords: placeMany, 一括配置, 自動配置, 固定物, lod, LOD, Cross-fade
 | やりたいこと | 使う道具 |
 |---|---|
 | 毎コマの View で staticGroup・形・絵・材質を作っていないか調べる | `bin/fge view-perf`（コミット時は足した行だけ・`--all` で全部）・直し方: 読み込みで 1 回作り Resources に置く（軽い所は view-perf.local.json の exempt に理由つき） |
-| 背景と動く物を同じ 3D シーンに置く | 読み込み時に作った背景をそのまま `{ instances = List.append(actors, street) \| scene }` に渡す。連続する固定物はエンジンが自動でまとめる。名前で個別に外す場合は `staticGroup` |
+| 背景と動く物を同じ 3D シーンに置く | 読み込み時に作った背景をそのまま `{ instances = List.append(actors, street) \| scene }` に渡す。動く物が途中にあっても、同じ位置に同じ内容で並ぶ固定物は自動でまとめる。名前で個別に外す場合は `staticGroup` |
 | 3D の固定物（建物・柱・格子・照明）を大量に一括配置する | 読み込み時に `let addStreet = Scene3d.placeMany(prototype, rows)` を 1 回だけ作り、View で `scene \|> addStreet`。rows は `{ kind, at }` の List、prototype は種類から `{ mesh, material }` を返す関数。個別・staticGroup・MultiMesh は自動選択。回転や個別の名前が要る場合は `Scene3d.staticGroup` |
 | 車体の動きに子のドアや座席を追従させる | `child \|> Scene3d.withParent(parentMatrix)`。材質や影の指定はそのまま |
 | 3D の群れ（群れ 3D）・3D で数が多い物の置き方を選ぶ（人 500 体・弾・草・町・敵） | 固定物の一括配置 → `Scene3d.placeMany`／動く同じ形が 2,000 体以上 → `MultiMesh3d.build(形, n, i -> 行列)` を `multiMeshes` へ（`withMaterial`・`withColors`）／それ未満（500 体など）・骨・光る → 毎コマ `instances` に `Scene3d.meshInstance(形, Mat4.translate(位置))`（engine の `docs/scene3d.md`「物の置き方を選ぶ」） |

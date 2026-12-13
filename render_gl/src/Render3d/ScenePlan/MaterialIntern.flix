@@ -113,6 +113,10 @@ mod Render3d.ScenePlan.MaterialIntern {
         if (Objects.isNull(found)) None
         else List.find(e -> isSameTree(e#tree, m), unchecked_cast(found as List[TreeEntry]))
 
+    // WhyNot: The shader key alone cannot prove that the texture names and uniforms still match.
+    pub def sameValue(a: Scene3d.MaterialFields, b: Scene3d.MaterialFields): Bool \ IO =
+        isSameObject(a, b) or (isSameFields(a, b) and isSameTree(a, b))
+
     def isSameTree(a: Scene3d.MaterialFields, b: Scene3d.MaterialFields): Bool =
         ShaderDoc.Internal.SpecKey.eqMaterialExact(a#spec, a#emission, a#metallicRoughnessShade, b#spec, b#emission, b#metallicRoughnessShade)
 

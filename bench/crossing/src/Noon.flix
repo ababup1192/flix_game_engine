@@ -105,7 +105,9 @@ def noon(mode: String): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
     let lettering = noonTexture("-type.png");
     let measure = mode == "noon-run";
     let movie = mode == "noon-film" or measure;
-    let manual = movie and Flow.Cli.envOr("NOON_LAYOUT","instances")=="manual";
+    let layout = Flow.Cli.envOr("NOON_LAYOUT","instances");
+    let manual = movie and layout=="manual";
+    let mixed = movie and layout=="mixed";
     let fog = noonTexture(if (movie) "-market-air.png" else "-fog.png");
     let lm = noonTexture("-light.hdr");
     let probe = noonTexture("-probe.hdr");
@@ -180,8 +182,14 @@ def noon(mode: String): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
         };
         let env = if (side) bounce else sky;
         let lighting = if (side) lanterns else lights;
-        let items = if (manual) extras else if (movie) List.append(extras,if (side) passage else market)
-            else List.append(market,extras);
+        let street = if (side) passage else market;
+        let items = if (manual) extras else if (mixed) {
+            // WhyNot: Do not reuse the instance or the list spine in this benchmark.
+            let fresh = List.map(i -> Scene3d.withTint(Scene3d.instanceFieldsOf(i)#tint, i), street);
+            let mid = List.length(fresh) / 2;
+            List.append(List.take(mid, fresh), List.append(extras, List.drop(mid, fresh)))
+        } else if (movie) List.append(extras, street)
+        else List.append(market, extras);
         let sceneAt = {camera=f#camera,instances=items,
             groups=backdrop,environment=env,
             sky=if (side) Some(passageSky) else None,pointLights=lighting,textures=textures | cmd};

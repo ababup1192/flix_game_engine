@@ -7,7 +7,8 @@ pub mod Render3d.ScenePlan.StaticPlacement {
     import java.lang.ref.WeakReference
 
     type alias Items = List[Scene3d.Instance3d]
-    type alias Span = { start = Int32, count = Int32, source = Items }
+    type alias Runs = List[(Int32, Int32)]
+    type alias Span = { start = Int32, count = Int32, source = Items, more = Runs }
     type alias Batch = { span = Span, rest = Items, groups = List[Scene3d.StaticGroup], boxes = List[Mesh3d.Bounds], touched = Ref[List[Vector[Array[Int64, Static]]],Static], used = Int64 }
     type alias State = { last = Int64, previous = Items, candidate = Option[Span], batches = List[Batch], serial = Int64 }
     pub type alias Cache = Ref[State, Static]
@@ -26,17 +27,49 @@ pub mod Render3d.ScenePlan.StaticPlacement {
         not Option.exists(m -> Option.nonEmpty(Scene3d.materialFieldsOf(m)#worldPositionOffset), f#material) and
         Option.isEmpty(Scene3d.skinningOf(i)) and Mesh3d.vertexCount(f#mesh) > 0
 
-    // Leave the dynamic prefix and suffix in their original order. A shared
-    // immutable tail makes matching independent of the size of the background.
-    def matches(a: Items, b: Items, n: Int32): Bool \ IO =
-        if (n == 0 or same(a,b)) true
-        else match (a,b) {
-            case (x :: xs, y :: ys) => if (same(x,y)) matches(xs,ys,n-1) else false
+    def sameLightmap(a: Option[Scene3d.Lightmap], b: Option[Scene3d.Lightmap]): Bool = match (a, b) {
+        case (None, None) => true
+        case (Some(x), Some(y)) =>
+            x#texture == y#texture and x#intensity == y#intensity and x#maxLevels == y#maxLevels and x#colorSpace == y#colorSpace and
+            x#uvRect#position#x == y#uvRect#position#x and x#uvRect#position#y == y#uvRect#position#y and
+            x#uvRect#size#x == y#uvRect#size#x and x#uvRect#size#y == y#uvRect#size#y
+        case _ => false
+    }
+
+    def sameSurface(a: Option[Scene3d.Material3d], b: Option[Scene3d.Material3d]): Bool \ IO = match (a, b) {
+        case (None, None) => true
+        case (Some(x), Some(y)) =>
+            Render3d.ScenePlan.MaterialIntern.sameValue(Scene3d.materialFieldsOf(x), Scene3d.materialFieldsOf(y))
+        case _ => false
+    }
+
+    // WhyNot: Comparing only the mesh or the transform can leave stale shadows or textures.
+    def unchanged(x: Scene3d.Instance3d, y: Scene3d.Instance3d): Bool \ IO =
+        let a = Scene3d.instanceFieldsOf(x);
+        let b = Scene3d.instanceFieldsOf(y);
+        let p = Mat4.asRows(a#world);
+        let q = Mat4.asRows(b#world);
+        // WhyNot: The identity checks allocate weak references. Reject translation changes first.
+        Vector.get(3, p) == Vector.get(3, q) and Vector.get(7, p) == Vector.get(7, q) and Vector.get(11, p) == Vector.get(11, q) and
+        (same(x, y) or (
+            Option.isEmpty(a#pose) and Option.isEmpty(b#pose) and ContentHash.isSameFloat64s(p, q) and
+            a#castShadows == b#castShadows and a#ditherOpacity == b#ditherOpacity and a#name == b#name and
+            a#tint#r == b#tint#r and a#tint#g == b#tint#g and a#tint#b == b#tint#b and
+            sameLightmap(a#lightmap, b#lightmap) and sameSurface(a#material, b#material) and
+            (same(a#mesh, b#mesh) or Mesh3d.isSameContent(a#mesh, b#mesh))))
+
+    def matches(a: Items, b: Items, n: Int32, more: Runs): Bool \ IO =
+        if (n == 0) match more {
+            case Nil => true
+            case (skip, take) :: rest => matches(List.drop(skip, a), List.drop(skip, b), take, rest)
+        } else match (a, b) {
+            case (x :: xs, y :: ys) => if (unchanged(x, y)) matches(xs, ys, n - 1, more) else false
             case _ => false
         }
 
     def fits(s: Span, items: Items): Bool \ IO =
-        matches(s#source, List.drop(s#start, items), s#count)
+        let tail = List.drop(s#start, items);
+        same(s#source, tail) or matches(s#source, tail, s#count, s#more)
 
     // WhyNot: Moving actors can shift an immutable background. Only accept
     // the exact shared tail here. A matching first object could hide edits.
@@ -63,21 +96,34 @@ pub mod Render3d.ScenePlan.StaticPlacement {
             }
     }
 
-    // Any consecutive span of 64 objects contains a sampled position.
-    // Avoid one identity test per object in an entirely dynamic scene.
-    def possible(a: Items, b: Items): Bool \ IO = match (a,b) {
-        case (x :: _, y :: _) => if (same(x,y)) true else possible(List.drop(64,a),List.drop(64,b))
-        case _ => false
+    // WhyNot: Sampling every 64th item misses a fence interleaved with moving actors.
+    // Store (dynamic count, static count) only when a static run ends.
+    def scan(a: Items, b: Items, skip: Int32, n: Int32, total: Int32, acc: Runs): Runs \ IO = match (a, b) {
+        case (x :: xs, y :: ys) =>
+            if (unchanged(x, y) and eligible(x)) scan(xs, ys, skip, n + 1, total + 1, acc)
+            else if (n == 0) scan(xs, ys, skip + 1, 0, total, acc)
+            else scan(xs, ys, 1, 0, total, (skip, n) :: acc)
+        case _ =>
+            if (total < 64) Nil
+            else List.reverse(if (n == 0) acc else (skip, n) :: acc)
     }
 
-    def longest(a: Items, b: Items, pos: Int32, span: Span, best: Span): Span \ IO = match (a,b) {
-        case (x :: xs, y :: ys) =>
-            if (same(x,y) and eligible(x)) {
-                let next = if (span#count == 0) { start = pos, count = 1, source = a } else { count = span#count+1 | span };
-                longest(xs,ys,pos+1,next,if (next#count > best#count) next else best)
-            } else longest(xs,ys,pos+1,{ count = 0 | span },best)
-        case _ => best
-    }
+    def candidate(items: Items, previous: Items): Option[Span] \ IO =
+        match scan(items, previous, 0, 0, 0, Nil) {
+            case Nil => None
+            case (start, count) :: more => Some({ start = start, count = count, source = List.drop(start, items), more = more })
+        }
+
+    // WhyNot: The cached dynamic slots must never replace the current frame's actors.
+    def selectSlots(items: Items, n: Int32, more: Runs, keepStatic: Bool, acc: Items): Items =
+        let saved = if (keepStatic) List.foldLeft((xs, x) -> x :: xs, acc, List.take(n, items)) else acc;
+        let tail = List.drop(n, items);
+        match more {
+            case Nil => if (keepStatic) List.reverse(saved) else List.append(List.reverse(saved), tail)
+            case (skip, take) :: rest =>
+                let out = if (keepStatic) saved else List.foldLeft((xs, x) -> x :: xs, saved, List.take(skip, tail));
+                selectSlots(List.drop(skip, tail), take, rest, keepStatic, out)
+        }
 
     def min3(a: Vec3.Vec3, b: Vec3.Vec3): Vec3.Vec3 =
         Vec3.v3(Float64.min(a#x,b#x),Float64.min(a#y,b#y),Float64.min(a#z,b#z))
@@ -111,11 +157,11 @@ pub mod Render3d.ScenePlan.StaticPlacement {
     }
 
     def makeBatch(s: Span, serial: Int64, gen: Int64): Batch \ IO =
-        let located = List.take(s#count,s#source) |> List.filterMap(i -> Scene3d.worldBoundsOf(i) |> Option.map(b -> (i,b)));
+        let located = selectSlots(s#source, s#count, s#more, true, Nil) |> List.filterMap(i -> Scene3d.worldBoundsOf(i) |> Option.map(b -> (i,b)));
         let parts = cells(located,2);
         let groups = parts |> List.mapWithIndex((n,p) ->
             Scene3d.staticGroup("fge.auto.${serial}.${n}", List.mapWithIndex((i,x) -> (Int32.toString(i),x),fst(p))));
-        { span = s, rest = List.drop(s#count,s#source), groups = groups, boxes = List.map(snd,parts), touched = Ref.fresh(Static,Nil), used = gen }
+        { span = s, rest = selectSlots(s#source, s#count, s#more, false, Nil), groups = groups, boxes = List.map(snd,parts), touched = Ref.fresh(Static,Nil), used = gen }
 
     // A depth pass in the same frame is not additional evidence of stability.
     def observe(cache: Cache, gen: Int64, items: Items): Option[Batch] \ IO =
@@ -139,10 +185,7 @@ pub mod Render3d.ScenePlan.StaticPlacement {
                         Ref.put({ last = gen, previous = Nil, candidate = None, batches = b :: List.take(3,recent), serial = st#serial + 1i64 },cache);
                         Some(b)
                     case _ =>
-                        let empty = { start = 0, count = 0, source = Nil };
-                        let span = if (gen == st#last + 1i64 and possible(items,st#previous))
-                            longest(items,st#previous,0,empty,empty) else empty;
-                        let found = if (span#count >= 64) Some(span) else None;
+                        let found = if (gen == st#last + 1i64) candidate(items, st#previous) else None;
                         Ref.put({ last = gen, previous = items, candidate = found, batches = recent | st },cache);
                         None
                 }
@@ -165,7 +208,7 @@ pub mod Render3d.ScenePlan.StaticPlacement {
             case Some(b) =>
                 let s = b#span;
                 let tail = List.drop(s#start,items);
-                let rest = if (same(tail,s#source)) b#rest else List.drop(s#count,tail);
+                let rest = if (same(tail,s#source)) b#rest else selectSlots(tail, s#count, s#more, false, Nil);
                 let loose = List.append(List.take(s#start,items),rest);
                 { scene = { instances = loose, groups = b#groups | scene } | cmd }
             case _ => cmd

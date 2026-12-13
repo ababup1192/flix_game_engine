@@ -1,0 +1,90 @@
+mod Render3d.TestStaticPlacement {
+    use Render3d.FakeGl.{plainTriangle, sceneOf}
+    use Render3d.ScenePlan.StaticPlacement
+
+    def placed(cache: StaticPlacement.Cache, frame: Int64, items: List[Scene3d.Instance3d]): Scene3d.Scene3dCmd \ IO =
+        let cmd = { at = Vec2.zero(), clip = None, scene = sceneOf(items) };
+        StaticPlacement.prepare(cache, frame, (_, _) -> checked_ecast(Some(Vector.empty())), cmd)#scene
+
+    def tile(x: Float64): Scene3d.Instance3d =
+        Scene3d.meshInstance(plainTriangle(), Mat4.translate(Vec3.v3(x, 0.0, 0.0)))
+
+    def solid(red: Float64): Scene3d.Material3d =
+        Scene3d.material({ name = "paint", cycleRate = 0.0, bindings = Nil,
+            out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid({ r = red, g = 0.5, b = 0.5 }), alpha = ShaderDoc.Field.Const(1.0) }) })
+
+    def row(n: Int32): List[Scene3d.Instance3d] =
+        Vector.range(0, n) |> Vector.map(i -> tile(Int32.toFloat64(i)) |> Scene3d.withMaterial(solid(0.3))) |> Vector.toList
+
+    def mixed(n: Int32, t: Float64): List[Scene3d.Instance3d] =
+        row(n) |> List.flatMap(i -> tile(t) :: i :: Nil)
+
+    def count(scene: Scene3d.Scene3dCmd): Int32 =
+        List.foldLeft((n, g) -> n + List.length(Scene3d.staticGroupFieldsOf(g)#items), 0, scene#groups)
+
+    @Test
+    def testRebuiltInterleavedInstancesKeepCurrentActors(): Unit \ {Assert, IO} =
+        let cache = StaticPlacement.fresh();
+        discard placed(cache, 1i64, mixed(64, 1.0));
+        discard placed(cache, 2i64, mixed(64, 2.0));
+        let first = placed(cache, 3i64, mixed(64, 3.0));
+        let next = placed(cache, 4i64, mixed(64, 4.0));
+        let current = next#instances |> List.forAll(i -> Vector.get(3, Mat4.asRows(Scene3d.instanceFieldsOf(i)#world)) == 4.0);
+        Assert.assertEq(expected = (64, 64, 64, true), (count(first), count(next), List.length(next#instances), current))
+
+    @Test
+    def testMovingActorsDoNotCountTowardMinimum(): Unit \ {Assert, IO} =
+        let cache = StaticPlacement.fresh();
+        discard placed(cache, 1i64, mixed(63, 1.0));
+        discard placed(cache, 2i64, mixed(63, 2.0));
+        let scene = placed(cache, 3i64, mixed(63, 3.0));
+        Assert.assertEq(expected = (0, 126), (count(scene), List.length(scene#instances)))
+
+    @Test
+    def testEditAfterGapDropsBatchImmediately(): Unit \ {Assert, IO} =
+        let cache = StaticPlacement.fresh();
+        let items = (t, last) -> List.append(row(63), tile(t) :: last :: Nil);
+        let item = tile(9.0) |> Scene3d.withMaterial(solid(0.3));
+        discard placed(cache, 1i64, items(1.0, item));
+        discard placed(cache, 2i64, items(2.0, item));
+        let stable = placed(cache, 3i64, items(3.0, item));
+        let edits = (item |> Scene3d.withInstanceCastShadows(false)) ::
+                    (item |> Scene3d.withMaterial(solid(0.4))) ::
+                    (item |> Scene3d.withMaterial(solid(0.3) |> Scene3d.withDoubleSided(true))) ::
+                    (item |> Scene3d.withTint(Color.rgb(0.3, 0.5, 0.4))) ::
+                    (item |> Scene3d.withLightmap(Scene3d.lightmap("sun"))) ::
+                    (item |> Scene3d.withDitherOpacity(0.7)) :: Nil;
+        let fallback = edits |> List.forAll(x -> List.length(placed(cache, 4i64, items(4.0, x))#instances) == 65);
+        Assert.assertEq(expected = (64, true), (count(stable), fallback))
+
+    @Test
+    def testSamePositionDoesNotHideMeshRotationOrTextureChanges(): Unit \ {Assert, IO} =
+        let cache = StaticPlacement.fresh();
+        let street = row(63);
+        let surface = (mesh, world, name) -> Scene3d.meshInstance(mesh, world)
+            |> Scene3d.withMaterial(Scene3d.texturedMaterial(name, ShaderDoc.FilterMode.Linear));
+        let original = surface(plainTriangle(), Mat4.identity(), "wall");
+        let items = original :: street;
+        discard placed(cache, 1i64, items);
+        discard placed(cache, 2i64, items);
+        let stable = placed(cache, 3i64, items);
+        let different = Mesh3d.fromPolygons({ points = Vec3.v3(0.0, 0.0, 0.0) :: Vec3.v3(2.0, 0.0, 0.0) :: Vec3.v3(0.0, 1.0, 0.0) :: Nil,
+                                              color = Color.rgb(1.0, 1.0, 1.0) } :: Nil);
+        let changed = surface(different, Mat4.identity(), "wall") ::
+                      surface(plainTriangle(), Mat4.rotateY(0.2), "wall") ::
+                      surface(plainTriangle(), Mat4.identity(), "door") :: Nil;
+        let counts = changed |> List.map(x -> count(placed(cache, 4i64, x :: street)));
+        Assert.assertEq(expected = 64 :: 0 :: 0 :: 0 :: Nil, count(stable) :: counts)
+
+    @Test
+    def testLooseOrderAroundAndBetweenRuns(): Unit \ {Assert, IO} =
+        let cache = StaticPlacement.fresh();
+        let actor = (x, label) -> tile(x) |> Scene3d.withName(label);
+        let items = t -> actor(t, "first") :: List.append(row(30),
+            actor(t, "a") :: actor(t, "b") :: List.append(row(34), actor(t, "last") :: Nil));
+        discard placed(cache, 1i64, items(1.0));
+        discard placed(cache, 2i64, items(2.0));
+        let scene = placed(cache, 3i64, items(3.0));
+        let names = scene#instances |> List.map(i -> Scene3d.instanceFieldsOf(i)#name);
+        Assert.assertEq(expected = (64, "first" :: "a" :: "b" :: "last" :: Nil), (count(scene), names))
+}
