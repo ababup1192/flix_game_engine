@@ -208,13 +208,13 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
         errorsSeen = Ref[Int32, Static]
     }
 
-    /// Platform.Window の handler の状態（GL の枝の WindowState と同じ欄に、垂直同期の切り替えと画面へ出す所）。
+    /// Platform.Window の handler の状態（GL の枝の WindowState と同じ欄に、画面へ出す所）。
     type alias WindowState = {
         window = Int64, config = GameEngine.EngineConfig, looping = Array[Bool, Static], devices = LwjglInput.Devices, design = Vec2.Vec2,
         cursors = GameEngine.Cursor -> Int64, lastCursor = Array[GameEngine.Cursor, Static],
         mouseCaptured = Array[Bool, Static], cursorVisible = Array[Bool, Static],
         fullscreen = Array[Bool, Static], originalWindowRect = Array[(Int32, Int32, Int32, Int32), Static],
-        onLoopStart = Unit -> Unit \ IO, present = PresentState
+        present = PresentState
     }
 
     @DontInline
@@ -230,9 +230,10 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
         println("Framebuffer size: ${fst(fbSize)}x${snd(fbSize)}");
         let sizeHolder = Array#{fbSize} @ Static;
         let warnedImmediate = Ref.fresh(Static, false);
-        // 読み込みの間は画面の垂直同期を待たない（GL の枝の glfwSwapInterval(0) と同じ所）。
-        let presentMode = Ref.fresh(Static, PresentMode.IMMEDIATE);
-        Option.forEach(s -> Ref.put(configureSurface(gpu, s, opened#format, fbSize, PresentMode.IMMEDIATE, warnedImmediate), presentMode), opened#surface);
+        // WhyNot: 読み込みだけ非同期にすると、最初の pollEvents で表示中の surface を再構成することになる。
+        let mode = if (env#noVsync) PresentMode.IMMEDIATE else PresentMode.FIFO;
+        let presentMode = Ref.fresh(Static, mode);
+        Option.forEach(s -> Ref.put(configureSurface(gpu, s, opened#format, fbSize, mode, warnedImmediate), presentMode), opened#surface);
         let paint = WebGpuPaint.withGpuTimer(WebGpuPaint.create(gpu, { designWidth = config#designWidth, designHeight = config#designHeight,
                                               clearColor = config#clearColor, width = fst(fbSize), height = snd(fbSize),
                                               scene3d = (g, p, i) -> Render3d.WebGpuRenderer.makeScenesFor(config, g, p, i) }));
@@ -281,11 +282,6 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
             cursors = cursors#lookup, lastCursor = Array#{(GameEngine.Cursor.Default: GameEngine.Cursor)} @ Static,
             mouseCaptured = Array#{false} @ Static, cursorVisible = Array#{true} @ Static,
             fullscreen = Array#{false} @ Static, originalWindowRect = Array#{originalRectOf(window, config)} @ Static,
-            onLoopStart = () -> {
-                // WhyNot: 隠したウィンドウでは垂直同期に戻さない — surface が無く、画面に出さない。
-                let mode = if (env#noVsync) PresentMode.IMMEDIATE else PresentMode.FIFO;
-                Option.forEach(s -> Ref.put(configureSurface(gpu, s, opened#format, Array.get(0, sizeHolder), mode, warnedImmediate), presentMode), opened#surface)
-            },
             present = present
         };
         let timeHolder = Array#{System.nanoTime()} @ Static;
@@ -460,5 +456,5 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
 
     /// Platform.Window を GLFW のウィンドウで受ける（GL の枝と同じ handler・画面へ出すのは塗ったコマがある時だけ）。
     def handleWindow(ws: WindowState, f: Unit -> a \ ef): a \ (ef - Platform.Window) + IO =
-        handleGlfwWindow(ws, ws#onLoopStart, () -> presentIfPainted(ws#present), () -> frameImage(ws#present), f)
+        handleGlfwWindow(ws, () -> (), () -> presentIfPainted(ws#present), () -> frameImage(ws#present), f)
 }
