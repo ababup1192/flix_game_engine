@@ -205,6 +205,17 @@ mod Render3d.TestMultiMeshPlan {
         let fresh = (packedAt(freshMultiCarry(), 1i64, a), packedAt(freshMultiCarry(), 1i64, b));
         Assert.assertEq(expected = List.repeat(5, fresh), frames)
 
+    /// 行列が毎コマ変わっても、共有した色と新しい色はその場で線形化した結果に一致する。
+    @Test
+    def testMovingMultiMeshKeepsLinearTints(): Unit \ {Assert, IO} =
+        let base = crowd(3) |> MultiMesh3d.withColors(i -> Color.rgb(0.01, 0.3, Int32.toFloat64(i)));
+        let carry = freshMultiCarry();
+        List.range(1, 7) |> List.forEach(gen -> {
+            let mm = base |> MultiMesh3d.withTransforms(i -> Mat4.translate(Vec3.v3(0.0, Int32.toFloat64(i), Int32.toFloat64(gen))));
+            let changed = if (gen == 4) mm |> MultiMesh3d.withColors(_ -> Color.rgb(0.8, 0.5, 0.1)) else mm;
+            Assert.assertEq(expected = packedAt(freshMultiCarry(), 1i64, changed), packedAt(carry, Int32.toInt64(gen), changed))
+        })
+
     /// withCastShadows を毎コマ掛け直す使い方でも、transforms の参照が同じなので控えは外れず（鍵 1 つ）、並びは毎回詰めた物と同じ。
     @Test
     def testCarrySurvivesReapplyingCastShadowsEveryFrame(): Unit \ {Assert, IO} =

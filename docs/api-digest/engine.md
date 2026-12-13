@@ -1001,6 +1001,8 @@
   `pub def ofColumns(v: Vector[Float64]): Result[String, Mat4]`
 - 逆行列。行列式がほぼ 0（1e-12 未満）なら None。
   `pub def inverse(m: Mat4): Option[Mat4]`
+- 平行移動・回転・拡縮から行列を作る。回転はラジアンで Z → X → Y の順（Transform3d と同じ）。
+  `pub def trs(at: Vec3.Vec3, rotation: Vec3.Vec3, scale: Vec3.Vec3): Mat4`
 - 平行移動。
   `pub def translate(v: Vec3.Vec3): Mat4`
 - 軸ごとの倍率。
@@ -1173,6 +1175,10 @@
 - `pub type alias MultiMesh3d = MultiMeshData`
 - mesh を n 体、i 体目を worldOf(i) の行列で置く（行列の下の行は読まない）。群れ全体の境界もここで出す。
   `pub def build(mesh: Mesh3d.Mesh3d, n: Int32, worldOf: Int32 -> Mat4.Mat4): MultiMesh3d`
+- 全体の行列だけを更新する。色・材質・影の設定は元の群れから引き継ぐ。
+  `pub def withTransforms(worldOf: Int32 -> Mat4.Mat4, mm: MultiMesh3d): MultiMesh3d`
+- [start, end) に入る体だけ worldOf に元の添字を渡す。範囲外は無視する。
+  `pub def withTransformsIn(range: { start = Int32, end = Int32 }, worldOf: Int32 -> Mat4.Mat4, mm: MultiMesh3d): MultiMesh3d`
 - i 体目の色を colorOf(i) にする（sRGB。頂点の色に掛ける。instances の withTint と同じ意味）。
   `pub def withColors(colorOf: Int32 -> Color, mm: MultiMesh3d): MultiMesh3d`
 - 材質を付ける。半透明の材質は不透明として描く（中の 1 体ずつを奥から手前に並べられないため）。描き手は初めて描くコマに 1 回知らせる。

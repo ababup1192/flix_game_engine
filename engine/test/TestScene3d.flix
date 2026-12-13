@@ -72,6 +72,15 @@ def testMat4NormalMatrixKeepsNormalPerpendicularAfterScale(): Unit \ Assert =
 // Transform3d
 // ════════════════════════════════════════════════════════════════════
 
+/// 負の倍率と非一様な拡縮でも、支点を基準とする Z → X → Y の回転になる。
+@Test
+def testTransform3dMatchesMatrixChain(): Unit \ Assert =
+    let t = { scale = Vec3.v3(-2.0, 0.5, 3.0) | leaningTransform() };
+    let expected = (Mat4.translate(Vec3.add(t#at, t#pivot)) :: Mat4.rotateY(t#yaw) :: Mat4.rotateX(t#pitch) ::
+        Mat4.rotateZ(t#roll) :: Mat4.scale(t#scale) :: Mat4.translate(Vec3.mul(t#pivot, -1.0)) :: Nil)
+        |> List.foldLeft(Mat4.mul, Mat4.identity());
+    Assert.assertEq(expected = Mat4.asRows(expected), Mat4.asRows(Transform3d.toMat4(t)))
+
 /// 回して倍率を変えても、pivot の点は at + pivot = (11, 2, 3) に留まる。
 @Test
 def testTransform3dPivotStaysPutWhenRotated(): Unit \ Assert =

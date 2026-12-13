@@ -24,13 +24,37 @@ pub mod MultiMesh3d {
     /// mesh を n 体、i 体目を worldOf(i) の行列で置く（行列の下の行は読まない）。群れ全体の境界もここで出す。
     pub def build(mesh: Mesh3d.Mesh3d, n: Int32, worldOf: Int32 -> Mat4.Mat4): MultiMesh3d =
         let count = Int32.max(0, n);
-        let (transforms, bounds) = region rc {
-            let a = Array.repeat(rc, count * 12, 0.0);
-            putFrom(a, worldOf, 0, count);
+        let (transforms, bounds) = buildRows(mesh, count, worldOf, None);
+        MultiMeshData.MultiMeshData({ mesh = mesh, transforms = transforms, colors = None, material = None, blendRequested = false, bounds = bounds, simulation = None, castShadows = true })
+
+    /// 全体の行列だけを更新する。色・材質・影の設定は元の群れから引き継ぐ。
+    pub def withTransforms(worldOf: Int32 -> Mat4.Mat4, mm: MultiMesh3d): MultiMesh3d =
+        withTransformsIn({ start = 0, end = countOf(mm) }, worldOf, mm)
+
+    /// [start, end) に入る体だけ worldOf に元の添字を渡す。範囲外は無視する。
+    /// 行列のコピーと境界の計算は全体に対して行う。元の群れは変えない。
+    pub def withTransformsIn(range: { start = Int32, end = Int32 }, worldOf: Int32 -> Mat4.Mat4, mm: MultiMesh3d): MultiMesh3d =
+        let n = countOf(mm);
+        let start = Int32.max(0, range#start);
+        let end = Int32.min(n, range#end);
+        if (start >= end) mm else {
+            let MultiMeshData.MultiMeshData(r) = mm;
+            let patch = if (start == 0 and end == n) None else Some((r#transforms, start, end));
+            let (transforms, bounds) = buildRows(r#mesh, n, worldOf, patch);
+            MultiMeshData.MultiMeshData({ transforms = transforms, bounds = bounds | r })
+        }
+
+    // WhyNot: 以前の境界に足すだけでは端の体が内側へ移動しても境界が縮まらない。
+    def buildRows(mesh: Mesh3d.Mesh3d, count: Int32, worldOf: Int32 -> Mat4.Mat4, patch: Option[(Vector[Float64], Int32, Int32)]): (Vector[Float64], Option[Mesh3d.Bounds]) =
+        region rc {
+            let (a, start, end) = match patch {
+                case None => (Array.repeat(rc, count * 12, 0.0), 0, count)
+                case Some((rows, lo, hi)) => (Vector.toArray(rc, rows), lo, hi)
+            };
+            putFrom(a, worldOf, start, end);
             let acc = Array#{ Float64.maxValue(), Float64.maxValue(), Float64.maxValue(), Float64.minValue(), Float64.minValue(), Float64.minValue() } @ rc;
             (Array.toVector(a), boundsOf(mesh, a, acc, count))
-        };
-        MultiMeshData.MultiMeshData({ mesh = mesh, transforms = transforms, colors = None, material = None, blendRequested = false, bounds = bounds, simulation = None, castShadows = true })
+        }
 
     def putFrom(a: Array[Float64, r], worldOf: Int32 -> Mat4.Mat4, i: Int32, n: Int32): Unit \ r =
         if (i >= n) () else { putOne(a, worldOf, i); putFrom(a, worldOf, i + 1, n) }
@@ -83,15 +107,22 @@ pub mod MultiMesh3d {
     pub def withColors(colorOf: Int32 -> Color, mm: MultiMesh3d): MultiMesh3d =
         let MultiMeshData.MultiMeshData(r) = mm;
         let n = Vector.length(r#transforms) / 12;
-        let colors = Vector.range(0, n * 3) |> Vector.map(k -> {
-            let c = colorOf(k / 3);
-            match Int32.modulo(k, 3) {
-                case 0 => c#r
-                case 1 => c#g
-                case _ => c#b
-            }
-        });
+        let colors = region rc {
+            let rgb = Array.repeat(rc, n * 3, 0.0);
+            putColors(rgb, colorOf, 0, n);
+            Array.toVector(rgb)
+        };
         MultiMeshData.MultiMeshData({ colors = Some(colors) | r })
+
+    // WhyNot: RGB ごとに色関数を呼ぶと同じ体の色を 3 回計算する。
+    def putColors(rgb: Array[Float64, r], colorOf: Int32 -> Color, i: Int32, n: Int32): Unit \ r =
+        if (i >= n) () else {
+            let color = colorOf(i);
+            Array.put(color#r, i * 3, rgb);
+            Array.put(color#g, i * 3 + 1, rgb);
+            Array.put(color#b, i * 3 + 2, rgb);
+            putColors(rgb, colorOf, i + 1, n)
+        }
 
     /// 材質を付ける。半透明の材質は不透明として描く（中の 1 体ずつを奥から手前に並べられないため）。描き手は初めて描くコマに 1 回知らせる。
     // WhyNot: 半透明を描き手の側で落とさない — 計画と CPU の描き手（toInstances）の 2 か所で落とすことになり、片方の直し忘れで絵が食い違う。

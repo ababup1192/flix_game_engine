@@ -96,6 +96,35 @@ mod TestMultiMesh3d {
         Assert.assertEq(expected = (List.repeat(1, false), List.repeat(3, false), List.repeat(3, false), List.repeat(3, true)),
                         (castsOf(MultiMesh3d.headOf(quiet) :: Nil), castsOf(MultiMesh3d.toInstances(quiet)), castsOf(opened(quiet)), castsOf(MultiMesh3d.toInstances(crowd(3)))))
 
+    def boundsOf(mm: MultiMesh3d.MultiMesh3d): Option[(Float64, Float64, Float64, Float64, Float64, Float64)] =
+        MultiMesh3d.fieldsOf(mm)#bounds |> Option.map(b -> (b#min#x, b#min#y, b#min#z, b#max#x, b#max#y, b#max#z))
+
+    /// 色を共有したまま影と材質の指定を保ち、境界は移動先に合わせて作り直す。
+    @Test
+    def testTransformUpdateRetainsStyle(): Unit \ {Assert, IO} =
+        let mm = crowd(4) |> MultiMesh3d.withColors(i -> Color.rgb(0.2, Int32.toFloat64(i), 1.0))
+            |> MultiMesh3d.withMaterial(glass()) |> MultiMesh3d.withCastShadows(false);
+        let changed = mm |> MultiMesh3d.withTransforms(_ -> Mat4.identity());
+        let colorsOf = (m: MultiMesh3d.MultiMesh3d) -> Option.getWithDefault(Vector.empty(), MultiMesh3d.fieldsOf(m)#colors);
+        let r = MultiMesh3d.fieldsOf(changed);
+        let expected = MultiMesh3d.build(box(), 4, _ -> Mat4.identity());
+        Assert.assertTrue(Objects.equals(unchecked_cast(colorsOf(mm) as Object), unchecked_cast(colorsOf(changed) as Object)));
+        Assert.assertEq(expected = (MultiMesh3d.fieldsOf(expected)#transforms, boundsOf(expected), false, true, Some(false)),
+            (r#transforms, boundsOf(changed), r#castShadows, r#blendRequested, Option.map(m -> Scene3d.materialFieldsOf(m)#blend, r#material)))
+
+    /// 範囲の外は評価しない。部分更新を重ねて境界を広げた後、元の境界に戻せる。
+    @Test
+    def testTransformRange(): Unit \ Assert =
+        let base = crowd(5);
+        let move = (i: Int32) -> if (i == 3 or i == 4) worldAt(100 + i) else bug!("unexpected index");
+        let far = base |> MultiMesh3d.withTransformsIn({start = 3, end = 10}, move);
+        let restored = far |> MultiMesh3d.withTransformsIn({start = 3, end = 5}, worldAt)
+            |> MultiMesh3d.withTransformsIn({start = -1, end = 0}, move)
+            |> MultiMesh3d.withTransformsIn({start = 2, end = 1}, move);
+        let rows = (m: MultiMesh3d.MultiMesh3d) -> (MultiMesh3d.fieldsOf(m)#transforms, boundsOf(m));
+        let expected = MultiMesh3d.build(box(), 5, i -> if (i < 3) worldAt(i) else move(i));
+        Assert.assertEq(expected = (rows(crowd(5)), rows(expected), rows(crowd(5))), (rows(base), rows(far), rows(restored)))
+
     /// withCastShadows を掛け直しても transforms と colors の参照は変わらない（描き手の控えの鍵）。
     @Test
     def testCastShadowsKeepsVectorReferences(): Unit \ {Assert, IO} =

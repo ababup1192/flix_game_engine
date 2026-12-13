@@ -224,10 +224,13 @@ pub mod Render3d.InstanceValues {
 
     /// 前のコマと今のコマに詰めた MultiMesh の値（参照）→ 詰めた並び（一度だけ見た物は長さ 0 の印）。frame = maps[0] のコマの世代・
     /// free = 使い終えた控えの並び（次の控えに使い回す）。
-    pub type alias MultiCarry = { frame = Array[Int64, Static], maps = Array[IdentityHashMap[Object, Object], Static], free = Ref[List[Array[Float32, Static]], Static] }
+    /// tints = 行列だけが変わる群れで再利用する、色の参照ごとの線形 RGB。
+    pub type alias MultiCarry = { frame = Array[Int64, Static], maps = Array[IdentityHashMap[Object, Object], Static],
+                                  tints = Array[IdentityHashMap[Object, Object], Static], free = Ref[List[Array[Float32, Static]], Static] }
 
     pub def freshMultiCarry(): MultiCarry \ IO =
-        { frame = Array#{-1i64} @ Static, maps = Array#{new IdentityHashMap(), new IdentityHashMap()} @ Static, free = Ref.fresh(Static, Nil) }
+        { frame = Array#{-1i64} @ Static, maps = Array#{new IdentityHashMap(), new IdentityHashMap()} @ Static,
+          tints = Array#{new IdentityHashMap(), new IdentityHashMap()} @ Static, free = Ref.fresh(Static, Nil) }
 
     // 同じ値（参照）を 2 コマ続けて見たら、2 コマ目に out へ詰めた所を控えに写し、3 コマ目からは控えを写すだけにする。1 度しか見ない値（毎コマ作る群れ）は控えない。
     // WhyNot: 初めて見た値から並びを控えない — 毎コマ作り直す群れで、使わない写しを毎コマ作ることになる。
@@ -249,19 +252,19 @@ pub mod Render3d.InstanceValues {
         let floats = count * floatsPerInstance();
         let marker = unchecked_cast(Carried.Carried(r#colors, emission, half, Array.empty(Static, 0)) as Object);
         if (Objects.isNull(found)) {
-            packMultiFrom(out, scratch, r#transforms, r#colors, half, 0, count);
+            packMultiFrom(out, scratch, r#transforms, tintsFor(carry, r#colors), half, 0, count);
             discard now.put(key, marker)
         } else {
             let Carried.Carried(colors, em, size, data) = unchecked_cast(found as Carried);
             if (not (isSameColors(colors, r#colors) and em == emission and size == half)) {
-                packMultiFrom(out, scratch, r#transforms, r#colors, half, 0, count);
+                packMultiFrom(out, scratch, r#transforms, tintsFor(carry, r#colors), half, 0, count);
                 discard now.put(key, marker)
             } else if (Array.length(data) >= floats) {
                 discard out.put(data, 0, floats);
                 discard now.put(key, found)
             } else {
                 let start = out.position();
-                packMultiFrom(out, scratch, r#transforms, r#colors, half, 0, count);
+                packMultiFrom(out, scratch, r#transforms, tintsFor(carry, r#colors), half, 0, count);
                 let kept = takeFree(carry, floats);
                 let view = out.duplicate();
                 discard view.position(start);
@@ -292,6 +295,10 @@ pub mod Render3d.InstanceValues {
         });
         Array.put(kept, 1, carry#maps);
         Array.put(new IdentityHashMap(), 0, carry#maps);
+        let old = Array.get(1, carry#tints);
+        old.clear();
+        Array.put(Array.get(0, carry#tints), 1, carry#tints);
+        Array.put(old, 0, carry#tints);
         Array.put(gen, 0, carry#frame)
 
     // floats 個以上の並びを free から取る（無ければ作る）。
@@ -304,7 +311,28 @@ pub mod Render3d.InstanceValues {
             case Nil => Array.empty(Static, floats)
         }
 
-    def packMultiFrom(out: FloatBuffer, scratch: Array[Float32, Static], t: Vector[Float64], colors: Option[Vector[Float64]], half: Float64, i: Int32, end: Int32): Unit \ IO =
+    enum Tints {
+        case Raw(Option[Vector[Float64]])
+        case Linear(Vector[Float32])
+    }
+
+    // WhyNot: 初回から変換済みの配列を持つと、毎コマ色を変える群れにも配列を 1 本余計に作る。
+    def tintsFor(carry: MultiCarry, colors: Option[Vector[Float64]]): Tints \ IO = match colors {
+        case None => Tints.Raw(None)
+        case Some(rgb) =>
+            let key = unchecked_cast(rgb as Object);
+            let now = Array.get(0, carry#tints);
+            let held = now.get(key);
+            let found = if (Objects.isNull(held)) Array.get(1, carry#tints).get(key) else held;
+            let tints = if (Objects.isNull(found)) Tints.Raw(colors) else match unchecked_cast(found as Tints) {
+                case Tints.Raw(_) => Tints.Linear(Vector.map(v -> RenderUtil.f32(Texture3d.srgbToLinear(v)), rgb))
+                case cached => cached
+            };
+            discard now.put(key, unchecked_cast(tints as Object));
+            tints
+    }
+
+    def packMultiFrom(out: FloatBuffer, scratch: Array[Float32, Static], t: Vector[Float64], colors: Tints, half: Float64, i: Int32, end: Int32): Unit \ IO =
         if (i >= end) ()
         else {
             packMultiOne(out, scratch, t, colors, half, i);
@@ -314,7 +342,7 @@ pub mod Render3d.InstanceValues {
     // 1 体の 3×4（行優先）を、packDraw と同じ 32 個の並び（world の列・法線の行列の列・tint）にする。15・19・23・27・31 は numberMultiMesh が先に置く。
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る packMultiFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
-    def packMultiOne(out: FloatBuffer, scratch: Array[Float32, Static], t: Vector[Float64], colors: Option[Vector[Float64]], half: Float64, i: Int32): Unit \ IO =
+    def packMultiOne(out: FloatBuffer, scratch: Array[Float32, Static], t: Vector[Float64], colors: Tints, half: Float64, i: Int32): Unit \ IO =
         let o = i * 12;
         let a = Vector.get(o, t); let b = Vector.get(o + 1, t); let c = Vector.get(o + 2, t);
         let d = Vector.get(o + 4, t); let e = Vector.get(o + 5, t); let f = Vector.get(o + 6, t);
@@ -331,7 +359,11 @@ pub mod Render3d.InstanceValues {
         put(27, half * Float64.max(row(a, b, c), Float64.max(row(d, e, f), row(g, h, k))) * 1.0001 + margin);
         // WhyNot: 色の無い群れで colorAt を呼ばない — 白の Color を体ごとに 1 つ作り、putTint はその欄を読んで白と分かるだけになる。
         match colors {
-            case Some(cs) if Vector.length(cs) >= i * 3 + 3 => putTint(MultiMesh3d.colorAt(colors, i), scratch)
+            case Tints.Linear(cs) if Vector.length(cs) >= i * 3 + 3 =>
+                Array.put(Vector.get(i * 3, cs), 28, scratch);
+                Array.put(Vector.get(i * 3 + 1, cs), 29, scratch);
+                Array.put(Vector.get(i * 3 + 2, cs), 30, scratch)
+            case Tints.Raw(Some(cs)) if Vector.length(cs) >= i * 3 + 3 => putTint(MultiMesh3d.colorAt(Some(cs), i), scratch)
             case _ =>
                 Array.put(1.0f32, 28, scratch);
                 Array.put(1.0f32, 29, scratch);
