@@ -25,6 +25,18 @@ python3 run.py
 
 端末の `fps` はアプリの更新速度。HUD の表示間隔と GPU 時間は macOS のログの `metal-HUD:` に出るが、環境によって数値が伏せられる。[Unity・Godot との比較と Metal の提示時刻の実測](../../plans/metal-sync.notes.md) に集計範囲と制約を記載した。`present-probe.patch` はこの実験の記録用で、通常のビルドや HUD 計測では適用しない。
 
+### 灯籠の数を増やす
+
+`python3 run.py --mode hud --instances 50000` のように、12,329〜100,000 体の整数を指定する。HUD モードのみ対応。元の 12,329 体を先頭に残し、追加分は元の順にサイズ・速度・色を引き継ぐ。固定シードで位置を各軸にサイズの ±2 倍以内でずらし、初期位相を変える。個数を増やしても既に配置した灯籠は動かさない。各フレームの行列は全件更新する。
+
+一時ディレクトリに設定と素材を用意するため、元の `assets` は変わらない。起動時の `lights` 行に個数と配置データの SHA-256 が出る。比較用に配置データだけ取り出す場合はこのディレクトリで次を実行する。
+
+```sh
+python3 -c 'from pathlib import Path; import run; Path("debug").mkdir(exist_ok=True); Path("debug/lights-50000.bin").write_bytes(run.lights(50000))'
+```
+
+[3 エンジンの負荷比較と GPU カリングの境界](../../plans/metal-load.notes.md)
+
 ## オフスクリーンのスループット
 
 ビルド後、`bench/metal_pacing` から `python3 run.py --mode offscreen --count 300` を実行する。ウィンドウを作らず、同じ行列更新と描画処理を使う。`--count` は 1〜300 で既定は 60。初回は 10、60、300 の順に増やし、エラーが出たら中止する。

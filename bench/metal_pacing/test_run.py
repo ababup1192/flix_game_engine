@@ -1,3 +1,5 @@
+from pathlib import Path
+import tempfile
 import unittest
 
 import run
@@ -13,6 +15,25 @@ def sample(intervals, work=3_000_000):
 
 
 class PacingTest(unittest.TestCase):
+    def test_load_levels_keep_the_same_prefix_and_distinct_positions(self):
+        original = (run.HERE / "assets/lights.bin").read_bytes()
+        self.assertEqual(run.lights(12329), original)
+        large = run.lights(100000)
+        self.assertTrue(large.startswith(run.lights(25000)))
+        self.assertEqual(len(large), 100000 * 36)
+        self.assertEqual(len({large[i:i+12] for i in range(0, len(large), 36)}), 100000)
+        for invalid in (12328, 100001):
+            with self.assertRaises(ValueError):
+                run.lights(invalid)
+
+    def test_load_scene_uses_separate_assets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            run.prepare_scene(directory, 25000)
+            self.assertEqual((directory / "assets/lights.bin").read_bytes(), run.lights(25000))
+            for name in ("project.json", "assets/lantern.bin"):
+                self.assertEqual((directory / name).read_bytes(), (run.HERE / name).read_bytes())
+
     def test_hud_excludes_warmup_and_limits_startup_to_first_frame(self):
         lines = [f"frame {i} 1000000 {i * 10000000}" for i in range(-90, 300)] + ["finished"]
         lines[0] = "frame -90 317000000 -1220000000"

@@ -2,11 +2,16 @@
 from pathlib import Path
 import argparse
 import hashlib
+import math
 import os
 import platform
+import random
 import selectors
+import shutil
 import statistics
+import struct
 import subprocess
+import tempfile
 import time
 
 HERE = Path(__file__).resolve().parent
@@ -16,6 +21,34 @@ GAME = HERE / "artifact/metal_pacing.jar"
 JAVA = ["java", "--enable-native-access=ALL-UNNAMED"]
 PERIOD = 16_666_667
 FRAMES = 60
+BASE_INSTANCES = 12_329
+MAX_INSTANCES = 100_000
+
+
+def lights(instances):
+    """Preserve the original scene as a prefix of each larger workload."""
+    row = struct.Struct("<9f")
+    data = bytearray((HERE / "assets/lights.bin").read_bytes())
+    if len(data) != BASE_INSTANCES * row.size or not BASE_INSTANCES <= instances <= MAX_INSTANCES:
+        raise ValueError("invalid TOMORI instance count or source data")
+    rng = random.Random(20261213)
+    for i in range(instances - BASE_INSTANCES):
+        x, y, z, size, phase, speed, r, g, b = row.unpack_from(data, (i % BASE_INSTANCES) * row.size)
+        # Exact duplicates would share depth and artificially reduce fragment work.
+        dx, dy, dz = (rng.uniform(-2, 2) * size for _ in range(3))
+        data.extend(row.pack(x + dx, y + dy, z + dz, size, rng.random() * math.tau,
+                             speed, r, g, b))
+    return bytes(data)
+
+
+def prepare_scene(directory, instances):
+    assets = directory / "assets"
+    assets.mkdir()
+    shutil.copyfile(HERE / "project.json", directory / "project.json")
+    shutil.copyfile(HERE / "assets/lantern.bin", assets / "lantern.bin")
+    data = lights(instances)
+    (assets / "lights.bin").write_bytes(data)
+    return hashlib.sha256(data).hexdigest()
 
 
 def summarize(lines, paced, hud=False):
@@ -70,9 +103,9 @@ def offscreen_result(lines, count, every_frame=False):
                 interval_ms=elapsed / count / 1e6, readback_ms=readback / 1e6)
 
 
-def measure(cmd, env, log):
+def measure(cmd, env, log, cwd=HERE):
     with selectors.DefaultSelector() as selector, subprocess.Popen(
-        cmd, cwd=HERE, env=env, stdout=subprocess.PIPE,
+        cmd, cwd=cwd, env=env, stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT, bufsize=0
     ) as proc:
         try:
@@ -110,8 +143,11 @@ def main():
     parser.add_argument("--count", type=int, help="offscreen frames after 30 warm-up frames (1-300, default 60)")
     parser.add_argument("--read-every-frame", action="store_true",
                         help="synchronously read each offscreen frame without encoding or writing images")
+    parser.add_argument("--instances", type=int, help="HUD only, 12329 to 100000 moving lanterns")
     args = parser.parse_args()
     mode = args.mode
+    if args.instances is not None and (mode != "hud" or not BASE_INSTANCES <= args.instances <= MAX_INSTANCES):
+        parser.error("--instances requires --mode hud and a value from 12329 to 100000")
     if args.read_every_frame and mode != "offscreen":
         parser.error("--read-every-frame requires --mode offscreen")
     if args.count is not None and (mode != "offscreen" or not 1 <= args.count <= 300):
@@ -141,16 +177,24 @@ def main():
                            "fixed", str(native)], check=True, timeout=15, env=env)
     print("JNI", hashlib.sha256((native / "libjWebGPUarm64.dylib").read_bytes()).hexdigest())
     label = "readback" if args.read_every_frame else mode
+    if args.instances:
+        label += f"-{args.instances}"
     path = debug / f"frames-{label}-{time.time_ns()}.log"
     print(path, flush=True)
     if mode == "hud":
         env.update(MTL_HUD_ENABLED="1", MTL_HUD_LOG_ENABLED="1",
                    MTL_HUD_ELEMENTS="layersize,layerscale,fps,frameinterval,gputime,presentdelay,framenumber",
                    OS_ACTIVITY_DT_MODE="YES")
+    cmd = JAVA + ["-XstartOnFirstThread", "-Xss32m", "-Xmx3g", "-cp", cp, "Main"]
     with path.open("xb") as log:
-        measure(JAVA + ["-XstartOnFirstThread", "-Xss32m", "-Xmx3g", "-cp", cp, "Main"], env, log)
+        if args.instances:
+            with tempfile.TemporaryDirectory(dir=debug) as scene:
+                print("lights", args.instances, prepare_scene(Path(scene), args.instances), flush=True)
+                measure(cmd, env, log, cwd=Path(scene))
+        else:
+            measure(cmd, env, log)
     lines = path.read_text().splitlines()
-    if ("instances 12329" not in lines
+    if (f"instances {args.instances or BASE_INSTANCES}" not in lines
             or "Framebuffer size: 1920x1080" not in lines
             or not any(s.startswith("[backend] webgpu: Dawn Metal") for s in lines)):
         raise ValueError("unexpected scene, framebuffer or backend")
