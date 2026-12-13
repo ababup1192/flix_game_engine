@@ -441,9 +441,12 @@ mod Render3d {
 
     /// 場面 cmds を計画し、行を組み、姿勢と 1 体ごとの値を上げる（samples = 描き先の標本の数）。
     def planFrame(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
-                  samples: Int32, cmds: List[Scene3d.RenderCmd]): FramePlan \ IO =
+                  samples: Int32, original: List[Scene3d.RenderCmd]): FramePlan \ IO =
         let caps: PlanCaps = planCapsOf(gl, state);
         let tables: Render3d.SceneList.Tables = tablesOf(gl, state, gen, textureOf);
+        let ready = (scene, g) -> Render3d.GlStatic.prepareAhead(gl,state,gen,tables,coverageOf(caps,samples,scene),scene,g);
+        let cmds = if (state#planner#drawMode != Render3d.DrawMode.Instanced) original else
+            List.map(Render3d.ScenePlan.StaticPlacement.prepare(state#planner#placement,gen,ready),original);
         let carried: List[List[Render3d.GlStatic.CarriedDraw]] = carriedOfCmds(gl, state, gen, tables, caps, samples, cmds);
         let grouped: Render3d.ScenePlan.Grouped = groupScenesWith(state#planner, caps, samples, perFrameOfCmds(cmds, carried));
         let materials: MaterialTable = resolveMaterials(gl, state, gen, grouped#requests);
@@ -465,17 +468,13 @@ mod Render3d {
     @DontInline
     def carriedOfCmds(gl: GlContext, state: State, gen: Int64, tables: Render3d.SceneList.Tables, caps: PlanCaps, samples: Int32,
                       cmds: List[Scene3d.RenderCmd]): List[List[Render3d.GlStatic.CarriedDraw]] \ IO =
-        List.map(carriedOfCmd(gl, state, gen, tables, caps, samples), cmds)
+        List.map((cmd: Scene3d.RenderCmd) ->
+            Render3d.GlStatic.carriedOf(gl, state, gen, tables, coverageOf(caps, samples, cmd#scene), cmd#scene), cmds)
 
     @DontInline
     def perFrameOfCmds(cmds: List[Scene3d.RenderCmd], carried: List[List[Render3d.GlStatic.CarriedDraw]]): List[(Scene3d.RenderCmd, List[Scene3d.Instance3d])] = List.zipWith(perFrameOfCmd, cmds, carried)
 
-    // WhyNot: planFrame の lambda のまま置かない — 呼び先が lambda ごと planFrame へ展開され、planFrame の Simplifier が重い（下の 4 つも同じ）。
-    @DontInline
-    def carriedOfCmd(gl: GlContext, state: State, gen: Int64, tables: Render3d.SceneList.Tables, caps: PlanCaps, samples: Int32,
-                     cmd: Scene3d.RenderCmd): List[Render3d.GlStatic.CarriedDraw] \ IO =
-        Render3d.GlStatic.carriedOf(gl, state, gen, tables, coverageOf(caps, samples, cmd#scene), cmd#scene)
-
+    // WhyNot: planFrame の lambda のまま置かない — 呼び先が lambda ごと planFrame へ展開され、planFrame の Simplifier が重い。
     @DontInline
     def perFrameOfCmd(cmd: Scene3d.RenderCmd, cs: List[Render3d.GlStatic.CarriedDraw]): (Scene3d.RenderCmd, List[Scene3d.Instance3d]) =
         (cmd, Render3d.StaticRows.perFrameOf(cmd#scene, List.map(c -> c#carried#rows, cs)))
@@ -684,7 +683,10 @@ mod Render3d {
         let (callsBefore, meshBefore) = Render3d.Counts.drawCallsSoFar(counts);
         if (Render3d.GpuSpans.skipsColorDraws()) ()
         else if (Render3d.ScreenPasses.isShown(scene)) aoMask |> Option.forEach(Render3d.GlScreenPasses.drawShow(gl, state, viewport, scene))
-        else drawPasses(gl, state, gen, ctx, inputs);
+        else {
+            let visible = Render3d.ScenePlan.StaticPlacement.visible(planner#placement, scene, inputs#carried);
+            drawPasses(gl, state, gen, ctx, { carried = visible | inputs })
+        };
         let (callsAfter, meshAfter) = Render3d.Counts.drawCallsSoFar(counts);
         Render3d.ScenePlan.noteDrawCallHint(planner, callsAfter - callsBefore, meshAfter - meshBefore);
         releaseEnvironmentMap(gl, scene);

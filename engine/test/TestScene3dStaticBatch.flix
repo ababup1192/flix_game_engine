@@ -178,6 +178,17 @@ mod TestScene3dStaticBatch {
         Assert.assertEq(expected = Vector#{0, 1, 2, 3, 4, 5}, Mesh3d.indices(m))
 
     @Test
+    def testIdentityBatchPreservesRoundedNormals(): Unit \ Assert =
+        let normals = Vector#{0.0, 0.6, 0.80000003, 0.0, 0.6, 0.80000003, 0.0, 0.6, 0.80000003};
+        let raw = Mesh3d.fromArrays({ positions = Vector#{0.0,0.0,0.0, 1.0,0.0,0.0, 0.0,1.0,0.0},
+            normals = normals, colors = Vector#{1.0,1.0,1.0, 1.0,1.0,1.0, 1.0,1.0,1.0}, indices = Vector#{0,1,2}, skin = None });
+        let item = match raw {
+            case Ok(m) => Scene3d.meshInstance(m, Mat4.identity())
+            case Err(reason) => bug!(reason)
+        };
+        Assert.assertEq(expected = Vector.append(normals,normals), Mesh3d.normals(combined(item :: item :: Nil)#mesh))
+
+    @Test
     def testCombinedPlacementIsIdentity(): Unit \ Assert =
         Assert.assertEq(expected = Mat4.asRows(Mat4.identity()), Mat4.asRows(combined(plainAt(1.0) :: plainAt(2.0) :: Nil)#world))
 

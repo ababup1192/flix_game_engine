@@ -306,7 +306,9 @@ pub mod Scene3d.StaticBatch {
         let c = Mesh3d.colors(f#mesh);
         let count = Vector.length(p) / 3;
         let w = Mat4.asRows(f#world);
-        let nm = Mat4.asRows(Mat4.normalMatrix(f#world));
+        // WhyNot: normalizing an already placed mesh again changes rounded normals.
+        let unchanged = w == Mat4.asRows(Mat4.identity());
+        let nm = if (unchanged) w else Mat4.asRows(Mat4.normalMatrix(f#world));
         let t = Texture3d.srgbToLinearColor(f#tint);
         foreach (k <- Vector.range(0, count)) {
             let o = (vBase + k) * 3;
@@ -317,7 +319,7 @@ pub mod Scene3d.StaticBatch {
             let (nx, ny, nz) = (Vector.get(k * 3, n), Vector.get(k * 3 + 1, n), Vector.get(k * 3 + 2, n));
             let (wx, wy, wz) = (rowDot(nm, 0, nx, ny, nz), rowDot(nm, 1, nx, ny, nz), rowDot(nm, 2, nx, ny, nz));
             let len = Num.sqrt(wx * wx + wy * wy + wz * wz);
-            let inv = if (len < 1.0e-12) 0.0 else 1.0 / len;
+            let inv = if (unchanged) 1.0 else if (len < 1.0e-12) 0.0 else 1.0 / len;
             Array.put(wx * inv, o, out#normals); Array.put(wy * inv, o + 1, out#normals); Array.put(wz * inv, o + 2, out#normals);
             Array.put(tinted(bakeTint, Vector.get(k * 3, c), t#r), o, out#colors);
             Array.put(tinted(bakeTint, Vector.get(k * 3 + 1, c), t#g), o + 1, out#colors);

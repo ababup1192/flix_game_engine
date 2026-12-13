@@ -25,7 +25,7 @@ mod Render3d.ScenePlan {
     /// colorLayout・shadowLayout = 色と影それぞれで、前のコマの大きい場面の batch の分け方（frameBatches）。
     /// combineMode = 集まりを繋ぐ時の繋ぎ方（Scene3d.StaticBatch.CombineMode。頂点の tint を読めるのは GL の描き手だけなので freshGlPlanner だけが旗を立てる）。
     pub type alias Planner = {
-        drawMode = DrawMode, combineMode = Scene3d.StaticBatch.CombineMode, sceneWarnedRef = Ref[Set[String], Static], skinWarnedRef = Ref[Set[String], Static], shadowWarnedRef = Ref[Set[String], Static], sunHeldRef = Ref[List[Vec3.Vec3], Static],
+        placement = Render3d.ScenePlan.StaticPlacement.Cache, drawMode = DrawMode, combineMode = Scene3d.StaticBatch.CombineMode, sceneWarnedRef = Ref[Set[String], Static], skinWarnedRef = Ref[Set[String], Static], shadowWarnedRef = Ref[Set[String], Static], sunHeldRef = Ref[List[Vec3.Vec3], Static],
         crowdedScenesRef = Ref[Int32, Static], shapeSplitScenesRef = Ref[Int32, Static], sameShapeScenesRef = Ref[Int32, Static], spreadScenesRef = Ref[Int32, Static],
         colorLayout = LayoutCache, shadowLayout = LayoutCache,
         verified = IdentityCache.IdentityCache, shapes = Render3d.ContentMatch.Checked, remade = Array[Int32, Static], interned = Render3d.ScenePlan.MaterialIntern.MaterialIntern
@@ -38,7 +38,7 @@ mod Render3d.ScenePlan {
     pub def freshGlPlanner(drawMode: DrawMode): Planner \ IO = plannerWith({ vertexTints = true, sharedShapes = true }, drawMode)
 
     def plannerWith(combineMode: Scene3d.StaticBatch.CombineMode, drawMode: DrawMode): Planner \ IO =
-        { drawMode = drawMode, combineMode = combineMode, sceneWarnedRef = Ref.fresh(Static, Set.empty()), skinWarnedRef = Ref.fresh(Static, Set.empty()),
+        { placement = Render3d.ScenePlan.StaticPlacement.fresh(), drawMode = drawMode, combineMode = combineMode, sceneWarnedRef = Ref.fresh(Static, Set.empty()), skinWarnedRef = Ref.fresh(Static, Set.empty()),
           shadowWarnedRef = Ref.fresh(Static, Set.empty()), sunHeldRef = Ref.fresh(Static, Nil), crowdedScenesRef = Ref.fresh(Static, 0), shapeSplitScenesRef = Ref.fresh(Static, 0),
           sameShapeScenesRef = Ref.fresh(Static, 0), spreadScenesRef = Ref.fresh(Static, 0), verified = IdentityCache.fresh(), shapes = Render3d.ContentMatch.fresh(),
           colorLayout = freshLayoutCache(), shadowLayout = freshLayoutCache(),

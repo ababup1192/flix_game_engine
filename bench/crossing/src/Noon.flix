@@ -1,4 +1,4 @@
-use fge::{App, Camera3d, Color, LoadProgress, Mat4, Mesh3d, Num, PostStack, Render, Scene3d, ShaderDoc, Texture3d, Vec2, Vec3}
+use fge::{App, Camera3d, Color, Flow, FrameDiagnostics, LoadProgress, Mat4, Mesh3d, Num, PostStack, Render, Scene3d, ShaderDoc, Texture3d, Vec2, Vec3}
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.lang.System
@@ -57,25 +57,55 @@ def noonTake(file: String): Vector[NoonFrame] \ Fs.FileRead + IO =
           shot=Num.floorInt(at(9)),frame=Num.floorInt(at(10)),time=at(10)/60.0 }
     })
 
+// The binary meshes discard object names. Split at a fresh quad after roughly
+// one rounded box (96 vertices), never inside a shared vertex strip.
+def noonParts(m: Mesh3d.Mesh3d): List[Mesh3d.Mesh3d] =
+    let ids = Mesh3d.indices(m);
+    let uv = Option.getWithDefault(Vector.empty(), Mesh3d.uvs(m));
+    let part = (base, limit, first, last) -> {
+        let rows = (width, v) -> Vector.range(base*width, limit*width) |> Vector.map(i -> Vector.get(i,v));
+        let indices = Vector.range(first,last) |> Vector.map(i -> Vector.get(i,ids)-base);
+        let raw = Mesh3d.fromArrays({positions=rows(3,Mesh3d.positions(m)), normals=rows(3,Mesh3d.normals(m)),
+            colors=rows(3,Mesh3d.colors(m)), indices=indices, skin=None});
+        match raw |> Result.flatMap(p -> Mesh3d.withUvs(rows(2,uv),p)) {
+            case Ok(p) => p
+            case Err(reason) => bug!("Noon mesh at index ${first}: ${reason}")
+        }
+    };
+    let state = Vector.foldLeft((s,v) -> {
+        let limit = Int32.max(s#limit,v+1);
+        if (v==s#limit and s#limit-s#base>=96 and Int32.modulo(s#i,6)==0)
+            {base=v,limit=limit,first=s#i,i=s#i+1,parts=part(s#base,v,s#first,s#i)::s#parts}
+        else {limit=limit,i=s#i+1 | s}
+    },{base=0,limit=0,first=0,i=0,parts=Nil},ids);
+    List.reverse(part(state#base,state#limit,state#first,state#i)::state#parts)
+
 def noonSet(prefix: String, solid: Scene3d.Material3d, mr: String, name: String,
-            lettering: String): List[Scene3d.Instance3d] \ Fs.FileRead + IO =
+            lettering: String, split: Bool): List[Scene3d.Instance3d] \ Fs.FileRead + IO =
     let id = Mat4.identity();
+    let load = (file,mat) -> {
+        let m = mesh(prefix + file);
+        let material = mat |> Scene3d.withDoubleSided(true);
+        let parts = if (split) noonParts(m) else m :: Nil;
+        List.map(p -> Scene3d.meshInstance(p,id) |> Scene3d.withMaterial(material),parts)
+    };
     let pbr = (m,r) -> solid |> Scene3d.withMetallicRoughness(m,r)
         |> Scene3d.withMetallicRoughnessTexture(mr);
-    let lit = build(prefix + "lamps",lamps() |> Scene3d.withEmissionIntensity(2.15))(id) :: Nil;
-    build(prefix + "matte",pbr(0.0,1.0))(id) ::
-    build(prefix + "metal",pbr(0.81,0.31))(id) ::
-    build(prefix + "enamel",pbr(0.09,0.45))(id) ::
-    build(prefix + "tile",Scene3d.texturedMaterial(name,ShaderDoc.FilterMode.Linear)
-        |> Scene3d.withMaxMipLevels(4) |> Scene3d.withMetallicRoughness(0.02,0.57))(id) ::
-    build(prefix + "rooms",litPanel(name,0.46))(id) ::
-    build(prefix + "signs",litPanel(lettering,0.86))(id) :: lit
+    List.flatten(load("matte",pbr(0.0,1.0)) ::
+        load("metal",pbr(0.81,0.31)) ::
+        load("enamel",pbr(0.09,0.45)) ::
+        load("tile",Scene3d.texturedMaterial(name,ShaderDoc.FilterMode.Linear)
+            |> Scene3d.withMaxMipLevels(4) |> Scene3d.withMetallicRoughness(0.02,0.57)) ::
+        load("rooms",litPanel(name,0.46)) ::
+        load("signs",litPanel(lettering,0.86)) ::
+        load("lamps",lamps() |> Scene3d.withEmissionIntensity(2.15)) :: Nil)
 
 def noon(mode: String): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
     let atlas = noonTexture(".png");
     let lettering = noonTexture("-type.png");
     let measure = mode == "noon-run";
     let movie = mode == "noon-film" or measure;
+    let manual = movie and Flow.Cli.envOr("NOON_LAYOUT","instances")=="manual";
     let fog = noonTexture(if (movie) "-market-air.png" else "-fog.png");
     let lm = noonTexture("-light.hdr");
     let probe = noonTexture("-probe.hdr");
@@ -90,10 +120,12 @@ def noon(mode: String): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
     let layer = tex -> litPanel(Texture3d.name(tex),1.04)
         |> Scene3d.withMaxMipLevels(1) |> Scene3d.withAlphaBlend(true);
     let air = build(if (movie) "noon-market-air" else "noon-fog",layer(fog))(id);
-    let setOf = prefix -> noonSet(prefix,solid,Texture3d.name(mr),name,Texture3d.name(lettering));
+    let setOf = prefix -> noonSet(prefix,solid,Texture3d.name(mr),name,Texture3d.name(lettering),movie and not manual);
     let market = shell :: setOf(if (movie) "noon-market-" else "noon-");
     let passage = if (movie) shell :: setOf("noon-passage-") else Nil;
-    let group = (label,items) -> Scene3d.staticGroup(label, List.mapWithIndex((i,item) -> (Int32.toString(i),item),items));
+    if (measure) println("background market=${List.length(market)} passage=${List.length(passage)}") else ();
+    let group = (label,items) -> if (manual)
+        Scene3d.staticGroup(label, List.mapWithIndex((i,item) -> (Int32.toString(i),item),items)) :: Nil else Nil;
     let shops = group("market",market);
     let lane = group("passage",passage);
     let sideFog = if (movie) {
@@ -148,12 +180,15 @@ def noon(mode: String): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
         };
         let env = if (side) bounce else sky;
         let lighting = if (side) lanterns else lights;
-        let sceneAt = {camera=f#camera,instances=if (movie) extras else List.append(market,extras),
-            groups=if (movie) backdrop :: Nil else Nil,environment=env,
+        let items = if (manual) extras else if (movie) List.append(extras,if (side) passage else market)
+            else List.append(market,extras);
+        let sceneAt = {camera=f#camera,instances=items,
+            groups=backdrop,environment=env,
             sky=if (side) Some(passageSky) else None,pointLights=lighting,textures=textures | cmd};
         Render.scene3d(Vec2.zero(),sceneAt) :: Nil
     };
-    noonRun(take,view,measure,movie)
+    let app = noonRun(take,view,measure,movie);
+    if (measure and Flow.Cli.envOr("NOON_DIAG","0")=="1") App.withDiagnostics(app) else app
 
 def noonRun(take: Vector[NoonFrame], view: NoonFrame -> List[Render.PlacedItem], measure: Bool, movie: Bool): App.App[Int32, IO] =
     let key = i -> Vector.get(Int32.max(0,i),take);
@@ -163,7 +198,14 @@ def noonRun(take: Vector[NoonFrame], view: NoonFrame -> List[Render.PlacedItem],
             i+1
         })
         |> App.quitWhen((_,i) -> checked_ecast(i>=Vector.length(take)-1))
-        |> App.withView((_,i) -> checked_ecast(view(key(i))))
+        |> App.withView((ctx,i) -> {
+            Option.forEach((d: FrameDiagnostics.Diagnostics) -> {
+                let c = d#scene3dCounts;
+                let cpu = List.foldLeft((total,p) -> total+snd(p),0i64,c#cpuPhases);
+                println("diag ${i-1} ${c#drawCalls} ${d#submitNs} ${d#swapNs} ${cpu}")
+            },ctx#diagnostics);
+            view(key(i))
+        })
         |> App.withPostStack(i -> checked_ecast({
             let f = key(i);
             noonStack(movie)
