@@ -5,9 +5,9 @@
 <title>渋谷交差点 ｜ CROSSING</title>
 <style>
 [hidden]{display:none!important}*{box-sizing:border-box}body{color:#ecf4ff;background:#080e17;font:15px/1.55 system-ui,sans-serif;margin:0}
-main{width:min(94%,calc((100svh - 200px) * 16 / 9 + 2px),1920px);min-width:min(94%,840px);margin:auto}
+main{width:min(94%,calc((100svh - 235px) * 16 / 9 + 2px),1920px);min-width:min(94%,840px);margin:auto}
 header,section,nav,.group{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
-header,section{justify-content:space-between;margin:18px 0}h1{font-size:22px;letter-spacing:.18em;margin:0}
+header,section{justify-content:space-between;margin:14px 0}h1{font-size:22px;letter-spacing:.18em;margin:0}
 small{color:#81e1ed;font-size:13px}select,button,a{color:inherit;border:1px solid #2a3f57;border-radius:8px;background:#121e2d;padding:8px 14px;font:inherit;cursor:pointer;text-decoration:none}
 button:hover,a:hover{border-color:#85c5e3}button[aria-pressed=true]{background:#acecff;color:#061320}
 figure{position:relative;margin:0;aspect-ratio:16/9;isolation:isolate;--x:50%;overflow:hidden;background:black;border-radius:9px}
@@ -38,7 +38,7 @@ i:before{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);conte
 <div class="group"><a id="leftlink">左を開く</a><a id="rightlink">右を開く</a></div>
 </section>
 <p>境界線をドラッグして比較できます。動画は前半4秒が歩行者、後半4秒が車の通行。静止画は横断中の同じ時刻です。すべて1920 × 1080で描画しました。</p>
-<nav id="lane" hidden><small>FGE の別シーン</small><a href="alley.mp4">昼の路地を歩く　4秒</a><a href="alley.png">路地の静止画</a></nav>
+<nav id="other" hidden><a id="switch"></a><a id="direct">FGEの動画を開く</a></nav>
 </main>
 <script>
 const $=s=>document.querySelector(s), a=$('#a'), b=$('#b'), stage=$('figure');
@@ -46,21 +46,33 @@ const A=$('video.left'), B=$('video.right'), time=$('#time'), run=$('#run');
 const names={fge:'Flix_GE',godot:'Godot',unity:'Unity'};
 for(const select of [a,b]) for(const [value,name] of Object.entries(names)) select.add(new Option(name,value));
 b.value='unity';
+const alley=location.pathname.endsWith('/alley.html');
+const last=alley?119:239;
+const stem=id=>alley?(id==='fge'?'alley':id+'-alley'):id;
+if(alley){
+  document.title='昼の路地 ｜ CROSSING';
+  $('h1 small').textContent='昼の路地';
+  $('#traffic').hidden=true;
+  $('p').textContent='境界線をドラッグして比較できます。3エンジンで同じ路地を4秒間歩きます。静止画は開始1.5秒時点です。1920 × 1080、30fps。';
+}
+time.max=last;
+$('#counter').value='0 / '+last;
 let film=false, playing=false, busy=false;
 function links(){
   for(const [side,s,v] of [['left',a,A],['right',b,B]]){
     const img=$('img.'+side);
-    img.src=s.value+'.png';img.alt=names[s.value];
-    v.src=s.value+'.mp4';
+    v.onloadedmetadata=null;
+    img.src=stem(s.value)+'.png';img.alt=names[s.value];
+    v.src=stem(s.value)+'.mp4';
     $('#'+side+'link').href=film?v.src:img.src;
   }
 }
 function pause(){A.pause();B.pause();playing=false;run.textContent='▶ 動画'}
-function count(t){time.value=Math.min(239,Math.round(30*t));$('#counter').value=time.value+' / 239'}
+function count(t){time.value=Math.min(last,Math.round(30*t));$('#counter').value=time.value+' / '+last}
 function setFilm(on){
   film=on;stage.classList.toggle('film',film);$('#still').setAttribute('aria-pressed',!film);
   run.setAttribute('aria-pressed',film);
-  $('#leftlink').href=a.value+(film?'.mp4':'.png');$('#rightlink').href=b.value+(film?'.mp4':'.png');
+  $('#leftlink').href=stem(a.value)+(film?'.mp4':'.png');$('#rightlink').href=stem(b.value)+(film?'.mp4':'.png');
 }
 function seek(t){A.currentTime=t;B.currentTime=t;count(t)}
 function change(){
@@ -78,7 +90,7 @@ run.onclick=async()=>{
   if(busy)return;
   if(playing){pause();seek(Number(time.value)/30);return}
   setFilm(true);
-  if(A.ended||B.ended||Number(time.value)===239)seek(0);
+  if(A.ended||B.ended||Number(time.value)===last)seek(0);
   busy=true;
   try{await Promise.all([A.play(),B.play()]);playing=true;run.textContent='Ⅱ 停止'}
   catch{pause()}finally{busy=false}
@@ -86,14 +98,19 @@ run.onclick=async()=>{
 function tick(){
   if(playing){
     count(A.currentTime);
-    if(A.ended||B.ended){pause();seek(239/30)}
+    if(A.ended||B.ended){pause();seek(last/30)}
     else if(Math.abs(A.currentTime-B.currentTime)>.05) B.currentTime=A.currentTime;
   }
   requestAnimationFrame(tick)
 }
 links();tick();
-const laneImage=new Image();
-laneImage.onload=()=>{$('#lane').hidden=false};
-laneImage.src='alley.png';
+const otherImage=new Image();
+otherImage.onload=()=>{
+  $('#other').hidden=false;
+  $('#switch').href=alley?'index.html':'alley.html';
+  $('#switch').textContent=alley?'渋谷交差点を比較する':'昼の路地を比較する';
+  $('#direct').href=stem('fge')+'.mp4';
+};
+otherImage.src=alley?'fge.png':'unity-alley.png';
 </script>
 </html>

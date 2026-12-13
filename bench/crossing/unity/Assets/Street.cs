@@ -3,7 +3,7 @@ using System.IO;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-public sealed class Street : MonoBehaviour {
+public sealed partial class Street : MonoBehaviour {
     bool shot, film;
     string root;
     int frame;
@@ -52,8 +52,11 @@ public sealed class Street : MonoBehaviour {
         return parent;
     }
     void Start(){
-        root=Environment.GetEnvironmentVariable("STREET_ROOT");film=Environment.GetEnvironmentVariable("STREET")=="film";
-        shot=!film&&Environment.GetEnvironmentVariable("STREET")!="run";
+        root=Environment.GetEnvironmentVariable("STREET_ROOT");
+        string mode=Environment.GetEnvironmentVariable("STREET");
+        alley=mode=="alley"||mode=="walk"||mode=="stroll";
+        film=mode=="film"||mode=="walk";
+        shot=!film&&mode!="run"&&mode!="stroll";
         QualitySettings.vSyncCount=1; Application.targetFrameRate=120;
         QualitySettings.antiAliasing=0;
         cam=gameObject.AddComponent<Camera>();
@@ -65,10 +68,12 @@ public sealed class Street : MonoBehaviour {
             cam.targetTexture.Create();
             cam.enabled=false;
         }
+        bloom=new Material(Resources.Load<Shader>("Bloom"));
+        bloom.SetFloat("_Strength",alley?.21f:.69f);
+        if(alley){SetupAlley();return;}
         cam.nearClipPlane=.16f;cam.farClipPlane=320;
         cam.fieldOfView=1.09f*Mathf.Rad2Deg;
         cam.transform.SetPositionAndRotation(new Vector3(-4,16.8f,-35),Quaternion.Euler(.317f*Mathf.Rad2Deg,.105f*Mathf.Rad2Deg,0));
-        bloom=new Material(Resources.Load<Shader>("Bloom"));
         Attach("blocks",0);Attach("alloy",6);Attach("glow",1);Attach("ground",2);Attach("signs",3);Attach("fascia",3);Attach("facade",3);
         var bytes=File.ReadAllBytes(Path.Combine(root,"assets","walk.track"));
         people=BitConverter.ToInt32(File.ReadAllBytes(Path.Combine(root,"assets","walk.route")),0);
@@ -76,12 +81,19 @@ public sealed class Street : MonoBehaviour {
         Buffer.BlockCopy(bytes,0,tracks,0,tracks.Length*4);
         for(int i=0;i<4;i++)signals[i]=Attach("signal"+i,1);
         paint=Resources.Load<Material>("Traffic");
+        commands=new CommandBuffer();
         cam.AddCommandBuffer(CameraEvent.AfterForwardOpaque,commands);
         paint.SetFloat("_Kind",8);
         for(int i=0;i<8;i++)Group("p"+i,0);
         for(int i=1;i<=4;i++)Group("limb"+i,i);
         for(int i=0;i<5;i++)Group("car"+i,5);
         Debug.Log("render "+cam.pixelWidth+" x "+cam.pixelHeight);
+    }
+    void OnDestroy(){
+        if(commands!=null){
+            if(cam!=null)cam.RemoveCommandBuffer(CameraEvent.AfterForwardOpaque,commands);
+            commands.Release();
+        }
     }
     class Batch {
         public Mesh mesh;
@@ -92,7 +104,7 @@ public sealed class Street : MonoBehaviour {
     float[] tracks;
     int people;
     Material paint;
-    readonly CommandBuffer commands=new CommandBuffer();
+    CommandBuffer commands;
     readonly System.Collections.Generic.List<Batch> batches=new System.Collections.Generic.List<Batch>();
     void Group(string id,int part){
         string file=part>0&&part<5?"walk":id;
@@ -123,6 +135,7 @@ public sealed class Street : MonoBehaviour {
         commands.DrawMeshInstanced(b.mesh,0,paint,0,b.transforms,b.transforms.Length);
     }
     void Update(){
+        if(alley){Walk();return;}
         float t=shot?14:film?(frame<120?12+frame/30f:34+(frame-120)/30f):frame/30f;
         int phase=t<31?0:t>=32&&t<45?1:t>=46&&t<59?2:3;
         for(int i=0;i<4;i++)signals[i].gameObject.SetActive(i==phase);
@@ -134,6 +147,12 @@ public sealed class Street : MonoBehaviour {
         if(++frame>=1800&&!film)Application.Quit();
     }
     void OnRenderImage(RenderTexture src, RenderTexture dst){
+        RenderTexture focused=null;
+        if(alley){
+            focused=RenderTexture.GetTemporary(src.width,src.height,0,RenderTextureFormat.ARGBHalf);
+            Graphics.Blit(src,focused,lens);
+            src=focused;
+        }
         var glow=RenderTexture.GetTemporary(src.width/4,src.height/4,0,RenderTextureFormat.ARGBHalf);
         var tmp=RenderTexture.GetTemporary(glow.width,glow.height,0,RenderTextureFormat.ARGBHalf);
         Graphics.Blit(src,glow,bloom,0);
@@ -145,6 +164,7 @@ public sealed class Street : MonoBehaviour {
         }
         bloom.SetTexture("_Light",glow);
         Graphics.Blit(src,dst,bloom,2);
+        if(focused!=null)RenderTexture.ReleaseTemporary(focused);
         RenderTexture.ReleaseTemporary(tmp);RenderTexture.ReleaseTemporary(glow);
     }
     void Save(int w,int h,string path){
@@ -159,9 +179,10 @@ public sealed class Street : MonoBehaviour {
             var prev=RenderTexture.active;
             cam.Render();
             RenderTexture.active=cam.targetTexture;
-            Save(1920,1080,shot?"unity.png":"unity/frame-"+frame+".png");
+            var prefix=alley?"unity-alley":"unity";
+            Save(1920,1080,prefix+(shot?".png":"/frame-"+frame+".png"));
             RenderTexture.active=prev;
-            if(shot||frame>=240)Application.Quit();
+            if(shot||frame>=(alley?120:240))Application.Quit();
         }
     }
 }

@@ -1,8 +1,11 @@
 extends Node3D
 
 var root := ProjectSettings.globalize_path("res://").path_join("..")
-var film := OS.get_environment("STREET") == "film"
-var shot := OS.get_environment("STREET") not in ["run","film"]
+var mode := OS.get_environment("STREET")
+var alley := mode in ["alley","walk","stroll"]
+var film := mode in ["film","walk"]
+var shot := not film and mode not in ["run","stroll"]
+var elapsed := 0.0
 var capture: SubViewport
 var stream: FileAccess
 var frame := 0
@@ -43,7 +46,36 @@ func load_mesh(id: String, actor := false) -> ArrayMesh:
     var mat := StandardMaterial3D.new()
     mat.vertex_color_use_as_albedo=true
     mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-    if id=="ground":
+    if alley:
+        mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+        mat.roughness=0.76
+        if id=="lane":
+            mat.albedo_texture=texture("lane")
+            var height := mat.albedo_texture.get_image()
+            height.bump_map_to_normal_map(0.82)
+            mat.normal_enabled=true
+            mat.normal_texture=ImageTexture.create_from_image(height)
+            mat.normal_scale=0.38
+        elif id=="metal":
+            mat.albedo_texture=texture("alloy")
+            mat.metallic=0.22
+            mat.roughness=0.42
+        elif id=="bulbs":
+            mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+            mat.albedo_color=Color(1.8,1.8,1.8)
+        elif id=="mist":
+            mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+            mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+            mat.albedo_texture=texture("mist")
+            mat.albedo_color=Color(1.12,1.12,1.12,0.33)
+        else:
+            mat.albedo_texture=texture("shops" if id=="shops" else "lane")
+            mat.emission_enabled=true
+            mat.emission_texture=mat.albedo_texture
+            mat.emission_energy_multiplier=0.46
+            mat.metallic_specular=0.12
+            mat.roughness=0.48
+    elif id=="ground":
         mat.albedo_texture=texture("wet")
         mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
         mat.roughness=0.22
@@ -81,14 +113,17 @@ func attach(id:String,parent:Node3D):
     instance.mesh=mesh
     instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if id in ["blocks","alloy"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     parent.add_child(instance)
-    if id!="ground":
+    if alley:
+        if id!="mist":
+            instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+    elif id!="ground":
         var mirror := MeshInstance3D.new()
         mirror.mesh=mesh
         mirror.scale.y=-1
         mirror.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         parent.add_child(mirror)
 
-func lamp(x,y,z,r,g,b,p,radius):
+func lamp(x,y,z,r,g,b,p,radius) -> OmniLight3D:
     var light := OmniLight3D.new()
     light.position=Vector3(x,y,-z)
     light.omni_range=radius
@@ -164,6 +199,9 @@ func _ready():
             return
     else:
         add_child(camera)
+    if alley:
+        setup_alley()
+        return
     camera.near=0.16
     camera.far=320
     camera.fov=rad_to_deg(1.09)
@@ -218,7 +256,58 @@ func _ready():
     sun.look_at(Vector3(0.48,-1,0.48))
     print("render ",camera.get_viewport().size)
 
-func _process(_delta):
+func setup_alley():
+    camera.near=0.055
+    camera.far=90
+    camera.fov=rad_to_deg(0.965)
+    camera.rotation=Vector3(0.101,0.037,0)
+    var focus := CameraAttributesPractical.new()
+    focus.dof_blur_near_enabled=true
+    focus.dof_blur_near_distance=2.82
+    focus.dof_blur_near_transition=6.24
+    focus.dof_blur_far_enabled=true
+    focus.dof_blur_far_distance=9.78
+    focus.dof_blur_far_transition=6.24
+    focus.dof_blur_amount=0.085
+    camera.attributes=focus
+    var env := Environment.new()
+    env.background_mode=Environment.BG_COLOR
+    env.background_color=Color(0.68,0.82,0.98)
+    env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+    env.ambient_light_color=Color(0.36,0.40,0.49)
+    env.ambient_light_energy=1.1
+    env.ssao_enabled=true
+    env.ssao_radius=0.32
+    env.ssao_intensity=1.25
+    env.glow_enabled=true
+    env.glow_blend_mode=Environment.GLOW_BLEND_MODE_ADDITIVE
+    env.glow_hdr_threshold=0.72
+    env.glow_intensity=0.32
+    env.fog_enabled=true
+    env.fog_light_color=Color(0.86,0.82,0.77)
+    env.fog_density=0.009
+    env.fog_height_density=0.0
+    env.fog_sun_scatter=0.24
+    env.tonemap_mode=Environment.TONE_MAPPER_ACES
+    camera.environment=env
+    for id in ["lane","metal","shops","shopglass","bulbs","mist"]:
+        attach(id,self)
+    var sun := DirectionalLight3D.new()
+    sun.light_color=Color(1,0.935,0.82)
+    sun.light_energy=3.55
+    sun.shadow_enabled=true
+    sun.directional_shadow_max_distance=32
+    sun.shadow_normal_bias=0.54
+    add_child(sun)
+    sun.look_at(Vector3(-0.112,-1,0.47))
+    for p in [[1.48,2.16,6.6,2.85],[1.64,2.02,9.1,2.33],[-1.88,2.73,11.62,1.55],[-0.23,2.27,18.98,3.0]]:
+        var light := lamp(p[0],p[1],p[2],1,0.71,0.39,p[3],3.6)
+        light.light_energy=p[3]*0.46
+        light.shadow_enabled=p[0]>0
+    var cold := lamp(-1.24,1.54,4.23,0.72,0.91,1,1.42,2.44)
+    cold.light_energy=0.35
+
+func _process(delta):
     if (film or shot) and frame>0:
         RenderingServer.force_draw(false)
         var img := capture.get_texture().get_image()
@@ -226,14 +315,21 @@ func _process(_delta):
             get_tree().quit(1)
             return
         if shot:
-            get_tree().quit(img.save_png(root.path_join("debug/godot.png")))
+            get_tree().quit(img.save_png(root.path_join("debug/godot-alley.png" if alley else "debug/godot.png")))
             return
         img.convert(Image.FORMAT_RGBA8)
         stream.store_buffer(img.get_data())
-        if frame==240:
+        if frame==(120 if alley else 240):
             stream.close()
             get_tree().quit()
             return
+    if alley:
+        var sec := 1.5 if shot else (frame/30.0 if film else elapsed)
+        camera.position=Vector3(0.38-0.07*sec,1.27,0.43-0.77*sec)
+        elapsed+=delta
+        frame+=1
+        if mode=="stroll" and elapsed>=4.0: get_tree().quit()
+        return
     var t := 14.0 if shot else frame/30.0
     if film: t=12+t if frame<120 else 30+t
     var phase := 0 if t<31 else (1 if t>=32 and t<45 else (2 if t>=46 and t<59 else 3))

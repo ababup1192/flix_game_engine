@@ -1,40 +1,46 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")"
-mkdir -p debug/compare debug/unity
+mkdir -p debug/compare
 cp Compare.html debug/compare/index.html
-for e in "$@"; do
-    if [ "$e" = alley ]; then
-        STREET=walk ./fge.sh >debug/walk.log 2>&1
-        test -s debug/walk/frame-120.png
-        cp debug/walk/frame-46.png debug/compare/alley.png
-        ffmpeg -loglevel error -framerate 30 -start_number 1 -i debug/walk/frame-%d.png -frames:v 120 -c:v libx264 -threads 6 -crf 15 -pix_fmt yuv420p -movflags +faststart -y debug/compare/alley.mp4
-        continue
-    fi
-    case "$e" in fge|godot|unity) ;; *) exit 2;; esac
-    export STREET_RGBA="$PWD/debug/godot.rgba"
-    STREET=film "./$e.sh" >"debug/$e-film.log" 2>&1
-    case "$e" in
+cp Compare.html debug/compare/alley.html
+for name in "$@"; do
+    case "$name" in
+        alley) engine=fge; mode=walk ;;
+        godot-alley|unity-alley) engine=${name%-alley}; mode=walk ;;
+        fge|godot|unity) engine=$name; mode=film ;;
+        *) exit 2 ;;
+    esac
+    count=240
+    still=60
+    if [ "$mode" = walk ]; then count=120; still=45; fi
+    export STREET_RGBA="$PWD/debug/$name.rgba"
+    mkdir -p "debug/$name"
+    STREET=$mode "./$engine.sh" >"debug/$name-film.log" 2>&1
+    if grep -E '^(SCRIPT ERROR|ERROR|Exception|[[:alnum:].]+Exception:)' "debug/$name-film.log"; then exit 1; fi
+    case "$engine" in
         fge)
-            STREET=cars ./fge.sh >debug/cars-film.log 2>&1
-            test -s debug/film/frame-120.png
-            test -s debug/cars/frame-120.png
-            input=(-framerate 30 -start_number 1 -i debug/film/frame-%d.png
-                   -framerate 30 -start_number 1 -i debug/cars/frame-%d.png
-                   -filter_complex '[0:v][1:v]concat=n=2:v=1:a=0')
-            cp debug/film/frame-61.png debug/compare/fge.png
+            test -s "debug/$mode/frame-120.png"
+            input=(-framerate 30 -start_number 1 -i "debug/$mode/frame-%d.png")
+            if [ "$mode" = film ]; then
+                STREET=cars ./fge.sh >debug/cars-film.log 2>&1
+                test -s debug/cars/frame-120.png
+                input+=(-framerate 30 -start_number 1 -i debug/cars/frame-%d.png
+                         -filter_complex '[0:v][1:v]concat=n=2:v=1:a=0')
+            fi
+            cp "debug/$mode/frame-$((still+1)).png" "debug/compare/$name.png"
             ;;
         godot)
-            test "$(wc -c <"$STREET_RGBA")" -eq "$((1920*1080*4*240))"
+            test "$(wc -c <"$STREET_RGBA")" -eq "$((1920*1080*4*count))"
             input=(-f rawvideo -pixel_format rgba -video_size 1920x1080 -framerate 30 -i "$STREET_RGBA")
-            ffmpeg -loglevel error "${input[@]}" -ss 2 -frames:v 1 -y debug/compare/godot.png
+            ffmpeg -loglevel error "${input[@]}" -vf "select=eq(n\,$still)" -frames:v 1 -y "debug/compare/$name.png"
             ;;
         unity)
-            test -s debug/unity/frame-240.png
-            input=(-framerate 30 -start_number 1 -i debug/unity/frame-%d.png)
-            cp debug/unity/frame-61.png debug/compare/unity.png
+            test -s "debug/$name/frame-$count.png"
+            input=(-framerate 30 -start_number 1 -i "debug/$name/frame-%d.png")
+            cp "debug/$name/frame-$((still+1)).png" "debug/compare/$name.png"
             ;;
     esac
-    ffmpeg -loglevel error "${input[@]}" -frames:v 240 -c:v libx264 -preset fast -threads 6 -crf 15 -pix_fmt yuv420p -g 30 -movflags +faststart -y "debug/compare/$e.mp4"
-    ffprobe -v error -select_streams v:0 -show_entries stream=width,height,nb_frames,duration "debug/compare/$e.mp4"
+    ffmpeg -loglevel error "${input[@]}" -frames:v "$count" -c:v libx264 -preset fast -threads 6 -crf 15 -pix_fmt yuv420p -g 30 -movflags +faststart -y "debug/compare/$name.mp4"
+    ffprobe -v error -select_streams v:0 -show_entries stream=width,height,nb_frames,duration "debug/compare/$name.mp4"
 done

@@ -1,6 +1,6 @@
 # CROSSING ｜ 渋谷交差点と路地
 
-Apple Silicon Mac 向けの描画サンプル。交差点は駅前をモチーフにした架空の街区。路地は FGE 単独の別シーンで、昼の光と近距離の質感を確認する。
+Apple Silicon Mac 向けの描画サンプル。交差点は駅前をモチーフにした架空の街区。路地では昼の光と近距離の質感を3エンジンで比較する。
 
 ## 準備
 
@@ -23,7 +23,20 @@ STREET=alley ./fge.sh
 
 play は約60秒で終了。起動時に毎回、別の歩行者の動きを生成する。シードを指定すれば再現できる。生成したルートは次に生成するまで全プレイヤーで共有する。alley は非表示で路地の静止画を debug/alley に書き出す。
 
-## 比較と録画
+## 路地を歩く
+
+```sh
+STREET=stroll ./godot.sh
+STREET=stroll ./unity.sh
+./record.sh alley godot-alley unity-alley
+open debug/compare/alley.html
+```
+
+stroll は4秒の自動カメラ移動。録画は非表示で、全エンジン共通の120ステップで進める。STREET=alley は1.5秒時点の静止画を出力する。比較ページで左右を切り替え、同じ時刻で停止して細部を確認できる。
+
+高さ1.27 m、垂直画角0.965 rad。カメラを毎秒0.77 m前に動かし、左に0.07 m寄せる。6種類のメッシュ、5個の点光源の位置、太陽の向きと光の筋の形状を共有する。陰影は FGE の GTAO、Godot の SSAO、Unity の深度差を使った簡易的な接触影で表現する。Unity の路地は Built-in の Standard ライティングとシャドウマップを使用する。被写界深度、霧、光量、ブルームはエンジンごとに調整している。
+
+## 交差点の比較と録画
 
 交差点のメッシュ、テクスチャ、カメラ、アニメーションを共通化した。高さ16.8 m、垂直画角1.09 rad。座標系は +Z が前方で Godot では Z を反転する。全プレイヤーが点光源8灯のうち2灯を先頭車に追従させる。静止物の反射には上下を反転したメッシュと半透明の舗装を使う。
 
@@ -39,7 +52,7 @@ for engine in fge godot unity; do
     STREET=run "./$engine.sh" >"debug/$engine-run.log" 2>&1 || exit 1
 done
 python3 measure.py
-./record.sh fge godot unity alley
+./record.sh fge godot unity
 open debug/compare/index.html
 ```
 
