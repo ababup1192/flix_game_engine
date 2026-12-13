@@ -1,0 +1,11 @@
+#!/bin/bash
+set -eu
+args=()
+for arg in "$@"; do
+    case "$arg" in
+       --headless=new) ;;
+       --window-size=*) args+=("--window-size=1200,820");;
+       *) args+=("$arg");;
+    esac
+done
+exec "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" "${args[@]}"

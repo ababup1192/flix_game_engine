@@ -209,6 +209,10 @@ pub mod Render3d.InstanceValues {
         let first = Array.get(0, next);
         let count = Int32.max(0, Int32.min(MultiMesh3d.countOf(mm), capacity - first));
         let emission = r#material |> Option.map(m -> Scene3d.materialFieldsOf(m)#emissionIntensity) |> Option.getWithDefault(1.0);
+        // WhyNot: packDraw と共有する scratch には別の行列の最終行が残り得る。
+        Array.put(0.0f32, 3, scratch);
+        Array.put(0.0f32, 7, scratch);
+        Array.put(0.0f32, 11, scratch);
         Array.put(1.0f32, 15, scratch);
         Array.put(RenderUtil.f32(emission), 19, scratch);
         Array.put(0.0f32, 23, scratch);
@@ -363,14 +367,15 @@ pub mod Render3d.InstanceValues {
         let d = Vector.get(o + 4, t); let e = Vector.get(o + 5, t); let f = Vector.get(o + 6, t);
         let g = Vector.get(o + 8, t); let h = Vector.get(o + 9, t); let k = Vector.get(o + 10, t);
         let put = (at: Int32, v: Float64) -> Array.put(Float64.truncateToFloat32(v), at, scratch);
-        put(0, a); put(1, d); put(2, g); Array.put(0.0f32, 3, scratch);
-        put(4, b); put(5, e); put(6, h); Array.put(0.0f32, 7, scratch);
-        put(8, c); put(9, f); put(10, k); Array.put(0.0f32, 11, scratch);
-        put(12, Vector.get(o + 3, t)); put(13, Vector.get(o + 7, t)); put(14, Vector.get(o + 11, t));
+        let tx = Vector.get(o + 3, t); let ty = Vector.get(o + 7, t); let tz = Vector.get(o + 11, t);
+        put(0, a); put(1, d); put(2, g);
+        put(4, b); put(5, e); put(6, h);
+        put(8, c); put(9, f); put(10, k);
+        put(12, tx); put(13, ty); put(14, tz);
         putNormalOf(a, b, c, d, e, f, g, h, k, scratch);
         let row = (x: Float64, y: Float64, z: Float64) -> Float64.abs(x) + Float64.abs(y) + Float64.abs(z);
         // 大きい座標ほど view・projection の乗算順による丸め誤差を多く見込む。
-        let margin = row(Vector.get(o + 3, t), Vector.get(o + 7, t), Vector.get(o + 11, t)) * 0.00001;
+        let margin = row(tx, ty, tz) * 0.00001;
         put(27, half * Float64.max(row(a, b, c), Float64.max(row(d, e, f), row(g, h, k))) * 1.0001 + margin);
         // WhyNot: 色の無い群れで colorAt を呼ばない — 白の Color を体ごとに 1 つ作り、putTint はその欄を読んで白と分かるだけになる。
         match colors {

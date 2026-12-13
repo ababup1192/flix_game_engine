@@ -5,7 +5,8 @@ import java.util.concurrent.locks.LockSupport
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-type alias Seed = {x = Float64, y = Float64, z = Float64, size = Float64, phase = Float64, speed = Float64, tint = Color}
+// WhyNot: WASM では灯籠ごとにレコードの各フィールドを名前で検索する費用が残る。
+type alias Seed = (Float64, Float64, Float64, Float64, Float64, Float64, Color)
 
 def data(name: String): ByteBuffer \ Fs.FileRead + IO =
     match Fs.FileRead.readBytes("assets/" + name + ".bin") {
@@ -31,7 +32,7 @@ def readSeeds(name: String): Vector[Seed] \ Fs.FileRead + IO =
     let b = data(name);
     Vector.range(0, b.capacity() / 36) |> Vector.map(i -> {
         let get = (k: Int32) -> Float32.toFloat64(b.getFloat(36*i + k*4));
-        {x=get(0),y=get(1),z=get(2),size=get(3),phase=get(4),speed=get(5),tint=Color.rgb(get(6),get(7),get(8))}
+        (get(0), get(1), get(2), get(3), get(4), get(5), Color.rgb(get(6), get(7), get(8)))
     })
 
 def step(t: Float64, a: Float64, b: Float64): Float64 =
@@ -42,16 +43,15 @@ def camera(): Camera3d.Camera3d =
     { eye = Vec3.v3(0.0, 2.1, -49.0), pitch = -0.105, yaw = 0.0, roll = 0.0,
       near = 0.06, far = 1150.0, fovY = 0.862, lensShift = Vec2.zero() }
 
-def position(s: Seed,t: Float64): Vec3.Vec3 =
-    let age = t*s#speed;
-    Vec3.v3(s#x + 0.24*age + 0.39*Num.sin(s#phase + 0.54*t), s#y + age + 0.12*Num.sin(t*1.23+s#phase), s#z + 0.19*age)
-
-def world(s: Seed,t: Float64): Mat4.Mat4 =
-    let v = position(s,t);
-    let scale = s#size * (if (s#speed == 0.0) 1.0 else Float64.max(0.0001,step(v#y,0.0,1.5)));
-    let spin = s#phase + 0.12*t;
-    let tilt = 0.073*Num.sin(t*1.2 + s#phase);
-    Mat4.trs(v, Vec3.v3(0.0, spin, tilt), Vec3.v3(scale,scale,scale))
+def world(seed: Seed, t: Float64): Mat4.Mat4 =
+    let (x, y, z, size, phase, speed, _) = seed;
+    let age = t * speed;
+    let height = y + age + 0.12 * Num.sin(t * 1.23 + phase);
+    let at = Vec3.v3(x + 0.24 * age + 0.39 * Num.sin(phase + 0.54 * t), height, z + 0.19 * age);
+    let scale = size * (if (speed == 0.0) 1.0 else Float64.max(0.0001, step(height, 0.0, 1.5)));
+    let spin = phase + 0.12 * t;
+    let tilt = 0.073 * Num.sin(t * 1.2 + phase);
+    Mat4.trs(at, Vec3.v3(0.0, spin, tilt), Vec3.v3(scale, scale, scale))
 
 def paper(): Scene3d.Material3d =
     let vc = (chan: ShaderDoc.TexChan) -> ShaderDoc.Field.VertexColor({ chan = chan });
@@ -61,7 +61,7 @@ def paper(): Scene3d.Material3d =
 
 def group(mesh: Mesh3d.Mesh3d, seeds: Vector[Seed], matrix: Seed -> Mat4.Mat4): MultiMesh3d.MultiMesh3d =
     MultiMesh3d.build(mesh,Vector.length(seeds),i -> matrix(Vector.get(i,seeds)))
-        |> MultiMesh3d.withColors(i -> Vector.get(i,seeds)#tint)
+        |> MultiMesh3d.withColors(i -> { let (_, _, _, _, _, _, tint) = Vector.get(i, seeds); tint })
         |> MultiMesh3d.withMaterial(paper())
 
 def main(): Unit \ IO =

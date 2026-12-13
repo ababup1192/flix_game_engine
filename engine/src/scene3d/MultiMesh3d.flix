@@ -143,11 +143,13 @@ pub mod MultiMesh3d {
     def growOne(acc: Array[Float64, r], a: Array[Float64, r], cx: Float64, cy: Float64, cz: Float64, radius: Float64, i: Int32): Unit \ r =
         let o = i * 12;
         let m = (k: Int32) -> Array.get(o + k, a);
-        let sq = (k: Int32) -> m(k) * m(k);
-        let reach = radius * Num.sqrt(sq(0) + sq(1) + sq(2) + sq(4) + sq(5) + sq(6) + sq(8) + sq(9) + sq(10));
-        let x = m(0) * cx + m(1) * cy + m(2) * cz + m(3);
-        let y = m(4) * cx + m(5) * cy + m(6) * cz + m(7);
-        let z = m(8) * cx + m(9) * cy + m(10) * cz + m(11);
+        let xx = m(0); let xy = m(1); let xz = m(2);
+        let yx = m(4); let yy = m(5); let yz = m(6);
+        let zx = m(8); let zy = m(9); let zz = m(10);
+        let reach = radius * Num.sqrt(xx*xx + xy*xy + xz*xz + yx*yx + yy*yy + yz*yz + zx*zx + zy*zy + zz*zz);
+        let x = xx * cx + xy * cy + xz * cz + m(3);
+        let y = yx * cx + yy * cy + yz * cz + m(7);
+        let z = zx * cx + zy * cy + zz * cz + m(11);
         let low = (k: Int32, v: Float64) -> Array.put(Float64.min(Array.get(k, acc), v - reach), k, acc);
         let high = (k: Int32, v: Float64) -> Array.put(Float64.max(Array.get(k, acc), v + reach), k, acc);
         low(0, x); low(1, y); low(2, z); high(3, x); high(4, y); high(5, z);

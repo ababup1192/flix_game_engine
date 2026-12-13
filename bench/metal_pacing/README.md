@@ -37,6 +37,23 @@ python3 -c 'from pathlib import Path; import run; Path("debug").mkdir(exist_ok=T
 
 [3 エンジンの負荷比較と GPU カリングの境界](../../plans/metal-load.notes.md)
 
+## WASM 版の 60 fps 計測
+
+リポジトリ直下から次を実行する。Chrome は通常ヘッドレスで起動する。macOS でウィンドウを表示して測る場合は、下の例のように `FGE_CHROME` を指定する。垂直同期は変更しない。
+
+```sh
+make sync-engine-full-web
+cd bench/metal_pacing
+python3 web_bench.py --build
+FGE_CHROME="$PWD/window-chrome" python3 web_bench.py --frames 300 35000 40000 50000 55000 57500 60000
+```
+
+ローカル計測用のドラフトに固定シードの 10 万体を同梱し、指定した先頭の 1〜100,000 体を使う。90 フレームのウォームアップ後、各条件で 1〜600 フレームを測る。カメラ・動き・毎フレームの全件更新はネイティブ版と共通。個数には画面外も含む。
+
+Chrome の WebGPU、1920×1080、DPR 1 で計測し、結果を `debug/web-*.json` に保存する。平均 59.5 fps 以上かつ 25 ms を超えるフレームが全体の 1% 以下なら `stable` とする。fps はブラウザの待ち時間を含む更新速度。実際にディスプレイに提示された枚数は測らない。CPU 時間はフレーム再開から次の待機まで。
+
+2026-12-13 の [Chrome 表示ありの実測値](../../plans/metal-wasm.csv) は Apple M5 Pro、macOS 27.2、Chrome 159。列 `version` の `inline` は 09e44b9ea、`optimized` は MultiMesh の境界計算・転送準備とデモの初期値の参照をまとめて改善した版。後者は 55,000 体で 300・600 フレームとも基準を満たし、57,500 体は 600 フレームで平均 59.31 fps だった。変更別の寄与は分離していない。
+
 ## オフスクリーンのスループット
 
 ビルド後、`bench/metal_pacing` から `python3 run.py --mode offscreen --count 300` を実行する。ウィンドウを作らず、同じ行列更新と描画処理を使う。`--count` は 1〜300 で既定は 60。初回は 10、60、300 の順に増やし、エラーが出たら中止する。
