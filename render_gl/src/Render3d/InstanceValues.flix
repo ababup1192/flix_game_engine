@@ -312,6 +312,8 @@ pub mod Render3d.InstanceValues {
             Array.put(RenderUtil.f32(tint#b), 30, scratch)
         }
 
-    def emissionIntensityOf(d: MeshDraw): Float64 =
-        d#fields#material |> Option.map(m -> Scene3d.materialFieldsOf(m)#emissionIntensity) |> Option.getWithDefault(1.0)
+    def emissionIntensityOf(d: MeshDraw): Float64 = match d#fields#material {
+        case None    => 1.0
+        case Some(m) => Scene3d.materialFieldsOf(m)#emissionIntensity
+    }
 }

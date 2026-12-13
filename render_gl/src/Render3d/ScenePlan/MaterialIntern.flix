@@ -17,16 +17,17 @@ mod Render3d.ScenePlan.MaterialIntern {
     type alias TreeEntry = { tree = Scene3d.MaterialFields, byFields = Ref[List[Scene3d.MaterialFields], Static] }
 
     /// refs = 受け取った材質の値（参照）→ 置き換えた値（IdentityCache。世代は数の上限でだけ進む）・
+    /// bySpec = パラメータだけ更新した材質から今の世代の木を引く表。発光と金属・粗さの式は別に確かめる。
     /// now と before = 列の鍵（rowKeyOf）→ その鍵の木の控えの列（List[TreeEntry]）の 2 世代（コマの終わりに進める）・treeCount = now の木の数・
     /// crowded = 列が rowLimit() を越えた spec の名前（以後その名前の木は読む絵の名前も鍵に入れる）。
     pub type alias MaterialIntern = {
         refs = IdentityCache.IdentityCache, now = Ref[HashMap[Object, Object], Static], before = Ref[HashMap[Object, Object], Static], treeCount = Ref[Int32, Static],
-        crowded = HashSet[String]
+        bySpec = IdentityHashMap[Object, Object], crowded = HashSet[String]
     }
 
     pub def fresh(): MaterialIntern \ IO =
         { refs = IdentityCache.fresh(), now = Ref.fresh(Static, new HashMap()), before = Ref.fresh(Static, new HashMap()), treeCount = Ref.fresh(Static, 0),
-          crowded = new HashSet() }
+          bySpec = new IdentityHashMap(), crowded = new HashSet() }
 
     /// 1 つの名前の列に並べる木の数の目安（越えたら、その名前の木は読む絵の名前でも分ける）。
     def rowLimit(): Int32 = 16
@@ -60,16 +61,34 @@ mod Render3d.ScenePlan.MaterialIntern {
     //   同じ名前の材質（texturedMaterial）が絵の数だけ並んだ名前だけ分ける。分けないと 1 体ずつ作り直すゲームで新しい値ごとに列を頭からたどり、
     //   絵 100 枚 × 1,000 体で 1 コマ約 10 ms（分けて約 3 ms・TestMaterialIntern の測り）。最悪は物の数 × 絵の数の比べ。
     def canonicalOf(t: MaterialIntern, m: Scene3d.MaterialFields): Scene3d.MaterialFields \ IO =
+        let key = unchecked_cast(m#spec as Object);
+        let found = t#bySpec.get(key);
+        if (Objects.isNull(found)) searchTree(t, key, m)
+        else {
+            let e = unchecked_cast(found as TreeEntry);
+            if (ShaderGen.isSameEmission(e#tree#emission, m#emission) and ShaderGen.isSameEmission(e#tree#metallicRoughnessShade, m#metallicRoughnessShade))
+                valueWithFieldsOf(e, m)
+            else searchTree(t, key, m)
+        }
+
+    def searchTree(t: MaterialIntern, spec: Object, m: Scene3d.MaterialFields): Scene3d.MaterialFields \ IO =
+        let e = entryOf(t, m);
+        // 同じ内容の spec を毎回作り直しても参照を溜め続けない。
+        if (t#bySpec.size() < 2048) discard t#bySpec.put(spec, unchecked_cast(e as Object)) else ();
+        valueWithFieldsOf(e, m)
+
+    def entryOf(t: MaterialIntern, m: Scene3d.MaterialFields): TreeEntry \ IO =
         let name = m#spec#name;
         let crowded = t#crowded.contains(name);
         let key = rowKeyOf(crowded, m);
         match findIn(Ref.get(t#now), key, m) {
-            case Some(e) => valueWithFieldsOf(e, m)
+            case Some(e) => e
             case None    => match findIn(Ref.get(t#before), key, m) {
-                case Some(e) => takeFromBefore(t, key, e); addTree(t, key, crowded, e); valueWithFieldsOf(e, m)
+                case Some(e) => takeFromBefore(t, key, e); addTree(t, key, crowded, e); e
                 case None =>
-                    addTree(t, key, crowded, { tree = m, byFields = Ref.fresh(Static, m :: Nil) });
-                    m
+                    let e = { tree = m, byFields = Ref.fresh(Static, m :: Nil) };
+                    addTree(t, key, crowded, e);
+                    e
             }
         }
 
@@ -200,6 +219,7 @@ mod Render3d.ScenePlan.MaterialIntern {
     pub def endFrame(t: MaterialIntern): Unit \ IO =
         if (Ref.get(t#treeCount) < generationLimit()) ()
         else {
+            t#bySpec.clear();
             Ref.put(Ref.get(t#now), t#before);
             Ref.put(new HashMap(), t#now);
             Ref.put(0, t#treeCount)

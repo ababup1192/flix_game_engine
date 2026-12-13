@@ -24,7 +24,8 @@ mod Render3d.StaticRows {
 
     /// 集まりの物 i を持ち越すか（半透明でも骨つきでもない物）。
     pub def isCarriedItem(i: Scene3d.Instance3d): Bool =
-        not Scene3d.Backend.isBlendedFields(Scene3d.instanceFieldsOf(i)) and Option.isEmpty(Scene3d.skinningOf(i))
+        let fields = Scene3d.instanceFieldsOf(i);
+        not Scene3d.Backend.isBlendedFields(fields) and (Option.isEmpty(fields#pose) or Option.isEmpty(Scene3d.skinningOf(i)))
 
     /// 場面の計画へ通す物: instances と、持ち越した集まりの持ち越さない物（carried の perFrame に、その集まり（scene の groups と同じ並び）の tint を掛けた物）。
     pub def perFrameOf(scene: Scene3d.Scene3dCmd, carried: List[CarriedRows]): List[Scene3d.Instance3d] =

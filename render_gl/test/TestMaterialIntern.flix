@@ -27,6 +27,21 @@ mod Render3d.TestMaterialIntern {
 
     // ── 表 ──
 
+    /// spec が同じでも、発光や金属・粗さの式を替えた材質は別の木。パラメータは今回の値を残す。
+    @Test
+    def testSharedSpecChecksBothExtraShades(): Unit \ {Assert, IO} =
+        let p = planner();
+        let base = solid(0.3);
+        let shade = ShaderDoc.Shade.Solid({ r = 0.2, g = 0.3, b = 0.5 });
+        let lit = Scene3d.withEmission(shade, base);
+        let metal = Scene3d.withMetallicRoughnessShade(shade, lit);
+        let materials = base :: lit :: metal :: Scene3d.withParams(Map#{ "k" => 2.0 }, metal) :: base :: Nil;
+        let results = materials |> List.map(m -> {
+            let f = Render3d.ScenePlan.internOf(p, fieldsOf(m));
+            (Option.nonEmpty(f#emission), Option.nonEmpty(f#metallicRoughnessShade), Map.get("k", f#params))
+        });
+        Assert.assertEq(expected = (false, false, None) :: (true, false, None) :: (true, true, None) :: (true, true, Some(2.0)) :: (false, false, None) :: Nil, results)
+
     /// 中身の同じ材質を作り直した値は、前の値そのものになる。
     @Test
     def testSameContentGivesTheEarlierValue(): Unit \ {Assert, IO} =

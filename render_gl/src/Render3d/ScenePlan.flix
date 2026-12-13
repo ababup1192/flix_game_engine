@@ -22,10 +22,12 @@ mod Render3d.ScenePlan {
     /// shapes = 候補の頭の形と同じ頂点と確かめた形の組の、コマをまたぐ控え（levelOf）・
     /// remade = 同じ中身の作り直しの数 [今のコマの材質（noteRemadeMaterials）, 材質の続いたコマ, 前に引き取ってからの材質, 前に引き取ってからの集まり（noteRemadeGroup）]・
     /// interned = 材質の木の中身で引く表（Render3d.ScenePlan.MaterialIntern。計画の頭で、同じ木の材質を前に見た値の木と Lazy を借りた値に置き換える）・
+    /// colorLayout・shadowLayout = 色と影それぞれで、前のコマの大きい場面の batch の分け方（frameBatches）。
     /// combineMode = 集まりを繋ぐ時の繋ぎ方（Scene3d.StaticBatch.CombineMode。頂点の tint を読めるのは GL の描き手だけなので freshGlPlanner だけが旗を立てる）。
     pub type alias Planner = {
         drawMode = DrawMode, combineMode = Scene3d.StaticBatch.CombineMode, sceneWarnedRef = Ref[Set[String], Static], skinWarnedRef = Ref[Set[String], Static], shadowWarnedRef = Ref[Set[String], Static], sunHeldRef = Ref[List[Vec3.Vec3], Static],
         crowdedScenesRef = Ref[Int32, Static], shapeSplitScenesRef = Ref[Int32, Static], sameShapeScenesRef = Ref[Int32, Static], spreadScenesRef = Ref[Int32, Static],
+        colorLayout = LayoutCache, shadowLayout = LayoutCache,
         verified = IdentityCache.IdentityCache, shapes = Render3d.ContentMatch.Checked, remade = Array[Int32, Static], interned = Render3d.ScenePlan.MaterialIntern.MaterialIntern
     }
 
@@ -39,11 +41,14 @@ mod Render3d.ScenePlan {
         { drawMode = drawMode, combineMode = combineMode, sceneWarnedRef = Ref.fresh(Static, Set.empty()), skinWarnedRef = Ref.fresh(Static, Set.empty()),
           shadowWarnedRef = Ref.fresh(Static, Set.empty()), sunHeldRef = Ref.fresh(Static, Nil), crowdedScenesRef = Ref.fresh(Static, 0), shapeSplitScenesRef = Ref.fresh(Static, 0),
           sameShapeScenesRef = Ref.fresh(Static, 0), spreadScenesRef = Ref.fresh(Static, 0), verified = IdentityCache.fresh(), shapes = Render3d.ContentMatch.fresh(),
+          colorLayout = freshLayoutCache(), shadowLayout = freshLayoutCache(),
           remade = Array#{0, 0, 0, 0} @ Static, interned = Render3d.ScenePlan.MaterialIntern.fresh() }
 
     /// 描き手の画面のコマの終わりに 1 回呼ぶ（確かめた組の世代を進め、作り直しの知らせの数を締める）。
     // WhyNot: Pass ごとの prepare で世代を進めない — 1 コマに何度も進むと、前のコマの組が次のコマまで残らない。
     pub def endPlannerFrame(planner: Planner): Unit \ IO =
+        rotateLayout(planner#colorLayout);
+        rotateLayout(planner#shadowLayout);
         IdentityCache.advance(planner#verified);
         Render3d.ContentMatch.advance(planner#shapes);
         noteMaterialRebuildHint(planner);
@@ -348,6 +353,10 @@ mod Render3d.ScenePlan {
         let n = List.length(items);
         let placed = Array.empty(Static, n);
         copyInstances(items, placed, 0);
+        newWork(g, placed)
+
+    def newWork(g: Grouping, placed: Array[Scene3d.Instance3d, Static]): PlaceWork \ IO =
+        let n = Array.length(placed);
         { g = g, split = freshSplit(), placed = placed, draws = Array.empty(Static, n), placements = Array.empty(Static, n),
           levels = Array.repeat(Static, n, 0), subs = Array.repeat(Static, n, 0), next = Array#{0} @ Static }
 
@@ -423,7 +432,12 @@ mod Render3d.ScenePlan {
         let mainPass = passSpecOf(scene#output);
         let variant = Render3d.ProgramKey.passVariantOf(scene);
         let groups = match mainPass {
-            case ScenePassSpec.Color => groupWith(grouping(planner, tables, outsideColor, materialWantedIn(mainPass), coverage, variant, Scene3d.Internal.ScreenInputs.reflectionsOff(scene)), drawn)
+            case ScenePassSpec.Color =>
+                let g = grouping(planner, tables, outsideColor, materialWantedIn(mainPass), coverage, variant, Scene3d.Internal.ScreenInputs.reflectionsOff(scene));
+                if (List.isEmpty(drawn)) Nil else {
+                    let b = frameBatches(g, drawn, false);
+                    emitSpans(planner, tables, b#draws, b#placements, b#layout, None, None)
+                }
             case ScenePassSpec.DepthOut(_) =>
                 // WhyNot: 半透明の物を描かない — 奥行きを書くと、ピントの Pass がガラスの手前に合う。
                 let solidInstances = List.filter(i -> not Scene3d.Backend.isBlendedFields(Scene3d.instanceFieldsOf(i)), drawn);
@@ -442,6 +456,99 @@ mod Render3d.ScenePlan {
             let w = placeWorkOf(g, instances);
             discard placeSome(w, Int32.maxValue());
             spansOfWork(w)
+        }
+
+    /// 静止した物は draw も借りる。位置や色だけが変わった物は batch 内の番号だけを借りる。
+    /// 前のコマの Tables・問い合わせ番号・カメラは保持しない。
+    type alias LayoutKey = { fields = WeakReference[Object], mesh = WeakReference[Object], material = WeakReference[Object] }
+    type alias SavedLayout = { keys = Array[LayoutKey, Static], draws = Array[MeshDraw, Static], layout = SpanLayout, variant = Int32, coverage = Bool, reflectionsOff = Bool }
+    type alias LayoutCache = { previous = Ref[Option[SavedLayout], Static], current = Ref[Option[SavedLayout], Static] }
+    type alias FrameBatches = { draws = Array[MeshDraw, Static], placements = Array[Placement, Static], layout = SpanLayout }
+
+    def freshLayoutCache(): LayoutCache \ IO = { previous = Ref.fresh(Static, None), current = Ref.fresh(Static, None) }
+
+    def rotateLayout(cache: LayoutCache): Unit \ IO =
+        Ref.put(Ref.get(cache#current), cache#previous);
+        Ref.put(None, cache#current)
+
+    /// 色と影専用。奥行き・先読みは材質を選ぶ条件が別なので groupWith を使う。
+    def frameBatches(g: Grouping, items: List[Scene3d.Instance3d], shadow: Bool): FrameBatches \ IO =
+        let n = List.length(items);
+        let placed = Array.empty(Static, n);
+        copyInstances(items, placed, 0);
+        let cache = if (shadow) g#planner#shadowLayout else g#planner#colorLayout;
+        let eligible = n >= 16 and n <= 16384 and g#planner#drawMode == DrawMode.Instanced;
+        let variant = if (eligible) Render3d.ProgramKey.kindCodeBitsOf(g#variant) else 0;
+        let reuse = match Ref.get(cache#previous) {
+            case Some(old) if eligible and Array.length(old#draws) == n and old#variant == variant and old#coverage == g#coverage
+                              and old#reflectionsOff == g#reflectionsOff =>
+                let draws = Array.empty(Static, n);
+                if (refreshFrom(g, old, placed, draws, shadow, 0, n)) Some((old, draws)) else None
+            case _ => None
+        };
+        let batches = match reuse {
+            case Some((old, draws)) =>
+                // 影の材質は空で、骨も無い。全 batch で同じ分け方を使える。
+                let placements = if (shadow) Array.repeat(Static, n, plainPlacement(g, Array.get(0, old#draws))) else Array.empty(Static, n);
+                if (not shadow) bindFrom(g, old#layout, draws, placements, 0, n) else ();
+                { draws = draws, placements = placements, layout = old#layout }
+            case None =>
+                let w = newWork(g, placed);
+                discard placeSome(w, Int32.maxValue());
+                { draws = w#draws, placements = w#placements, layout = layoutOf(w#split, w#levels, w#subs) }
+        };
+        if (eligible and not Option.exists(s -> Array.length(s#draws) >= n, Ref.get(cache#current))) {
+            match reuse {
+                case Some((old, _)) => Ref.put(Some(old), cache#current)
+                case None =>
+                    if (Array.forAll(d -> isPlain(d#fields), batches#draws)) {
+                        let keys = Array.map(Static, d -> layoutKeyOf(d#fields), batches#draws);
+                        Ref.put(Some({ keys = keys, draws = batches#draws, layout = batches#layout, coverage = g#coverage,
+                                       variant = variant, reflectionsOff = g#reflectionsOff }), cache#current)
+                    } else ()
+            }
+        } else ();
+        batches
+
+    def isPlain(f: Scene3d.InstanceFields): Bool = Option.isEmpty(f#pose) and Option.isEmpty(f#lightmap)
+
+    // WhyNot: 参照の比較ごとに WeakReference を作らない。1 万体だと色と影で 1 コマ 5 万個になる。
+    def layoutKeyOf(f: Scene3d.InstanceFields): LayoutKey \ IO =
+        { fields = new WeakReference(unchecked_cast(f as Object)), mesh = new WeakReference(unchecked_cast(f#mesh as Object)),
+          material = new WeakReference(materialRefOf(f)) }
+
+    def materialRefOf(f: Scene3d.InstanceFields): Object = match f#material {
+        case None    => unchecked_cast(f#mesh as Object)
+        case Some(m) => unchecked_cast(m as Object)
+    }
+
+    def refreshFrom(g: Grouping, old: SavedLayout, placed: Array[Scene3d.Instance3d, Static], draws: Array[MeshDraw, Static],
+                    shadow: Bool, i: Int32, n: Int32): Bool \ IO =
+        if (i >= n) true
+        else if (refreshOne(g, old, Array.get(i, placed), draws, shadow, i)) refreshFrom(g, old, placed, draws, shadow, i + 1, n)
+        else false
+
+    // WhyNot: 影は isShadowCasting で選び直した後なので、材質が変わっただけなら分け直さない。
+    @DontInline
+    def refreshOne(g: Grouping, old: SavedLayout, item: Scene3d.Instance3d, draws: Array[MeshDraw, Static], shadow: Bool, i: Int32): Bool \ IO =
+        let key = Array.get(i, old#keys);
+        let f = Scene3d.instanceFieldsOf(item);
+        if (key#fields.refersTo(unchecked_cast(f as Object))) {
+            let draw = Array.get(i, old#draws);
+            Array.put(if (shadow) draw else drawWithCulled((g#outside)(item), draw), i, draws);
+            true
+        } else if (key#mesh.refersTo(unchecked_cast(f#mesh as Object)) and (shadow or key#material.refersTo(materialRefOf(f)))
+                   and Option.isEmpty(f#pose) and Option.isEmpty(f#lightmap)) {
+            Array.put({ fields = f, pose = None, poseRow = 0, culled = not shadow and (g#outside)(item) }, i, draws);
+            true
+        } else false
+
+    // WhyNot: 一致を確かめながら問い合わせない。途中で外れた時に、今回の表に余分な問い合わせが残る。
+    def bindFrom(g: Grouping, layout: SpanLayout, draws: Array[MeshDraw, Static], placements: Array[Placement, Static], i: Int32, n: Int32): Unit \ IO =
+        if (i >= n) ()
+        else {
+            if (Array.get(Array.get(i, layout#groupOf), layout#heads) == i) Array.put(placementOf(g, Array.get(i, draws)), i, placements) else ();
+            bindFrom(g, layout, draws, placements, i + 1, n)
         }
 
     def freshSplit(): Split \ IO =
@@ -473,18 +580,21 @@ mod Render3d.ScenePlan {
                  levels: Array[Int32, Static], subs: Array[Int32, Static], i: Int32): Unit \ IO =
         let item = Array.get(i, placed);
         let fields = Scene3d.instanceFieldsOf(item);
-        let plain = Option.isEmpty(fields#pose) and Option.isEmpty(fields#lightmap);
-        let byMesh = if (plain) Some(seenByMeshOf(split#plainSeen, fields#material)) else None;
-        let seen = byMesh |> Option.map(m -> seenIndexOf(m, unchecked_cast(fields#mesh as Object))) |> Option.getWithDefault(-1);
-        // WhyNot: batch の鍵の無い分け方（DrawMode.OneByOne）を使い回さない — 鍵の無い物は 1 体ずつ別の候補にする決まり。
-        if (seen >= 0 and Array.get(seen, placements)#key >= 0) {
-            Array.put({ fields = fields, pose = None, poseRow = 0, culled = (g#outside)(item) }, i, draws);
-            Array.put(Array.get(seen, placements), i, placements);
-            Array.put(Array.get(seen, levels), i, levels);
-            Array.put(Array.get(seen, subs), i, subs)
-        } else {
-            placeFresh(g, split, placed, draws, placements, levels, subs, i);
-            byMesh |> Option.forEach(m -> discard m.put(unchecked_cast(fields#mesh as Object), unchecked_cast(Integer.valueOf(i) as Object)))
+        if (not isPlain(fields)) placeFresh(g, split, placed, draws, placements, levels, subs, i)
+        else {
+            let byMesh = seenByMeshOf(split#plainSeen, fields#material);
+            let key = unchecked_cast(fields#mesh as Object);
+            let seen = seenIndexOf(byMesh, key);
+            // WhyNot: 鍵の無い物（半透明・DrawMode.OneByOne）は 1 体ずつ別の候補にする。
+            if (seen >= 0 and Array.get(seen, placements)#key >= 0) {
+                Array.put({ fields = fields, pose = None, poseRow = 0, culled = (g#outside)(item) }, i, draws);
+                Array.put(Array.get(seen, placements), i, placements);
+                Array.put(Array.get(seen, levels), i, levels);
+                Array.put(Array.get(seen, subs), i, subs)
+            } else {
+                placeFresh(g, split, placed, draws, placements, levels, subs, i);
+                discard byMesh.put(key, unchecked_cast(Integer.valueOf(i) as Object))
+            }
         };
         ()
 
@@ -832,7 +942,10 @@ mod Render3d.ScenePlan {
         Scene3d.Backend.directionalLightWarning(scene) |> Option.forEach(line -> warnShadowOnce(planner, "@sun:direction", line));
         let casters = shadowCastersOf(planner, scene);
         let read = casters |> List.exists(found -> not Render3d.isUnreadFace(fst(found)));
-        let shared = if (read) Some(Render3d.ScenePlan.ShadowCasters.sharedOf(planner, tables, List.filter(isShadowCasting, drawn), casters)) else None;
+        let shared = if (read) {
+            let solid = if (List.forAll(isShadowCasting, drawn)) drawn else List.filter(isShadowCasting, drawn);
+            Some(Render3d.ScenePlan.ShadowCasters.sharedOf(planner, tables, solid, casters))
+        } else None;
         casters |> List.map(found -> {
             let (light, caster) = found;
             let groups = match shared {

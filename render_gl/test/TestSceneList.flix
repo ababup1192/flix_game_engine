@@ -1,6 +1,7 @@
 // 3D の不透明の batch の行（Render3d.SceneList）と、行を作るまでの計画（Render3d.ScenePlan）。計画は GL を呼ばずに決まり、backend の答えは値で渡す。
 mod Render3d.TestSceneList {
-    import java.lang.{Float => JFloat}
+    import java.lang.ref.WeakReference
+    import java.lang.{Float => JFloat, Object}
     import java.nio.FloatBuffer
     use Render3d.Batch.{MaterialBatch, MeshBatch, SpanBatch, batchKeyOf, groupByTextures, groupInOrder}
     use Render3d.Counts.{BatchBreak, breakSlotOf}
@@ -273,7 +274,108 @@ mod Render3d.TestSceneList {
     def on(mesh: Mesh3d.Mesh3d, material: Scene3d.Material3d): Scene3d.Instance3d =
         Scene3d.meshInstance(mesh, Mat4.identity()) |> Scene3d.withMaterial(material)
 
+    def frameOf(p: Render3d.ScenePlan.Planner, scenes: List[Scene3d.Scene3dCmd]): Render3d.ScenePlan.Grouped \ IO =
+        let result = groupScenes(p, caps(false), 1, List.map(cmdOf, scenes));
+        Render3d.ScenePlan.endPlannerFrame(p);
+        result
+
+    def countsOfFrame(frame: Render3d.ScenePlan.Grouped): List[(Int32, Int32)] =
+        frame#scenes |> List.flatMap(s -> s#groups |> List.map(g -> (g#handle, g#batch#count)))
+
+    /// 前のコマと同じ並び。先に別の場面を挟み、問い合わせ番号・見える物・色は今回のもの、静止した物の draw は前のものになる。
+    @Test
+    def testReuseWithMovingMemberAndEarlierScene(): Unit \ {Assert, IO} =
+        let p = freshPlanner(Render3d.DrawMode.Instanced);
+        let x = triangle(1.0);
+        let a = on(x, materialOf(0.1));
+        let rest = List.map(_ -> a, List.range(0, 16));
+        let before = frameOf(p, sceneOf(a :: a :: rest) :: Nil);
+        let hidden = Scene3d.withDitherOpacity(0.0, a);
+        let green = Scene3d.withTint(Color.rgb(0.0, 1.0, 0.0), a);
+        let prep = sceneOf(on(x, materialOf(0.8)) :: Nil);
+        let scenes = prep :: sceneOf(hidden :: green :: rest) :: Nil;
+        let after = frameOf(p, scenes);
+        let cold = grouped(List.map(cmdOf, scenes));
+        let first = MutList.get(2, before#members);
+        let still = MutList.get(2, after#members);
+        let reused = new WeakReference(unchecked_cast(first as Object)).refersTo(unchecked_cast(still as Object));
+        let freshTint = MutList.get(1, after#members)#fields#tint#r;
+        Assert.assertEq(expected = (true, 0.0, 18, countsOfFrame(cold)), (reused, freshTint, MutList.size(after#members), countsOfFrame(after)))
+
+    /// 形の順が同じなら、影は材質を替えても同じ分け方。間引きは現在の位置で行い、ディザ 0 の物も影に残す。
+    @Test
+    def testShadowReuseRecullsMovingMembers(): Unit \ {Assert, IO} =
+        let p = freshPlanner(Render3d.DrawMode.Instanced);
+        let x = triangle(1.0);
+        let a = on(x, materialOf(0.1));
+        let b = on(x, materialOf(0.2));
+        let spot = Render3d.FakeGl.shadowSpot();
+        let scene = items -> { spotLights = spot :: Nil | sceneOf(items) };
+        discard frameOf(p, scene(List.range(0, 18) |> List.map(_ -> a)) :: Nil);
+        let far = Scene3d.withParent(Mat4.translate(Vec3.v3(200.0, 0.0, 0.0)), b);
+        let next = scene(far :: Scene3d.withDitherOpacity(0.0, b) :: List.map(_ -> b, List.range(0, 16)));
+        let frame = frameOf(p, next :: Nil);
+        let shadows = frame#scenes |> List.flatMap(s -> s#shadowPlans |> List.flatMap(plan -> plan#plain |> List.map(batch -> batch#count)));
+        Assert.assertEq(expected = (17 :: Nil, 33), (shadows, MutList.size(frame#members)))
+
+    @Test
+    def testLayoutExpiresAndSkipsLightmapsAndOneByOne(): Unit \ {Assert, IO} =
+        let p = freshPlanner(Render3d.DrawMode.Instanced);
+        let one = freshPlanner(Render3d.DrawMode.OneByOne);
+        let a = on(bakedTriangle(1.0), materialOf(0.1));
+        let items = List.map(_ -> a, List.range(0, 16));
+        let s = sceneOf(items);
+        discard frameOf(p, s :: Nil);
+        let held = Option.nonEmpty(Ref.get(p#colorLayout#previous));
+        let physical = frameOf(p, { lightUnits = Scene3d.LightUnits.Physical | s } :: Nil);
+        let current = snd(Vector.get(0, physical#requests))#variant#physicalUnits;
+        discard frameOf(p, Nil);
+        let dropped = Option.isEmpty(Ref.get(p#colorLayout#previous));
+        let texture = argbTexture();
+        let baked = Scene3d.withLightmap(Scene3d.lightmap(Texture3d.name(texture)), a);
+        discard frameOf(p, { textures = texture :: Nil | sceneOf(baked :: items) } :: Nil);
+        let skipped = Option.isEmpty(Ref.get(p#colorLayout#previous));
+        discard frameOf(one, s :: Nil);
+        let separate = frameOf(one, s :: Nil);
+        Assert.assertEq(expected = (true, true, true, true, true, 16),
+            (held, current, dropped, skipped, Option.isEmpty(Ref.get(one#colorLayout#previous)), List.length(countsOfFrame(separate))))
+
+    @Test
+    def testLayoutMissesOnMaterialMeshAndPassChanges(): Unit \ {Assert, IO} =
+        let p = freshPlanner(Render3d.DrawMode.Instanced);
+        let x = triangle(1.0);
+        let red = materialOf(0.1);
+        let a = on(x, red);
+        let b = on(triangle(0.5), red);
+        let glass = on(x, Scene3d.withAlphaBlend(true, red));
+        let rest = List.map(_ -> a, List.range(0, 16));
+        let opaque = sceneOf(a :: a :: rest);
+        let mixed = sceneOf(glass :: glass :: rest);
+        let depth = { output = Scene3d.Output.Depth({ near = 0.1, range = 100.0 }) | mixed };
+        let scenes = opaque :: sceneOf(b :: a :: rest) :: opaque :: mixed :: mixed :: depth :: opaque :: Nil;
+        let same = scenes |> List.map(s -> countsOfFrame(frameOf(p, s :: Nil)) == countsOfFrame(grouped(cmdOf(s) :: Nil)));
+        Assert.assertTrue(List.forAll(x0 -> x0, same))
+
     def textured(name: String): Scene3d.Material3d = Scene3d.texturedMaterial(name, ShaderDoc.FilterMode.Nearest)
+
+    /// まとめた後の順序と元の問い合わせ順が違う場合も、絵と形の組み合わせを保つ。
+    @Test
+    def testLayoutKeepsTextureOrderWhenHeadsInterleave(): Unit \ {Assert, IO} =
+        let p = freshPlanner(Render3d.DrawMode.Instanced);
+        let x = triangle(1.0);
+        let a = on(x, textured("a"));
+        let b = on(x, textured("b"));
+        let y = on(triangle(0.5), materialOf(0.7));
+        let rest = List.map(_ -> a, List.range(0, 16));
+        let first = a :: y :: b :: rest;
+        let swapped = b :: y :: a :: rest;
+        let orders = (first :: first :: swapped :: swapped :: Nil) |> List.map(items -> {
+            let frame = frameOf(p, sceneOf(items) :: Nil);
+            frame#scenes |> List.flatMap(s -> List.map(g -> describe(g#batch#head, g#batch#count), s#groups))
+        });
+        let before = groupedOrder(first);
+        let after = groupedOrder(swapped);
+        Assert.assertEq(expected = before :: before :: after :: after :: Nil, orders)
 
     /// 形・材質・絵の名前・間引きの混ざった入力で、本番の候補の並びは答え合わせの見本と同じ。
     @Test

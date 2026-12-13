@@ -3,27 +3,26 @@
 mod Render3d.ScenePlan.ShadowCasters {
     use Render3d.{ShadowCaster, ShadowLight}
     use Render3d.Batch.{SpanBatch}
-    use Render3d.ScenePlan.{Planner, Tables, PlaceWork, SpanLayout}
+    use Render3d.ScenePlan.{Planner, Tables, FrameBatches}
 
     /// 影の地図の光すべてで使う、影を落とす物の分け方（間引かずに 1 回分けた物）と間引きの材料（物の番号ごと）。
     /// fields = 物の中身・reached = 読む面のある点光源（slot）ごとの、境界球が灯りの届く球に掛かる物と、視錐台で間引かない物の番号（小さい順）・
     /// culled = 光ごとの間引きを書く 1 本（光の後に全部を真へ戻す）。
     pub type alias Shared = {
-        work = PlaceWork, layout = SpanLayout, fields = Array[Scene3d.InstanceFields, Static], reached = Map[Int32, Array[Int32, Static]], culled = Array[Bool, Static]
+        work = FrameBatches, fields = Array[Scene3d.InstanceFields, Static], reached = Map[Int32, Array[Int32, Static]], culled = Array[Bool, Static]
     }
 
     /// solid（影を落とす物）を 1 回分け、casters の読む面のある点光源ごとに届く球に掛かる物を選ぶ。
     pub def sharedOf(planner: Planner, tables: Tables, solid: List[Scene3d.Instance3d], casters: List[(ShadowLight, ShadowCaster)]): Shared \ IO =
         let g = Render3d.ScenePlan.grouping(planner, tables, _ -> false, _ -> false, false, Render3d.ProgramKey.defaultShaderVariant(), false);
-        let w = Render3d.ScenePlan.placeWorkOf(g, solid);
-        discard Render3d.ScenePlan.placeSome(w, Int32.maxValue());
-        let fields = Array.map(Static, Scene3d.instanceFieldsOf, w#placed);
+        let w = Render3d.ScenePlan.frameBatches(g, solid, true);
+        let fields = Array.map(Static, d -> d#fields, w#draws);
         // WhyNot: 読まない面だけの灯りの届く球を求めない — その面は物を選ばない（shadowPlansOf が Nil にする）。
         let lights = casters |> List.filter(found -> not Render3d.isUnreadFace(fst(found))) |> List.filterMap(found -> pointLightOf(fst(found)))
             |> List.distinctWith((a, b) -> a#slot == b#slot);
         // WhyNot: 点光源の無い場面で境界球を求めない — 太陽とスポットは届く球で外さず、物ごとに角 8 つを写すだけ損になる。
         let spheres = if (List.isEmpty(lights)) Array.empty(Static, 0) else boundingSpheresOf(fields);
-        { work = w, layout = Render3d.ScenePlan.layoutOf(w#split, w#levels, w#subs), fields = fields,
+        { work = w, fields = fields,
           reached = lights |> List.map(light -> (light#slot, reachedBy(light, spheres))) |> List.toMap, culled = Array.repeat(Static, Array.length(fields), true) }
 
     /// 光 light（視錐台 frustum）の影の地図の候補（分け方は sc のまま・間引く物だけが光ごと）。点光源は届く球に掛かる物だけを視錐台で見る。
@@ -32,7 +31,7 @@ mod Render3d.ScenePlan.ShadowCasters {
         let candidates = pointLightOf(light) |> Option.flatMap(p -> Map.get(p#slot, sc#reached));
         let n = Render3d.ScenePlan.candidateCountOf(candidates, Array.length(sc#fields));
         cullFrom(sc, frustum, candidates, 0, n);
-        let groups = Render3d.ScenePlan.emitSpans(planner, tables, w#draws, w#placements, sc#layout, Some(sc#culled), candidates);
+        let groups = Render3d.ScenePlan.emitSpans(planner, tables, w#draws, w#placements, w#layout, Some(sc#culled), candidates);
         restoreFrom(sc, candidates, 0, n);
         groups |> List.map(gr -> gr#batch)
 
