@@ -1,5 +1,6 @@
 // 同じ形をたくさん置く物（MultiMesh3d）の作り方・境界・材質・1 体ずつへの作り直しと、場面の描く物の数え方（Scene3d.instancesOf・hasDrawnInstance）。
 mod TestMultiMesh3d {
+    import java.lang.IllegalStateException
     import java.lang.Object
     import java.util.Objects
 
@@ -27,6 +28,30 @@ mod TestMultiMesh3d {
         Assert.assertTrue(Objects.equals(block(base, 4), block(updated, 4)));
         Assert.assertEq(expected = rows(crowd(1025)), rows(base));
         Assert.assertEq(expected = (rows(expectedMesh), boundsOf(expectedMesh)), (rows(updated), boundsOf(updated)))
+
+    /// ブロックを 3 等分した余りが 0・1・2 のときも、行列の順序と境界が逐次更新と一致する。
+    @Test
+    def testFullUpdatePreservesBlockOrderAndBounds(): Unit \ Assert =
+        foreach (n <- 8192 :: 8448 :: 8449 :: Nil) {
+            let base = MultiMesh3d.build(box(), n, _ -> worldAt(0));
+            let serial = base |> MultiMesh3d.withTransformsIn({ start = 1, end = n }, worldAt);
+            let full = base |> MultiMesh3d.withTransforms(worldAt);
+            let rows = (mm: MultiMesh3d.MultiMesh3d) -> MultiMesh3d.fieldsOf(mm)#transforms;
+            Assert.assertEq(expected = (rows(serial), boundsOf(serial)), (rows(full), boundsOf(full)))
+        }
+
+    /// 先頭の区間で失敗しても呼び出し元が元の例外を受け取る。
+    @Test
+    def testParallelBuildPropagatesFailure(): Unit \ {Assert, IO} =
+        let failure = new IllegalStateException("worldOf");
+        let world = i -> if (i == 0) unsafe IO { throw failure } else worldAt(i);
+        let caught = try { Ok(MultiMesh3d.build(box(), 8192, world)) } catch {
+            case e: IllegalStateException => Err(e)
+        };
+        Assert.assertTrue(match caught {
+            case Err(e) => Objects.equals(e, failure)
+            case Ok(_) => false
+        })
 
     /// 最後の 1 体を外へ動かし、元へ戻すと全体の境界も元へ戻る。
     @Test

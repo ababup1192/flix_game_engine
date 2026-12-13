@@ -6,6 +6,7 @@
 /// 向かない物（engine の docs/scene3d.md の「描く量」）: 1 体ずつ選ぶ・光らせる物・透けて重なる大きな板（不透明で描く）・骨で動く物（バインドポーズで描く）・
 /// マップ全体に散らばった 1 つ（区画ごとに分ける）・動かない物（staticGroup）。
 pub mod MultiMesh3d {
+    import java.lang.Throwable
 
     type alias Fields[t] = { mesh = Mesh3d.Mesh3d, transforms = t, colors = Option[Vector[Float64]],
                              material = Option[Scene3d.Material3d], blendRequested = Bool, bounds = Option[Mesh3d.Bounds],
@@ -56,8 +57,24 @@ pub mod MultiMesh3d {
     // WhyNot: 以前の境界に足すだけでは端の体が内側へ移動しても境界が縮まらない。
     def buildBlocks(mesh: Mesh3d.Mesh3d, count: Int32, worldOf: Int32 -> Mat4.Mat4): Vector[Block] =
         let size = 256;
-        Vector.range(0, (count + size - 1) / size) |> Vector.map(i ->
-            buildBlock(mesh, i * size, Int32.min(size, count - i * size), worldOf, None))
+        let n = (count + size - 1) / size;
+        let blockAt = i -> buildBlock(mesh, i * size, Int32.min(size, count - i * size), worldOf, None);
+        // WhyNot: 小さい群れまで分割すると並列化の費用が勝つ。大きい群れでも区間を増やすほど合計 CPU 時間が増える。
+        if (count < 8192) Vector.range(0, n) |> Vector.map(blockAt)
+        else {
+            // WhyNot: par の途中で例外が外へ出ると呼び手が結果を待ち続ける。純粋な計算で起きた例外だけを合流後に投げ直す。
+            let part = (start, end) -> try { Ok(Vector.range(start, end) |> Vector.map(blockAt)) } catch {
+                case e: Throwable => Err(e)
+            };
+            let unwrap = result -> match result {
+                case Ok(blocks) => blocks
+                case Err(e) => unsafe IO { throw e }
+            };
+            // WhyNot: Flix 0.80 の par は末尾の式をほかの結果を待った後で評価するため、そこに大きな区間を置くと直列になる。
+            let k = n / 3;
+            par (xs <- part(0, k); ys <- part(k, 2 * k); zs <- part(2 * k, 3 * k); rest <- part(3 * k, n))
+            yield Vector.append(Vector.append(unwrap(xs), unwrap(ys)), Vector.append(unwrap(zs), unwrap(rest)))
+        }
 
     def buildBlock(mesh: Mesh3d.Mesh3d, first: Int32, count: Int32, worldOf: Int32 -> Mat4.Mat4, patch: Option[(Vector[Float64], Int32, Int32)]): Block =
         region rc {
