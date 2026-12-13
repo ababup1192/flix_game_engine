@@ -84,13 +84,14 @@ pub mod MultiMesh3d {
                        max = Vec3.v3(Float64.max(hi#x, h#x), Float64.max(hi#y, h#y), Float64.max(hi#z, h#z)) })
         }, None, blocks)
 
+    // WhyNot: worldOf を putOne に渡すと、特殊化したループでも体ごとにクロージャを作る。
     def putFrom(a: Array[Float64, r], worldOf: Int32 -> Mat4.Mat4, first: Int32, i: Int32, n: Int32): Unit \ r =
-        if (i >= n) () else { putOne(a, worldOf, first, i); putFrom(a, worldOf, first, i + 1, n) }
+        if (i >= n) () else { putOne(a, worldOf(first + i), i); putFrom(a, worldOf, first, i + 1, n) }
 
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る putFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
-    def putOne(a: Array[Float64, r], worldOf: Int32 -> Mat4.Mat4, first: Int32, i: Int32): Unit \ r =
-        let m = Mat4.asRows(worldOf(first + i));
+    def putOne(a: Array[Float64, r], world: Mat4.Mat4, i: Int32): Unit \ r =
+        let m = Mat4.asRows(world);
         let o = i * 12;
         let put = (k: Int32) -> Array.put(Vector.get(k, m), o + k, a);
         put(0); put(1); put(2); put(3); put(4); put(5); put(6); put(7); put(8); put(9); put(10); put(11);
@@ -108,24 +109,28 @@ pub mod MultiMesh3d {
         if (n == 0 or Mesh3d.vertexCount(mesh) == 0) None
         else {
             let (c, radius) = centerAndRadiusOf(Mesh3d.bounds(mesh));
-            growFrom(acc, a, c, radius, 0, n);
+            // WhyNot: 中心はブロック内で共通。体ごとに 3 行ぶんのレコード参照を繰り返さない。
+            growFrom(acc, a, c#x, c#y, c#z, radius, 0, n);
             let at = (k: Int32) -> Array.get(k, acc);
             Some({ min = Vec3.v3(at(0), at(1), at(2)), max = Vec3.v3(at(3), at(4), at(5)) })
         }
 
-    def growFrom(acc: Array[Float64, r], a: Array[Float64, r], c: Vec3.Vec3, radius: Float64, i: Int32, n: Int32): Unit \ r =
-        if (i >= n) () else { growOne(acc, a, c, radius, i); growFrom(acc, a, c, radius, i + 1, n) }
+    def growFrom(acc: Array[Float64, r], a: Array[Float64, r], cx: Float64, cy: Float64, cz: Float64, radius: Float64, i: Int32, n: Int32): Unit \ r =
+        if (i >= n) () else {
+            growOne(acc, a, cx, cy, cz, radius, i);
+            growFrom(acc, a, cx, cy, cz, radius, i + 1, n)
+        }
 
     // WhyNot: 末尾を呼び出しで終えない — growFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
-    def growOne(acc: Array[Float64, r], a: Array[Float64, r], c: Vec3.Vec3, radius: Float64, i: Int32): Unit \ r =
+    def growOne(acc: Array[Float64, r], a: Array[Float64, r], cx: Float64, cy: Float64, cz: Float64, radius: Float64, i: Int32): Unit \ r =
         let o = i * 12;
         let m = (k: Int32) -> Array.get(o + k, a);
         let sq = (k: Int32) -> m(k) * m(k);
         let reach = radius * Num.sqrt(sq(0) + sq(1) + sq(2) + sq(4) + sq(5) + sq(6) + sq(8) + sq(9) + sq(10));
-        let x = m(0) * c#x + m(1) * c#y + m(2) * c#z + m(3);
-        let y = m(4) * c#x + m(5) * c#y + m(6) * c#z + m(7);
-        let z = m(8) * c#x + m(9) * c#y + m(10) * c#z + m(11);
+        let x = m(0) * cx + m(1) * cy + m(2) * cz + m(3);
+        let y = m(4) * cx + m(5) * cy + m(6) * cz + m(7);
+        let z = m(8) * cx + m(9) * cy + m(10) * cz + m(11);
         let low = (k: Int32, v: Float64) -> Array.put(Float64.min(Array.get(k, acc), v - reach), k, acc);
         let high = (k: Int32, v: Float64) -> Array.put(Float64.max(Array.get(k, acc), v + reach), k, acc);
         low(0, x); low(1, y); low(2, z); high(3, x); high(4, y); high(5, z);

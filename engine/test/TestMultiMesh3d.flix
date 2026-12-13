@@ -65,6 +65,16 @@ mod TestMultiMesh3d {
         let held = MultiMesh3d.fieldsOf(mm)#bounds |> Option.map(b -> List.forAll(inside(b), corners));
         Assert.assertEq(expected = Some(true), held)
 
+    /// 原点から離れた形を反転・拡縮しても、境界の中心は形の中心を変換した点になる。
+    @Test
+    def testBoundsWithOffsetCenter(): Unit \ Assert =
+        let points = Vec3.v3(2.0, 4.0, 10.0) :: Vec3.v3(4.0, 4.0, 10.0) :: Vec3.v3(4.0, 8.0, 14.0) :: Nil;
+        let mesh = Mesh3d.fromPolygons({ points = points, color = Color.rgb(1.0, 1.0, 1.0) } :: Nil);
+        let world = Mat4.trs(Vec3.v3(10.0, 20.0, 30.0), Vec3.v3(0.0, 0.0, 0.0), Vec3.v3(1.0, -2.0, 2.0));
+        // 中心 (3, 6, 12) は (13, 8, 54) に移り、半径は 3 × 3 = 9。
+        let mm = MultiMesh3d.build(mesh, 1, _ -> world);
+        Assert.assertEq(expected = Some((4.0, -1.0, 45.0, 22.0, 17.0, 63.0)), boundsOf(mm))
+
     /// 半透明の材質は、blend を落とした材質で持ち、頼まれた事を残す。不透明の材質はそのまま。
     @Test
     def testBlendIsDroppedOnceAndRemembered(): Unit \ Assert =
