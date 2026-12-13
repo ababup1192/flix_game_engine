@@ -1244,7 +1244,6 @@
    "RigidBody2d.withAngularVelocity",
    "RigidBody2d.withCollider",
    "SaveFormat.loadValue",
-   "Scene3d.StaticBatch.instanceOf",
    "Scene3d.withIrradiance",
    "SensorEvent2d.isRemoved",
    "SensorEvent2d.startedPair",

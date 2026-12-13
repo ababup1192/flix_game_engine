@@ -38,29 +38,15 @@ pub mod Scene3d.StaticBatch {
     /// その形を描けるのは頂点の tint を読む描き手だけ）・sharedShapes = 2 回以上使う小さな形も繋ぐ。
     pub type alias CombineMode = { vertexTints = Bool, sharedShapes = Bool }
 
-    /// 旗が全部偽の繋ぎ方（keysOf・planFromKeys・instanceOf・combineAll の繋ぎ方）。
-    def plainMode(): CombineMode = { vertexTints = false, sharedShapes = false }
-
-    /// i の鍵（形の中身の鍵を初めて読む形は、ここで頂点を舐める。描き手は 1 つずつ前もって取る）。
-    def keysOf(i: Scene3d.Instance3d): ItemKeys = keysWith(plainMode(), i)
-
     /// mode で繋ぐ時の i の鍵。planFromKeysWith に同じ mode を渡す。
     pub def keysWith(mode: CombineMode, i: Scene3d.Instance3d): ItemKeys =
         { shape = Mesh3d.contentHash(Scene3d.instanceFieldsOf(i)#mesh), unit = if (isCombinable(i)) Some(unitKeyOf(mode, i)) else None }
 
-    /// 入力順の items をつなぐ計画。鍵は内部で求める。
-    pub def planOf(items: List[Scene3d.Instance3d]): Vector[PlanEntry] =
-        let all = List.toVector(items);
-        planFromKeys(Vector.map(keysOf, all), all)
-
-    /// items をつなぐ計画。keys = items と同じ並びの keysOf の鍵。1 回しか使わない形でつないでよい物を、
+    /// items と同じ順序で keysWith から求めた鍵を使う。1 回しか使わない形でつないでよい物を、
     /// つなぐ単位ごとに Combine へまとめ（頂点の数の上限で分ける）、頭の物の場所に置く。ほかの物と、単位に 1 つしか無い物は Single で元の場所に置く。
     /// 形の鍵が同じでも頂点が違う物は別の形として数え、単位の鍵が同じでも材質の木が違う物は別の単位にする（checkedKeysOf）。
     // WhyNot: 形の鍵（Mesh3d.contentHash）と単位の鍵（unitKeyOf）だけで同じと見なさない — どちらも 64 bit のハッシュを含み、違う中身が同じ鍵になりうる。
     //   つないだ形は頭の物の材質で描くので、単位を取り違えると別の色で描く。
-    def planFromKeys(keys: Vector[ItemKeys], items: Vector[Scene3d.Instance3d]): Vector[PlanEntry] = planFromKeysWith(plainMode(), keys, items)
-
-    /// 計算済みの鍵を使う計画。keys は同じ mode で keysWith から求める。
     pub def planFromKeysWith(mode: CombineMode, keys: Vector[ItemKeys], items: Vector[Scene3d.Instance3d]): Vector[PlanEntry] = region rc {
         let fields = Vector.map(Scene3d.instanceFieldsOf, items);
         let shapes = checkedKeysOf(Mesh3d.isSameContent, Vector.zipWith((k, f) -> (Some(k#shape), f#mesh), keys, fields));
@@ -151,19 +137,13 @@ pub mod Scene3d.StaticBatch {
         case _        => PlanEntry.Combine(members)
     }
 
-    /// 計画の 1 つの描く物（Combine はここでつなぐ）。
-    pub def instanceOf(e: PlanEntry): Scene3d.Instance3d = instanceWith(plainMode(), e)
-
-    /// mode で繋ぐ時の計画の 1 つの描く物（instanceOf の旗を受ける形）。
+    /// 計画の 1 エントリを描画用のインスタンスにする。
     pub def instanceWith(mode: CombineMode, e: PlanEntry): Scene3d.Instance3d = match e {
         case PlanEntry.Single(i)     => i
         case PlanEntry.Combine(list) => combineWith(mode, list)
     }
 
-    /// items をつないだ物（planOf の並びのまま instanceOf を当てる。1 回で全部作る形）。
-    pub def combineAll(items: List[Scene3d.Instance3d]): List[Scene3d.Instance3d] = combineAllWith(plainMode(), items)
-
-    /// mode で items をつないだ物（combineAll の旗を受ける形）。
+    /// mode に従って一度に計画と結合を行う。
     pub def combineAllWith(mode: CombineMode, items: List[Scene3d.Instance3d]): List[Scene3d.Instance3d] =
         let all = List.toVector(items);
         planFromKeysWith(mode, Vector.map(keysWith(mode), all), all) |> Vector.map(instanceWith(mode)) |> Vector.toList
@@ -190,11 +170,9 @@ pub mod Scene3d.StaticBatch {
     /// 材質の無い物は tint を頂点の色へ掛けておき（線形の量で掛けて sRGB の値へ戻す）、置いた物の tint は白。材質のある物は頂点の色のまま、頭の物の材質と tint を付ける。
     /// uv は材質のある物で、全部の物にある時だけ付ける。ベイクした影の 2 本目の uv（絵の中の位置で world に依らない）は、全部の物が同じ鍵を持つ時だけ写して目印も付ける。
     /// 中身の鍵は元の形の鍵と world（材質の無い物は tint も）から作る。
-    pub def combine(group: List[Scene3d.Instance3d]): Scene3d.Instance3d = combineWith(plainMode(), group)
-
-    /// mode で group をつないだ物（combine の旗を受ける形）。mode の vertexTints が真で、材質のある物の tint が単位の中で違う時は、
+    /// vertexTints が真で、材質のある物の tint が単位の中で違う時は、
     /// 物ごとの線形の tint（linearTintOf）を頂点に持たせ（Mesh3d.Internal.withVertexTintsOrBug）、置いた物の tint を白にする。中身の鍵には tint も入れる。
-    /// tint が全部同じなら combine と同じ形（頂点の tint は無く、頭の物の tint を置いた物に付ける）。
+    /// tint が全部同じなら 頂点の tint を追加しない。
     pub def combineWith(mode: CombineMode, group: List[Scene3d.Instance3d]): Scene3d.Instance3d =
         let fs = List.map(Scene3d.instanceFieldsOf, group);
         let head = List.head(fs);

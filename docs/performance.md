@@ -643,7 +643,7 @@ GL と WebGPU では、まず `instances` に並べるだけでよい。メッ�
 
 - 色と影で別々に、16〜16,384 個のうち対象になる最大のシーンを 1 つずつ保持する。骨の姿勢または lightmap 付きの物を含む場合、深度出力、先読み、`OneByOne` は通常の処理を使う。
 - 色はメッシュと材質の参照、シェーダーの種類、反射設定、coverage が一致する場合に使う。影は影を落とす物を選び直した後のメッシュの並びで判定する。位置や色が変わっても、並びが合えばバッチを分け直さずに済む。
-- `Scene3d.withParams` で材質を更新すると色のバッチは再判定する。同じシェーダーの式は再利用できる。静止した物の GPU バッファまで維持したい場合は下の表の `staticGroup` を使う。
+- `Scene3d.withParams` で材質を更新すると色のバッチは再判定する。同じシェーダーの式は再利用できる。固定物の材質を変えずに同じ順序で置けば、下の表の自動バッチで GPU バッファも再利用できる。
 
 GL の backend（WebGL2 と PC の GL）は、場面の値（View・Proj・光・影・時刻・DepthOut・DepthRange）を pass 1 つの中でプログラムごとに 1 回だけ置く（持ち越した集まりがいくつあっても置き直さない・`Render3d.GlRows.PassPrograms`）。行ごとの uniform（Cutout・params・絵・InstanceBase）は毎回置く。
 材質の絵は場面 1 つの中で名前と使い方ごとに 1 回だけ引き（上げる時に引いた物を貼る時に読む・`Render3d.Material.HeldTextures`）、置き場に作ってある形は表の控えだけで引く。
@@ -661,8 +661,8 @@ GL の backend（WebGL2 と PC の GL）は、場面の値（View・Proj・光�
 | 毎コマ回さなくてよい仕事を毎コマ回している（地図の塗り直し・遠い物の見直し） | `Clock.tick(acc, dt, interval)` の `fired` の時だけ回す（前に回した時刻を持つ形でも同じ） | 間引きの口は足していない。使う側が 1 本で、系の単位で飛ばすと飛ばしたコマの `justPressed` が消える |
 | 内側のループで List を引く・レコードの欄を読む | ループの前に `Vector` へ 1 回写す | レコードの欄は読むたびに名前で探す |
 | 規則と描くのが直列で 60 fps を割る | `App.withPipelinedRendering` | §11 の「規則と描くのを重ねる」 |
-| 3D で動かない物（建物・木・家具）が数千〜1 万個あって毎コマ重い | 読み込みで 1 回 `Scene3d.staticGroup` を作って Resources に持ち、毎コマ `groups` に載せる | 毎コマ `staticGroup` を呼ばない。動かす物・色を変える物は `withoutItems` で外して `instances` へ。スマホのブラウザで 12,000 個が 1.6 fps → 60 fps（[scene3d.md](scene3d.md) の「動かない物をまとめる」） |
-| 3D で同じ形の動く物（群れ・弾・草）が 2,000 体以上あって毎コマ重い | `MultiMesh3d.build(形, n, i -> 行列)` で 1 つにして場面の `multiMeshes` に載せる | 1 体ずつ選ぶ・光らせる物は instances のまま。散らばる物は区画ごとに分ける（点光源の影があるなら必ず・下の「点光源の影と群れの区画分け」）。ブラウザで 1 万個が 1 コマ 20 ms → 5 ms（[scene3d.md](scene3d.md) の「物の置き方を選ぶ」） |
+| 3D の固定物（建物・木・家具）が数千〜1 万個あって毎コマ重い | 読み込みで作った背景を同じ順序で `instances` へ。種類と位置の表なら読み込みで `Scene3d.placeMany` を 1 回呼び、View では返った関数を適用 | [自動バッチの条件](scene3d.md#物の置き方を選ぶinstances--staticgroup--multimesh3d)を確認。区画ごとに表示を切り替える場合や ID で除外する場合は `Scene3d.staticGroup` を一度作り、`groups` へ |
+| 3D で同じ形の物が大量に動く（目安 2,000 体） | 初期値と時刻で動く装飾は `MultiMesh3d.animated`、物理などで行列を持つ場合は `MultiMesh3d.build` と `withTransforms` で `multiMeshes` へ | 1 体ずつ選ぶ・光らせる物は instances のまま。散らばる物は区画ごとに分ける（点光源の影があるなら必ず・下の「点光源の影と群れの区画分け」）。ブラウザで 1 万個が 1 コマ 20 ms → 5 ms（[scene3d.md](scene3d.md) の「物の置き方を選ぶ」） |
 | 2D で同じ絵（群れ・弾・花びら）が 2,000 個以上あって毎コマ動く | `MultiMesh2d.build(絵, sourceRect, xs, ys)`（`withRotations`・`withScales`・`withColors`）を `Render.multiMesh2d(mm, z)` で 1 個の item として置く | 1 匹ずつ選ぶ・当たりに使う・人と足元順で入り組む物は `Sprite` のまま。位置は群れが持つ `Vector` を写さずに渡す。当たりは持たない（`SpatialGrid`）。選び方は下の「2D で同じ絵が多い時の置き方」 |
 | 2D の動かない絵（影・壁・地形の多角形）の一部だけが変わるたびにコマが止まる（置き物を壊す・掘る） | `App.withStaticLayers(w -> 区画ごとの { id, key, items = () -> .. })` | 下の「静的層を区画に分ける」。地図全体を 1 つの `withStaticLayer` に入れて key を変えると、多角形を全部 GPU へ上げ直す（約 8,000 個で 1 コマ 43 ms） |
 | 3D のビルボード（木・人・草）が多くて draw call が数百 | 同じ絵の板を続けて `billboards` に並べる（描き手が 1 回の instanced draw にまとめる） | 来た順は描き手が崩さない（重なりの前後が来た順で決まるため）。効き目は `drawCalls` の `billboard`（[scene3d.md](scene3d.md) の「ビルボードの draw の数」） |
@@ -699,12 +699,12 @@ GL の backend（WebGL2 と PC の GL）は、場面の値（View・Proj・光�
 
 | やりたいこと | 速い手法 | 遅い手法 | 理由 | 止める・知らせる名前 |
 |---|---|---|---|---|
-| 動かない物を数百〜数千個並べる（飾り・木・建物） | 読み込みで 1 回 `Scene3d.staticGroup` を作って Resources に持ち、毎コマ `groups` に載せる | View の中で毎コマ `staticGroup` を呼ぶ・`instances` に全部並べる | 作るたびに中身のハッシュを数え、描く側も集まりを作り直す | `@static-group-rebuild-hint`（集まりを同じ items のまま作り直すと知らせる） |
+| 動かない物を数百〜数千個並べる（飾り・木・建物） | 読み込みで作った背景のリストを `instances` に渡す。区画や ID で管理する場合は `Scene3d.staticGroup` を一度作って `groups` へ | View で毎コマ `staticGroup` や `placeMany` を作る | 通常の配置でも固定物を自動でまとめる。毎コマ作り直すと配置の計算を繰り返す | `bin/fge view-perf`（`staticGroup` はエラー、`placeMany` は警告） |
 | 集まりの色を変える | `Scene3d.withGroupTint`（毎コマ変えてよい） | 色ごとに `staticGroup` を作り直す | 色だけ替わったコマは 1 体ごとの色の列だけ上げ直す | `@static-group-rebuild-hint` |
 | 物を透かす（前に来た葉・壁） | `Scene3d.withDitherOpacity` | 材質を半透明に替える（`withAlphaBlend` を毎コマ） | 材質の鍵が変わって batch が分かれ、重なりの前後も崩れる | `@material-rebuild-hint` |
 | 1 体ごとに色を替える | `Scene3d.withTint` | 色の違う材質を毎コマ作る | 1 体ごとの値なので材質も batch も変わらない | `@material-rebuild-hint` |
 | 初期値と時刻で動く 3D の粒・群れ | 読み込み時に [MultiMesh3d.animated](scene3d.md) で動きを作り、View では時刻や操作だけ渡す | 毎コマ CPU で全員の行列を更新する | 固定の式は再利用し、動く式は GPU を優先する。風・波と併用する場合や入力数の上限を超える場合は CPU で計算する | `MultiMesh3d.animated` が CPU で動く理由を描画時に一度知らせる |
-| 同じ形の動く粒・群れ・弾・草が 2,000 体以上 | `MultiMesh3d.build` を場面の `multiMeshes` に載せる | `instances` に 1 体ずつ | 1 回の instanced draw になる | — |
+| 同じ形の群れの行列を物理などで更新する | `MultiMesh3d.build` で作り `withTransforms` で更新。連続した一部だけなら `withTransformsIn` | 行列だけの変更で色や材質まで作り直す | 更新範囲外のブロックは再利用できる | — |
 | 後から届く素材（段の glb・絵）を遊びを止めずに解く | `App.withDecodeBudget` で `LoadProgress.DecodeBudget` の `Idle(ms)`（タップ待ち・タイトル）か `Covered(ms)`（暗転中）を返し、解きを 1 コマに収める | 届いたコマにまとめて解く・解く間ずっと止める | 1 コマに解く量を決めるので止まりが 1 回の ms の上限に収まる | — |
 | 法線マップを流す（水・溶岩・川・同じ絵の細かい凹凸） | 読み込みで 1 回 `Scene3d.withNormalLayers(絵, a, Some(b))` の材質を作って Resources に持ち、場面の `time` を進める | 毎コマ `Texture3d.from*` で法線マップの絵を作り直して流す | 絵の作り直しは毎コマ CPU と GPU への上げ直し。流れは場面の時刻だけで進み、CPU の仕事は増えない | `bin/fge view-perf`（`Texture3d.from*`） |
 | 奥の景色を読む（ガラスの屈折・水の底の透け・柔らかい粒子） | 材質の `Field.SceneColor`・`Field.SceneDepthDifference`（不透明の写しを読む） | 自分で別の描き先に場面をもう 1 回描いて貼る | 写しは不透明の後に全画面の pass 1 回（色と奥行きを RGBA16F の 1 枚へ詰める。MSAA の描き先は標本をまとめる分が足される）で、写しを読む材質が視錐台の中にあるコマだけ。CPU の描き手は 1 段目の色と奥行きを配列から詰める 1 回の走査 | — |

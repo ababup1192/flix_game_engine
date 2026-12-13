@@ -27,6 +27,7 @@ type Entry struct {
 type Section struct {
 	Mod, File string
 	Digest    string   // digest 自体の engine の根からの相対パス
+	Line      int      // digest での節の見出しの行（1 から）。各 Entry.Line はこの行を 1 とする。
 	Lines     []string // 見出しを除いた節の行（末尾の空行は落とす）
 	Entries   []Entry
 }
@@ -102,7 +103,7 @@ func sectionsOf(digest string, lines []string) []Section {
 		for len(body) > 0 && strings.TrimSpace(body[len(body)-1]) == "" {
 			body = body[:len(body)-1]
 		}
-		out = append(out, Section{Mod: mod, File: file, Digest: digest, Lines: body, Entries: Entries(lines[start:end])})
+		out = append(out, Section{Mod: mod, File: file, Digest: digest, Line: start + 1, Lines: body, Entries: Entries(lines[start:end])})
 	}
 	for i, l := range lines {
 		if strings.HasPrefix(l, "## ") {

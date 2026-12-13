@@ -9,7 +9,7 @@ pub mod Render3d.ScenePlan.StaticPlacement {
     type alias Items = List[Scene3d.Instance3d]
     type alias Runs = List[(Int32, Int32)]
     type alias Span = { start = Int32, count = Int32, source = Items, more = Runs }
-    type alias Batch = { span = Span, rest = Items, groups = List[Scene3d.StaticGroup], boxes = List[Mesh3d.Bounds], touched = Ref[List[Vector[Array[Int64, Static]]],Static], used = Int64 }
+    type alias Batch = { span = Span, rest = Items, groups = List[Scene3d.StaticGroup], names = Set[String], boxes = List[Mesh3d.Bounds], touched = Ref[List[Vector[Array[Int64, Static]]],Static], used = Int64 }
     type alias State = { last = Int64, previous = Items, candidate = Option[Span], batches = List[Batch], serial = Int64 }
     pub type alias Cache = Ref[State, Static]
 
@@ -161,7 +161,8 @@ pub mod Render3d.ScenePlan.StaticPlacement {
         let parts = cells(located,2);
         let groups = parts |> List.mapWithIndex((n,p) ->
             Scene3d.staticGroup("fge.auto.${serial}.${n}", List.mapWithIndex((i,x) -> (Int32.toString(i),x),fst(p))));
-        { span = s, rest = selectSlots(s#source, s#count, s#more, false, Nil), groups = groups, boxes = List.map(snd,parts), touched = Ref.fresh(Static,Nil), used = gen }
+        let names = groups |> List.map(g -> Scene3d.staticGroupFieldsOf(g)#name) |> List.toSet;
+        { span = s, rest = selectSlots(s#source, s#count, s#more, false, Nil), groups = groups, names = names, boxes = List.map(snd,parts), touched = Ref.fresh(Static,Nil), used = gen }
 
     // A depth pass in the same frame is not additional evidence of stability.
     def observe(cache: Cache, gen: Int64, items: Items): Option[Batch] \ IO =
@@ -196,11 +197,14 @@ pub mod Render3d.ScenePlan.StaticPlacement {
         let scene = cmd#scene;
         let items = scene#instances;
         let st = Ref.get(cache);
-        if (not List.isEmpty(scene#groups) or List.isEmpty(List.drop(63,items)) or st#serial < 0i64) {
+        if (List.isEmpty(List.drop(63,items)) or st#serial < 0i64) {
             if (gen - st#last > 128i64 and (not List.isEmpty(st#previous) or not List.isEmpty(st#batches)))
                 Ref.put({ previous = Nil, batches = Nil, candidate = None | st },cache) else ();
             cmd
         } else match observe(cache,gen,items) |> Option.filter(b -> {
+            // WhyNot: 同名のグループは構築中のキャッシュを共有するので、準備を始める前に通常描画へ戻す。
+            not List.exists(g -> Set.memberOf(Scene3d.staticGroupFieldsOf(g)#name, b#names), scene#groups)
+        }) |> Option.filter(b -> {
             let cellsReady = List.filterMap(ready(scene),b#groups);
             Ref.put(cellsReady,b#touched);
             List.length(cellsReady) == List.length(b#groups)
@@ -210,7 +214,9 @@ pub mod Render3d.ScenePlan.StaticPlacement {
                 let tail = List.drop(s#start,items);
                 let rest = if (same(tail,s#source)) b#rest else selectSlots(tail, s#count, s#more, false, Nil);
                 let loose = List.append(List.take(s#start,items),rest);
-                { scene = { instances = loose, groups = b#groups | scene } | cmd }
+                // WhyNot: GL と WebGPU は既存のグループを通常の不透明な面より先に描く。同じ深度での順序を逆転させない。
+                let groups = List.append(scene#groups, b#groups);
+                { scene = { instances = loose, groups = groups | scene } | cmd }
             case _ => cmd
         }
 
@@ -218,12 +224,28 @@ pub mod Render3d.ScenePlan.StaticPlacement {
     // after shadow planning and encoding, retaining all cached shadow rows.
     pub def visible(cache: Cache, scene: Scene3d.Scene3dCmd, carried: List[a]): List[a] \ IO =
         if (List.isEmpty(carried)) carried else
-        match List.find(b -> same(b#groups,scene#groups),Ref.get(cache)#batches) {
+        let batches = Ref.get(cache)#batches;
+        if (List.isEmpty(batches)) carried else
+        let n = List.length(scene#groups);
+        match List.find(b -> {
+            let offset = n - List.length(b#boxes);
+            offset >= 0 and same(b#groups, List.drop(offset, scene#groups))
+        }, batches) {
             case None => carried
             case Some(b) =>
                 let f = Scene3d.frustumOf(scene);
                 let id = Mat4.identity();
-                List.zip(b#boxes,carried) |> List.filterMap(match (box,c) ->
-                    if (Frustum.intersectsBox(f,box#min,box#max,id)) Some(c) else None)
+                let offset = n - List.length(b#boxes);
+                let cells = List.drop(offset, carried);
+                let lit = visibleCells(b#boxes, cells, box -> Frustum.intersectsBox(f,box#min,box#max,id));
+                if (offset == 0) lit else List.append(List.take(offset, carried), lit)
+        }
+
+    def visibleCells(boxes: List[Mesh3d.Bounds], carried: List[a], inside: Mesh3d.Bounds -> Bool): List[a] =
+        match (boxes, carried) {
+            case (box :: bs, c :: cs) =>
+                let rest = visibleCells(bs, cs, inside);
+                if (inside(box)) c :: rest else rest
+            case _ => carried
         }
 }

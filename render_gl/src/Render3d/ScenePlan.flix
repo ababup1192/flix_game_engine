@@ -106,8 +106,8 @@ mod Render3d.ScenePlan {
         let streak = if (crowded) Ref.get(planner#crowdedScenesRef) + 1 else 0;
         Ref.put(streak, planner#crowdedScenesRef);
         if (streak >= staticHintScenes())
-            warnOnce(planner, "@static-group-hint", "scene3d: 置いた物が ${placed} 個あり staticGroup の無い場面が続いている — 動かない物は Scene3d.staticGroup にまとめると"
-                + "計画と 1 体ごとの値を持ち越して CPU が減る。同じ形で毎コマ動く物は MultiMesh3d.build で 1 つにする（engine の docs/scene3d.md の「描く量」の質問の木）")
+            warnOnce(planner, "@static-group-hint", "scene3d: 置いた物が ${placed} 個あり自動バッチが成立していない。固定物は instances の順序と材質を確認。種類と位置の表から配置するなら読み込み時に Scene3d.placeMany を使う。"
+                + "同じ形で動く群れは MultiMesh3d.animated または MultiMesh3d.build を検討（docs/scene3d.md）")
         else ()
 
     /// instances の中の同じ形と材質の物（1 つの候補にまとまった物）が sameShapeHintCount() 体以上ある場面が staticHintScenes() 回続いたら、1 回だけ知らせる
@@ -119,8 +119,8 @@ mod Render3d.ScenePlan {
         let streak = if (crowded) Ref.get(planner#sameShapeScenesRef) + 1 else 0;
         Ref.put(streak, planner#sameShapeScenesRef);
         if (streak >= staticHintScenes())
-            warnOnce(planner, "@same-shape-hint", "scene3d: 同じ形と材質の物が ${largest} 体 instances にある — 毎コマ動くなら MultiMesh3d.build で 1 つにする（1 体ずつの計画と詰めが消える）。"
-                + "動かないなら Scene3d.staticGroup にまとめる（engine の docs/scene3d.md の「描く量」の質問の木）")
+            warnOnce(planner, "@same-shape-hint", "scene3d: 同じ形と材質の物が ${largest} 体 instances にある。固定物は順序と自動バッチの条件を確認。"
+                + "影なしで時刻や初期値から動かすなら MultiMesh3d.animated、行列を個別に更新するなら MultiMesh3d.build を検討（docs/scene3d.md）")
         else ()
 
     /// noteSameShapeHint が多いと見る同じ形の物の数（docs/scene3d.md の目安と同じ数。ブラウザで MultiMesh3d が 1 コマ 1 ms 以上縮める境目）。
@@ -136,9 +136,8 @@ mod Render3d.ScenePlan {
         let streak = if (split) Ref.get(planner#shapeSplitScenesRef) + 1 else 0;
         Ref.put(streak, planner#shapeSplitScenesRef);
         if (streak >= staticHintScenes())
-            warnOnce(planner, "@draw-call-hint", "scene3d: 場面の draw call が ${drawCalls} あり、うち ${meshBreaks} は形が違うので分かれた — 動かない物は Scene3d.staticGroup に入れると"
-                + "1 回しか使わない形を engine が 1 つの形につなぐ（GL・WebGL2 は tint の違いを越えて繋ぐ。WebGPU では集まりの中の絵つきの小物の tint（色合い）を数種にそろえるとまとまる）"
-                + "（engine の docs/scene3d.md の「動かない物をまとめる（staticGroup）」）")
+            warnOnce(planner, "@draw-call-hint", "scene3d: 場面の draw call が ${drawCalls} あり、うち ${meshBreaks} は形の違いで分かれた。固定物は自動バッチの条件と材質の違いを確認。"
+                + "種類と位置の表なら Scene3d.placeMany、区画単位で切り替えるなら Scene3d.staticGroup を読み込み時に作る（docs/scene3d.md）")
         else ()
 
     /// noteDrawCallHint が多いと見る draw call の数。

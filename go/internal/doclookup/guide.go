@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -107,6 +108,15 @@ func containsKind(ks []Kind, k Kind) bool {
 	return false
 }
 
+func (opt GuideOptions) visibleHits(hits []Hit) []Hit {
+	if opt.All {
+		return hits
+	}
+	return slices.DeleteFunc(hits, func(h Hit) bool {
+		return h.Item.Kind == KindAPI && renderingAPI(h.Item.Mod, h.Item.Name)
+	})
+}
+
 // Guide は engine の早見表・モジュール・API・文書・スキルを引く。
 // q が節の id か見出しならその節を丸ごと、それ以外は全部から当たりの強い順に出す。
 func Guide(out io.Writer, engine, q string, opt GuideOptions) int {
@@ -132,7 +142,7 @@ func Guide(out io.Writer, engine, q string, opt GuideOptions) int {
 	if handled {
 		return 0
 	}
-	hits := s.search(q, opt.Kinds)
+	hits := opt.visibleHits(s.search(q, opt.Kinds))
 	if len(hits) == 0 {
 		fmt.Fprintln(out, format(*m.None, map[string]string{"q": q, "items": strconv.Itoa(s.index.Len())}))
 		fmt.Fprintln(out, *m.SeeAlso)

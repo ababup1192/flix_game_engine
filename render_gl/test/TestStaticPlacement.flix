@@ -22,6 +22,48 @@ mod Render3d.TestStaticPlacement {
     def count(scene: Scene3d.Scene3dCmd): Int32 =
         List.foldLeft((n, g) -> n + List.length(Scene3d.staticGroupFieldsOf(g)#items), 0, scene#groups)
 
+    def prepareGroups(cache: StaticPlacement.Cache, frame: Int64, items: List[Scene3d.Instance3d], groups: List[Scene3d.StaticGroup], ready: Bool): Scene3d.Scene3dCmd \ IO =
+        let cmd = { at = Vec2.zero(), clip = None, scene = { groups = groups | sceneOf(items) } };
+        StaticPlacement.prepare(cache, frame, (_, _) -> checked_ecast(if (ready) Some(Vector.empty()) else None), cmd)#scene
+
+    def group(name: String): Scene3d.StaticGroup =
+        Scene3d.staticGroup(name, ("one", tile(0.0)) :: Nil)
+
+    @Test
+    def testVisibleKeepsManualGroupsBeforeOffscreenCells(): Unit \ {Assert, IO} =
+        let cache = StaticPlacement.fresh();
+        let items = List.repeat(64, tile(1000.0));
+        let groups = group("a") :: group("b") :: Nil;
+        discard prepareGroups(cache, 1i64, items, groups, true);
+        discard prepareGroups(cache, 2i64, items, groups, true);
+        let scene = prepareGroups(cache, 3i64, items, groups, true);
+        let names = scene#groups |> List.map(g -> Scene3d.staticGroupFieldsOf(g)#name);
+        let lit = StaticPlacement.visible(cache, scene, names);
+        Assert.assertEq(expected = (0, 66, "a" :: "b" :: Nil, "a" :: "b" :: Nil),
+            (List.length(scene#instances), count(scene), List.take(2,names), lit))
+
+    @Test
+    def testChangingManualGroupsDoesNotInvalidateStaticItems(): Unit \ {Assert, IO} =
+        let cache = StaticPlacement.fresh();
+        let items = row(64);
+        discard prepareGroups(cache, 1i64, items, group("a") :: Nil, true);
+        discard prepareGroups(cache, 2i64, items, Nil, true);
+        let waiting = prepareGroups(cache, 3i64, items, group("b") :: Nil, false);
+        let ready = prepareGroups(cache, 4i64, items, group("c") :: Nil, true);
+        let names = ready#groups |> List.map(g -> Scene3d.staticGroupFieldsOf(g)#name);
+        let lit = StaticPlacement.visible(cache, ready, names);
+        Assert.assertEq(expected = (64, 1, 65, 2, Some("c")),
+            (List.length(waiting#instances), count(waiting), count(ready), List.length(lit), List.head(lit)))
+
+    @Test
+    def testManualNameCollisionLeavesItemsInPlace(): Unit \ {Assert, IO} =
+        let cache = StaticPlacement.fresh();
+        let items = row(64);
+        discard placed(cache, 1i64, items);
+        discard placed(cache, 2i64, items);
+        let scene = prepareGroups(cache, 3i64, items, group("fge.auto.0.0") :: Nil, true);
+        Assert.assertEq(expected = (64, 1), (List.length(scene#instances), count(scene)))
+
     @Test
     def testRebuiltInterleavedInstancesKeepCurrentActors(): Unit \ {Assert, IO} =
         let cache = StaticPlacement.fresh();

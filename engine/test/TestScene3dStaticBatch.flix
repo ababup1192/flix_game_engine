@@ -31,28 +31,28 @@ mod TestScene3dStaticBatch {
 
     @Test
     def testOnceUsedPlainShapesBecomeOneCombine(): Unit \ Assert =
-        Assert.assertEq(expected = "c3" :: Nil, shapeOf(Scene3d.StaticBatch.planOf(plainAt(1.0) :: plainAt(2.0) :: plainAt(3.0) :: Nil)))
+        Assert.assertEq(expected = "c3" :: Nil, shapeOf(planOf(plainAt(1.0) :: plainAt(2.0) :: plainAt(3.0) :: Nil)))
 
     @Test
     def testShapeUsedTwiceStaysSingle(): Unit \ Assert =
         let twice = plainAt(1.0);
         let again = Scene3d.meshInstance(Scene3d.instanceFieldsOf(twice)#mesh, Mat4.translate(Vec3.v3(9.0, 0.0, 0.0)));
-        Assert.assertEq(expected = "1" :: "c2" :: "1" :: Nil, shapeOf(Scene3d.StaticBatch.planOf(twice :: plainAt(2.0) :: again :: plainAt(3.0) :: Nil)))
+        Assert.assertEq(expected = "1" :: "c2" :: "1" :: Nil, shapeOf(planOf(twice :: plainAt(2.0) :: again :: plainAt(3.0) :: Nil)))
 
     @Test
     def testSameContentInAnotherValueCountsAsUsedTwice(): Unit \ Assert =
-        Assert.assertEq(expected = "1" :: "1" :: Nil, shapeOf(Scene3d.StaticBatch.planOf(plainAt(1.0) :: triAt(1.0, 5.0, white()) :: Nil)))
+        Assert.assertEq(expected = "1" :: "1" :: Nil, shapeOf(planOf(plainAt(1.0) :: triAt(1.0, 5.0, white()) :: Nil)))
 
     @Test
     def testTexturedShapesWithDifferentTintsAreSeparateUnits(): Unit \ Assert =
         let red = Color.rgb(1.0, 0.5, 0.5);
         let items = texturedAt(1.0, red) :: texturedAt(2.0, white()) :: texturedAt(3.0, red) :: Nil;
-        Assert.assertEq(expected = "c2" :: "1" :: Nil, shapeOf(Scene3d.StaticBatch.planOf(items)))
+        Assert.assertEq(expected = "c2" :: "1" :: Nil, shapeOf(planOf(items)))
 
     @Test
     def testPlainAndTexturedAreSeparateUnits(): Unit \ Assert =
         let items = plainAt(1.0) :: texturedAt(2.0, white()) :: plainAt(3.0) :: texturedAt(4.0, white()) :: Nil;
-        Assert.assertEq(expected = "c2" :: "c2" :: Nil, shapeOf(Scene3d.StaticBatch.planOf(items)))
+        Assert.assertEq(expected = "c2" :: "c2" :: Nil, shapeOf(planOf(items)))
 
     @Test
     def testNormalMappedMaterialIsNotCombinable(): Unit \ Assert =
@@ -70,50 +70,50 @@ mod TestScene3dStaticBatch {
     @Test
     def testPlainShapesWithAndWithoutUvsShareOneUnit(): Unit \ Assert =
         let withUv = Scene3d.meshInstance(Mesh3d.withBoxUvs(1.0, Scene3d.instanceFieldsOf(plainAt(1.0))#mesh), Mat4.identity());
-        Assert.assertEq(expected = "c2" :: Nil, shapeOf(Scene3d.StaticBatch.planOf(withUv :: plainAt(2.0) :: Nil)))
+        Assert.assertEq(expected = "c2" :: Nil, shapeOf(planOf(withUv :: plainAt(2.0) :: Nil)))
 
     @Test
     def testPlainCombinedDropsUvs(): Unit \ Assert =
         let withUv = (side: Float64) -> Scene3d.meshInstance(Mesh3d.withBoxUvs(1.0, Scene3d.instanceFieldsOf(plainAt(side))#mesh), Mat4.identity());
-        Assert.assertTrue(Option.isEmpty(Mesh3d.uvs(Scene3d.instanceFieldsOf(Scene3d.StaticBatch.combine(withUv(1.0) :: withUv(2.0) :: Nil))#mesh)))
+        Assert.assertTrue(Option.isEmpty(Mesh3d.uvs(Scene3d.instanceFieldsOf(Scene3d.StaticBatch.combineWith(plainMode(), withUv(1.0) :: withUv(2.0) :: Nil))#mesh)))
 
     @Test
     def testTexturedShapesWithAndWithoutUvsAreSeparateUnits(): Unit \ Assert =
         let noUv = plainAt(1.0) |> Scene3d.withMaterial(textured());
         let items = noUv :: texturedAt(2.0, white()) :: (plainAt(3.0) |> Scene3d.withMaterial(textured())) :: texturedAt(4.0, white()) :: Nil;
-        Assert.assertEq(expected = "c2" :: "c2" :: Nil, shapeOf(Scene3d.StaticBatch.planOf(items)))
+        Assert.assertEq(expected = "c2" :: "c2" :: Nil, shapeOf(planOf(items)))
 
     @Test
     def testMaterialParamsSplitUnits(): Unit \ Assert =
         let other = (side: Float64) -> texturedAt(side, white()) |> Scene3d.withMaterial(textured() |> Scene3d.withParams(Map#{ "k" => 2.0 }));
-        Assert.assertEq(expected = "c2" :: "c2" :: Nil, shapeOf(Scene3d.StaticBatch.planOf(texturedAt(1.0, white()) :: other(2.0) :: texturedAt(3.0, white()) :: other(4.0) :: Nil)))
+        Assert.assertEq(expected = "c2" :: "c2" :: Nil, shapeOf(planOf(texturedAt(1.0, white()) :: other(2.0) :: texturedAt(3.0, white()) :: other(4.0) :: Nil)))
 
     @Test
     def testEmissionIntensitySplitsUnits(): Unit \ Assert =
         let bright = (side: Float64) -> texturedAt(side, white()) |> Scene3d.withMaterial(textured() |> Scene3d.withEmissionIntensity(3.0));
-        Assert.assertEq(expected = "c2" :: "c2" :: Nil, shapeOf(Scene3d.StaticBatch.planOf(texturedAt(1.0, white()) :: bright(2.0) :: texturedAt(3.0, white()) :: bright(4.0) :: Nil)))
+        Assert.assertEq(expected = "c2" :: "c2" :: Nil, shapeOf(planOf(texturedAt(1.0, white()) :: bright(2.0) :: texturedAt(3.0, white()) :: bright(4.0) :: Nil)))
 
     @Test
     def testCutoutSplitsUnits(): Unit \ Assert =
         let cut = (side: Float64) -> texturedAt(side, white()) |> Scene3d.withMaterial(textured() |> Scene3d.withCutout(true));
-        Assert.assertEq(expected = "c2" :: "c2" :: Nil, shapeOf(Scene3d.StaticBatch.planOf(texturedAt(1.0, white()) :: cut(2.0) :: texturedAt(3.0, white()) :: cut(4.0) :: Nil)))
+        Assert.assertEq(expected = "c2" :: "c2" :: Nil, shapeOf(planOf(texturedAt(1.0, white()) :: cut(2.0) :: texturedAt(3.0, white()) :: cut(4.0) :: Nil)))
 
     @Test
     def testCutoutThresholdSplitsUnits(): Unit \ Assert =
         let cut = (t: Float64, side: Float64) -> texturedAt(side, white()) |> Scene3d.withMaterial(textured() |> Scene3d.withAlphaCutoff(t));
-        Assert.assertEq(expected = "c2" :: "c2" :: Nil, shapeOf(Scene3d.StaticBatch.planOf(cut(0.5, 1.0) :: cut(0.3, 2.0) :: cut(0.5, 3.0) :: cut(0.3, 4.0) :: Nil)))
+        Assert.assertEq(expected = "c2" :: "c2" :: Nil, shapeOf(planOf(cut(0.5, 1.0) :: cut(0.3, 2.0) :: cut(0.5, 3.0) :: cut(0.3, 4.0) :: Nil)))
 
     /// 補い（withDitherComplement）の物もつながず、そのまま描く。
     @Test
     def testComplementItemStaysSingle(): Unit \ Assert =
         Assert.assertEq(expected = "c2" :: "1" :: Nil,
-            shapeOf(Scene3d.StaticBatch.planOf(plainAt(1.0) :: (plainAt(2.0) |> Scene3d.withDitherComplement(0.5)) :: plainAt(3.0) :: Nil)))
+            shapeOf(planOf(plainAt(1.0) :: (plainAt(2.0) |> Scene3d.withDitherComplement(0.5)) :: plainAt(3.0) :: Nil)))
 
     /// 画素の模様で透かしかけの物（ditherOpacity が 1 でない）はつながず、そのまま描く。
     @Test
     def testDitheredItemStaysSingle(): Unit \ Assert =
         Assert.assertEq(expected = "c2" :: "1" :: Nil,
-            shapeOf(Scene3d.StaticBatch.planOf(plainAt(1.0) :: (plainAt(2.0) |> Scene3d.withDitherOpacity(0.5)) :: plainAt(3.0) :: Nil)))
+            shapeOf(planOf(plainAt(1.0) :: (plainAt(2.0) |> Scene3d.withDitherOpacity(0.5)) :: plainAt(3.0) :: Nil)))
 
     @Test
     def testLightmappedShapeIsNotCombinable(): Unit \ Assert =
@@ -143,7 +143,7 @@ mod TestScene3dStaticBatch {
     @Test
     def testUnitOverTheVertexLimitIsSplit(): Unit \ Assert =
         let items = bigAt(3999, 0.0) :: bigAt(3999, 1.0) :: bigAt(3999, 2.0) :: bigAt(3999, 3.0) :: Nil;
-        Assert.assertEq(expected = "c2" :: "c2" :: Nil, shapeOf(Scene3d.StaticBatch.planOf(items)))
+        Assert.assertEq(expected = "c2" :: "c2" :: Nil, shapeOf(planOf(items)))
 
     // ── 並びの順 ──
 
@@ -152,15 +152,15 @@ mod TestScene3dStaticBatch {
         let twice = plainAt(1.0);
         let again = Scene3d.meshInstance(Scene3d.instanceFieldsOf(twice)#mesh, Mat4.identity());
         let items = twice :: texturedAt(2.0, white()) :: plainAt(3.0) :: texturedAt(4.0, white()) :: again :: plainAt(5.0) :: Nil;
-        Assert.assertEq(expected = "1" :: "c2" :: "c2" :: "1" :: Nil, shapeOf(Scene3d.StaticBatch.planOf(items)))
+        Assert.assertEq(expected = "1" :: "c2" :: "c2" :: "1" :: Nil, shapeOf(planOf(items)))
 
     @Test
     def testCombineAllKeepsOneDrawnItemPerEntry(): Unit \ Assert =
-        Assert.assertEq(expected = 1, List.length(Scene3d.StaticBatch.combineAll(plainAt(1.0) :: plainAt(2.0) :: plainAt(3.0) :: Nil)))
+        Assert.assertEq(expected = 1, List.length(Scene3d.StaticBatch.combineAllWith(plainMode(), plainAt(1.0) :: plainAt(2.0) :: plainAt(3.0) :: Nil)))
 
     // ── つないだ形 ──
 
-    def combined(items: List[Scene3d.Instance3d]): Scene3d.InstanceFields = Scene3d.instanceFieldsOf(Scene3d.StaticBatch.combine(items))
+    def combined(items: List[Scene3d.Instance3d]): Scene3d.InstanceFields = Scene3d.instanceFieldsOf(Scene3d.StaticBatch.combineWith(plainMode(), items))
 
     @Test
     def testCombinedMeshHasEveryVertexAndIndex(): Unit \ Assert =
@@ -274,6 +274,10 @@ mod TestScene3dStaticBatch {
 
     def tintMode(): Scene3d.StaticBatch.CombineMode = { vertexTints = true, sharedShapes = false }
 
+    def plainMode(): Scene3d.StaticBatch.CombineMode = { vertexTints = false, sharedShapes = false }
+
+    def planOf(items: List[Scene3d.Instance3d]): Vector[PlanEntry] = planWith(plainMode(), items)
+
     def planWith(mode: Scene3d.StaticBatch.CombineMode, items: List[Scene3d.Instance3d]): Vector[PlanEntry] =
         let all = List.toVector(items);
         Scene3d.StaticBatch.planFromKeysWith(mode, Vector.map(Scene3d.StaticBatch.keysWith(mode), all), all)
@@ -286,12 +290,6 @@ mod TestScene3dStaticBatch {
         let red = Color.rgb(1.0, 0.5, 0.5);
         let items = texturedAt(1.0, red) :: texturedAt(2.0, white()) :: texturedAt(3.0, red) :: Nil;
         Assert.assertEq(expected = "c3" :: Nil, shapeOf(planWith(tintMode(), items)))
-
-    @Test
-    def testFalseFlagsKeepThePlan(): Unit \ Assert =
-        let red = Color.rgb(1.0, 0.5, 0.5);
-        let items = texturedAt(1.0, red) :: texturedAt(2.0, white()) :: texturedAt(3.0, red) :: Nil;
-        Assert.assertEq(expected = shapeOf(Scene3d.StaticBatch.planOf(items)), shapeOf(planWith({ vertexTints = false, sharedShapes = false }, items)))
 
     @Test
     def testMixedTintsGoToVerticesAndPlacementIsWhite(): Unit \ Assert =
@@ -372,7 +370,7 @@ mod TestScene3dStaticBatch {
     @Test
     def testEveryMaterialTreeBecomesItsOwnCombine(): Unit \ Assert =
         let items = List.range(0, 36) |> List.map(k -> triAt(1.0 + Int32.toFloat64(k) * 0.1, 0.0, white()) |> Scene3d.withMaterial(solidMaterial(k / 2)));
-        let plan = Scene3d.StaticBatch.planOf(items) |> Vector.toList;
+        let plan = planOf(items) |> Vector.toList;
         let namesOf = (e: PlanEntry) -> match e {
             case PlanEntry.Single(i)     => specNameOf(i) :: Nil
             case PlanEntry.Combine(list) => List.map(specNameOf, list) |> List.distinct
@@ -396,25 +394,25 @@ mod TestScene3dStaticBatch {
     @Test
     def testBakedAndUnbakedAreSeparateUnits(): Unit \ Assert =
         let items = maskedAt(1.0, "k", 0.0) :: texturedAt(2.0, white()) :: maskedAt(3.0, "k", 10.0) :: texturedAt(4.0, white()) :: Nil;
-        Assert.assertEq(expected = "c2" :: "c2" :: Nil, shapeOf(Scene3d.StaticBatch.planOf(items)))
+        Assert.assertEq(expected = "c2" :: "c2" :: Nil, shapeOf(planOf(items)))
 
     @Test
     def testDifferentBakedShadowsAreSeparateUnits(): Unit \ Assert =
         let items = maskedAt(1.0, "a", 0.0) :: maskedAt(2.0, "b", 0.0) :: maskedAt(3.0, "a", 10.0) :: Nil;
-        Assert.assertEq(expected = "c2" :: "1" :: Nil, shapeOf(Scene3d.StaticBatch.planOf(items)))
+        Assert.assertEq(expected = "c2" :: "1" :: Nil, shapeOf(planOf(items)))
 
     @Test
     def testCombinedBakedShapeKeepsTheSecondUvsInOrder(): Unit \ Assert =
-        let combined = Scene3d.StaticBatch.combine(maskedAt(1.0, "k", 0.0) :: maskedAt(3.0, "k", 10.0) :: Nil);
+        let combined = Scene3d.StaticBatch.combineWith(plainMode(), maskedAt(1.0, "k", 0.0) :: maskedAt(3.0, "k", 10.0) :: Nil);
         Assert.assertEq(expected = Some(Vector#{0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 10.0, 10.0, 11.0, 11.0, 12.0, 12.0}), Mesh3d.uvs2(Scene3d.instanceFieldsOf(combined)#mesh))
 
     @Test
     def testCombinedBakedShapeKeepsTheBakedShadowKey(): Unit \ Assert =
-        let combined = Scene3d.StaticBatch.combine(maskedAt(1.0, "k", 0.0) :: maskedAt(3.0, "k", 10.0) :: Nil);
+        let combined = Scene3d.StaticBatch.combineWith(plainMode(), maskedAt(1.0, "k", 0.0) :: maskedAt(3.0, "k", 10.0) :: Nil);
         Assert.assertEq(expected = Some("k"), Mesh3d.Internal.shadowmaskOf(Scene3d.instanceFieldsOf(combined)#mesh))
 
     @Test
     def testCombinedUnbakedShapeHasNoSecondUvs(): Unit \ Assert =
-        let combined = Scene3d.StaticBatch.combine(texturedAt(1.0, white()) :: texturedAt(3.0, white()) :: Nil);
+        let combined = Scene3d.StaticBatch.combineWith(plainMode(), texturedAt(1.0, white()) :: texturedAt(3.0, white()) :: Nil);
         Assert.assertEq(expected = None, Mesh3d.uvs2(Scene3d.instanceFieldsOf(combined)#mesh))
 }

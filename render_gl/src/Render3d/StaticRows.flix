@@ -672,7 +672,8 @@ mod Render3d.StaticRows {
                 settle(cache, f#name, variant, retireOf(steps));
                 e#payload
             case None =>
-                let shown = shownWhileBuilding(held, variant, items);
+                // WhyNot: 別のシーンで同名の自動区画が描かれていても、その内容を手動グループの代わりに表示しない。
+                let shown = if (String.startsWith({ prefix = "fge.auto." }, f#name)) None else shownWhileBuilding(held, variant, items);
                 let work = shown |> Option.flatMap(_ -> workFor(planner, cache, gen, g, variant, coverage, scene, retireOf(steps)));
                 match (shown, work) {
                     case (Some(e), Some(w)) => stepOrShow(planner, cache, gen, f, variant, steps, deadline, e, w)

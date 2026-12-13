@@ -271,3 +271,55 @@ func TestSceneUpdatesFollowInstalledFields(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderingAPIsRequireFullNameOrAll(t *testing.T) {
+	dir := guideEngine(t)
+	write(t, filepath.Join(dir, "docs", "api-digest", "engine.md"),
+		"# API\n\n## MultiMesh3d — `engine/src/MultiMesh3d.flix`\n"+
+			"- 群れを描く。\n  `pub def build(): Group`\n"+
+			"- 群れを展開する。\n  `pub def toInstances(): List[Int32]`\n"+
+			"- `pub def headOf(): Int32`\n"+
+			"- `pub def animated(): Group`\n\n"+
+			"## Scene3d.StaticBatch — `engine/src/Scene3d/StaticBatch.flix`\n"+
+			"- 群れをまとめる。\n  `pub def combineWith(): Int32`\n\n"+
+			"## Other — `engine/src/Other.flix`\n- `pub def headOf(): Bool`\n")
+	for _, q := range []string{"MultiMesh3d", "Scene3d.StaticBatch", "群れ", "headOf", "combineWith"} {
+		got := api(t, dir, q, false)
+		for _, hidden := range []string{"pub def toInstances", "群れを展開", "pub def headOf(): Int32", "pub def combineWith", "群れをまとめる"} {
+			if strings.Contains(got, hidden) {
+				t.Errorf("api %s に %s が残った: %s", q, hidden, got)
+			}
+		}
+	}
+	if got := api(t, dir, "headOf", false); !strings.Contains(got, "headOf(): Bool") {
+		t.Errorf("別モジュールの同名関数を保持: %s", got)
+	}
+	if got := api(t, dir, "Scene3d.StaticBatch.combine", false); !strings.Contains(got, "combineWith(mode, items)") || !strings.Contains(got, "sharedShapes = false") {
+		t.Errorf("廃止した関数から移行先を案内: %s", got)
+	}
+	for _, q := range []string{"MultiMesh3d", "群れ", "Scene3d.StaticBatch"} {
+		got, _ := guide(t, dir, q, GuideOptions{Kinds: []Kind{KindAPI}})
+		if strings.Contains(got, "toInstances") || strings.Contains(got, "combineWith") || strings.Contains(got, "headOf") {
+			t.Errorf("guide %s に描画用関数が残った: %s", q, got)
+		}
+		if q != "Scene3d.StaticBatch" && !strings.Contains(got, "build") {
+			t.Errorf("guide %s に通常の候補がない: %s", q, got)
+		}
+	}
+	for _, check := range []struct {
+		q, want string
+		all     bool
+	}{
+		{"MultiMesh3d", "animated", false},
+		{"MultiMesh3d", "toInstances", true},
+		{"MultiMesh3d.toInstances", "toInstances", false},
+		{"Scene3d.StaticBatch.combineWith", "combineWith", false},
+		{"Scene3d.StaticBatch", "combineWith", true},
+	} {
+		a := api(t, dir, check.q, check.all)
+		g, _ := guide(t, dir, check.q, GuideOptions{All: check.all})
+		if !strings.Contains(a, check.want+"(") || !strings.Contains(g, check.want+"(") {
+			t.Errorf("%s all=%v で %s を引けない: api=%s guide=%s", check.q, check.all, check.want, a, g)
+		}
+	}
+}

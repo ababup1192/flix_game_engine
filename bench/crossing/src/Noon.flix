@@ -108,6 +108,7 @@ def noon(mode: String): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
     let layout = Flow.Cli.envOr("NOON_LAYOUT","instances");
     let manual = movie and layout=="manual";
     let mixed = movie and layout=="mixed";
+    let hybrid = movie and layout=="hybrid";
     let fog = noonTexture(if (movie) "-market-air.png" else "-fog.png");
     let lm = noonTexture("-light.hdr");
     let probe = noonTexture("-probe.hdr");
@@ -126,10 +127,14 @@ def noon(mode: String): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
     let market = shell :: setOf(if (movie) "noon-market-" else "noon-");
     let passage = if (movie) shell :: setOf("noon-passage-") else Nil;
     if (measure) println("background market=${List.length(market)} passage=${List.length(passage)}") else ();
-    let group = (label,items) -> if (manual)
-        Scene3d.staticGroup(label, List.mapWithIndex((i,item) -> (Int32.toString(i),item),items)) :: Nil else Nil;
-    let shops = group("market",market);
-    let lane = group("passage",passage);
+    let split = (label,items) -> if (manual or hybrid) {
+        // WhyNot: 明示グループは先に描く。途中の面を抜き出すと同じ深度での順序まで変わる。
+        let n = if (manual) List.length(items) else 1;
+        let keyed = List.mapWithIndex((i,item) -> (Int32.toString(i),item), List.take(n,items));
+        (List.drop(n,items), Scene3d.staticGroup(label, keyed) :: Nil)
+    } else (items, Nil);
+    let shops = split("market",market);
+    let lane = split("passage",passage);
     let sideFog = if (movie) {
         let tex = noonTexture("-passage-air.png");
         Some((tex,build("noon-passage-air",layer(tex))(id)))
@@ -168,7 +173,7 @@ def noon(mode: String): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
         {camera=camera,shot=0,frame=i,focus=9.85,aperture=0.98,time=0.0});
     let view = (f: NoonFrame) -> {
         let side = f#shot >= 3 and f#shot <= 5;
-        let backdrop = if (side) lane else shops;
+        let (street,backdrop) = if (side) lane else shops;
         let (extras,textures) = match steam {
             case Some((tex,emit)) if f#shot == 1 =>
                 let t = f#time;
@@ -182,14 +187,13 @@ def noon(mode: String): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
         };
         let env = if (side) bounce else sky;
         let lighting = if (side) lanterns else lights;
-        let street = if (side) passage else market;
-        let items = if (manual) extras else if (mixed) {
+        let items = if (mixed) {
             // WhyNot: Do not reuse the instance or the list spine in this benchmark.
             let fresh = List.map(i -> Scene3d.withTint(Scene3d.instanceFieldsOf(i)#tint, i), street);
             let mid = List.length(fresh) / 2;
             List.append(List.take(mid, fresh), List.append(extras, List.drop(mid, fresh)))
         } else if (movie) List.append(extras, street)
-        else List.append(market, extras);
+        else List.append(street, extras);
         let sceneAt = {camera=f#camera,instances=items,
             groups=backdrop,environment=env,
             sky=if (side) Some(passageSky) else None,pointLights=lighting,textures=textures | cmd};

@@ -1,4 +1,4 @@
-<!-- engine v0.131.0 / 生成: 2026-12-13 -->
+<!-- engine v0.131.0 / 生成: 2026-12-14 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -2150,21 +2150,13 @@
   `pub type alias CombineMode = { vertexTints = Bool, sharedShapes = Bool }`
 - mode で繋ぐ時の i の鍵。planFromKeysWith に同じ mode を渡す。
   `pub def keysWith(mode: CombineMode, i: Scene3d.Instance3d): ItemKeys`
-- 入力順の items をつなぐ計画。鍵は内部で求める。
-  `pub def planOf(items: List[Scene3d.Instance3d]): Vector[PlanEntry]`
-- 計算済みの鍵を使う計画。keys は同じ mode で keysWith から求める。
+- items と同じ順序で keysWith から求めた鍵を使う。1 回しか使わない形でつないでよい物を、
   `pub def planFromKeysWith(mode: CombineMode, keys: Vector[ItemKeys], items: Vector[Scene3d.Instance3d]): Vector[PlanEntry]`
-- 計画の 1 つの描く物（Combine はここでつなぐ）。
-  `pub def instanceOf(e: PlanEntry): Scene3d.Instance3d`
-- mode で繋ぐ時の計画の 1 つの描く物（instanceOf の旗を受ける形）。
+- 計画の 1 エントリを描画用のインスタンスにする。
   `pub def instanceWith(mode: CombineMode, e: PlanEntry): Scene3d.Instance3d`
-- items をつないだ物（planOf の並びのまま instanceOf を当てる。1 回で全部作る形）。
-  `pub def combineAll(items: List[Scene3d.Instance3d]): List[Scene3d.Instance3d]`
-- mode で items をつないだ物（combineAll の旗を受ける形）。
+- mode に従って一度に計画と結合を行う。
   `pub def combineAllWith(mode: CombineMode, items: List[Scene3d.Instance3d]): List[Scene3d.Instance3d]`
 - group（同じ単位の物・2 つ以上）を 1 つの形につないで置いた物。world は単位行列。
-  `pub def combine(group: List[Scene3d.Instance3d]): Scene3d.Instance3d`
-- mode で group をつないだ物（combine の旗を受ける形）。mode の vertexTints が真で、材質のある物の tint が単位の中で違う時は、
   `pub def combineWith(mode: CombineMode, group: List[Scene3d.Instance3d]): Scene3d.Instance3d`
 
 ## ScreenEffects3d — `engine/src/scene3d/ScreenEffects3d.flix`

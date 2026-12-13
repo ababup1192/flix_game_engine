@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -48,6 +49,16 @@ func keepKinds(ns []Name, kinds []Kind) []Name {
 		}
 	}
 	return out
+}
+
+func (opt GuideOptions) candidates(ns []Name) []Name {
+	ns = keepKinds(ns, opt.Kinds)
+	if opt.All {
+		return ns
+	}
+	return slices.DeleteFunc(ns, func(n Name) bool {
+		return n.Kind == KindAPI && renderingAPI(n.Mod, n.Ident)
+	})
 }
 
 // stdlibName は標準ライブラリを引ける時の Flix の版（引けなければ空）。
@@ -180,7 +191,7 @@ func (s *searcher) note() string {
 // writeModList は mod の pub を 1 行ずつ出す（道 2）。
 func (s *searcher) writeModList(out io.Writer, mod string, opt GuideOptions) {
 	m := s.rules.Messages
-	ns := keepKinds(s.names.Mod(mod), opt.Kinds)
+	ns := opt.candidates(s.names.Mod(mod))
 	type group struct {
 		kind  Kind
 		file  string
@@ -233,7 +244,11 @@ func (s *searcher) writeModList(out io.Writer, mod string, opt GuideOptions) {
 	}
 	// WhyNot: refactor の案内だけにしない — ゲームの根の refactor は engine の索引を持たず、engine の Mod は api でしか引けない。
 	if _, ok := s.digestMods()[mod]; ok {
-		fmt.Fprintln(out, format(*m.APIFooter, map[string]string{"kind": "guide", "mods": mod}))
+		target := mod
+		if renderingAPI(mod, "") {
+			target += " --all"
+		}
+		fmt.Fprintln(out, format(*m.APIFooter, map[string]string{"kind": "guide", "mods": target}))
 	}
 	if firstFile != "" {
 		file, _, _ := strings.Cut(firstFile, ":")
@@ -266,7 +281,7 @@ func (s *searcher) writeName(out io.Writer, mod, ident string, opt GuideOptions)
 	}
 	extra := 0
 	if len(near) == 0 {
-		for i, h := range s.index.Search(BuildQuery(camelWords(ident), s.rules), 0) {
+		for i, h := range opt.visibleHits(s.index.Search(BuildQuery(camelWords(ident), s.rules), 0)) {
 			if i >= s.rules.SearchFallback {
 				break
 			}
@@ -344,7 +359,7 @@ func (s *searcher) nearNames(mod, ident string, opt GuideOptions) []string {
 	inMod := func(n Name) bool { return n.Mod == mod || n.Mod+"."+n.Eff == mod }
 	modKnown := len(keepKinds(t.Mod(mod), opt.Kinds)) > 0
 	if modKnown {
-		for _, n := range keepKinds(t.Mod(mod), opt.Kinds) {
+		for _, n := range opt.candidates(t.Mod(mod)) {
 			if s.closeIdent(ident, n.Ident) {
 				add(n.Qualified())
 			}
@@ -356,7 +371,7 @@ func (s *searcher) nearNames(mod, ident string, opt GuideOptions) []string {
 		if w == strings.ToLower(ident) {
 			continue
 		}
-		for _, n := range keepKinds(t.sameIdent(w), opt.Kinds) {
+		for _, n := range opt.candidates(t.sameIdent(w)) {
 			if modKnown && inMod(n) {
 				synSame = append(synSame, n)
 			} else {
@@ -370,14 +385,14 @@ func (s *searcher) nearNames(mod, ident string, opt GuideOptions) []string {
 	for _, n := range synSame {
 		add(n.Qualified())
 	}
-	for _, n := range keepKinds(t.sameIdent(ident), opt.Kinds) {
+	for _, n := range opt.candidates(t.sameIdent(ident)) {
 		if !inMod(n) {
 			add(n.Qualified())
 		}
 	}
 	if !modKnown {
 		for _, m := range t.Mods() {
-			if s.closeIdent(mod, m) {
+			if (opt.All || !renderingAPI(m, "")) && s.closeIdent(mod, m) {
 				add(m)
 			}
 		}

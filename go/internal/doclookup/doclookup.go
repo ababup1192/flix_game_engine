@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -75,9 +76,17 @@ func API(out io.Writer, engine, q string, all bool) int {
 		}
 		hits = qualified
 	}
+	hidden := map[string]map[int]bool{}
+	if !all {
+		for _, sec := range secs {
+			file := filepath.Base(sec.Digest)
+			hidden[file] = renderingRows(sec, hidden[file])
+		}
+	}
 	for _, f := range files {
-		eachLine(f, func(_ int, line string) bool {
-			if re.MatchString(line) && !containsLine(qualified, line) {
+		rows := hidden[filepath.Base(f)]
+		eachLine(f, func(no int, line string) bool {
+			if !rows[no] && re.MatchString(line) && !containsLine(qualified, line) {
 				hits = append(hits, line)
 			}
 			return len(hits) < MaxLines
@@ -89,7 +98,7 @@ func API(out io.Writer, engine, q string, all bool) int {
 	if len(hits) == 0 {
 		fmt.Fprintf(out, "[api] '%s' に当たりなし。bin/fge module <やりたいこと> で別名を探す\n", q)
 		if sectionModRe.MatchString(q) {
-			if near := nearSectionMods(secs, q); len(near) > 0 {
+			if near := nearSectionMods(secs, q, all); len(near) > 0 {
 				fmt.Fprintf(out, "[api] 近い Mod: %s\n", strings.Join(near, " / "))
 			}
 		}
@@ -158,10 +167,10 @@ func modsNamedLike(secs []apidigest.Section, q string) []string {
 	return out
 }
 
-func nearSectionMods(secs []apidigest.Section, q string) []string {
+func nearSectionMods(secs []apidigest.Section, q string, all bool) []string {
 	var out []string
 	for _, s := range secs {
-		if closeName(q, s.Mod) {
+		if (all || !renderingAPI(s.Mod, "")) && closeName(q, s.Mod) {
 			out = append(out, s.Mod)
 		}
 	}
@@ -172,12 +181,48 @@ func nearSectionMods(secs []apidigest.Section, q string) []string {
 	return out
 }
 
+// WhyNot: 描画実装と CPU 展開用の名前を digest や名前表から消さない。
+// 完全名・--all・コンパイルエラーの診断には引き続き必要。
+var renderingNames = map[string][]string{
+	"Scene3d.StaticBatch": nil,
+	"Scene3d":             {"instancesOf"},
+	"MultiMesh3d":         {"colorAt", "headOf", "textureNamesOf", "toInstances"},
+	"MultiMesh2d":         {"valueAt"},
+	"PostStack":           {"resolveQuality", "reservedPrefix"},
+}
+
+func renderingAPI(mod, name string) bool {
+	names, ok := renderingNames[mod]
+	return ok && (names == nil || slices.Contains(names, name))
+}
+
+// WhyNot: 同名の別モジュールの関数を除外したり、説明だけを検索結果に残したりしない。
+func renderingRows(sec apidigest.Section, rows map[int]bool) map[int]bool {
+	if _, ok := renderingNames[sec.Mod]; !ok {
+		return rows
+	}
+	if rows == nil {
+		rows = map[int]bool{}
+	}
+	if renderingAPI(sec.Mod, "") {
+		rows[sec.Line] = true
+	}
+	for _, e := range sec.Entries {
+		if renderingAPI(sec.Mod, apidigest.NameOf(e.Decl)) {
+			for i := range e.Parts {
+				rows[sec.Line+e.Line-1+i] = true
+			}
+		}
+	}
+	return rows
+}
+
 // 入口の名前だけを選ぶ。古い SDK の digest にない名前やシグネチャを案内しない。
 var firstSteps = map[string][]struct{ name, task string }{
 	"Scene3d": {
 		{"scene", "カメラと画面サイズから場面を作る"},
-		{"placeMany", "固定物の一括配置。読み込み時に一度作り、毎フレーム scene |> addStreet"},
-		{"meshInstance", "動く物を instances に置く"},
+		{"meshInstance", "固定物も動く物も instances に置く。条件を満たす固定物は自動でまとめる"},
+		{"placeMany", "種類と位置の表から固定物を一括配置。読み込み時に一度作り、毎フレーム scene |> addStreet"},
 		{"withParent", "親の移動や回転を子に反映する"},
 		{"withMaterial", "材質を付ける"},
 		{"pointLight", "pointLights に置く。上限を超えると視野と画面中央への近さで自動選択"},
@@ -235,11 +280,27 @@ func writeSection(out io.Writer, secs []apidigest.Section, sec apidigest.Section
 	lines := ModMaxLines
 	if all {
 		lines = 0
+	} else if rows := renderingRows(sec, nil); len(rows) > 0 {
+		sec.Entries = slices.DeleteFunc(slices.Clone(sec.Entries), func(e apidigest.Entry) bool {
+			return rows[sec.Line+e.Line-1]
+		})
+		var body []string
+		for i, line := range sec.Lines {
+			if !rows[sec.Line+i+1] {
+				body = append(body, line)
+			}
+		}
+		sec.Lines = body
+		fmt.Fprintf(out, "描画実装・CPU 展開を含む全宣言は bin/fge api %s --all\n", sec.Mod)
 	}
 	if body := apidigest.Render(sec, lines, 0); body != "" {
 		fmt.Fprintln(out, body)
 	}
-	if kids := apidigest.Children(secs, sec.Mod); len(kids) > 0 {
+	kids := apidigest.Children(secs, sec.Mod)
+	if !all {
+		kids = slices.DeleteFunc(kids, func(mod string) bool { return renderingAPI(mod, "") })
+	}
+	if len(kids) > 0 {
 		fmt.Fprintf(out, "子の Mod: %s（bin/fge api %s）\n", strings.Join(kids, "・"), kids[0])
 	}
 }
@@ -328,6 +389,16 @@ func sceneUpdateHint(secs []apidigest.Section, name string) string {
 
 func migrationHint(mod, name string) (target, hint string) {
 	switch mod {
+	case "Scene3d.StaticBatch":
+		const mode = "。従来の設定は mode = { vertexTints = false, sharedShapes = false } です。通常の配置は scene の instances を使います。"
+		switch name {
+		case "planOf":
+			return "planFromKeysWith", "Scene3d.StaticBatch.planFromKeysWith(mode, Vector.map(Scene3d.StaticBatch.keysWith(mode), all), all) です。all は List.toVector(items) です" + mode
+		case "instanceOf":
+			return "instanceWith", "Scene3d.StaticBatch.instanceWith(mode, entry) です" + mode
+		case "combineAll", "combine":
+			return name + "With", "Scene3d.StaticBatch." + name + "With(mode, items) です" + mode
+		}
 	case "App":
 		if name == "withPostStackParams" || name == "withPostStackParamsFor" {
 			return "withPostStack", "App.withPostStack(w -> stack) です。毎フレーム変わる値も同じ Stack に設定します。"

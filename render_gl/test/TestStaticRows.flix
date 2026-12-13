@@ -316,6 +316,13 @@ mod Render3d.TestStaticRows {
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         gens |> List.map(match (gen, g) -> ensureWith(planner, cache, gen, g, steps))
 
+    @Test
+    def testAutoNameDoesNotReusePreviousSceneWhileBuilding(): Unit \ {Assert, IO} =
+        let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
+        let cell = x -> Scene3d.staticGroup("fge.auto.0.0", ("a", boxAt(x)) :: ("b", boxAt(2.0)) :: Nil);
+        let answers = answersOver(steps, clockedCache(now), (1i64, cell(1.0)) :: (2i64, cell(3.0)) :: Nil);
+        Assert.assertEq(expected = 1 :: 2 :: Nil, answers)
+
     /// staticGroup を作り直した集まりは、作り終えるまで前の控えの物を返し、作り終えたコマから新しい物を返す。
     @Test
     def testRemadeGroupShowsPreviousUntilBuilt(): Unit \ {Assert, IO} =

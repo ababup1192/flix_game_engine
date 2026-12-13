@@ -10,7 +10,7 @@ clock-sounds-on-clock     # soundsOnClock と旧い soundsBetween
 poststack-2d-flicker      # withPostStack でブルームの強さを動かす
 headless-gif-full         # HeadlessRender の描き出しの口の選び分け
 light-pool-center         # lightAt と glowAt
-mixed-fish-coral-3d       # MultiMesh3d と staticGroup の併用
+mixed-fish-coral-3d       # 泳ぐ魚と固定した珊瑚の配置を分ける
 same-shape-moving         # 動く群れは MultiMesh3d
 few-pickable              # 数十体は instances と withTint
 

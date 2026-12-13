@@ -47,8 +47,8 @@ bin/fge web-serve push --wait 20 '{"op":"keys","steps":[{"s":3,"code":"ArrowUp"}
 - `diag#scene3d#instances` は置いた物の内訳: `total`（今までの `inst3d`）= `grouped` + `groupedPerFrame` + `loose` + `multiMesh`。
   - `grouped`: staticGroup の外していない物のうち、持ち越して描く物（不透明で骨の無い物）。
   - `groupedPerFrame`: staticGroup の中の半透明と骨つき。持ち越さず毎コマ場面の計画へ通る物なので、**staticGroup に入れても減らない**。
-  - `loose`: `instances` に置いた物（`withoutItems` で外して `instances` に置き直した物も入る）。`looseBatchable`: その `loose` のうち不透明で骨の無い物で、**staticGroup に入れて減る物**。
-    診断を集めている間だけ数える（切っている間は 0）。`looseBatchable` が多ければ staticGroup へ。
+  - `loose`: `instances` に置いた物（`withoutItems` で外して `instances` に置き直した物も入る）。`looseBatchable`: その `loose` のうち不透明で骨の無い物。動く物も数える。
+    診断を集めている間だけ数える（切っている間は 0）。件数だけでは固定物かどうかは分からない。固定物は配置順や材質が変わっていないか、[自動バッチの条件](scene3d.md#物の置き方を選ぶinstances--staticgroup--multimesh3d)を確認する。同じ形の動く群れは `MultiMesh3d` を検討する。
   - `multiMesh`: MultiMesh の体の数。
 - `diag` の列（`shaderBuilds`・`materialBuilds`・`textureUploads`・`gpuPasses`）は 16 件で切り、名前は 64 字で切る。切った時だけ最上位に `"truncated":true`。測れない `gpuMs` は `null`。
 - `diag` は `--telemetry` の頁では毎コマ取り、`sample#wasm` へは 1 秒に 1 コマぶんだけ入る（1 秒の間の出来事は見えない）。

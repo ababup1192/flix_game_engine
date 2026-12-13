@@ -17,8 +17,8 @@ FRAMES = (30, 145, 465, 565, 750, 874, 1185)
 
 
 def configure(mode, diagnostics):
-    os.environ['NOON_LAYOUT'] = {'A': 'manual', 'D': 'mixed'}.get(mode, 'instances')
-    os.environ['FLIX_GE_NO_AUTO_STATIC'] = '1' if mode == 'B' else '0'
+    os.environ['NOON_LAYOUT'] = {'A': 'manual', 'D': 'mixed', 'E': 'hybrid', 'F': 'hybrid'}.get(mode, 'instances')
+    os.environ['FLIX_GE_NO_AUTO_STATIC'] = '1' if mode in ('B', 'E') else '0'
     for name in ('NOON_DIAG', 'FLIX_GE_FRAME_STATS', 'FLIX_GE_GPU_TIMER'):
         if diagnostics:
             os.environ[name] = '1'
@@ -72,8 +72,8 @@ def main():
     if args.task == 'summary':
         print('   ticks/s  p95 ms  max ms  CPU ms  GPU ms    draws  MiB')
     for mode in args.modes:
-        if mode not in ('A','B','C','D'):
-            parser.error('expected A, B, C or D')
+        if mode not in ('A','B','C','D','E','F'):
+            parser.error('expected A, B, C, D, E or F')
         if args.task == 'summary':
             summary(mode)
         elif args.task == 'compare':

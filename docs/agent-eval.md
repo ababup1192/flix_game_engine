@@ -12,7 +12,7 @@ claude -p は打った場所を作業場にするので、ゲームの外のお�
 |---|---|---|
 | `make agent-eval ONLY=<お題>` | 早見表の行とお題を足したとき | 1 本 30〜90 秒・約 $0.33 |
 | `make agent-eval-core [REPEAT=3]` | 文書・口の名前を直した前後（**まずこれ**） | 30 題 1 回分 約 10 分・約 $10（3 回分 約 30 分・約 $30） |
-| `make agent-eval [REPEAT=3]` | 文書を大きく整理した前後 | engine の 283 題 + ゲームのお題 1 回分 約 $95・1 時間前後（分野の絞りで減る） |
+| `make agent-eval [REPEAT=3]` | 文書を大きく整理した前後 | engine の 290 題 + ゲームのお題 1 回分 約 $95・1 時間前後（分野の絞りで減る） |
 | `make agent-eval-release` | エンジンのリリースの後（ゲームを追随させてから） | 全部のお題 × 3 回 約 $280 前後（旧: 18 題で約 $18）。まず `agent-eval-core` で足りるか考える |
 | `make agent-eval-compare A= B=` | 2 回の記録を並べる（何回か流した記録は平均で比べる） | すぐ |
 
@@ -88,7 +88,7 @@ others や read にいくつ並べても点にならない（依頼主の決定�
   ノベル（yarn・`<<…>>`）は `novel`、ドット絵は `2d-pixel`。迷う物・どの分野のゲームにも要る物（refactor・heavy・Timeline・Doc）は付けない。
 - `--only`（と `make agent-eval ONLY=…`・`agent-eval-core`）で名指ししたお題は、分野が合わなくても流れる。
   分野の絞りを頼りに全部を流す時と、名指しで流す時では対象が変わる。
-- 付けた数は `python3 -c` などで `"topics"` を数える（engine.json は 283 題のうち 152 題）。
+- 付けた数は `python3 -c` などで `"topics"` を数える（engine.json は 290 題のうち 156 題）。
 
 ## 迷いのお題（似た口のどちらを選ぶか）
 
@@ -103,8 +103,14 @@ others や read にいくつ並べても点にならない（依頼主の決定�
 | poststack-2d-flicker | `App.withPostStack` と `PostStack.withBloom` | 廃止したパラメータ専用 API |
 | headless-gif-full | `HeadlessRender.renderGifFull` | `SoftRaster` を直に呼ぶ |
 | num-trig-circle | `Num.sin`・`Num.cos`・`Num.tau` | `PortableMath.*` |
-| mixed-fish-coral-3d | 動く群れは `MultiMesh3d.build`・動かない物は `Scene3d.staticGroup` | 片方に寄せる |
+| mixed-fish-coral-3d | 魚は `MultiMesh3d.build` または `animated`、珊瑚は `instances`・`Scene3d.placeMany` など | 片方の配置だけ答える |
+| ordinary-fixed-3d | `Scene3d.meshInstance` と `withName` | 回転や名前だけで手動グループを作る |
+| fixed-placement-table-3d | 種類と位置の表を `Scene3d.placeMany` へ | 手動で区画や描画方法を決める |
+| static-group-key-removal | `Scene3d.staticGroup` と `withoutItems` | 除外キーを指定できない配置 |
+| gpu-motion-3d | `MultiMesh3d.animated` | CPU で行列を毎フレーム更新する |
 | light-pool-center | `Render.lightAt`（1 枚もの） | `Render.glowAt`（同心円の輪） |
+
+`static-group-many-buildings` では通常の `instances` と区画ごとの `staticGroup` のどちらも認める。自動採点で確認できるのは選んだ API まで。回答の内容を比較するときは、距離順の並べ替えで固定物のリスト位置が変わることと、順序を保てば自動バッチを使えることも確認する。
 
 足す時の決まり:
 - prompt は依頼の言葉だけ（正解の名前を入れない）。決め手になる条件（「中心の座標」「1 周の何割か」「前のコマから今のコマまで」）は言葉で書く。
