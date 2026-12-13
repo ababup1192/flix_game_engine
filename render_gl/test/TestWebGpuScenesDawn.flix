@@ -9,6 +9,9 @@ mod RenderPaint.Internal.WebGpuPaint.Scenes.TestScenesDawn {
     use RenderPaint.Internal.WebGpuPaint.{Paint, flushPending, frameStateOf, openPass}
     use RenderPaint.Internal.WebGpuPaint.Scenes.{paste, prepare}
 
+    import fge.webgpu.TextureFormat
+    import fge.webgpu.TextureUsage
+
     def camera(): Camera3d.Camera3d = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 1.0, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
 
     /// 目の前（z = 10）に四角 1 枚を置いた 64 × 64 の場面。
@@ -21,6 +24,32 @@ mod RenderPaint.Internal.WebGpuPaint.Scenes.TestScenesDawn {
     def screen(): PassSpec = RenderList.screenPass((64, 64), (64.0, 64.0), Color.rgb(0.0, 0.0, 0.0), DepthStencil.NoDepthStencil)
 
     def target(): (RenderTarget.Format, Int32) = (RenderTarget.Format.Rgba8Unorm, 1)
+
+    /// 同じ色の深度を全面へ直接出せる。位置がずれる時や別の場面がある時は貼り付けに戻る。
+    @Test
+    def testFullDepthOnly(): Unit \ {Assert, IO} =
+        match WebGpuDevice.runDawn(() -> WebGpuDevice.requestDevice()) {
+            case Err(why) => Assert.assertTrue(isSkippable(why))
+            case Ok(gpu) =>
+                let paint = RenderPaint.Internal.WebGpuPaint.create(gpu, { designWidth = 64, designHeight = 64, clearColor = Color.rgb(0.0, 0.0, 0.0), width = 64, height = 64,
+                    scene3d = Render3d.WebGpuRenderer.makeScenes });
+                let texture = gpu.createTexture("depth output", 64, 64, TextureFormat.R32_FLOAT, TextureUsage.RENDER_ATTACHMENT, 1, 1);
+                let color = scene();
+                let depth = { scene = { output = Scene3d.Output.Depth({ near = 1.0, range = 99.0 }) | color#scene } | color };
+                let draw = cmds -> RenderPaint.Internal.WebGpuPaint.Scenes.directDepth(paint, 1, screen(), texture, { scenes = cmds | RenderPaint.emptyFrame() });
+                let missing = draw(depth :: Nil);
+                discard prepare(paint, 0, target(), screen(), color :: Nil);
+                let shifted = draw({ at = Vec2.v2(1.0, 0.0) | depth } :: Nil);
+                let mixed = draw(depth :: color :: Nil);
+                let full = draw(depth :: Nil);
+                let again = draw(depth :: Nil);
+                flushPending(paint);
+                RenderPaint.Internal.WebGpuPaint.release(paint);
+                texture.destroy();
+                let errors = gpu.errorCount();
+                gpu.destroy();
+                Assert.assertEq(expected = (false, false, false, true, true, 0), (missing, shifted, mixed, full, again, errors))
+        }
 
     def isSkippable(why: String): Bool =
         String.contains({ substr = "WebGPU のネイティブはまだ配っていない" }, why) or

@@ -745,6 +745,8 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         // WhyNot: 画面の形式を描き先に問わない — 画面は中間の texture（RGBA8）へ描き、present で画面の形式へ写す。
         let format = RenderList.targetFormatOf(pass) |> Option.getWithDefault(RenderTarget.Format.Rgba8Unorm);
         let samples = pass#samples;
+        if (format == RenderTarget.Format.R32Float and Option.isEmpty(msaa) and Scenes.directDepth(paint, stencilKey, pass, texture, frame)) ()
+        else {
         let staticRanges = RenderStatic.resolve(VertexBuffers.webGpuStaticAllocator(paint), buffers#staticCache, frame#staticLayers);
         let textureOf = id -> Map.get(id, Ref.get(textures#slots)) |> Option.map(slot -> slot#texture);
         let scenes = Scenes.prepare(paint, stencilKey, (format, samples), pass, frame#scenes);
@@ -771,6 +773,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
             drawScene = (pass1, index, stencil) -> Scenes.paste(paint, (format, samples), Vector.get(index, scenes), pass1, stencil),
             skip = name -> skip(paint, name)
         })
+        }
 
     /// 番号 id の絵を、2 つの画素の間をなめらかにつないで読む bind group（無ければ作って控える。広げて貼る絵と絵つきの多角形）。表に無い番号は空の絵。
     /// R32_FLOAT の絵は addSlot の group（なめらかにつながない）。

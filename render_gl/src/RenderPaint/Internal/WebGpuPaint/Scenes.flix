@@ -9,6 +9,21 @@ pub mod RenderPaint.Internal.WebGpuPaint.Scenes {
     use RenderPaint.Internal.WebGpuPaint.{Paint, PaintData, encoderOf, flushPending, frameStateOf, skipMany, texturesOf}
     use RenderPaint.Internal.WebGpuPipelines
 
+    import fge.webgpu.Texture
+
+    /// ほかの描き物が無い全面の深度を最終の texture に書けた時だけ真。
+    pub def directDepth(paint: Paint, key: Int32, pass: PassSpec, texture: Texture, frame: RenderPaint.Frame): Bool \ IO =
+        match frame#scenes {
+            case cmd :: Nil if pass#samples == 1 and pass#viewport == (0, 0, pass#width, pass#height) and
+                Option.isEmpty(cmd#clip) and Option.isEmpty(frame#letterbox) and List.isEmpty(frame#sprites) and
+                List.isEmpty(frame#tileMaps) and List.isEmpty(frame#polygons) and List.isEmpty(frame#staticLayers) and
+                List.isEmpty(frame#surfaces) and List.isEmpty(frame#multiMeshes) =>
+                let PaintData.PaintData({scenes3d = scenes3d | _}) = paint;
+                (scenes3d#directDepth)(hostOf(paint), { key = key, format = RenderTarget.Format.R32Float,
+                    samples = 1, viewport = viewportOf(paint, pass), height = pass#height }, cmd, texture)
+            case _ => false
+        }
+
     /// 1 回の renderCommands の場面 scenes を、2D の pass を開く前にそれぞれの texture へ描き、貼る物を返す。
     /// stencilKey = mask の stencil を引く描き先の番号・target = 2D の pass の形式と標本・pass = 2D の描き先の指定。
     pub def prepare(paint: Paint, stencilKey: Int32, target: (RenderTarget.Format, Int32), pass: PassSpec,
