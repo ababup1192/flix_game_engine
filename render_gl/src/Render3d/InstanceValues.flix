@@ -181,7 +181,7 @@ pub mod Render3d.InstanceValues {
     def numberedMultiOf(g: MultiMesh3d.MultiMesh3d -> MeshBatch \ ef, sceneFrustum: Frustum.Frustum, casters: List[Option[Frustum.Frustum]],
                         mp: Render3d.MultiMeshPlan.Planned): NumberedMulti \ ef =
         let lit = Render3d.MultiMeshPlan.isVisibleIn(sceneFrustum, mp#mesh);
-        let castsShadows = MultiMesh3d.fieldsOf(mp#mesh)#castShadows;
+        let castsShadows = MultiMesh3d.Backend.blocksOf(mp#mesh)#castShadows;
         let shadows = List.map(c -> castsShadows and Option.exists(f -> Render3d.MultiMeshPlan.isVisibleIn(f, mp#mesh), c), casters);
         let batch = if (lit or List.exists(identity, shadows)) Some(g(mp#mesh)) else None;
         { planned = mp, lit = lit, shadows = shadows, batch = batch }
@@ -206,7 +206,7 @@ pub mod Render3d.InstanceValues {
     /// carry と gen = 続けて描く値の詰めた並びの控えと、今のコマの世代（packOrCarry）。
     pub def numberMultiMesh(out: FloatBuffer, scratch: Array[Float32, Static], capacity: Int32, next: Array[Int32, Static], carry: MultiCarry, gen: Int64,
                             mm: MultiMesh3d.MultiMesh3d): MeshBatch \ IO =
-        let r = MultiMesh3d.fieldsOf(mm);
+        let r = MultiMesh3d.Backend.blocksOf(mm);
         let first = Array.get(0, next);
         let count = Int32.max(0, Int32.min(MultiMesh3d.countOf(mm), capacity - first));
         let emission = r#material |> Option.map(m -> Scene3d.materialFieldsOf(m)#emissionIntensity) |> Option.getWithDefault(1.0);
@@ -215,7 +215,7 @@ pub mod Render3d.InstanceValues {
         Array.put(0.0f32, 23, scratch);
         Array.put(0.0f32, 27, scratch);
         Array.put(1.0f32, 31, scratch);
-        packOrCarry(out, scratch, carry, gen, mm, count);
+        if (count > 0) packOrCarry(out, scratch, carry, gen, mm, count) else ();
         Array.put(first + count, 0, next);
         let head = { fields = Scene3d.instanceFieldsOf(MultiMesh3d.headOf(mm)), pose = None, poseRow = 0, culled = false };
         { head = head, count = count, first = first }
@@ -239,44 +239,53 @@ pub mod Render3d.InstanceValues {
     // WhyNot: 中身で比べない — MultiMesh3d は作った後に変わらない値なので、参照が同じなら中身も同じ。中身の比べは詰めるのと同じ代金になる。
     def packOrCarry(out: FloatBuffer, scratch: Array[Float32, Static], carry: MultiCarry, gen: Int64, mm: MultiMesh3d.MultiMesh3d, count: Int32): Unit \ IO =
         if (Array.get(0, carry#frame) != gen) rotateCarry(carry, gen) else ();
-        let r = MultiMesh3d.fieldsOf(mm);
+        let r = MultiMesh3d.Backend.blocksOf(mm);
         // 形の原点を中心とする立方体。中心のずれ・非一様スケール・せん断も含む上界を 27 番へ入れる。
         let bounds = Mesh3d.bounds(r#mesh);
         let extent = (v: Vec3.Vec3) -> Float64.max(Float64.abs(v#x), Float64.max(Float64.abs(v#y), Float64.abs(v#z)));
         let half = Float64.max(extent(bounds#min), extent(bounds#max));
-        let key = unchecked_cast(r#transforms as Object);
+        let tints = tintsFor(carry, r#colors);
+        def pack(i) = {
+            let block = Vector.get(i, r#transforms);
+            let n = Int32.min(count - block#first, Vector.length(block#rows) / 12);
+            packBlock(out, scratch, carry, block#rows, block#first, n, r#colors, tints, half);
+            if (block#first + n < count) pack(i + 1) else ()
+        };
+        pack(0)
+
+    def packBlock(out: FloatBuffer, scratch: Array[Float32, Static], carry: MultiCarry, rows: Vector[Float64], first: Int32, count: Int32,
+                  rgb: Option[Vector[Float64]], tints: Tints, half: Float64): Unit \ IO =
+        let key = unchecked_cast(rows as Object);
         let emission = Array.get(19, scratch);
         let now = Array.get(0, carry#maps);
         let held = now.get(key);
         let found = if (Objects.isNull(held)) Array.get(1, carry#maps).get(key) else held;
         let floats = count * floatsPerInstance();
-        let marker = unchecked_cast(Carried.Carried(r#colors, emission, half, Array.empty(Static, 0)) as Object);
-        if (Objects.isNull(found)) {
-            packMultiFrom(out, scratch, r#transforms, tintsFor(carry, r#colors), half, 0, count);
-            discard now.put(key, marker)
-        } else {
-            let Carried.Carried(colors, em, size, data) = unchecked_cast(found as Carried);
-            if (not (isSameColors(colors, r#colors) and em == emission and size == half)) {
-                packMultiFrom(out, scratch, r#transforms, tintsFor(carry, r#colors), half, 0, count);
-                discard now.put(key, marker)
-            } else if (Array.length(data) >= floats) {
+        let cached = if (Objects.isNull(found)) None else {
+            let Carried.Carried(colors, em, size, offset, valid, data) = unchecked_cast(found as Carried);
+            if (em == emission and size == half and offset == first and isSameColors(colors, rgb)) Some((valid, data)) else None
+        };
+        match cached {
+            case Some((valid, data)) if valid >= floats =>
                 discard out.put(data, 0, floats);
                 discard now.put(key, found)
-            } else {
+            case _ =>
                 let start = out.position();
-                packMultiFrom(out, scratch, r#transforms, tintsFor(carry, r#colors), half, 0, count);
-                let kept = takeFree(carry, floats);
-                let view = out.duplicate();
-                discard view.position(start);
-                discard view.get(kept, 0, floats);
-                discard now.put(key, unchecked_cast(Carried.Carried(r#colors, emission, half, kept) as Object))
-            }
-        };
-        ()
+                packMultiFrom(out, scratch, rows, tints, half, first, 0, count);
+                let (valid, data) = if (Option.isEmpty(cached)) (0, Array.empty(Static, 0)) else {
+                    let kept = takeFree(carry, floats);
+                    let view = out.duplicate();
+                    discard view.position(start);
+                    discard view.get(kept, 0, floats);
+                    (floats, kept)
+                };
+                discard now.put(key, unchecked_cast(Carried.Carried(rgb, emission, half, first, valid, data) as Object))
+        }
 
     // 控えの値 = 詰めた時の colors と emission（19 番）と形の大きさも持つ。鍵は transforms の参照だけなので、withMaterial・withColors・withCastShadows が
     // transforms を共有したままの別の群れに、他の群れの 19 番や色を描かないための確かめ。
-    enum Carried { case Carried(Option[Vector[Float64]], Float32, Float64, Array[Float32, Static]) }
+    // WhyNot: 再利用した配列の容量は、描画上限で切った前回の有効長より大きいことがある。
+    enum Carried { case Carried(Option[Vector[Float64]], Float32, Float64, Int32, Int32, Array[Float32, Static]) }
 
     // WhyNot: colors を中身で比べない — 詰めるのと同じ代金になる。Option の包みも作り直されうるので中の Vector の参照で見る。
     def isSameColors(a: Option[Vector[Float64]], b: Option[Vector[Float64]]): Bool \ IO = match (a, b) {
@@ -289,12 +298,20 @@ pub mod Render3d.InstanceValues {
     def rotateCarry(carry: MultiCarry, gen: Int64): Unit \ IO =
         let dropped = Array.get(1, carry#maps);
         let kept = Array.get(0, carry#maps);
-        dropped.values().toArray() |> Array.forEach(v -> {
-            let Carried.Carried(_, _, _, data) = unchecked_cast(v as Carried);
-            if (Array.length(data) > 0 and not kept.containsValue(v)) Ref.put(data :: Ref.get(carry#free), carry#free) else ()
+        dropped.keySet().toArray() |> Array.forEach(key -> {
+            let Carried.Carried(_, _, _, _, _, data) = unchecked_cast(dropped.get(key) as Carried);
+            if (Array.length(data) > 0) {
+                let current = kept.get(key);
+                let reused = if (Objects.isNull(current)) false else {
+                    let Carried.Carried(_, _, _, _, _, active) = unchecked_cast(current as Carried);
+                    Objects.equals(unchecked_cast(active as Object), unchecked_cast(data as Object))
+                };
+                if (reused) () else Ref.put(data :: Ref.get(carry#free), carry#free)
+            } else ()
         });
+        dropped.clear();
         Array.put(kept, 1, carry#maps);
-        Array.put(new IdentityHashMap(), 0, carry#maps);
+        Array.put(dropped, 0, carry#maps);
         let old = Array.get(1, carry#tints);
         old.clear();
         Array.put(Array.get(0, carry#tints), 1, carry#tints);
@@ -303,11 +320,10 @@ pub mod Render3d.InstanceValues {
 
     // floats 個以上の並びを free から取る（無ければ作る）。
     def takeFree(carry: MultiCarry, floats: Int32): Array[Float32, Static] \ IO =
-        let (fits, rest) = List.partition(a -> Array.length(a) >= floats, Ref.get(carry#free));
-        match fits {
-            case a :: others =>
-                Ref.put(others ::: rest, carry#free);
-                a
+        match Ref.get(carry#free) {
+            case a :: rest =>
+                Ref.put(rest, carry#free);
+                if (Array.length(a) >= floats) a else Array.empty(Static, floats)
             case Nil => Array.empty(Static, floats)
         }
 
@@ -332,18 +348,18 @@ pub mod Render3d.InstanceValues {
             tints
     }
 
-    def packMultiFrom(out: FloatBuffer, scratch: Array[Float32, Static], t: Vector[Float64], colors: Tints, half: Float64, i: Int32, end: Int32): Unit \ IO =
+    def packMultiFrom(out: FloatBuffer, scratch: Array[Float32, Static], t: Vector[Float64], colors: Tints, half: Float64, first: Int32, i: Int32, end: Int32): Unit \ IO =
         if (i >= end) ()
         else {
-            packMultiOne(out, scratch, t, colors, half, i);
-            packMultiFrom(out, scratch, t, colors, half, i + 1, end)
+            packMultiOne(out, scratch, t, colors, half, i, first + i);
+            packMultiFrom(out, scratch, t, colors, half, first, i + 1, end)
         }
 
     // 1 体の 3×4（行優先）を、packDraw と同じ 32 個の並び（world の列・法線の行列の列・tint）にする。15・19・23・27・31 は numberMultiMesh が先に置く。
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る packMultiFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
-    def packMultiOne(out: FloatBuffer, scratch: Array[Float32, Static], t: Vector[Float64], colors: Tints, half: Float64, i: Int32): Unit \ IO =
-        let o = i * 12;
+    def packMultiOne(out: FloatBuffer, scratch: Array[Float32, Static], t: Vector[Float64], colors: Tints, half: Float64, local: Int32, i: Int32): Unit \ IO =
+        let o = local * 12;
         let a = Vector.get(o, t); let b = Vector.get(o + 1, t); let c = Vector.get(o + 2, t);
         let d = Vector.get(o + 4, t); let e = Vector.get(o + 5, t); let f = Vector.get(o + 6, t);
         let g = Vector.get(o + 8, t); let h = Vector.get(o + 9, t); let k = Vector.get(o + 10, t);

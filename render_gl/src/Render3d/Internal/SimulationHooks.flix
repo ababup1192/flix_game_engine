@@ -64,7 +64,7 @@ pub mod Render3d.Internal.SimulationHooks {
     /// cmds の見た目の仕事の宣言と、出口に書く emissionIntensity（材質の値・材質が無ければ 1）。
     pub def requestsOf(cmds: List[Scene3d.RenderCmd]): List[Request] =
         cmds |> List.flatMap(cmd -> cmd#scene#multiMeshes |> List.filterMap(mm -> MultiMesh3d.Internal.simulationOf(mm) |> Option.map(sim ->
-            { sim = sim, emission = MultiMesh3d.fieldsOf(mm)#material |> Option.map(m -> Scene3d.materialFieldsOf(m)#emissionIntensity) |> Option.getWithDefault(1.0) })))
+            { sim = sim, emission = MultiMesh3d.Backend.blocksOf(mm)#material |> Option.map(m -> Scene3d.materialFieldsOf(m)#emissionIntensity) |> Option.getWithDefault(1.0) })))
 
     // WhyNot: 遊びの時計で手放す判定をしない — ポーズ中や時刻が戻った時に判定が止まる（SimulationRunner.endFrame と同じ）。
     def nowSeconds(): Float64 \ IO = Int64.toFloat64(System.nanoTime()) / 1.0e9

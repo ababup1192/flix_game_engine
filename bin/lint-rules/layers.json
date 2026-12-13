@@ -1082,7 +1082,6 @@
    "App.launch",
    "App.launchForBench",
    "App.launchWithNet",
-   "App.launchWithNetAndDevTools",
    "App.loadAndLaunch",
    "App.mixerOf",
    "App.onRenderRequest",

@@ -656,7 +656,7 @@ let fish = MultiMesh3d.build(fishMesh, n, i -> Mat4.mul(Mat4.translate(posOf(i))
 
 - 配置が変わらない間は同じ値を渡す。描き手が詰めた並びを再利用する。
 - 行列だけ変わるなら、初回に作った `fish` を `fish |> MultiMesh3d.withTransforms(i -> Mat4.trs(posOf(i), Vec3.v3(0.0, yawOf(i), 0.0), Vec3.one()))` で更新する。色・材質・影の設定はそのまま。回転はラジアンで Z → X → Y の順。
-- 一部だけ動かすときは `fish |> MultiMesh3d.withTransformsIn({start = 10, end = 20}, worldOf)` で 10〜19 番の行列だけ計算する。添字は元の群れのもの。範囲外の行列のコピーと全体の境界計算は残り、GPU への差分転送は行わない。
+- 一部だけ動かすときは `fish |> MultiMesh3d.withTransformsIn({start = 10, end = 20}, worldOf)` で 10〜19 番の行列だけ計算する。添字は元の群れのもの。行列と境界は更新範囲と重なる 256 体単位のブロックだけ作り直し、全体の境界は各ブロックの境界から求める。色や発光などが同じなら、描画時も変わらないブロックのデータを再利用する。WebGPU は転送先の先頭で前回のデータを再利用できる場合、先頭と末尾の一致する範囲の転送を省く。
 - 影を落とさなくてよい群れ（遠い草など）は `MultiMesh3d.withCastShadows(false)`。色の pass・奥行きには今どおり描き、影の地図（太陽・スポット・点光源）にだけ描かない。毎コマ掛け直しても控えは外れない（群れの 1 体ずつの値を持つ `transforms` の参照は変わらない）。島の木のような `staticGroup` の中の物は `Scene3d.withInstanceCastShadows(false)`
 - 群れ全体の境界で視錐台の外を間引く（1 体ずつは間引かない）。マップ全体に散らばる物（草・木）は区画（数十 m 角）ごとに分け、弾は届かない距離で消す
 - 点光源の影（`pointShadows`）がある場面では、群れが数百体を超えたら区画ごとの `MultiMesh3d` に分けて `multiMeshes` に並べる。1 辺は点光源の range の約 1.1〜1.3 倍（range 11 m・広場 50 m で 3×3〜4×4）、細かい 8×8 は draw が増えて逆効果。1,999 人・たいまつ 4 本で 2.87 → 2.1 ms。灯り 1 本・500 人以下は分けない（数と理由は [performance.md](performance.md) の「点光源の影と群れの区画分け」）

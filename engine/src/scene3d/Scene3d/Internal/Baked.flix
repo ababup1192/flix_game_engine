@@ -304,7 +304,7 @@ pub mod Scene3d.Internal.Baked {
         let fits = isSameSettings(d, scene);
         let loose = scene#instances |> List.map(i -> partOf(d, fits, instanceFieldsOf(i)));
         let grouped = scene#groups |> List.map(groupPartOf(d, fits));
-        let multis = scene#multiMeshes |> List.filterMap(mm -> MultiMesh3d.fieldsOf(mm)#bounds |> Option.map(box -> ("multiMesh", box)));
+        let multis = scene#multiMeshes |> List.filterMap(mm -> MultiMesh3d.Backend.blocksOf(mm)#bounds |> Option.map(box -> ("multiMesh", box)));
         let boards = scene#billboards |> List.map(Scene3d.billboardFieldsOf) |> List.map(boardPartOf);
         let parts = List.flatten(loose :: grouped :: boards :: Nil);
         let missing = missingOf(d, scene, parts);

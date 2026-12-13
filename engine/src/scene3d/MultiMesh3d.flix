@@ -7,62 +7,90 @@
 /// マップ全体に散らばった 1 つ（区画ごとに分ける）・動かない物（staticGroup）。
 pub mod MultiMesh3d {
 
+    type alias Fields[t] = { mesh = Mesh3d.Mesh3d, transforms = t, colors = Option[Vector[Float64]],
+                             material = Option[Scene3d.Material3d], blendRequested = Bool, bounds = Option[Mesh3d.Bounds],
+                             simulation = Option[Simulation3d.Simulation3d[Simulation3d.Elements]], castShadows = Bool }
+    type alias Block = { first = Int32, rows = Vector[Float64], bounds = Option[Mesh3d.Bounds] }
+
     /// 中身（描き手と engine_tools 専用。ゲームは build・withColors・withMaterial で作る）。
     /// mesh = 形・transforms = 1 体 12 個（行優先の 3×4 = 基底の行 3 つ、各行の 4 つ目が平行移動。Godot の MultiMesh の buffer と同じ並び）・
     /// colors = 1 体 3 個（sRGB の rgb。頂点の色に掛ける。None なら白）・material = 材質（半透明は withMaterial で落としてある）・
     /// blendRequested = withMaterial に半透明の材質を渡されたか（描き手が知らせる）・bounds = 群れ全体の world の境界（頂点の無い形と 0 体は None）・
     /// simulation = 体の変換を描き手が見た目の仕事（Simulation3d）から求める時の宣言（その時 transforms は空か、描き手が置き換えた物）・
     /// castShadows = 影の地図（太陽・スポット・点光源）に描くか（既定 真。withCastShadows）。
-    pub type alias MultiMeshFields = { mesh = Mesh3d.Mesh3d, transforms = Vector[Float64], colors = Option[Vector[Float64]],
-                                       material = Option[Scene3d.Material3d], blendRequested = Bool, bounds = Option[Mesh3d.Bounds],
-                                       simulation = Option[Simulation3d.Simulation3d[Simulation3d.Elements]], castShadows = Bool }
+    pub type alias MultiMeshFields = Fields[Vector[Float64]]
 
-    enum MultiMeshData { case MultiMeshData(MultiMeshFields) }
+    enum MultiMeshData { case MultiMeshData(Fields[Vector[Block]]) }
 
     pub type alias MultiMesh3d = MultiMeshData
 
     /// mesh を n 体、i 体目を worldOf(i) の行列で置く（行列の下の行は読まない）。群れ全体の境界もここで出す。
     pub def build(mesh: Mesh3d.Mesh3d, n: Int32, worldOf: Int32 -> Mat4.Mat4): MultiMesh3d =
         let count = Int32.max(0, n);
-        let (transforms, bounds) = buildRows(mesh, count, worldOf, None);
-        MultiMeshData.MultiMeshData({ mesh = mesh, transforms = transforms, colors = None, material = None, blendRequested = false, bounds = bounds, simulation = None, castShadows = true })
+        let blocks = buildBlocks(mesh, count, worldOf);
+        MultiMeshData.MultiMeshData({ mesh = mesh, transforms = blocks, colors = None, material = None, blendRequested = false, bounds = combinedBounds(blocks), simulation = None, castShadows = true })
 
     /// 全体の行列だけを更新する。色・材質・影の設定は元の群れから引き継ぐ。
     pub def withTransforms(worldOf: Int32 -> Mat4.Mat4, mm: MultiMesh3d): MultiMesh3d =
         withTransformsIn({ start = 0, end = countOf(mm) }, worldOf, mm)
 
     /// [start, end) に入る体だけ worldOf に元の添字を渡す。範囲外は無視する。
-    /// 行列のコピーと境界の計算は全体に対して行う。元の群れは変えない。
+    /// 範囲と重なるブロックだけ行列と境界を作り直す。元の群れは変えない。
     pub def withTransformsIn(range: { start = Int32, end = Int32 }, worldOf: Int32 -> Mat4.Mat4, mm: MultiMesh3d): MultiMesh3d =
         let n = countOf(mm);
         let start = Int32.max(0, range#start);
         let end = Int32.min(n, range#end);
         if (start >= end) mm else {
             let MultiMeshData.MultiMeshData(r) = mm;
-            let patch = if (start == 0 and end == n) None else Some((r#transforms, start, end));
-            let (transforms, bounds) = buildRows(r#mesh, n, worldOf, patch);
-            MultiMeshData.MultiMeshData({ transforms = transforms, bounds = bounds | r })
+            let blocks = if (start == 0 and end == n) buildBlocks(r#mesh, n, worldOf)
+                else Vector.map(b -> {
+                    let count = Vector.length(b#rows) / 12;
+                    let lo = Int32.max(0, start - b#first);
+                    let hi = Int32.min(count, end - b#first);
+                    if (lo >= hi) b
+                    else buildBlock(r#mesh, b#first, count, worldOf, if (lo == 0 and hi == count) None else Some((b#rows, lo, hi)))
+                }, r#transforms);
+            MultiMeshData.MultiMeshData({ transforms = blocks, bounds = combinedBounds(blocks) | r })
         }
 
     // WhyNot: 以前の境界に足すだけでは端の体が内側へ移動しても境界が縮まらない。
-    def buildRows(mesh: Mesh3d.Mesh3d, count: Int32, worldOf: Int32 -> Mat4.Mat4, patch: Option[(Vector[Float64], Int32, Int32)]): (Vector[Float64], Option[Mesh3d.Bounds]) =
+    def buildBlocks(mesh: Mesh3d.Mesh3d, count: Int32, worldOf: Int32 -> Mat4.Mat4): Vector[Block] =
+        let size = 256;
+        Vector.range(0, (count + size - 1) / size) |> Vector.map(i ->
+            buildBlock(mesh, i * size, Int32.min(size, count - i * size), worldOf, None))
+
+    def buildBlock(mesh: Mesh3d.Mesh3d, first: Int32, count: Int32, worldOf: Int32 -> Mat4.Mat4, patch: Option[(Vector[Float64], Int32, Int32)]): Block =
         region rc {
             let (a, start, end) = match patch {
                 case None => (Array.repeat(rc, count * 12, 0.0), 0, count)
                 case Some((rows, lo, hi)) => (Vector.toArray(rc, rows), lo, hi)
             };
-            putFrom(a, worldOf, start, end);
+            putFrom(a, worldOf, first, start, end);
             let acc = Array#{ Float64.maxValue(), Float64.maxValue(), Float64.maxValue(), Float64.minValue(), Float64.minValue(), Float64.minValue() } @ rc;
-            (Array.toVector(a), boundsOf(mesh, a, acc, count))
+            let bounds = boundsOf(mesh, a, acc, count);
+            // WhyNot: ここで再度コピーしない。どちらの分岐もこの region 専用の新しい配列で、以降は書かない。
+            { first = first, rows = unchecked_cast(a as Vector[Float64]), bounds = bounds }
         }
 
-    def putFrom(a: Array[Float64, r], worldOf: Int32 -> Mat4.Mat4, i: Int32, n: Int32): Unit \ r =
-        if (i >= n) () else { putOne(a, worldOf, i); putFrom(a, worldOf, i + 1, n) }
+    // WhyNot: 元の群れの箱を広げるだけでは、端にあった体が内側へ動いても箱が縮まない。
+    def combinedBounds(blocks: Vector[Block]): Option[Mesh3d.Bounds] =
+        Vector.foldLeft((acc, block) -> match (acc, block#bounds) {
+            case (None, b) => b
+            case (a, None) => a
+            case (Some(a), Some(b)) =>
+                let lo = a#min; let hi = a#max;
+                let l = b#min; let h = b#max;
+                Some({ min = Vec3.v3(Float64.min(lo#x, l#x), Float64.min(lo#y, l#y), Float64.min(lo#z, l#z)),
+                       max = Vec3.v3(Float64.max(hi#x, h#x), Float64.max(hi#y, h#y), Float64.max(hi#z, h#z)) })
+        }, None, blocks)
+
+    def putFrom(a: Array[Float64, r], worldOf: Int32 -> Mat4.Mat4, first: Int32, i: Int32, n: Int32): Unit \ r =
+        if (i >= n) () else { putOne(a, worldOf, first, i); putFrom(a, worldOf, first, i + 1, n) }
 
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る putFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
-    def putOne(a: Array[Float64, r], worldOf: Int32 -> Mat4.Mat4, i: Int32): Unit \ r =
-        let m = Mat4.asRows(worldOf(i));
+    def putOne(a: Array[Float64, r], worldOf: Int32 -> Mat4.Mat4, first: Int32, i: Int32): Unit \ r =
+        let m = Mat4.asRows(worldOf(first + i));
         let o = i * 12;
         let put = (k: Int32) -> Array.put(Vector.get(k, m), o + k, a);
         put(0); put(1); put(2); put(3); put(4); put(5); put(6); put(7); put(8); put(9); put(10); put(11);
@@ -106,7 +134,7 @@ pub mod MultiMesh3d {
     /// i 体目の色を colorOf(i) にする（sRGB。頂点の色に掛ける。instances の withTint と同じ意味）。
     pub def withColors(colorOf: Int32 -> Color, mm: MultiMesh3d): MultiMesh3d =
         let MultiMeshData.MultiMeshData(r) = mm;
-        let n = Vector.length(r#transforms) / 12;
+        let n = countOf(mm);
         let colors = region rc {
             let rgb = Array.repeat(rc, n * 3, 0.0);
             putColors(rgb, colorOf, 0, n);
@@ -138,13 +166,21 @@ pub mod MultiMesh3d {
         let MultiMeshData.MultiMeshData(r) = mm;
         MultiMeshData.MultiMeshData({ castShadows = on | r })
 
-    /// 中身を読む（描き手と engine_tools 専用）。
+    /// 連続した行列を読む（CPU の描き出しと engine_tools 専用）。描画時は Backend.blocksOf を使う。
     pub def fieldsOf(mm: MultiMesh3d): MultiMeshFields =
         let MultiMeshData.MultiMeshData(r) = mm;
-        r
+        let blocks = r#transforms;
+        let rows = if (Vector.length(blocks) == 1) Vector.get(0, blocks)#rows
+                   else Vector.flatten(Vector.map(b -> b#rows, blocks));
+        { transforms = rows | r }
 
     /// 置く体の数。
-    pub def countOf(mm: MultiMesh3d): Int32 = Vector.length(fieldsOf(mm)#transforms) / 12
+    pub def countOf(mm: MultiMesh3d): Int32 =
+        let MultiMeshData.MultiMeshData(r) = mm;
+        if (Vector.isEmpty(r#transforms)) 0 else {
+            let last = Vector.get(Vector.length(r#transforms) - 1, r#transforms);
+            last#first + Vector.length(last#rows) / 12
+        }
 
     /// i 体目の色（colors が無いか足りなければ白・描き手と engine_tools 専用）。
     pub def colorAt(colors: Option[Vector[Float64]], i: Int32): Color = match colors {
@@ -154,11 +190,11 @@ pub mod MultiMesh3d {
 
     /// 体を原点に置いた 1 体（描き手と engine_tools 専用。材質のプログラム・絵の名前・先に用意する物を 1 体で決める時に使う）。
     pub def headOf(mm: MultiMesh3d): Scene3d.Instance3d =
-        let r = fieldsOf(mm);
+        let MultiMeshData.MultiMeshData(r) = mm;
         applyMaterialAndShadows(r, Scene3d.meshInstance(r#mesh, Mat4.identity()))
 
     // WhyNot: headOf と toInstances に同じ式を 2 つ書かない — toInstances は headOf を通らず、片方の直し忘れで CPU と GPU の描き手の絵が食い違う。
-    def applyMaterialAndShadows(r: MultiMeshFields, placed: Scene3d.Instance3d): Scene3d.Instance3d =
+    def applyMaterialAndShadows(r: Fields[t], placed: Scene3d.Instance3d): Scene3d.Instance3d =
         let shadowed = Scene3d.withInstanceCastShadows(r#castShadows, placed);
         match r#material {
             case Some(m) => Scene3d.withMaterial(m, shadowed)

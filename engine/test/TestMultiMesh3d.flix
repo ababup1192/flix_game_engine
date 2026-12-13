@@ -13,6 +13,30 @@ mod TestMultiMesh3d {
 
     def crowd(n: Int32): MultiMesh3d.MultiMesh3d = MultiMesh3d.build(box(), n, worldAt)
 
+    /// 境目をまたぐ範囲を更新しても元の行列は変わらず、範囲外のブロックは参照を共有する。
+    @Test
+    def testPatchAcrossBlocks(): Unit \ {Assert, IO} =
+        let base = crowd(1025);
+        let world = (i: Int32) -> Mat4.translate(Vec3.v3(0.0, Int32.toFloat64(i), -5.0));
+        let updated = base |> MultiMesh3d.withTransformsIn({ start = 511, end = 513 }, world);
+        let expectedMesh = MultiMesh3d.build(box(), 1025, i -> if (i == 511 or i == 512) world(i) else worldAt(i));
+        let rows = (mm: MultiMesh3d.MultiMesh3d) -> MultiMesh3d.fieldsOf(mm)#transforms;
+        let block = (mm: MultiMesh3d.MultiMesh3d, i: Int32) -> unchecked_cast(Vector.get(i, MultiMesh3d.Backend.blocksOf(mm)#transforms)#rows as Object);
+        Assert.assertTrue(Objects.equals(block(base, 0), block(updated, 0)));
+        Assert.assertTrue(Objects.equals(block(base, 3), block(updated, 3)));
+        Assert.assertTrue(Objects.equals(block(base, 4), block(updated, 4)));
+        Assert.assertEq(expected = rows(crowd(1025)), rows(base));
+        Assert.assertEq(expected = (rows(expectedMesh), boundsOf(expectedMesh)), (rows(updated), boundsOf(updated)))
+
+    /// 最後の 1 体を外へ動かし、元へ戻すと全体の境界も元へ戻る。
+    @Test
+    def testLastBlockShrinks(): Unit \ {Assert, IO} =
+        let base = crowd(513);
+        let far = base |> MultiMesh3d.withTransformsIn({ start = 512, end = 999 }, _ -> Mat4.translate(Vec3.v3(50000.0, 0.0, 0.0)));
+        let back = far |> MultiMesh3d.withTransformsIn({ start = 512, end = 513 }, worldAt);
+        Assert.assertTrue(boundsOf(far) != boundsOf(base));
+        Assert.assertEq(expected = (513, boundsOf(base)), (MultiMesh3d.countOf(back), boundsOf(back)))
+
     def glass(): Scene3d.Material3d =
         Scene3d.material({ name = "glass", cycleRate = 0.0, bindings = Nil,
                            out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid({ r = 0.2, g = 0.5, b = 0.9 }), alpha = ShaderDoc.Field.Const(0.5) }) })

@@ -171,7 +171,7 @@ pub mod Render3d.ShaderLibrary {
         });
         let fromMulti = scene#multiMeshes |> List.filter(mm -> MultiMesh3d.countOf(mm) > 0) |> List.filterMap(mm -> {
             let head = { fields = Scene3d.instanceFieldsOf(MultiMesh3d.headOf(mm)), pose = None, poseRow = 0, culled = false };
-            MultiMesh3d.fieldsOf(mm)#material |> Option.map(Scene3d.materialFieldsOf) |> Option.filter(wants) |> Option.map(m -> (head, m))
+            MultiMesh3d.Backend.blocksOf(mm)#material |> Option.map(Scene3d.materialFieldsOf) |> Option.filter(wants) |> Option.map(m -> (head, m))
         });
         (fromPlaced ::: fromMulti) |> List.foldLeft((acc, dm) -> {
             let (d, m) = dm;

@@ -1171,7 +1171,7 @@
 
 ## MultiMesh3d — `engine/src/scene3d/MultiMesh3d.flix`
 - 中身（描き手と engine_tools 専用。ゲームは build・withColors・withMaterial で作る）。
-  `pub type alias MultiMeshFields = { mesh = Mesh3d.Mesh3d, transforms = Vector[Float64], colors = Option[Vector[Float64]], material = Option[Scene3d.Material3d], blendRequested = Bool, bounds = Option[Mesh3d.Bounds], simulation = Option[Simulation3d.Simulation3d[Simulation3d.Elements]], castShadows = Bool }`
+  `pub type alias MultiMeshFields = Fields[Vector[Float64]]`
 - `pub type alias MultiMesh3d = MultiMeshData`
 - mesh を n 体、i 体目を worldOf(i) の行列で置く（行列の下の行は読まない）。群れ全体の境界もここで出す。
   `pub def build(mesh: Mesh3d.Mesh3d, n: Int32, worldOf: Int32 -> Mat4.Mat4): MultiMesh3d`
@@ -1185,7 +1185,7 @@
   `pub def withMaterial(m: Scene3d.Material3d, mm: MultiMesh3d): MultiMesh3d`
 - 群れが影の地図（太陽・スポット・点光源）に描かれるかを決める（既定 真）。偽の群れは色の pass・奥行きには今どおり描く。
   `pub def withCastShadows(on: Bool, mm: MultiMesh3d): MultiMesh3d`
-- 中身を読む（描き手と engine_tools 専用）。
+- 連続した行列を読む（CPU の描き出しと engine_tools 専用）。描画時は Backend.blocksOf を使う。
   `pub def fieldsOf(mm: MultiMesh3d): MultiMeshFields`
 - 置く体の数。
   `pub def countOf(mm: MultiMesh3d): Int32`
@@ -1197,6 +1197,10 @@
   `pub def textureNamesOf(mm: MultiMesh3d): List[String]`
 - 1 体ずつの置いた物に作り直した並び（CPU の描き手と描き出しの鍵が使う。来た順）。全部の体を作るので、毎コマ呼ぶ道（GL・WebGPU の描き手）では使わない。
   `pub def toInstances(mm: MultiMesh3d): List[Scene3d.Instance3d]`
+
+## MultiMesh3d.Backend — `engine/src/scene3d/MultiMesh3d/Backend.flix`
+- 描き手が行列を連結せずに読むためのブロックと描画設定。
+  `pub def blocksOf(mm: MultiMesh3d.MultiMesh3d): MultiMesh3d.Fields[Vector[MultiMesh3d.Block]]`
 
 ## Noise — `engine/src/core/Noise.flix`
 - 格子点 (x, y) と seed から決まる 32 bit の hash（PCG）。同じ入力は PC でもブラウザでも同じ値。

@@ -17,7 +17,7 @@ pub mod Render3d.MultiMeshPlan {
     pub def groupedOf(planner: Planner, tables: Tables, wants: Scene3d.MaterialFields -> Bool, coverage: Bool, variant: ShaderVariant, reflectionsOff: Bool,
                       multis: List[MultiMesh3d.MultiMesh3d]): List[Grouped] \ IO =
         multis |> List.filter(mm -> MultiMesh3d.countOf(mm) > 0) |> List.map(mm -> {
-            let r = MultiMesh3d.fieldsOf(mm);
+            let r = MultiMesh3d.Backend.blocksOf(mm);
             let head = { fields = Scene3d.instanceFieldsOf(MultiMesh3d.headOf(mm)), pose = None, poseRow = 0, culled = false };
             noteMisuse(planner, r);
             match r#material |> Option.map(Scene3d.materialFieldsOf) |> Option.filter(wants) {
@@ -29,7 +29,7 @@ pub mod Render3d.MultiMeshPlan {
             }
         })
 
-    def noteMisuse(planner: Planner, r: MultiMesh3d.MultiMeshFields): Unit \ IO =
+    def noteMisuse(planner: Planner, r: { mesh = Mesh3d.Mesh3d, blendRequested = Bool | rest }): Unit \ IO =
         let shape = Mesh3d.contentHash(r#mesh);
         if (r#blendRequested)
             warnOnce(planner, "multimesh-blend:" + shape, "scene3d: 半透明の材質は MultiMesh3d では不透明として描く — 透けて重なって見せたい大きな板は instances へ。"
@@ -53,7 +53,7 @@ pub mod Render3d.MultiMeshPlan {
         else ()
 
     def diagonalOf(mm: MultiMesh3d.MultiMesh3d): Float64 =
-        MultiMesh3d.fieldsOf(mm)#bounds |> Option.map(b -> Vec3.length(Vec3.sub(b#max, b#min))) |> Option.getWithDefault(0.0)
+        MultiMesh3d.Backend.blocksOf(mm)#bounds |> Option.map(b -> Vec3.length(Vec3.sub(b#max, b#min))) |> Option.getWithDefault(0.0)
 
     /// noteSpreadHint が広すぎると見る、境界の対角とカメラの far の比（推測の線）。
     pub def spreadHintFarRatio(): Float64 = 2.0
@@ -72,7 +72,7 @@ pub mod Render3d.MultiMeshPlan {
 
     /// 群れ全体の境界が視錐台 f に掛かりうるか（頂点の無い形は掛かると見る）。
     pub def isVisibleIn(f: Frustum.Frustum, mm: MultiMesh3d.MultiMesh3d): Bool =
-        match MultiMesh3d.fieldsOf(mm)#bounds {
+        match MultiMesh3d.Backend.blocksOf(mm)#bounds {
             case Some(b) => Frustum.intersectsBox(f, b#min, b#max, Mat4.identity())
             case None    => true
         }

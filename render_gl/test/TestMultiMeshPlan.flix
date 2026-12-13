@@ -134,6 +134,39 @@ mod Render3d.TestMultiMeshPlan {
         discard numberMultiMesh(out, Array.repeat(Static, 32, 0.0f32), n, Array#{0} @ Static, carry, gen, mm);
         List.range(0, 32 * n) |> List.map(i -> out.get(i))
 
+    /// キャッシュが有効でも境目の行列だけが変わり、色は元の群れの添字を参照する。
+    @Test
+    def testPatchKeepsTintIndex(): Unit \ {Assert, IO} =
+        let base = crowd(515) |> MultiMesh3d.withColors(i -> if (i == 256) Color.rgb(1.0, 0.0, 0.0) else Color.rgb(0.0, 1.0, 0.0));
+        let carry = freshMultiCarry();
+        let packed = (gen: Int64, mm: MultiMesh3d.MultiMesh3d) -> {
+            let out = FloatBuffer.allocate(515 * 32);
+            discard numberMultiMesh(out, Array.repeat(Static, 32, 0.0f32), 515, Array#{0} @ Static, carry, gen, mm);
+            out
+        };
+        let first = packed(1i64, base);
+        Assert.assertEq(expected = (1.0f32, 0.0f32), (first.get(256 * 32 + 28), first.get(512 * 32 + 28)));
+        discard packed(2i64, base);
+        let changed = base |> MultiMesh3d.withTransformsIn({ start = 255, end = 257 }, i -> Mat4.translate(Vec3.v3(0.0, Int32.toFloat64(i), 0.0)));
+        let third = packed(3i64, changed);
+        Assert.assertEq(expected = (255.0f32, 256.0f32, 0.0f32), (third.get(255 * 32 + 13), third.get(256 * 32 + 13), third.get(257 * 32 + 13)));
+        Assert.assertEq(expected = (1.0f32, 0.0f32), (third.get(256 * 32 + 28), third.get(512 * 32 + 28)))
+
+    /// 大きい配列を再利用して一部だけ詰めた後、上限を解除しても末尾に前の群れの値が残らない。
+    @Test
+    def testCarryCapacityGrowth(): Unit \ {Assert, IO} =
+        let base = crowd(270);
+        let carry = freshMultiCarry();
+        Ref.put(Array.repeat(Static, 256 * 32, -99.0f32) :: Array.repeat(Static, 256 * 32, -99.0f32) :: Nil, carry#free);
+        let packed = (gen: Int64, n: Int32) -> {
+            let out = FloatBuffer.allocate(n * 32);
+            discard numberMultiMesh(out, Array.repeat(Static, 32, 0.0f32), n, Array#{0} @ Static, carry, gen, base);
+            out
+        };
+        discard packed(1i64, 258);
+        discard packed(2i64, 258);
+        Assert.assertEq(expected = 26.9f32, packed(3i64, 270).get(269 * 32 + 12))
+
     /// GPU の境界は形の原点から測る。離れた位置の体でも原点から 1 の頂点を落とさない。
     @Test
     def testMultiMeshExtentCoversOriginOffset(): Unit \ {Assert, IO} =
