@@ -340,6 +340,10 @@ final class DawnObjects {
             pass.drawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
         }
 
+        @Override public void drawIndexedIndirect(fge.webgpu.Buffer arguments, int byteOffset) {
+            pass.drawIndexedIndirect(((DawnBuffer) arguments).buffer, byteOffset);
+        }
+
         @Override public void executeBundle(fge.webgpu.RenderBundle bundle) {
             if (bundles == null) bundles = new WGPUVectorRenderBundle();
             bundles.clear();

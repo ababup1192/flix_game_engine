@@ -270,7 +270,7 @@ pub mod Render3d.Internal.Kernels {
         "}" ::
         Nil
 
-    def scan64(): List[String] =
+    pub def scan64(): List[String] =
         "var<workgroup> partial: array<u32, 64>;" ::
         "fn scan64(lid: u32, own: u32) -> u32 {" ::
         "  partial[lid] = own;" ::

@@ -153,14 +153,15 @@ mod Render3d.WebGpuRows {
     /// 行を順に描く。group 0・頂点の buffer の 1 番（1 体ごとの値）は呼ぶ側が積んでおく。pipeline と材質の group は drawer が付ける。
     /// 形は行の形の番号で store から引く・instanceBase = この場面の 1 体ごとの値を送った位置（体の番号）。描く物の無い行は飛ばす。
     pub def drawRows(pass: RenderCommands, store: MeshStore, drawer: RowDrawer, list: SceneList, instanceBase: Int32): Unit \ IO =
-        drawRowsFrom(pass, { meshes = Ref.get(store), drawer = drawer, list = list, instanceBase = instanceBase }, 0, rowCountOf(list))
+        drawRowsFrom(pass, { meshes = Ref.get(store), drawer = drawer, list = list, instanceBase = instanceBase, indirect = None }, 0, rowCountOf(list))
 
     /// drawRows の、行 first から end の前までだけを描く版（写しを作る前と後で不透明の行を分ける）。
-    pub def drawRowsSpan(pass: RenderCommands, store: MeshStore, drawer: RowDrawer, list: SceneList, instanceBase: Int32, first: Int32, end: Int32): Unit \ IO =
-        drawRowsFrom(pass, { meshes = Ref.get(store), drawer = drawer, list = list, instanceBase = instanceBase }, first, end)
+    pub def drawRowsSpan(pass: RenderCommands, store: MeshStore, drawer: RowDrawer, list: SceneList, instanceBase: Int32, first: Int32, end: Int32,
+                         indirect: Option[Int32 -> Bool \ IO]): Unit \ IO =
+        drawRowsFrom(pass, { meshes = Ref.get(store), drawer = drawer, list = list, instanceBase = instanceBase, indirect = indirect }, first, end)
 
     /// drawRows の 1 回で行をまたいで変わらない物。
-    type alias Draws = { meshes = Map[Int32, MeshBuffers], drawer = RowDrawer, list = SceneList, instanceBase = Int32 }
+    type alias Draws = { meshes = Map[Int32, MeshBuffers], drawer = RowDrawer, list = SceneList, instanceBase = Int32, indirect = Option[Int32 -> Bool \ IO] }
 
     def drawRowsFrom(pass: RenderCommands, ds: Draws, row: Int32, n: Int32): Unit \ IO =
         if (row >= n) ()
@@ -179,7 +180,11 @@ mod Render3d.WebGpuRows {
             else if (isBound(pass, ds, row, mesh)) {
                 pass.setVertexBuffer(0, mesh#vertices, 0i64, mesh#vertices.size());
                 pass.setIndexBuffer(mesh#indices, IndexFormat.UINT32, 0i64, mesh#indices.size());
-                pass.drawIndexed(mesh#indexCount, count, 0, 0, ds#instanceBase + firstInstanceAt(list, row))
+                let done = match ds#indirect {
+                    case None => false
+                    case Some(draw) => draw(row)
+                };
+                if (not done) pass.drawIndexed(mesh#indexCount, count, 0, 0, ds#instanceBase + firstInstanceAt(list, row)) else ()
             } else (ds#drawer#unbound)(count)
         });
         // WhyNot: 末尾を呼び出しで終えない — 行が物の数だけある場面で drawRowsFrom のループが JIT から外れる（docs/performance.md の 13 節）。

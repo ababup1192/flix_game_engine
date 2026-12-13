@@ -214,6 +214,7 @@ pub mod Render3d.WebGpuRenderer {
     type alias FrameStateFields = {
         written = Ref[Set[(Int32, Int32)], Static],
         instances = Array[Buffer, Static],
+        visibility = Render3d.WebGpuRenderer.Internal.Visibility.State,
         instanceUsed = Array[Int32, Static],
         poses = Array[Buffer, Static],
         posesUsed = Array[Int32, Static],
@@ -327,7 +328,7 @@ pub mod Render3d.WebGpuRenderer {
     def directBytes(bytes: Int32): ByteBuffer \ IO = ByteBuffer.allocateDirect(Int32.max(4, bytes)).order(ByteOrder.LITTLE_ENDIAN)
 
     def createInstanceBuffer(gpu: WebGpu, bytes: Int32): Buffer \ IO =
-        gpu.createBuffer("fge scene3d instances", Int32.toInt64(bytes), Int32.bitwiseOr(BufferUsage.VERTEX, BufferUsage.COPY_DST))
+        gpu.createBuffer("fge scene3d instances", Int32.toInt64(bytes), Int32.bitwiseOr(BufferUsage.STORAGE, Int32.bitwiseOr(BufferUsage.VERTEX, BufferUsage.COPY_DST)))
 
     def createPoseBuffer(gpu: WebGpu, bytes: Int32): Buffer \ IO =
         gpu.createBuffer("fge scene3d poses", Int32.toInt64(bytes), Int32.bitwiseOr(BufferUsage.STORAGE, BufferUsage.COPY_DST))
@@ -350,6 +351,7 @@ pub mod Render3d.WebGpuRenderer {
         let RendererData.RendererData({materials = materials | _}) = r;
         let {epoch = epoch, instanceUsed = instanceUsed, poseGroups = poseGroups, posesUsed = posesUsed, written = written | _} = frameStateOf(r);
         let {screen = screen, shadows = shadows | _} = storesOf(r);
+        Render3d.WebGpuRenderer.Internal.Visibility.afterSubmit(frameStateOf(r)#visibility);
         Array.put(0, 0, instanceUsed);
         Array.put(0, 0, posesUsed);
         Array.put(Array.get(0, epoch) + 1i64, 0, epoch);
@@ -699,7 +701,7 @@ pub mod Render3d.WebGpuRenderer {
         let full = (0, 0, width, height);
         let {carried = carried, scene = scene, sceneGroup = sceneGroup, targetKey = targetKey, variant = variant} = p;
         staged#passes |> List.forEach(match (spec, list, valuesBase) ->
-            encodeScene(r, host, target, { spec = spec, list = list, instanceBase = staged#instanceBase, valuesBase = valuesBase, poseGroup = staged#poseGroup,
+            encodeScene(r, host, target, { spec = spec, list = list, instanceBase = staged#instanceBase, firstMulti = staged#firstMulti, valuesBase = valuesBase, poseGroup = staged#poseGroup,
                                            sceneGroup = sceneGroup, sky = WebGpuSky.isDrawn(scene), carried = carried, targetKey = targetKey, variant = variant, scene = scene },
                         { color = drawn.defaultView(), resolve = msaa |> Option.map(_ -> color.defaultView()),
                           clear = Some(clearOf(spec, scene)), depth = depth.defaultView(), viewport = full, scissor = full }))
@@ -736,7 +738,10 @@ pub mod Render3d.WebGpuRenderer {
         let environment = ensureEnvironment(r, host, source, gen, scene);
         let baked = ensureBakedAtlases(r, host, source, gen, scene);
         Uniforms.writeSceneValues(r, target, plan, shadows, environment);
-        { shadows = stagedShadows, passes = staged, instanceBase = instanceBase, poseGroup = poseGroup, environment = environment, baked = baked, reserved = instances#reserved }
+        // MultiMesh は通常の色と影の番号の後にまとめて詰める。compute の予約には CPU の座標がない。
+        let firstMulti = if (List.isEmpty(plan#multis) or not List.isEmpty(instances#reserved)) Int32.maxValue()
+                         else Render3d.InstanceValues.countOf({ multis = Nil | plan });
+        { shadows = stagedShadows, passes = staged, instanceBase = instanceBase, firstMulti = firstMulti, poseGroup = poseGroup, environment = environment, baked = baked, reserved = instances#reserved }
 
     /// 場面の pass と影の地図の pass と持ち越した集まりの行の形と絵を上げる。
     def uploadScene(r: Renderer, host: Host, source: TextureSource, scene: Scene3d.Scene3dCmd,
@@ -835,13 +840,13 @@ pub mod Render3d.WebGpuRenderer {
     /// stageScene の答え。shadows = 影の地図の pass（行の形は上げてある）・passes = 計画の pass ごとの (pass, 行, 行の values を送った位置（バイト）)（行の形と絵は上げてある）・
     /// poseGroup = 姿勢の group 2（姿勢の無い prepare は None）・environment = 環境マップの絵と mip のレベルの数（ensureEnvironment）・
     /// reserved = 見た目の仕事の出口から写す 1 体ごとの値の場所（Render3d.WebGpuRenderer.Simulations）。
-    type alias Staged = { shadows = List[WebGpuShadows.StagedShadow], passes = List[(ScenePassSpec, SceneList, Int32)], instanceBase = Int32, poseGroup = Option[BindGroup],
+    type alias Staged = { shadows = List[WebGpuShadows.StagedShadow], passes = List[(ScenePassSpec, SceneList, Int32)], instanceBase = Int32, firstMulti = Int32, poseGroup = Option[BindGroup],
                           environment = Option[(Texture, Int32)], baked = Option[(Texture, Texture)], reserved = List[Render3d.WebGpuRenderer.Simulations.Reserved] }
 
     /// encodeScene が描く pass 1 つ。valuesBase = 行の values を送った位置（バイト）・poseGroup = 姿勢の group 2・sceneGroup = 場面の group 0（sceneGroupOf）・
     /// sky = 色の pass の頭で空を描くか（WebGpuSky.isDrawn）・carried = 場面の持ち越した集まり（空の後・行の前に描く）・targetKey = 描き先の鍵の字・
     /// variant = 場面の pass の変種（passVariantOf。pass の pipeline の group 0 の layout と frag を決める）・scene = 場面（写しの pass が射影の行列を読む）。
-    type alias StagedPass = { spec = ScenePassSpec, list = SceneList, instanceBase = Int32, valuesBase = Int32, poseGroup = Option[BindGroup], sceneGroup = BindGroup,
+    type alias StagedPass = { firstMulti = Int32, spec = ScenePassSpec, list = SceneList, instanceBase = Int32, valuesBase = Int32, poseGroup = Option[BindGroup], sceneGroup = BindGroup,
                               sky = Bool, carried = List[Carried], targetKey = String, variant = ShaderVariant, scene = Scene3d.Scene3dCmd }
 
     /// 場面を描く pass の描き先。color = 描く view・resolve = 標本つきの描き先なら resolve する先・clear = 消す色（None なら前の中身に描き足す）・

@@ -301,4 +301,52 @@ mod Render3d.Internal.SimulationRunner.TestSimulationKernelsDawn {
             release(runner);
             Assert.assertEq(expected = (Some(300), 2), (n, List.length(String.split(regex = "@simulation-id-mismatch", said))))
         })
+
+    /// 通常の体を先頭に置き、32 体の区切りと 64 ブロックの区切りをまたぐ。引数はフレームをまたいで使い回す。
+    @Test
+    def testVisibilityIndirectCountAndStableOrder(): Unit \ {Assert, IO} =
+        withDawn(gpu -> {
+            let n = 4099;
+            let first = 3;
+            let bytes = (n + first) * 128;
+            let usage = (kind: Int32) -> Int32.bitwiseOr(kind, BufferUsage.COPY_DST);
+            let camera = gpu.createBuffer("test camera", 128i64, usage(BufferUsage.UNIFORM));
+            let identity = ByteBuffer.allocateDirect(128).order(ByteOrder.LITTLE_ENDIAN);
+            List.range(0, 4) |> List.forEach(i -> { discard identity.putFloat(i * 20, 1.0f32).putFloat(64 + i * 20, 1.0f32) });
+            gpu.writeBuffer(camera, 0i64, identity, 0, 128);
+            let input = gpu.createBuffer("test source", Int32.toInt64(bytes), usage(BufferUsage.STORAGE));
+            let data = ByteBuffer.allocateDirect(bytes).order(ByteOrder.LITTLE_ENDIAN);
+            let state = Render3d.WebGpuRenderer.Internal.Visibility.create(gpu);
+            let check = (allOut: Bool) -> {
+                List.range(0, n) |> List.forEach(i -> {
+                    let at = (first + i) * 128;
+                    let x = if (allOut or Int32.remainder(i, 3) == 1) 3.0f32 else 1.25f32;
+                    discard data.putFloat(at, Int32.toFloat32(i)).putFloat(at + 48, x).putFloat(at + 60, 1.0f32).putFloat(at + 108, 0.5f32)
+                });
+                gpu.writeBuffer(input, 0i64, data, 0, bytes);
+                let encoder = gpu.createCommandEncoder("test visibility");
+                let slot = Render3d.WebGpuRenderer.Internal.Visibility.compact(state, encoder, camera, input, first, n, 36);
+                gpu.submit(encoder.finish());
+                Render3d.WebGpuRenderer.Internal.Visibility.afterSubmit(state);
+                let staging = gpu.createBuffer("test arguments", 20i64, usage(BufferUsage.MAP_READ));
+                let copy = gpu.createCommandEncoder("test arguments");
+                copy.copyBufferToBuffer(slot#args, 0i64, staging, 0i64, 20i64);
+                gpu.submit(copy.finish());
+                let args = ByteBuffer.allocateDirect(20).order(ByteOrder.LITTLE_ENDIAN);
+                gpu.readBuffer(staging, 0i64, 20, args);
+                staging.destroy();
+                let kept = List.range(0, n) |> List.filter(i -> not allOut and Int32.remainder(i, 3) != 1);
+                Assert.assertEq(expected = (36, List.length(kept), 0, 0, 0), (args.getInt(0), args.getInt(4), args.getInt(8), args.getInt(12), args.getInt(16)));
+                if (allOut) () else {
+                    let actual = floatsOf(gpu, slot#visible, List.length(kept) * 32);
+                    Assert.assertEq(expected = List.map(Int32.toFloat32, kept), List.range(0, List.length(kept)) |> List.map(i -> Vector.get(32 * i, actual)))
+                }
+            };
+            check(false);
+            check(true);
+            Render3d.WebGpuRenderer.Internal.Visibility.release(state);
+            camera.destroy();
+            input.destroy()
+        })
+
 }

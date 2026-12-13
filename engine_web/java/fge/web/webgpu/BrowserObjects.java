@@ -319,6 +319,14 @@ final class BrowserObjects {
             ops[count++] = baseVertex; ops[count++] = firstInstance;
         }
 
+        @Override public void drawIndexedIndirect(fge.webgpu.Buffer arguments, int byteOffset) {
+            flush(false);
+            drawIndexedIndirect(pass, ((BrowserBuffer) arguments).buffer, byteOffset);
+        }
+
+        @JSBody(params = {"pass", "buffer", "offset"}, script = "pass.drawIndexedIndirect(buffer, offset);")
+        private static native void drawIndexedIndirect(GPURenderPassEncoder pass, GPUBuffer buffer, int offset);
+
         @Override public void executeBundle(fge.webgpu.RenderBundle bundle) {
             flush(false);
             executeBundles(pass, ((BrowserRenderBundle) bundle).bundle);

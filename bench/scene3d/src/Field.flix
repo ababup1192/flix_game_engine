@@ -16,11 +16,16 @@ mod Field {
         case Multi
     }
 
+    pub enum Framing with Eq {
+        case Full
+        case Narrow
+    }
+
     /// つまみ。count = 物の数・materials = 材質の種類・movingPercent = 毎コマ位置と向きを変える物の割合（%）・
     /// translucentPercent = 半透明の物の割合（%）・sunShadow = 太陽の影を落とすか・cutout = 材質を cutout にするか・lamps = 影を落とす点光源の数（格子の上に並べる）・delivery = 物の渡し方（Delivery）・
-    /// faceGrid = 箱の面 1 つを何 × 何の四角に割るか（1 = 割らない。形ごとの頂点の数を寄せる）。
+    /// framing = 画角を絞って格子の一部だけを映すか・faceGrid = 箱の面 1 つを何 × 何の四角に割るか（1 = 割らない。形ごとの頂点の数を寄せる）。
     pub type alias Config = { count = Int32, shapes = Shapes, materials = Int32, movingPercent = Int32, translucentPercent = Int32, sunShadow = Bool, cutout = Bool, lamps = Int32, delivery = Delivery,
-                              faceGrid = Int32, ditherPercent = Int32 }
+                              faceGrid = Int32, ditherPercent = Int32, framing = Framing }
 
     /// つまみの表（n・shapes = 数か each・mats・moving・alpha・shadow = 1 で影あり・group = 1 で動かない物を集まりに・verts = 形ごとの頂点の数の目安）を読む。
     pub def configOf(knobs: Map[String, String]): Config =
@@ -30,6 +35,7 @@ mod Field {
           movingPercent = BenchRun.intKnob("moving", 100, knobs),
           translucentPercent = BenchRun.intKnob("alpha", 0, knobs),
           sunShadow = Map.get("shadow", knobs) == Some("1"),
+          framing = if (Map.get("narrow", knobs) == Some("1")) Framing.Narrow else Framing.Full,
           cutout = Map.get("cutout", knobs) == Some("1"),
           lamps = Int32.max(0, BenchRun.intKnob("lamps", 0, knobs)),
           delivery = if (Map.get("multi", knobs) == Some("1")) Delivery.Multi else if (Map.get("group", knobs) == Some("1")) Delivery.Grouped else Delivery.PerFrame,
@@ -46,7 +52,7 @@ mod Field {
             case Shapes.Shared(k) => Int32.toString(k)
             case Shapes.PerObject => BenchRun.quoted("each")
         };
-        ("n", Int32.toString(c#count)) :: ("shapes", shapes) :: ("mats", Int32.toString(c#materials)) ::
+        ("n", Int32.toString(c#count)) :: ("shapes", shapes) :: ("mats", Int32.toString(c#materials)) :: ("narrow", if (c#framing == Framing.Narrow) "1" else "0") ::
         ("moving", Int32.toString(c#movingPercent)) :: ("alpha", Int32.toString(c#translucentPercent)) ::
         ("shadow", if (c#sunShadow) "1" else "0") :: ("group", if (c#delivery == Delivery.Grouped) "1" else "0") :: ("multi", if (c#delivery == Delivery.Multi) "1" else "0") :: ("cutout", if (c#cutout) "1" else "0") :: ("lamps", Int32.toString(c#lamps)) :: ("dither", Int32.toString(c#ditherPercent)) :: ("verts", Int32.toString(24 * c#faceGrid * c#faceGrid)) :: Nil
 
@@ -206,9 +212,9 @@ mod Field {
 
     // ── 場面 ──
 
-    /// 格子の全部が入る高さと引きのカメラ（南の外から北を見下ろす）。
-    def camera(extent: Float64): Camera3d.Camera3d =
-        { eye = Vec3.v3(0.0, extent * 0.45, 0.0 - extent * 0.55), yaw = 0.0, pitch = 0.49, fovY = 1.05, near = 1.0, far = extent * 4.0 + 100.0, lensShift = Vec2.zero(), roll = 0.0 }
+    /// 通常は格子の全部が入る高さと引きのカメラ（南の外から北を見下ろす）。
+    def camera(extent: Float64, framing: Framing): Camera3d.Camera3d =
+        { eye = Vec3.v3(0.0, extent * 0.45, 0.0 - extent * 0.55), yaw = 0.0, pitch = 0.49, fovY = if (framing == Framing.Narrow) 0.19 else 1.05, near = 1.0, far = extent * 4.0 + 100.0, lensShift = Vec2.zero(), roll = 0.0 }
 
     def sun(c: Config, extent: Float64): Scene3d.DirectionalLight =
         let light = { intensity = 0.9 | Scene3d.directionalLight(Vec3.v3(-0.45, -1.0, 0.35)) };
@@ -222,7 +228,7 @@ mod Field {
           directionalLight = Some(sun(kit#config, kit#extent)),
           environment = { ambient = Color.rgb(0.38, 0.40, 0.46), hemisphere = 0.3, toonSteps = 0, fog = None,
                           background = Some(Color.rgb(0.55, 0.68, 0.82)) }
-          | Scene3d.scene(camera(kit#extent), design()) } |> withLamps(kit)
+          | Scene3d.scene(camera(kit#extent, kit#config#framing), design()) } |> withLamps(kit)
 
     // つまみ lamps: 影を落とす点光源を格子の真ん中の上に lamps 本並べる（0 なら何もしない）。
     def withLamps(kit: Kit, scene: Scene3d.Scene3dCmd): Scene3d.Scene3dCmd =

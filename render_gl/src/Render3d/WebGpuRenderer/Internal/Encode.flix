@@ -82,6 +82,12 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         let {carried = carried, instanceBase = instanceBase, list = list, poseGroup = poseGroup, sceneGroup = sceneGroup, sky = drawsSky, spec = spec,
              valuesBase = valuesBase, variant = variant | _} = staged;
         let late = isLate(part);
+        let skip = Render3d.GpuSpans.skipsColorDraws();
+        let jobs = match part {
+            case ScenePart.Whole if staged#firstMulti != Int32.maxValue() and not variant#psx and not skip and Render3d.WebGpuRenderer.LitPipelines.isColorPass(spec) =>
+                Render3d.WebGpuRenderer.Internal.Visibility.prepare(r, host#encoder, target, staged)
+            case _ => Map.empty()
+        };
         let pass = beginScenePass(host, spec, onto, late);
         pass.setBindGroup(0, sceneGroup);
         let code = layoutCodeOf(variant);
@@ -110,9 +116,10 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         let drawer = rowDrawerOf(r, host, target, staged, mp);
         // WhyNot: 色の pass の不透明の行・ビルボードの行・半透明の行を GL の drawPass のように 3 回に分けて流さない — 行の順（SceneList の頭）がその 3 つの順で、
         //   GL が分ける理由の深度の書き込みと blend は WebGPU では pipeline ごとに決まっている。分けるのは写しを読む行の前後だけ。
-        if (Render3d.GpuSpans.skipsColorDraws()) ()
+        if (skip) ()
         else {
-            let draw = (first: Int32, end: Int32) -> drawRowsSpan(checked_cast(pass), meshStore, drawer, list, instanceBase, first, end);
+            let indirect = if (Map.isEmpty(jobs)) None else Some(Render3d.WebGpuRenderer.Internal.Visibility.draw(pass, instances, jobs));
+            let draw = (first: Int32, end: Int32) -> drawRowsSpan(checked_cast(pass), meshStore, drawer, list, instanceBase, first, end, indirect);
             let (fc, fx, fb, fl, n) = (Render3d.SceneList.firstCopyRowOf(list), Render3d.SceneList.firstLateCopyRowOf(list), Render3d.SceneList.firstBillboardRowOf(list),
                                        Render3d.SceneList.firstBlendedRowOf(list), Render3d.SceneList.rowCountOf(list));
             let fd = Render3d.SceneList.firstAfterDecalRowOf(list);
@@ -180,7 +187,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
             let mp = materialPassOf(r, target, staged, { base = 0, values = c#values, programs = c#programs, groups = groups, cacheable = false, copy = copy });
             let rows = c#rows#list;
             let (first, end) = carriedSpanOf(part, rows);
-            drawRowsSpan(commands, meshStore, rowDrawerOf(r, host, target, staged, mp), rows, 0, first, end)
+            drawRowsSpan(commands, meshStore, rowDrawerOf(r, host, target, staged, mp), rows, 0, first, end, None)
         }, pass))
 
     /// 材質の行を描く時の値と program（base = 行の values を送った位置・groups = 作った group の控え・cacheable = group を控えて使い回すか）。

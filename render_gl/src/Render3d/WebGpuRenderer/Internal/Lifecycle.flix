@@ -66,6 +66,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Lifecycle {
 
     pub def createFrameState(gpu: WebGpu): FrameStateFields \ IO =
         { written = Ref.fresh(Static, Set.empty()),
+          visibility = Render3d.WebGpuRenderer.Internal.Visibility.create(gpu),
           instances = Array#{createInstanceBuffer(gpu, initialInstances() * Render3dWgsl.instanceBytes())} @ Static, instanceUsed = Array#{0} @ Static,
           poses = Array#{createPoseBuffer(gpu, initialPoseBytes())} @ Static, posesUsed = Array#{0} @ Static,
           poseGroups = Ref.fresh(Static, Nil), epoch = Array#{0i64} @ Static, sceneGroups = Ref.fresh(Static, Nil) }
@@ -108,6 +109,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Lifecycle {
         WebGpuSky.release(sky);
         Render3d.WebGpuScreenPasses.release(screen);
         WebGpuBillboards.release(billboards);
+        Render3d.WebGpuRenderer.Internal.Visibility.release(frameStateOf(r)#visibility);
         Array.get(0, instances).destroy();
         Array.get(0, poses).destroy()
 
