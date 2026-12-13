@@ -5,8 +5,9 @@ pub mod Render.Internal.SpecFacts {
     import java.lang.{Object => JObject}
     import java.util.IdentityHashMap
 
-    /// 面の Spec 1 つから求める値。どれも Spec の中身だけで決まる（ShaderDoc の pub の関数と同じ答え）。
-    pub type alias Facts = { texReads = List[(String, ShaderDoc.FilterMode)], texNames = List[String], paramNames = List[String], world3d = Bool }
+    /// 面の Spec から求める値。history は自分を読む Pass の名前と履歴用に書き換えた Spec を 1 組だけ覚える。
+    pub type alias Facts = { texReads = List[(String, ShaderDoc.FilterMode)], texNames = List[String], paramNames = List[String], world3d = Bool,
+                             history = Ref[Option[(String, ShaderDoc.Spec)], Static] }
 
     /// 前のコマに引いた (Spec, 答え) の列（次のコマの tableFrom に渡す）。
     pub type alias Carried = List[(ShaderDoc.Spec, Facts)]
@@ -48,10 +49,10 @@ pub mod Render.Internal.SpecFacts {
     }
 
     /// spec の答えを求める（ShaderDoc.texReads・texNames・paramNames・usesWorld3d と同じ答え）。
-    def factsIn(spec: ShaderDoc.Spec): Facts =
+    def factsIn(spec: ShaderDoc.Spec): Facts \ IO =
         let texReads = ShaderDoc.texReads(spec);
         { texReads = texReads, texNames = texReads |> List.map(fst) |> List.distinct,
-          paramNames = ShaderDoc.paramNames(spec), world3d = ShaderDoc.usesWorld3d(spec) }
+          paramNames = ShaderDoc.paramNames(spec), world3d = ShaderDoc.usesWorld3d(spec), history = Ref.fresh(Static, None) }
 
     /// Render.drawShaders の中身（説明はそちら）。答えは table から引く。
     pub def drawShadersWith(table: Table, programOf: ShaderDoc.Spec -> GpuHandle.ShaderProgram \ ef,

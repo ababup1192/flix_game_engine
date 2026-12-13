@@ -127,3 +127,28 @@ def torus(p,R,r,c,m='metal',axis=Z,n=32,sides=8):
 def oval(p,r,h,c,m='enamel',axis=Z,n=16,scale=1):
     profile = [(r*cos(t*pi/8),h*sin(t*pi/8)) for t in range(-4,5)]
     revolution(p,profile,c,m,n,axis,scale,False)
+
+
+def occlude_props(batch, bvh):
+    # Short-range visibility at prop vertices darkens recesses inaccessible to screen AO.
+    samples3d=np.random.default_rng(74).normal(size=(20,3))
+    rays=[V(v).normalized() for v in samples3d]
+    cache={}
+    for i,vertex in enumerate(batch.vertices):
+        x,y,z,nx,ny,nz,r,g,b,_,_=vertex
+        n=V((nx,ny,nz))
+        key=vertex[:6]
+        if key not in cache:
+            origin=V((x,y,z))+n*.003
+            cover=weight=0.
+            for ray in rays:
+                dot=n.dot(ray)
+                if dot<.06:
+                    continue
+                dist=bvh.ray_cast(origin,ray,.48)[3]
+                weight+=dot
+                if dist is not None:
+                    cover+=dot*(1-dist/.48)
+            cache[key]=1-.73*cover/max(.01,weight)
+        a=cache[key]
+        batch.vertices[i]=(*vertex[:6],r*a,g*a,b*a,(x+y*.71)*.85,(z-y*.28+x*.18)*.85)

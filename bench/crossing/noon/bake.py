@@ -9,7 +9,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
-from mesh import batches
+from mesh import batches, occlude_props
 import street
 from volume import scatter
 
@@ -151,31 +151,6 @@ def probe():
     scene.render.image_settings.file_format='HDR'
     scene.render.filepath=str(root/'assets/noon-probe.hdr')
     bpy.ops.render.render(write_still=True)
-
-
-def occlude_props(batch, bvh):
-    # Short-range visibility at prop vertices darkens recesses inaccessible to screen AO.
-    samples3d=np.random.default_rng(74).normal(size=(20,3))
-    rays=[Vector(v).normalized() for v in samples3d]
-    cache={}
-    for i,vertex in enumerate(batch.vertices):
-        x,y,z,nx,ny,nz,r,g,b,_,_=vertex
-        n=Vector((nx,ny,nz))
-        key=vertex[:6]
-        if key not in cache:
-            origin=Vector((x,y,z))+n*.003
-            cover=weight=0.
-            for ray in rays:
-                dot=n.dot(ray)
-                if dot<.06:
-                    continue
-                dist=bvh.ray_cast(origin,ray,.48)[3]
-                weight+=dot
-                if dist is not None:
-                    cover+=dot*(1-dist/.48)
-            cache[key]=1-.73*cover/max(.01,weight)
-        a=cache[key]
-        batch.vertices[i]=(*vertex[:6],r*a,g*a,b*a,(x+y*.71)*.85,(z-y*.28+x*.18)*.85)
 
 
 def export():

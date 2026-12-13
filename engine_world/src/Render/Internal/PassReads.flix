@@ -98,18 +98,35 @@ pub mod Render.Internal.PassReads {
                     else if (Set.memberOf(name, declared)) Some(Render.PassPlanIssue.ReadsLaterPass(p#name, name))
                     else if (Set.memberOf(name, knownTargets)) Some(Render.PassPlanIssue.ReadsUndeclaredTarget(p#name, name))
                     else None;
-                let found = passReadNames(facts, p#items) |> List.filterMap(issueOf);
+                let reads = passReadNames(facts, p#items);
+                let (history, problems) = reads |> List.foldLeft((state, name) -> {
+                    let (selfRead, rev) = state;
+                    if (name == p#name) (true, rev)
+                    else match issueOf(name) {
+                        case None => state
+                        case Some(issue) => (selfRead, issue :: rev)
+                    }
+                }, (false, Nil));
                 let rename = name ->
                     if (name == p#name) RenderTarget.historyName(name)
                     else if (Option.isEmpty(issueOf(name))) name
                     else missingName(name);
                 let renamedOf = Render.specTable();
                 let renameSpec = spec -> {
-                    let names = Render.Internal.SpecFacts.factsOf(facts, spec)#texNames;
-                    Render.cachedBySpec(renamedOf, sp -> renameKeepingSame(rename, names, sp), spec)
+                    let info = Render.Internal.SpecFacts.factsOf(facts, spec);
+                    // WhyNot: 後の Pass などへの不正な読みは、同じ面でも並び順で変わる。履歴だけが変わるときに限り前のコマの結果を使う。
+                    if (not List.isEmpty(problems)) Render.cachedBySpec(renamedOf, sp -> renameKeepingSame(rename, info#texNames, sp), spec)
+                    else match Ref.get(info#history) {
+                        case Some((name, cached)) if name == p#name => cached
+                        case _ =>
+                            let resolved = renameKeepingSame(rename, info#texNames, spec);
+                            Ref.put(Some((p#name, resolved)), info#history);
+                            resolved
+                    }
                 };
-                let p1 = { items = p#items |> List.map(placed -> { item = renameReads(rename, renameSpec, placed#item) | placed }) | p };
-                (p1 :: kept, Set.insert(p#name, seen), List.append(List.reverse(found), issues))
+                let p1 = if (List.isEmpty(problems) and not history) p
+                    else { items = p#items |> List.map(placed -> { item = renameReads(rename, renameSpec, placed#item) | placed }) | p };
+                (p1 :: kept, Set.insert(p#name, seen), List.append(problems, issues))
             }
         }, (Nil, Set.empty(), Nil));
         let unknown = Map.keysOf(plan#targets) |> Set.toList

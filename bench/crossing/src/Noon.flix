@@ -31,11 +31,11 @@ def noonShell(atlas: String, irradiance: String): Scene3d.Instance3d \ Fs.FileRe
     Scene3d.meshInstance(m, Mat4.identity()) |> Scene3d.withMaterial(mat)
         |> Scene3d.withLightmap({intensity=1.36, maxLevels=3 | Scene3d.lightmap(irradiance)})
 
-def noonStack(): PostStack.Stack =
+def noonStack(movie: Bool): PostStack.Stack =
     PostStack.preset(PostStack.Preset.SunnyCity)
-        |> PostStack.withQuality(PostStack.Quality.Fixed({bloomScale=0.5,blurTaps=48}))
+        |> PostStack.withQuality(PostStack.Quality.Fixed({bloomScale=if (movie) 0.25 else 0.5,blurTaps=if (movie) 32 else 48}))
         |> PostStack.withExposure(0.39)
-        |> PostStack.withAmbientOcclusion(Some({gtao=true,radius=0.29,intensity=1.07,taps=16 | PostStack.ambientOcclusion()}))
+        |> PostStack.withAmbientOcclusion(if (movie) None else Some({gtao=true,radius=0.29,intensity=1.07,taps=16 | PostStack.ambientOcclusion()}))
         |> PostStack.withBloom(Some({threshold=0.88,size=0.029,smoothness=0.22,strength=0.48 | PostStack.bloom()}))
         |> PostStack.withDepthOfField(Some(PostStack.DepthOfField.Physical({focusDistance=9.85,fStop=0.98})))
         |> PostStack.withColorGrade(Some({contrast=21.0,temperature= -6.0,lift=Color.rgb(0.982,0.994,1.003),gamma=Color.rgb(0.975,0.99,1.02),saturation=1.02 | PostStack.colorGrade()}))
@@ -63,8 +63,7 @@ def noonSet(prefix: String, solid: Scene3d.Material3d, mr: String, name: String,
     let id = Mat4.identity();
     let pbr = (m,r) -> solid |> Scene3d.withMetallicRoughness(m,r)
         |> Scene3d.withMetallicRoughnessTexture(mr);
-    let lit = if (prefix == "noon-detail-") Nil
-        else build(prefix + "lamps",lamps() |> Scene3d.withEmissionIntensity(2.15))(id) :: Nil;
+    let lit = build(prefix + "lamps",lamps() |> Scene3d.withEmissionIntensity(2.15))(id) :: Nil;
     build(prefix + "matte",pbr(0.0,1.0))(id) ::
     build(prefix + "metal",pbr(0.81,0.31))(id) ::
     build(prefix + "enamel",pbr(0.09,0.45))(id) ::
@@ -76,7 +75,9 @@ def noonSet(prefix: String, solid: Scene3d.Material3d, mr: String, name: String,
 def noon(mode: String): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
     let atlas = noonTexture(".png");
     let lettering = noonTexture("-type.png");
-    let fog = noonTexture("-fog.png");
+    let measure = mode == "noon-run";
+    let movie = mode == "noon-film" or measure;
+    let fog = noonTexture(if (movie) "-market-air.png" else "-fog.png");
     let lm = noonTexture("-light.hdr");
     let probe = noonTexture("-probe.hdr");
     let name = Texture3d.name(atlas);
@@ -86,19 +87,19 @@ def noon(mode: String): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
     let solid = Scene3d.texturedMaterial(Texture3d.name(wear),ShaderDoc.FilterMode.Linear)
         |> Scene3d.withWrap(Scene3d.Wrap.Repeat) |> Scene3d.withMaxMipLevels(6);
     let shell = noonShell(name,Texture3d.name(lm));
-    let measure = mode == "noon-run";
-    let movie = mode == "noon-film" or measure;
     let wide = mode == "noon-wide";
     let layer = tex -> litPanel(Texture3d.name(tex),1.04)
         |> Scene3d.withMaxMipLevels(1) |> Scene3d.withAlphaBlend(true);
-    let air = build("noon-fog",layer(fog))(id);
+    let air = build(if (movie) "noon-market-air" else "noon-fog",layer(fog))(id);
     let setOf = prefix -> noonSet(prefix,solid,Texture3d.name(mr),name,Texture3d.name(lettering));
-    let alley = shell :: setOf("noon-");
-    let market = if (movie) List.append(alley,setOf("noon-detail-")) else alley;
+    let market = shell :: setOf(if (movie) "noon-market-" else "noon-");
     let passage = if (movie) shell :: setOf("noon-passage-") else Nil;
+    let group = (label,items) -> Scene3d.staticGroup(label, List.mapWithIndex((i,item) -> (Int32.toString(i),item),items));
+    let shops = group("market",market);
+    let lane = group("passage",passage);
     let sideFog = if (movie) {
-        let tex = noonTexture("-passage-fog.png");
-        Some((tex,build("noon-fog",layer(tex))(id)))
+        let tex = noonTexture("-passage-air.png");
+        Some((tex,build("noon-passage-air",layer(tex))(id)))
     } else None;
     let steam = if (movie) {
         let tex = noonTexture("-steam.png");
@@ -110,7 +111,7 @@ def noon(mode: String): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
     let camera = {near=0.09, far=52.0 | Camera3d.camera(eye,0.0,pitch,fov)};
     let scene = Scene3d.scene(camera,Vec2.v2(1920.0,1080.0));
     let sun = {intensity=4.4,color=Color.rgb(1.0,0.94,0.82),
-        shadow=Some({distance=31.0,casterReach=30.0,bias=0.006,normalBias=0.36,softness=0.008,strength=1.0 | Scene3d.directionalShadow()})
+        shadow=Some({distance=31.0,casterReach=30.0,bias=0.006,normalBias=0.36,softness=if (movie) 0.0 else 0.008,snapCells=if (movie) 4 else 0,strength=1.0 | Scene3d.directionalShadow()})
         | Scene3d.directionalLight(Vec3.v3(-0.19,-1.0,-0.45))};
     let sky = {ambient=Color.rgb(0.228,0.294,0.368),hemisphere=0.18,background=Some(Color.rgb(0.81,0.85,0.92)) | scene#environment};
     let spec = Scene3d.environmentMap(probe)
@@ -120,6 +121,13 @@ def noon(mode: String): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
     let lights = lamp(1.24,2.075,7.12,2.17) :: lamp(1.32,2.17,9.16,1.42) ::
         lamp(-1.99,2.14,5.88,0.92) :: lamp(-0.1,2.33,19.7,2.2) ::
         lamp(0.73,1.39,5.6,0.51) :: lamp(-0.8,1.38,2.95,0.27) :: Nil;
+    let passageSky = Scene3d.gradientSky(Color.rgb(0.25,0.58,0.90),Color.rgb(0.99,0.96,0.91),Color.rgb(0.48,0.45,0.46))
+        |> Scene3d.withSkyCurve(3.5)
+        |> Scene3d.withSkySun({angularDiameter=0.55, glow=0.68, glowSpread=19.0,
+            color=Color.rgb(1.0,0.97,0.90) | Scene3d.skySun(sun#direction)});
+    let bounce = {background=None,ambient=Color.rgb(0.34,0.387,0.438),hemisphere=0.13 | sky};
+    let lanterns = lamp(1.11,2.08,12.24,3.65) :: lamp(-1.40,2.35,9.12,1.12) ::
+        lamp(-0.36,2.37,16.11,1.76) :: Nil;
     let maps = wear :: mr :: atlas :: lettering :: fog :: lm :: probe :: Nil;
     let cmd = {directionalLight=Some(sun),environment=sky,pointLights=lights,
         environmentMap=Some(spec),textures=maps | scene};
@@ -127,7 +135,7 @@ def noon(mode: String): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
         {camera=camera,shot=0,frame=i,focus=9.85,aperture=0.98,time=0.0});
     let view = (f: NoonFrame) -> {
         let side = f#shot >= 3 and f#shot <= 5;
-        let items = if (side) passage else market;
+        let backdrop = if (side) lane else shops;
         let (extras,textures) = match steam {
             case Some((tex,emit)) if f#shot == 1 =>
                 let t = f#time;
@@ -139,17 +147,17 @@ def noon(mode: String): App.App[Int32, IO] \ Fs.FileRead + LoadProgress + IO =
                 case _ => (air :: Nil,maps)
             }
         };
-        let env = if (side) {background=Some(Color.rgb(0.33,0.66,0.93)) | sky} else sky;
-        let lighting = if (side) Nil else lights;
-        let sceneAt = {camera=f#camera,instances=List.append(items,extras),environment=env,
-            pointLights=lighting,textures=textures | cmd};
+        let env = if (side) bounce else sky;
+        let lighting = if (side) lanterns else lights;
+        let sceneAt = {camera=f#camera,instances=if (movie) extras else List.append(market,extras),
+            groups=if (movie) backdrop :: Nil else Nil,environment=env,
+            sky=if (side) Some(passageSky) else None,pointLights=lighting,textures=textures | cmd};
         Render.scene3d(Vec2.zero(),sceneAt) :: Nil
     };
-    noonRun(take,view,scene#size,measure)
+    noonRun(take,view,scene#size,measure,noonStack(movie))
 
-def noonRun(take: Vector[NoonFrame], view: NoonFrame -> List[Render.PlacedItem], pixels: Vec2.Vec2, measure: Bool): App.App[Int32, IO] =
+def noonRun(take: Vector[NoonFrame], view: NoonFrame -> List[Render.PlacedItem], pixels: Vec2.Vec2, measure: Bool, stack: PostStack.Stack): App.App[Int32, IO] =
     let key = i -> Vector.get(Int32.max(0,i),take);
-    let stack = noonStack();
     App.make(-1)
         |> App.addSystem((_,i) -> {
             if (measure) println("frame ${i+1} ${System.nanoTime()}") else ();
@@ -157,15 +165,17 @@ def noonRun(take: Vector[NoonFrame], view: NoonFrame -> List[Render.PlacedItem],
         })
         |> App.quitWhen((_,i) -> checked_ecast(i>=Vector.length(take)-1))
         |> App.withView((_,i) -> checked_ecast(view(key(i))))
-        |> App.withPostStack(i -> checked_ecast({
+        |> App.withPostStackParams(i -> checked_ecast({
             let f = key(i);
             let prev = key(i-1);
             let continuous = i>0 and f#shot==prev#shot and f#frame==prev#frame+1;
-            stack
-                |> PostStack.withDepthOfField(Some(PostStack.DepthOfField.Physical({
-                    focusDistance=f#focus,fStop=f#aperture})))
-                |> PostStack.withTemporal({
-                    previous=if (continuous) Some(prev#camera) else None,frame=f#frame,
-                    pixels=pixels,historyWeight=0.73,shutter=0.0,protectNear=0.0
-                })
+            stack |> PostStack.withTemporal({
+                previous=if (continuous) Some(prev#camera) else None,frame=f#frame,
+                pixels=pixels,historyWeight=0.73,shutter=0.0,protectNear=0.0
+            })
+        }),i -> checked_ecast({
+            let f = key(i);
+            PostStack.noParams()
+                |> PostStack.withParamsFocusDistance(f#focus)
+                |> PostStack.withParamsFStop(f#aperture)
         }))

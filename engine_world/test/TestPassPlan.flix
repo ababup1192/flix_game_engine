@@ -53,7 +53,7 @@ mod TestPassPlan {
     }
 
     /// a と b が同じ物（参照が同じ）か。
-    def sameObject(a: List[Scene3d.Billboard3d], b: List[Scene3d.Billboard3d]): Bool = unsafe IO {
+    def sameObject(a: t, b: t): Bool = unsafe IO {
         new WeakReference(unchecked_cast(a as JObject)).refersTo(unchecked_cast(b as JObject))
     }
 
@@ -78,6 +78,30 @@ mod TestPassPlan {
         let passes = Render.resolvePassReads(Set.empty(), plan)#plan#passes;
         Assert.assertEq(expected = ("a@history" :: "a@history" :: Nil) :: ("a" :: "b@history" :: Nil) :: Nil,
                         List.map(readsIn, passes))
+
+    @Test
+    def testHistoryReusesTheSameSpecAcrossFrames(): Unit \ Assert =
+        let (reused, reads) = unsafe IO {
+            let shared = readsFill("a");
+            let plan = Ref.get(Ref.fresh(Static, Render.passPlan(pass("a", shared :: Nil) :: pass("b", shared :: Nil) :: Nil)));
+            let table = Render.Internal.SpecFacts.freshIO();
+            let first = Ref.get(Ref.fresh(Static, Render.Internal.PassReads.resolveWith(table, Set.empty(), plan)));
+            let next = Render.Internal.SpecFacts.tableFrom(Render.Internal.SpecFacts.carry(table));
+            let second = Render.Internal.PassReads.resolveWith(next, Set.empty(), plan);
+            let spec = passes -> match passes {
+                case p :: _ => List.filterMap(i -> match i#item {
+                    case Render.Item.Shader(sh) => Some(sh#spec)
+                    case _ => None
+                }, p#items) |> List.head
+                case Nil => None
+            };
+            let hit = match (spec(first#plan#passes), spec(second#plan#passes)) {
+                case (Some(a), Some(b)) => sameObject(a,b)
+                case _ => false
+            };
+            (hit, List.map(readsIn, second#plan#passes))
+        };
+        Assert.assertEq(expected = (true, ("a@history" :: Nil) :: ("a" :: Nil) :: Nil), (reused, reads))
 
     /// 名前のテクスチャの幅（TexSize）だけを読む全面の面（4×4）。
     def sizeFill(name: String): Render.PlacedItem =

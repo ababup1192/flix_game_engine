@@ -54,8 +54,10 @@ mod TestPostStack {
 
     @Test
     def testTemporalSharesDepthAndStoresHistoryBeforeBlur(): Unit \ Assert =
-        Assert.assertEq(expected = "ps_depth_far" :: "ps_current" :: "ps_taa" :: "ps_scene" :: Nil,
-                        passNames(temporal(0.8, 0.4, Some(camera()))))
+        let stack = temporal(0.8, 0.4, Some(camera()));
+        let ao = PostStack.withAmbientOcclusion(Some(PostStack.ambientOcclusion()), stack);
+        Assert.assertEq(expected = "ps_current" :: "ps_depth_far" :: "ps_taa" :: "ps_scene" :: Nil, passNames(stack));
+        Assert.assertEq(expected = "ps_depth_far" :: "ps_current" :: "ps_taa" :: "ps_scene" :: Nil, passNames(ao))
 
     @Test
     def testTemporalCutRejectsOldHistory(): Unit \ Assert =

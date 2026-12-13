@@ -129,12 +129,12 @@ pub mod PostStack.Internal.Passes {
     /// 骨組み: 面の Spec と、Spec だけで決まる Pass の並び。毎コマ変わる数（Param）と World の絵は持たない。
     /// main・distort は数を付ける前の面（毎コマ Render.withShaderParams で数を付ける）。finishing は main が bare の物で、毎コマ main の所だけ差し替える。
     pub type alias Bare = { before = List[Entry], bloom = List[Entry], soft = List[Entry], main = Render.PlacedItem,
-                            finishing = Finishing, distort = Option[Render.PlacedItem] }
+                            finishing = Finishing, distort = Option[Render.PlacedItem], temporal = List[(String, ShaderDoc.Spec)] }
 
     type alias Finishing = { passes = List[Entry], present = Render.PlacedItem }
 
-    /// 骨組みが場面から受ける形: 霧の Pass が有るか・奥行きのぼかしの半径と読む奥行きの出所。Stack が同じでもこれが替われば組み直す。
-    type alias Tail = { fogOn = Bool, focus = Option[(Float64, String, Float64, Bool)] }
+    /// 骨組みが場面から受ける形: 霧・TAA・モーションブラーの有無、奥行きのぼかしの半径と読む奥行きの出所。Stack が同じでもこれが替われば組み直す。
+    type alias Tail = { fogOn = Bool, temporal = (Bool, Bool), focus = Option[(Float64, String, Bool)] }
 
     /// 前のコマの骨組み。source = resolveQuality の前の Stack（参照で比べる）・fields = 画面の区分で Quality を決めた後の欄（毎コマの数を差す前）。
     // WhyNot: Stack を == で比べない — Spec を持つ欄は中身を辿る比べになり、控えで省きたい仕事と同じ重さになる。
@@ -159,15 +159,15 @@ pub mod PostStack.Internal.Passes {
     /// params は毎コマ差し込む数（Spec に書き込まれない欄だけ）。
     pub def buildReusing(prev: Option[Skel], sizeClass: Display.SizeClass, input: PostStack.BuildInput, stack: PostStack.Stack, params: PostStack.PostParams):
             { plan = Render.PassPlan, present = Render.PlacedItem, issues = List[Issue], skel = Skel } =
-        let same = prev |> Option.filter(k -> k#sizeClass == sizeClass and k#size#x == input#size#x and k#size#y == input#size#y and isSameRef(k#source, stack));
+        let same = prev |> Option.filter(k -> k#sizeClass == sizeClass and k#size#x == input#size#x and k#size#y == input#size#y and isSameRef(k#source, PostStack.baseStackOf(stack)));
         let base = match same {
-            case Some(k) => k#fields
+            case Some(k) => { temporal = PostStack.fieldsOf(stack)#temporal | k#fields }
             case None    => PostStack.fieldsOf(PostStack.resolveQuality(sizeClass, stack))
         };
         let f = PostStack.applyParams(params, base);
         let r = assemble(input, f, same |> Option.map(k -> (k#tail, k#bare)));
         { plan = r#built#plan, present = r#built#present, issues = r#built#issues,
-          skel = { source = stack, sizeClass = sizeClass, size = input#size, fields = base, tail = r#tail, bare = r#bare } }
+          skel = { source = PostStack.baseStackOf(stack), sizeClass = sizeClass, size = input#size, fields = base, tail = r#tail, bare = r#bare } }
 
     /// reuse = 前のコマの (場面から受ける形, 骨組み)。形が今と同じ時だけ骨組みを使う。
     def assemble(original: PostStack.BuildInput, fields: Fields, reuse: Option[(Tail, Bare)]): { built = Built, tail = Tail, bare = Bare } =
@@ -195,9 +195,11 @@ pub mod PostStack.Internal.Passes {
         let sceneTarget = RenderTarget.withMsaa(samplesOf(f#msaa), sceneLikeTarget);
         let scenePass = entryOf(PostStack.sceneName(), RenderTarget.LoadOp.Clear(input#clear), screenWorldOf(f, dp#far, largestAt, input#world), sceneTarget);
         let depthItem = depthItemFor(dp#focus, cs#customDepth or fogNeedsDepthPass, largest);
-        let tail = { fogOn = not List.isEmpty(fogPasses), focus = dp#focus |> Option.map(fo -> (fo#blur, fo#source#name, fo#source#range, fo#source#linear)) };
+        let modes = f#temporal |> Option.map(t -> (t#historyWeight > 0.0, t#shutter > 0.0))
+            |> Option.getWithDefault((false,false));
+        let tail = { fogOn = not List.isEmpty(fogPasses), temporal = modes, focus = dp#focus |> Option.map(fo -> (fo#blur, fo#source#name, fo#source#linear)) };
         let bare = match reuse {
-            case Some((t, b)) if t#fogOn == tail#fogOn and t#focus == tail#focus => b
+            case Some((t, b)) if t#fogOn == tail#fogOn and t#focus == tail#focus and t#temporal == tail#temporal => b
             case _                         => bareOf(size, aspect, f, cs, tune, current, afterFog, distortion, dp#focus)
         };
         let focusParams = dp#focus |> Option.map(fo -> fo#params) |> Option.getWithDefault(Map.empty());
@@ -205,7 +207,14 @@ pub mod PostStack.Internal.Passes {
         let beforePasses = if (Map.isEmpty(validCustom)) bare#before else List.map(applyCustomParams(validCustom), bare#before);
         let finishing = withMainAndCustom(main, validCustom, bare#finishing);
         let distortPasses = distortEntriesOf(size, f#time, sceneLikeTarget, distortion, bare#distort);
-        let all = List.flatten(Option.toList(farEntryOf(dp#far, largest)) :: List.append(sceneEntries(f,size,scenePass,largest,dp#far), beforePasses)
+        let scene = sceneEntries(f,size,scenePass,largest,dp#far,bare#temporal);
+        let far = Option.toList(farEntryOf(dp#far, largest));
+        // WhyNot: AO は色を描く前に深度が要る。TAA とブラーだけなら色の直後に置き、WebGPU で同じ深度バッファを読めるようにする。
+        let ordered = match scene {
+            case color :: rest if depthAfterColor(f) => color :: List.append(far, rest)
+            case _ => List.append(far, scene)
+        };
+        let all = List.flatten(ordered :: beforePasses
             :: depthEntriesOf(tune, fogNeedsDepthPass and not dp#fogOwnDepth, depthItem)
             :: fogDepthEntriesOf(dp#fogOwnDepth, fogScene) :: fogPasses :: distortPasses
             :: bare#soft :: bare#bloom :: finishing#passes :: Nil);
@@ -216,7 +225,7 @@ pub mod PostStack.Internal.Passes {
                distortion: Option[Distortion], focus: Option[Focus]): Bare =
         let toLinear = isLinear(f#viewTransform);
         let main = fullFill(size, mainSpec(aspect, current, f, focus));
-        { before = cs#before |> List.map(c -> entryOf(c#name, clearBlack(), fullFill(size, c#spec) :: Nil, hdrAt(c#scale))),
+        { temporal = temporalSpecs(f#temporal), before = cs#before |> List.map(c -> entryOf(c#name, clearBlack(), fullFill(size, c#spec) :: Nil, hdrAt(c#scale))),
           bloom = f#bloom |> Option.map(bloomPassesOf(size, current, toLinear, tune)) |> Option.getWithDefault(Nil),
           soft = focus |> Option.map(softPassesOf(size, aspect, current, toLinear, tune)) |> Option.getWithDefault(Nil),
           main = main,
@@ -284,11 +293,14 @@ pub mod PostStack.Internal.Passes {
         case None    => { name = if (fogOwnDepth) fogDepthPass() else depthPass(), range = largest |> Option.map(cameraFar) |> Option.getWithDefault(1.0), linear = false }
     }
 
+    def depthAfterColor(f: Fields): Bool =
+        Option.nonEmpty(f#temporal) and Option.isEmpty(f#ambientOcclusion) and f#debugView != DebugView.AmbientOcclusion
+
     /// View の絵に、一番大きい場面の画面の上の技の入力を入れた物（SSAO の奥行きが無ければそのまま）。
     def screenWorldOf(f: Fields, far: Option[DepthSource], largestAt: Option[Int32], world: List[Render.PlacedItem]): List[Render.PlacedItem] =
         let show = if (f#debugView == DebugView.AmbientOcclusion) Some(ScreenEffects3d.ScreenDebug.AmbientOcclusion) else None;
         match (far, largestAt) {
-            case (Some(d), Some(i)) =>
+            case (Some(d), Some(i)) if not depthAfterColor(f) =>
                 withScreenInputsAt(i, Scene3d.screenInputs({ depth = d#name, depthRange = d#range, ambientOcclusion = f#ambientOcclusion, show = show, reflections = not isLowQuality(f) }), world)
             // WhyNot: 奥行きの Pass を作らない Low の PostStack でも入力を入れる — 材質の映り込みを環境マップへ戻す印だけを運ぶ（depth は空・ambientOcclusion は None で、描き手は mask を作らない）。
             case (None, Some(i)) if isLowQuality(f) =>
@@ -512,10 +524,11 @@ pub mod PostStack.Internal.Passes {
                 // 薄いレンズのぼけの径 c = f² / (N (s − f)) × |d − s| / d（mm）を、画面の高さの割合の半径にし、ぼかした場面の半径で割る。
                 let gain = focalMm * focalMm / (cam#fStop * (focusMm - focalMm)) / sensorHeightMm() / 2.0 / physicalBlur();
                 let source = far |> Option.getWithDefault({ name = depthPass(), range = cmd#camera#far, linear = true });
-                let dist = mul(Field.Ref("ps_depth"), k(source#range));
+                // WhyNot: TAA のジッターで画面の隅までの距離が変わる。定数にすると毎フレームシェーダーを作り直す。
+                let dist = mul(Field.Ref("ps_depth"), p("ps_depthRange"));
                 let ratio = Field.Bin({ op = BinOp.Div, a = Field.Un({ op = UnOp.Abs, of = sub(dist, p("ps_focus")) }), b = dist });
                 Some({ depthItem = if (Option.isEmpty(far)) Some(depthItemOf(s, 0.0, cmd#camera#far, false)) else None, depth = depthField(source), amount = Field.Un({ op = UnOp.Sat, of = mul(ratio, p("ps_cocGain")) }), blur = physicalBlur(),
-                       params = Map#{ "ps_focus" => cam#focusDistance * unit, "ps_cocGain" => gain }, source = source })
+                       params = Map#{ "ps_focus" => cam#focusDistance * unit, "ps_cocGain" => gain, "ps_depthRange" => source#range }, source = source })
             }
     }
 
@@ -714,19 +727,26 @@ pub mod PostStack.Internal.Passes {
         { name = "ps_cameraBlur", cycleRate = 0.0, bindings = List.append(reprojectionBindings(),motion),
           out = rgbOf(blur(TexChan.R),blur(TexChan.G),blur(TexChan.B)) }
 
-    def sceneEntries(f: Fields, size: Vec2.Vec2, scene: Entry, largest: Option[(Vec2.Vec2, Scene3d.Scene3dCmd)], far: Option[DepthSource]): List[Entry] =
+    def temporalSpecs(option: Option[PostStack.Temporal]): List[(String, ShaderDoc.Spec)] = match option {
+        case None => Nil
+        case Some(t) =>
+            let raw = "ps_current";
+            let resolved = if (t#shutter > 0.0) "ps_taa" else PostStack.sceneName();
+            let taa = if (t#historyWeight > 0.0) (resolved,temporalResolve(raw,resolved)) :: Nil else Nil;
+            let source = if (List.isEmpty(taa)) raw else resolved;
+            let blur = if (t#shutter > 0.0) (PostStack.sceneName(),cameraBlur(source)) :: Nil else Nil;
+            List.append(taa,blur)
+    }
+
+    def sceneEntries(f: Fields, size: Vec2.Vec2, scene: Entry, largest: Option[(Vec2.Vec2, Scene3d.Scene3dCmd)],
+            far: Option[DepthSource], specs: List[(String, ShaderDoc.Spec)]): List[Entry] =
         match (f#temporal, largest, far) {
             case (Some(t), Some((_,cmd)), Some(d)) =>
                 let params = reprojectionParams(t,cmd#camera,size,d#range);
-                let raw = "ps_current";
                 let (pass,desc) = scene;
-                let first = ({ name = raw | pass },desc);
-                let make = (name,spec) -> entryOf(name,clearBlack(),Render.withShaderParams(params,fullFill(size,spec)) :: Nil,hdrAt(1.0));
-                let resolved = if (t#shutter > 0.0) "ps_taa" else PostStack.sceneName();
-                let taa = if (t#historyWeight > 0.0) make(resolved,temporalResolve(raw,resolved)) :: Nil else Nil;
-                let source = if (List.isEmpty(taa)) raw else resolved;
-                let blur = if (t#shutter > 0.0) make(PostStack.sceneName(),cameraBlur(source)) :: Nil else Nil;
-                first :: List.append(taa,blur)
+                let first = ({ name = "ps_current" | pass },desc);
+                first :: List.map(pair -> entryOf(fst(pair),clearBlack(),
+                    Render.withShaderParams(params,fullFill(size,snd(pair))) :: Nil,hdrAt(1.0)), specs)
             case _ => scene :: Nil
         }
 

@@ -245,6 +245,7 @@ pub mod PostStack {
     // 中身の比べの重さ（wasm の CPU）は測っていない。重ければ App の側で構造の鍵で引く控えを持つ。
     enum StackData {
         case StackData(Fields)
+        case TemporalFrame(StackData, Fields)
     }
 
     /// 後がけの値の束（Godot の Environment・Unity の Volume のように、効果ごとの欄を持つ値 1 つ）。
@@ -268,10 +269,20 @@ pub mod PostStack {
         let clamped = { historyWeight = Float64.min(0.98,Float64.max(0.0,t#historyWeight)),
                         shutter = Float64.min(1.0,Float64.max(0.0,t#shutter)), protectNear = Float64.max(0.0,t#protectNear) | t };
         let active = (clamped#historyWeight > 0.0 or clamped#shutter > 0.0) and t#pixels#x > 0.0 and t#pixels#y > 0.0;
-        mapFields(f -> { temporal = if (active) Some(clamped) else None | f }, s)
+        // WhyNot: カメラが動いても固定の設定は同じ。直前のフレームをつないで保持しない。
+        let base = baseStackOf(s);
+        StackData.TemporalFrame(base, { temporal = if (active) Some(clamped) else None | fieldsOf(base) })
+
+    def baseStackOf(s: Stack): Stack = match s {
+        case StackData.StackData(_) => s
+        case StackData.TemporalFrame(base, _) => base
+    }
 
     /// 設定をまとめて読む。例は fieldsOf(stack)#bloom。元の Stack は変わらない。
-    pub def fieldsOf(s: Stack): Fields = match s { case StackData.StackData(f) => f }
+    pub def fieldsOf(s: Stack): Fields = match s {
+        case StackData.StackData(f) => f
+        case StackData.TemporalFrame(_, f) => f
+    }
 
     def neutralFields(): Fields =
         { temporal = None, exposure = 0.0, viewTransform = ViewTransform.Standard, bloom = None, colorGrade = None, vignette = None,

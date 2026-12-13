@@ -6,21 +6,11 @@ import numpy as np
 
 sys.dont_write_bytecode = True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from mesh import X,Y,Z,V,WHITE,Batch,batches,box,panel,revolution,rod,oval,torus,cable
+from mesh import occlude_props,X,Y,Z,V,WHITE,Batch,batches,box,panel,revolution,rod,oval,torus,cable
 import street
 from street import ink,red,steel,cream,wood,sign,rand
 from volume import png, scatter
 from mathutils.bvhtree import BVHTree
-
-
-def write_set(name):
-    for key, batch in batches.items():
-        if key!='shell' and batch.vertices:
-            if key in ('matte','enamel','metal'):
-                batch.vertices=[(*p[:9],(p[0]+p[1]*.71)*.85,(p[2]-p[1]*.28+p[0]*.18)*.85)
-                                for p in batch.vertices]
-            batch.save(name+'-'+key)
-        batches[key]=Batch()
 
 
 def delivery():
@@ -52,18 +42,23 @@ def delivery():
     box((x,2.197,.989),(.543,.256,.243),yellow,'enamel',.073)
     for s in [-1,1]:
         rod(at(.106,2.245,.747),at(.106,2.233,1.113),.041,chrome,'metal',14)
-    box((x,1.997,.896),(.377,.106,.278),chrome,'metal',.051)
-    box((x,1.942,.896),(.348,.055,.251),0xc9c5b4,'enamel',.042)
-    box((x,2.235,1.046),(.467,.264,.241),yellow,'enamel',.095)
-    oval((x,2.195,.688),.072,.016,0x887955,'metal',Y,20,.86)
-    torus((x,2.174,.688),.055,.008,chrome,'metal',Y)
-    oval((x,2.027,.896),.16,.038,0x9ca9ac,'metal',Y,32)
-    torus((x,2.021,.896),.165,.019,chrome,'metal',Y,40)
-    for i in range(-11,12):
+    # Chrome bezel and fluted glass in front of the original round reflector.
+    lamp=V((x,1.986,.896))
+    rod(lamp,lamp+Y*.102,.166,chrome,'metal',48,True)
+    torus(lamp,.162,.016,chrome,'metal',Y,48)
+    torus(lamp-Y*.009,.144,.005,ink,'matte',Y,48)
+    oval(lamp-Y*.005,.141,.039,0xf5efd9,'enamel',Y,48)
+    for i in range(-10,11):
         u=i*.013
-        r=(.151**2-u**2)**.5
-        cable([(x+u,2.023-.038*(1-(u/.16)**2-(r*j/.16)**2)**.5,.896+r*j)
-               for j in (-1,-.67,-.33,0,.33,.67,1)],.0023,0xb3b9b1,'metal',5)
+        r=(.140**2-u*u)**.5
+        cable([lamp+V((u,-.006-.039*(1-(u*u+(r*j)**2)/.141**2)**.5,r*j))
+               for j in (-1,-.85,-.6,-.3,0,.3,.6,.85,1)],.0026,0xe4eceb,'metal',6)
+    for s in (-1,1):
+        rod((x+s*.236,2.103,1.046),(x+s*.31,2.103,1.046),.021,chrome,'metal')
+        oval((x+s*.31,2.095,1.046),.057,.046,0xff9621,'enamel',Y,24,.82)
+        torus((x+s*.31,2.095,1.046),.057,.006,chrome,'metal',Y,24)
+        for i in range(4):
+            box((x+s*.26,2.044,.744-.032*i),(.113,.015,.014),0x3e321b,'matte',.005)
 
 
 def counter():
@@ -93,11 +88,29 @@ def counter():
         panel((2.005,y,1.502),-Y*.68,Z*.595,6,0xffe2ba)
     for i in range(4):
         street.bottle(2.043,8.723+.129*i,.987,rand.uniform(.165,.264),0x764925)
+    # Stoneware chopstick cup, lacquered sticks and lidded chilli pot.
+    cup=V((1.56,7.303,.985))
+    revolution(cup,[(.04,0),(.046,.012),(.05,.121),(.049,.125),(.044,.124),(.042,.01)],0xe3dcc4,'enamel',32)
+    for z in (.013,.105,.112):
+        torus(cup+Z*z,.046+z*.029,.0019,0x284362,'enamel')
+    for i in range(28):
+        a=i*2.4
+        tilt=(X*cos(a)+Y*sin(a))*(.021+.038*(i%5)/4)
+        end=cup+tilt+Z*(.236+.014*sin(i*1.3))
+        rod(cup+Z*.042,end,.0035,0x73341d if i%3 else 0xa36934,'matte',6,True)
+        rod(end-Z*.027,end-Z*.021,.0038,cream,'enamel',6)
+    jar=V((1.473,7.234,.985))
+    revolution(jar,[(.032,0),(.042,.025),(.038,.063),(.031,.072)],0x943019,'enamel',28)
+    oval(jar+Z*.074,.04,.01,0x37241b,'enamel')
+    oval(jar+Z*.087,.011,.009,red,'enamel')
     # A lighter seat and some wear on the stool rims for the low reverse angle.
     revolution((1.242,9.364,.004),[(.155,.338),(.164,.343),(.165,.393),(.151,.408)],cream,'enamel',32)
     for x,y in ((1.023,8.094),(1.242,9.364)):
         torus((x,y,.39),.16,.004,0xe09959,'enamel',n=32)
-        rod((x,y,.407),(x,y,.415),.015,ink,'metal',16,True)
+        oval((x,y,.409),.013,.004,0x884526,'enamel')
+        for j in range(16):
+            a=tau*j/16
+            oval((x+.161*cos(a),y+.161*sin(a),.373),.004,.004,0xb8884d,'metal',n=6)
     sign((1.401,8.458,.525),-Y*2.071,.552,12)
     for i in range(-2,3):
         panel((i*2.8,-1.46,2.81),-X*2.8,Z*5.7,8,0xb1b6c9)
@@ -184,6 +197,42 @@ def skyline():
                   for p in (i*.25 for i in range(-9,10))],.018)
 
 
+def bathhouse():
+    # Recessed timber lattice and frosted panes under a short split curtain.
+    y=12.54
+    box((1.758,y,.093),(.56,2.14,.125),0xaca494,'matte',.012)
+    box((1.815,y,1.279),(.117,2.05,2.31),wood)
+    box((1.746,y,1.398),(.024,1.913,1.717),0xf6c181,'lamps')
+    for k in range(-9,10):
+        box((1.722,y+k*.104,1.264),(.038,.022,2.18),0x683f2a)
+    for h in (.51,.595,1.056,1.48,1.904,2.317):
+        box((1.712,y,h),(.063,1.981,.047),0x62381e)
+    for k in (-1,0,1):
+        box((1.689,y+k*.985,1.261),(.079,.073,2.28),0xa16c39)
+    box((1.594,y,2.441),(.61,2.38,.12),0x554631,'metal')
+    rod((1.418,y-1.095,2.302),(1.418,y+1.095,2.302),.025,wood,'matte',12,True)
+    for k in range(5):
+        def fold(u,v):
+            wave=sin(u*12+k*4+.41*v)
+            return (1.409+.023*wave-.045*v*v,y+.974-.392*(k+u)+.009*v*k,2.304-v*(.858+.025*wave))
+        for j in range(20):
+            a,b=j/20,(j+1)/20
+            for t,h,c in ((0,.87,0x145679),(.87,.9,cream),(.9,.93,0x145679),(.93,.94,cream),(.94,1,0x145679)):
+                batches['matte'].quad((fold(a,h),fold(b,h),fold(b,t),fold(a,t)),c)
+    for d in (-1,1):
+        box((1.587,y+d*1.023,2.294),(.416,.046,.064),steel,'metal')
+        rod((1.37,y+d*.913,2.421),(1.37,y+d*.913,2.143),.016,ink)
+        oval((1.37,y+d*.913,2.132),.093,.127,0xffdb9d,'lamps')
+    # A bicycle and a stack of returnable crates against the opposite wall.
+    street.bike(-1.42,12.12,-.19,0x57858c)
+    for k in range(3):
+        x,z=-1.47,.06+.298*k
+        for h in (0,.134,.256):
+            box((x,14.01,z+h),(.52,.679,.051),0xcd8134,'enamel',.01)
+        for i in (-1,1):
+            for j in range(6):
+                box((x+i*.244,13.707+j*.12,z+.124),(.028,.042,.264),0xd69546)
+
 def passage():
     street.buildings()
     street.power()
@@ -240,19 +289,35 @@ def passage():
         street.pot(x,y,.215)
     street.courier()
     delivery()
+    bathhouse()
 
 
-if __name__=='__main__':
-    # Keep these separate from the still and its Cycles bake.
-    delivery()
-    counter()
-    write_set('detail')
-    vapour()
-    passage()
+def write_set(name):
     points,faces=[],[]
     for batch in batches.values():
         start=len(points)
         faces.extend(tuple(j+start for j in f) for f in batch.faces)
         points.extend(v[:3] for v in batch.vertices)
-    scatter(BVHTree.FromPolygons(points,faces),V((.19,.45,1)).normalized(),passage=True)
+    bvh=BVHTree.FromPolygons(points,faces)
+    scatter(bvh,V((.19,.45,1)).normalized(),passage=name=='passage',film=True)
+    for key,batch in batches.items():
+        if key!='shell' and batch.vertices:
+            if key in ('matte','enamel','metal'):
+                occlude_props(batch,bvh)
+            batch.save(name+'-'+key)
+        batches[key]=Batch()
+
+
+if __name__=='__main__':
+    # Recreate the baked street with the same random seed, then batch by material.
+    state=rand.getstate()
+    delivery()
+    counter()
+    side_state=rand.getstate()
+    rand.setstate(state)
+    street.model()
+    write_set('market')
+    vapour()
+    rand.setstate(side_state)
+    passage()
     write_set('passage')

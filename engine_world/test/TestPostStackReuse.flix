@@ -68,6 +68,34 @@ mod TestPostStackReuse {
             |> PostStack.withParamsFStop(fStop) |> PostStack.withParamsTime(at(t))
 
     @Test
+    def testCameraAndFocusReuseShadersWithFreshUniforms(): Unit \ Assert =
+        let world = worldOf(100.0);
+        let s = base();
+        let t = {previous=None, frame=0, pixels=size(), historyWeight=0.8, shutter=0.0, protectNear=0.0};
+        let next = {previous=Some(camera(100.0)), frame=1, historyWeight=0.61 | t};
+        let first = reuse(None, PostStack.withTemporal(t, s), PostStack.noParams(), world);
+        let moved = reuse(Some(first#skeleton), PostStack.withTemporal(next, s),
+            PostStack.noParams() |> PostStack.withParamsFocusDistance(4.0), world);
+        let reference = s |> PostStack.withDepthOfField(Some(physical(4.0, 2.8))) |> PostStack.withTemporal(next);
+        Assert.assertEq(expected = (true, true), (PostStack.isSameSkeleton(first#skeleton, moved#skeleton),
+            textOfReused(moved) == planText(fresh(reference, world))))
+
+    @Test
+    def testChangingTemporalPassesInvalidatesHistoryLayout(): Unit \ Assert =
+        let world = worldOf(100.0);
+        let s = base();
+        let t = {previous=Some(camera(100.0)), frame=1, pixels=size(), historyWeight=0.8, shutter=0.0, protectNear=0.0};
+        let first = reuse(None, PostStack.withTemporal(t, s), PostStack.noParams(), world);
+        let matches = temporal -> {
+            let changed = PostStack.withTemporal(temporal, s);
+            let next = reuse(Some(first#skeleton), changed, PostStack.noParams(), world);
+            not PostStack.isSameSkeleton(first#skeleton, next#skeleton) and
+                textOfReused(next) == planText(fresh(changed, world))
+        };
+        Assert.assertTrue(matches({shutter=0.4 | t}) and matches({historyWeight=0.0 | t}) and
+            matches({shutter=0.4,historyWeight=0.0 | t}))
+
+    @Test
     def testParamsOnlyChangesKeepTheSkeleton(): Unit \ Assert =
         let w = worldOf(100.0);
         let s = base();
@@ -113,11 +141,11 @@ mod TestPostStackReuse {
         Assert.assertEq(expected = Nil, stale)
 
     @Test
-    def testSameStackWithAnotherCameraFarRebuildsTheSkeleton(): Unit \ Assert =
+    def testCameraFarReusesTheSkeletonWithFreshDepthRange(): Unit \ Assert =
         let s = base();
         let r1 = reuse(None, s, PostStack.noParams(), worldOf(100.0));
         let r2 = reuse(Some(r1#skeleton), s, PostStack.noParams(), worldOf(50.0));
-        Assert.assertEq(expected = (false, planText(fresh(base(), worldOf(50.0)))), (PostStack.isSameSkeleton(r1#skeleton, r2#skeleton), textOfReused(r2)))
+        Assert.assertEq(expected = (true, planText(fresh(base(), worldOf(50.0)))), (PostStack.isSameSkeleton(r1#skeleton, r2#skeleton), textOfReused(r2)))
 
     @Test
     def testApertureClosingTheBlurRebuildsTheSkeleton(): Unit \ Assert =
