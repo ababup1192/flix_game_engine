@@ -1,0 +1,10 @@
+{
+  "title": "KIRISAME / Flix_GE", "designWidth":1920, "designHeight":1080, "windowScale":1,
+  "clearColor":{"r":0.038,"g":0.094,"b":0.155}, "maxDeltaTime":0.1,
+  "textures":[{"name":"alloy","path":"assets/alloy.png","hasAlpha":false},
+              {"name":"stone","path":"assets/stone.png","hasAlpha":false},
+              {"name":"timber","path":"assets/timber.png","hasAlpha":false},
+              {"name":"atlas","path":"assets/atlas.png","hasAlpha":false},
+              {"name":"wet","path":"assets/wet.png","hasAlpha":true}],
+  "fonts":[],"sounds":[]
+}

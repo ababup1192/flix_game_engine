@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>霧雨 ｜ KIRISAME</title>
+<style>
+*{box-sizing:border-box}body{color:#ecf4ff;background:#080e17;font:15px/1.55 system-ui,sans-serif;margin:0}
+main{width:min(94%,calc((100svh - 200px) * 16 / 9 + 2px),1920px);min-width:min(94%,840px);margin:auto}
+header,section,nav,.group{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header,section{justify-content:space-between;margin:18px 0}h1{font-size:22px;letter-spacing:.18em;margin:0}
+small{color:#81e1ed;font-size:13px}select,button,a{color:inherit;border:1px solid #2a3f57;border-radius:8px;background:#121e2d;padding:8px 14px;font:inherit;cursor:pointer;text-decoration:none}
+button:hover,a:hover{border-color:#85c5e3}button[aria-pressed=true]{background:#acecff;color:#061320}
+figure{position:relative;margin:0;aspect-ratio:16/9;isolation:isolate;--x:50%;overflow:hidden;background:black;border-radius:9px}
+img,video,#split{position:absolute;inset:0;width:100%;height:100%}video{display:none}.film video{display:block}.film img{display:none}
+#split{opacity:0;cursor:ew-resize;margin:0;z-index:3;touch-action:none}
+figure:focus-within{outline:2px solid #81e1ed}
+.left{clip-path:inset(0 calc(100% - var(--x)) 0 0)}
+i{position:absolute;left:var(--x);height:100%;width:2px;top:0;transform:translateX(-50%);background:#def8ff;box-shadow:0 0 3px black}
+i:before{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);content:'‹  ›';white-space:pre;border-radius:50%;background:#081329bc;border:1px solid white;text-align:center;width:38px;line-height:38px;font-size:21px;font-style:normal}
+#time{flex:1;accent-color:#81e1ed;min-width:100px}p{color:#90a5bc;font-size:13px}
+@media(max-width:650px){select,button,a{padding:6px 9px;font-size:13px}header,section,nav,.group{gap:7px}h1{font-size:19px}}
+</style>
+<main>
+<header>
+<h1>KIRISAME <small>霧雨</small></h1>
+<nav><select aria-label="左のエンジン" id="a"></select><button id="swap" aria-label="左右を入れ替える">⇄</button><select aria-label="右のエンジン" id="b"></select></nav>
+</header>
+<figure>
+<img class="right" alt=""><img class="left" alt="">
+<video class="right" muted playsinline preload="metadata"></video>
+<video class="left" muted playsinline preload="metadata"></video>
+<i></i><input type="range" id="split" value="50" aria-label="左右の表示割合">
+</figure>
+<section>
+<div class="group"><button id="still" aria-pressed="true">静止画</button><button id="run">▶ 動画</button></div>
+<input type="range" id="time" min="0" max="239" value="0" aria-label="フレーム">
+<output id="counter">0 / 239</output>
+<div class="group"><a id="leftlink">左を開く</a><a id="rightlink">右を開く</a></div>
+</section>
+<p>境界線をドラッグして比較できます。動画は同じカメラと動きで4秒間。静止画は各エンジンのフルHD出力です。</p>
+</main>
+<script>
+const $=s=>document.querySelector(s), a=$('#a'), b=$('#b'), stage=$('figure');
+const A=$('video.left'), B=$('video.right'), time=$('#time'), run=$('#run');
+const names={fge:'Flix_GE',godot:'Godot',unity:'Unity'};
+for(const select of [a,b]) for(const [value,name] of Object.entries(names)) select.add(new Option(name,value));
+b.value='unity';
+let film=false, playing=false, busy=false;
+function links(){
+  for(const [side,s,v] of [['left',a,A],['right',b,B]]){
+    const img=$('img.'+side);
+    img.src=s.value+'.png';img.alt=names[s.value];
+    v.src=s.value+'.mp4';
+    $('#'+side+'link').href=film?v.src:img.src;
+  }
+}
+function pause(){A.pause();B.pause();playing=false;run.textContent='▶ 動画'}
+function count(t){time.value=Math.min(239,Math.round(60*t));$('#counter').value=time.value+' / 239'}
+function setFilm(on){
+  film=on;stage.classList.toggle('film',film);$('#still').setAttribute('aria-pressed',!film);
+  run.setAttribute('aria-pressed',film);
+  $('#leftlink').href=a.value+(film?'.mp4':'.png');$('#rightlink').href=b.value+(film?'.mp4':'.png');
+}
+function seek(t){A.currentTime=t;B.currentTime=t;count(t)}
+function change(){
+  const t=Number(time.value)/60;
+  pause();links();
+  if(film) for(const v of [A,B]) v.onloadedmetadata=()=>{v.currentTime=t;v.onloadedmetadata=null};
+}
+a.onchange=b.onchange=change;
+$('#swap').onclick=()=>{[a.value,b.value]=[b.value,a.value];change()};
+$('#split').oninput=e=>stage.style.setProperty('--x',e.target.value+'%');
+$('#still').onclick=()=>{pause();setFilm(false);seek(0)};
+time.oninput=()=>{pause();setFilm(true);seek(Number(time.value)/60)};
+run.onclick=async()=>{
+  if(busy)return;
+  if(playing){pause();seek(Number(time.value)/60);return}
+  setFilm(true);
+  if(A.ended||B.ended||Number(time.value)===239)seek(0);
+  busy=true;
+  try{await Promise.all([A.play(),B.play()]);playing=true;run.textContent='Ⅱ 停止'}
+  catch{pause()}finally{busy=false}
+};
+function tick(){
+  if(playing){
+    count(A.currentTime);
+    if(A.ended||B.ended){pause();seek(239/60)}
+    else if(Math.abs(A.currentTime-B.currentTime)>.05) B.currentTime=A.currentTime;
+  }
+  requestAnimationFrame(tick)
+}
+links();tick();
+</script>
+</html>
