@@ -1,5 +1,5 @@
 import java.lang.Thread
-use fge::{App, Camera3d, Color, Flow, LwjglLayer, Mat4, Mesh3d, MultiMesh3d, Num, Platform, Render, Scene3d, ShaderDoc, Vec2, Vec3, WarnSink}
+use fge::{App, Camera3d, Color, Flow, GpuOffscreen, LwjglLayer, Mat4, Mesh3d, MultiMesh3d, Num, Platform, ProjectLoader, Render, Scene3d, ShaderDoc, Vec2, Vec3, WarnSink}
 import java.lang.System
 import java.util.concurrent.locks.LockSupport
 import java.nio.ByteBuffer
@@ -66,6 +66,7 @@ def group(mesh: Mesh3d.Mesh3d, seeds: Vector[Seed], matrix: Seed -> Mat4.Mat4): 
 
 def main(): Unit \ IO =
     if (Flow.Cli.envOr("TOMORI_PACING", "") != "guarded") println("Use python3 run.py")
+    else if (Flow.Cli.envOr("TOMORI_RATE", "") == "offscreen") run { offscreen() } with Fs.FileRead.runWithIO
     else if (LwjglLayer.ensureMainThread()) () else render()
 
 // WhyNot: 固定で 1.3 ms 早く起きる設定は、長い park の遅れがそれを超えると 60 fps に届かない。
@@ -93,21 +94,73 @@ def loop(draw: Int32 -> Unit \ ef, paced: Bool, i: Int32): Unit \ ef + IO + Plat
         }
     }
 
+def lanterns(seeds: Vector[Seed]): MultiMesh3d.MultiMesh3d \ IO + Fs.FileRead =
+    println("instances ${Vector.length(seeds)}");
+    group(meshOf("lantern"), seeds, s -> world(s, 0.0))
+
+def submit(fixed: MultiMesh3d.MultiMesh3d, seeds: Vector[Seed], i: Int32): Unit \ Platform.Rendering =
+    let t = Int32.toFloat64(i) / 60.0;
+    let mm = fixed |> MultiMesh3d.withTransforms(j -> world(Vector.get(j, seeds), t));
+    let scene = { multiMeshes = mm :: Nil, time = t | Scene3d.scene(camera(), { x = 1920.0, y = 1080.0 }) };
+    App.Internal.Paint.submitGpuItems(WarnSink.quiet(), Render.scene3d(Vec2.zero(), scene) :: Nil, Nil, Nil)
+
 def render(): Unit \ IO =
     run {
-        let size = { x = 1920.0, y = 1080.0 };
-        let mesh = meshOf("lantern");
         let seeds = readSeeds("lights");
-        let fixed = group(mesh, seeds, s -> world(s, 0.0));
-        println("instances ${Vector.length(seeds)}");
-        let draw = (i: Int32) -> {
-            let t = Int32.toFloat64(i) / 60.0;
-            let mm = fixed |> MultiMesh3d.withTransforms(j -> world(Vector.get(j, seeds), t));
-            let scene = { multiMeshes = mm :: Nil, time = t | Scene3d.scene(camera(), size) };
-            App.Internal.Paint.submitGpuItems(WarnSink.quiet(), Render.scene3d(Vec2.zero(), scene) :: Nil, Nil, Nil);
+        let fixed = lanterns(seeds);
+        let draw = i -> {
+            submit(fixed, seeds, i);
             Platform.Window.presentFrame()
         };
         let paced = Flow.Cli.envOr("TOMORI_RATE", "60") == "60";
         println("paced ${paced}");
         loop(draw, paced, 0)
     } with LwjglLayer.withProject(".") with Fs.FileRead.runWithIO
+
+def offscreen(): Unit \ IO + Fs.FileRead =
+    let config = match ProjectLoader.loadProject(".") {
+        case Ok(c) => c#config
+        case Err(e) => bug!(e)
+    };
+    let session = match GpuOffscreen.openWebGpuOnly({ config = config, scale = 1 }) {
+        case Ok(g) => g
+        case Err(e) => bug!(e)
+    };
+    let (width, height) = GpuOffscreen.sizeOf(session);
+    println("Framebuffer size: ${width}x${height}");
+    let seeds = readSeeds("lights");
+    let fixed = lanterns(seeds);
+    let count = Flow.Cli.envOr("COUNT", "60") |> Int32.fromString
+        |> Option.getWithDefault(60) |> Int32.max(1) |> Int32.min(300);
+    let draw = i -> GpuOffscreen.handle(session, () -> submit(fixed, seeds, i));
+    let verify = image -> {
+        let (errors, msg) = GpuOffscreen.errorsOf(session);
+        let lit = Vector.range(0, width) |> Vector.count(j -> {
+            let rgb = image.getRGB(j, height / 2);
+            Int32.bitwiseAnd(rgb, 0xff0000) > 0x400000
+        });
+        if (errors > 0) bug!(msg) else if (lit == 0) bug!("empty target") else println("lit ${lit}")
+    };
+    // WhyNot: submit 直後に時計を止めると GPU に残った仕事が抜ける。毎回読むと CPU と GPU が並行して進めない。
+    batch(draw, -30, 0);
+    verify(GpuOffscreen.readImage(session));
+    let start = System.nanoTime();
+    batch(draw, 0, count);
+    let submitted = System.nanoTime();
+    let image = GpuOffscreen.readImage(session);
+    let end = System.nanoTime();
+    verify(image);
+    GpuOffscreen.close(session);
+    println("result frames ${count} ns ${end-start} readback_ns ${end-submitted}");
+    println("finished")
+
+def batch(draw: Int32 -> Unit \ IO, i: Int32, end: Int32): Unit \ IO =
+    if (i >= end) () else {
+        let start = System.nanoTime();
+        draw(Int32.max(i, 0));
+        let dt = System.nanoTime() - start;
+        if (dt > 250000000i64) bug!("timeout") else {
+            if (Int32.modulo(i, 10) == 0) println("frame ${i} ${dt} ${start}") else ();
+            batch(draw, i + 1, end)
+        }
+    }

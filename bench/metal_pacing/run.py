@@ -47,6 +47,23 @@ def summarize(lines, paced):
     return result
 
 
+def offscreen_result(lines, count):
+    rows = [s.split() for s in lines if s.startswith("result frames ")]
+    lit = [int(s.split()[1]) for s in lines if s.startswith("lit ")]
+    progress = [int(s.split()[1]) for s in lines if s.startswith("frame ")]
+    if (len(rows) != 1 or len(lit) != 2 or min(lit) < 1 or "finished" not in lines
+            or progress != list(range(-30, count, 10))):
+        raise ValueError("missing offscreen frames or readback")
+    _, _, n, unit, elapsed, label, readback = rows[0]
+    if unit != "ns" or label != "readback_ns":
+        raise ValueError("unexpected offscreen timing fields")
+    elapsed, readback = int(elapsed), int(readback)
+    if int(n) != count or not 0 < readback < elapsed or readback > 250_000_000:
+        raise ValueError("invalid offscreen timing")
+    return dict(fps=1e9 * count / elapsed, total_ms=elapsed / 1e6,
+                interval_ms=elapsed / count / 1e6, readback_ms=readback / 1e6)
+
+
 def measure(cmd, env, log):
     with selectors.DefaultSelector() as selector, subprocess.Popen(
         cmd, cwd=HERE, env=env, stdout=subprocess.PIPE,
@@ -82,9 +99,13 @@ def measure(cmd, env, log):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("60", "fifo", "immediate"), default="60",
-                        help="60 fps (default), uncapped FIFO, or uncapped without VSync (risk of macOS freeze)")
-    mode = parser.parse_args().mode
+    parser.add_argument("--mode", choices=("60", "fifo", "immediate", "offscreen"), default="60",
+                        help="60 fps (default), uncapped FIFO, uncapped without VSync (risk of macOS freeze), or offscreen")
+    parser.add_argument("--count", type=int, help="offscreen frames after 30 warm-up frames (1-300, default 60)")
+    args = parser.parse_args()
+    mode = args.mode
+    if args.count is not None and (mode != "offscreen" or not 1 <= args.count <= 300):
+        parser.error("--count requires --mode offscreen and a value from 1 to 300")
     paced = mode == "60"
     if (platform.system(), platform.machine()) != ("Darwin", "arm64"):
         raise SystemExit("Apple Silicon macOS required")
@@ -99,6 +120,8 @@ def main():
     env.update(FLIX_GE_BACKEND="webgpu", FLIX_GE_MUTE="1", TOMORI_PACING="guarded", TOMORI_RATE=mode)
     if mode == "immediate":
         env["FLIX_GE_NO_VSYNC"] = "1"
+    if mode == "offscreen":
+        env["COUNT"] = str(args.count or 60)
     native = debug / "preflight"
     subprocess.run(["javac", "-proc:none", "-d", str(debug), "-cp", cp, str(check)],
                    check=True, timeout=15, env=env)
@@ -111,11 +134,17 @@ def main():
     with path.open("xb") as log:
         measure(JAVA + ["-XstartOnFirstThread", "-Xss32m", "-Xmx3g", "-cp", cp, "Main"], env, log)
     lines = path.read_text().splitlines()
-    if (f"paced {str(paced).lower()}" not in lines or "instances 12329" not in lines
+    if ("instances 12329" not in lines
             or "Framebuffer size: 1920x1080" not in lines
             or not any(s.startswith("[backend] webgpu: Dawn Metal") for s in lines)):
         raise ValueError("unexpected scene, framebuffer or backend")
-    for name, value in summarize(lines, paced).items():
+    if mode == "offscreen":
+        result = offscreen_result(lines, args.count or 60)
+    else:
+        if f"paced {str(paced).lower()}" not in lines:
+            raise ValueError("wrong pacing mode")
+        result = summarize(lines, paced)
+    for name, value in result.items():
         print(f"{name} {value:.4f}")
 
 
