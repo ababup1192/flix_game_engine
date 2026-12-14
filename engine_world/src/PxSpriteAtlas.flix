@@ -187,13 +187,13 @@ pub mod PxSpriteAtlas {
 
     /// 全部の文字を「まだ引いていない」にした控え。
     // WhyNot: legend の全部の key で先に resolver を呼ばない — 格子に出てこない key を知らない resolver（そこで止まる作り）が通らなくなる。
-    def colorCache(rc: Region[r], legend: Map[Char, String], resolver: String -> Color): ColorCache[r] \ r =
+    def colorCache(rc: Region[r], legend: Map[Char, String], resolver: String -> Color): ColorCache[r] \ Read[r] + Write[r] =
         let size = legend |> Map.foldLeftWithKey((acc, ch, _) -> Int32.max(acc, Char.toBmpCodePoint(ch) + 1), 0);
         { table = Array.repeat(rc, size, unresolved()), legend = legend, resolver = resolver }
 
     /// 文字 ch の ARGB（legend に無ければ 0）。初めての文字だけ legend と resolver を引いて控える。
     // WhyNot: 画素ごとに resolver と argbOf を呼ばない — legend は数十色なのに格子は数十万画素あり、生成の時間の大半が同じ色の引き直しになる。
-    def colorOf(colors: ColorCache[r], ch: Char): Int32 \ r =
+    def colorOf(colors: ColorCache[r], ch: Char): Int32 \ Read[r] + Write[r] =
         let code = Char.toBmpCodePoint(ch);
         if (code >= Array.length(colors#table)) 0
         else {
@@ -208,12 +208,12 @@ pub mod PxSpriteAtlas {
 
     /// 1 コマを buf の slot の位置に書き込む。legend に無い文字は透明のまま(書かない)。
     def blitFrame(buf: Array[Int32, r], side: Int32, slot: Slot, colors: ColorCache[r],
-                  rows: List[String]): Unit \ r =
+                  rows: List[String]): Unit \ Read[r] + Write[r] =
         rows |> List.forEachWithIndex((ry, row) ->
             blitRow(buf, colors, row, (slot#y + ry) * side + slot#x, 0))
 
     /// row の rx 文字目から行末までを buf の base + rx へ書き込む。
-    def blitRow(buf: Array[Int32, r], colors: ColorCache[r], row: String, base: Int32, rx: Int32): Unit \ r =
+    def blitRow(buf: Array[Int32, r], colors: ColorCache[r], row: String, base: Int32, rx: Int32): Unit \ Read[r] + Write[r] =
         if (rx >= String.length(row)) ()
         else {
             let argb = colorOf(colors, String.charAt(rx, row));

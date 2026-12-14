@@ -18,12 +18,13 @@ pub mod Render3d.GlScreenPasses {
                             white = Ref[Option[Int32], Static], copy = Render3d.GlOpaqueCopy.Cache, emptyCopy = Render3d.GlOpaqueCopy.EmptyCache }
 
     /// 何も持たない Data。
-    pub def fresh(): Data \ IO =
+    pub def fresh(): Data \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { programs = Ref.fresh(Static, Map.empty()), targets = Ref.fresh(Static, None), white = Ref.fresh(Static, None),
           copy = Render3d.GlOpaqueCopy.freshCache(), emptyCopy = Render3d.GlOpaqueCopy.freshEmptyCache() }
+    }
 
     /// mask を描けない場面の代わりの絵（1 画素の白）。
-    def whiteOf(gl: GlContext, state: State): Int32 \ IO =
+    def whiteOf(gl: GlContext, state: State): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let d = state#screenPasses;
         match Ref.get(d#white) {
             case Some(t) => t
@@ -33,6 +34,7 @@ pub mod Render3d.GlScreenPasses {
                 Ref.put(Some(tex), d#white);
                 tex
         }
+    }
 
     /// mask の絵の texture unit（色の pass の間、材質の frag の +ao のために貼っておく）。
     // WhyNot: 材質の絵（0〜5）や影の地図の unit と共有しない — 色の pass の間ずっと貼っておき、材質ごとに貼り直さない。GL 3.3 と WebGL2 が約束する 16 枚の最後の 1 つ。
@@ -146,7 +148,7 @@ pub mod Render3d.GlScreenPasses {
         }
 
     /// pass の種類 kind のプログラム（初めて要る時に組む。ぼかしの 2 つは同じプログラム）。
-    pub def programOf(gl: GlContext, state: State, kind: ScreenPassKind): Program \ IO =
+    pub def programOf(gl: GlContext, state: State, kind: ScreenPassKind): Program \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let shared = match kind {
             case ScreenPassKind.AoBlurV => ScreenPassKind.AoBlurH
             case ScreenPassKind.AoBlurH => ScreenPassKind.AoBlurH
@@ -178,9 +180,10 @@ pub mod Render3d.GlScreenPasses {
                 Ref.put(Map.insert(key, made, Ref.get(d#programs)), d#programs);
                 made
         }
+    }
 
     /// mask の大きさ w × h の R8 の描き先 2 枚（大きさが変わったら作り直す）。
-    def targetsOf(gl: GlContext, state: State, w: Int32, h: Int32): (MaskTarget, MaskTarget) \ IO =
+    def targetsOf(gl: GlContext, state: State, w: Int32, h: Int32): (MaskTarget, MaskTarget) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let d = state#screenPasses;
         match Ref.get(d#targets) {
             case Some((tw, th, a, b)) if tw == w and th == h => (a, b)
@@ -191,6 +194,7 @@ pub mod Render3d.GlScreenPasses {
                 Ref.put(Some((w, h, a, b)), d#targets);
                 (a, b)
         }
+    }
 
     def createTarget(gl: GlContext, w: Int32, h: Int32, format: Render3d.ScreenPasses.ScreenTargetFormat): MaskTarget \ IO =
         let tex = gl.createTexture();

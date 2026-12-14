@@ -50,24 +50,25 @@ mod LwjglAssets {
 
     /// ゲームのフォントのアトラスを作って上げ、registry に足す。起動時に用意しなかった字を後から足す関数も返す。
     pub def loadFonts(gl: GlContext, request: RenderPaint.FontRequest,
-                      progress: (String, Int32, Int32) -> Unit \ IO): RenderPaint.FontsLoaded \ IO =
+                      progress: (String, Int32, Int32) -> Unit \ IO): RenderPaint.FontsLoaded \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let load = RenderFontCache.startupLoader(request#rootDir, request#glyphs);
         println("Baking font atlases...");
         // 文言はフォントごとに 1 回だけ組み立てる（進捗は字ごとに数千回来る）。
         let fontPhases: Ref[Map[String, String], Static] = Ref.fresh(Static, Map.empty());
-        let fontPhaseOf = (name: String) -> match Map.get(name, Ref.get(fontPhases)) {
+        let fontPhaseOf = (name: String) -> unsafe { Read[Global], Write[Global] } as IO { match Map.get(name, Ref.get(fontPhases)) {
             case Some(text) => text
             case None =>
                 let text = "loading font ${name}...";
                 Ref.put(Map.insert(name, text, Ref.get(fontPhases)), fontPhases);
                 text
-        };
+        } };
         let (atlases, registry) = RenderFont.bakeFontAtlases(gl, request#manifest, request#registry,
             load, (name, done, total) -> progress(fontPhaseOf(name), done, total));
         let growTable = RenderGlyphGrow.newTable();
         List.forEach(entry -> registerGrowth(growTable, atlases, registry, entry), request#manifest);
         { atlases = atlases, registry = registry,
           grow = (atlas, cps) -> RenderGlyphGrow.ensure(gl, growTable, atlas, cps) }
+    }
 
     /// 1 本のフォントを、後から字を足せるように登録する（アトラスか、その画像が無ければ 1 行言うだけ）。
     def registerGrowth(growTable: Ref[Map[String, RenderGlyphGrow.Font], Static], atlases: Map[String, FontAtlas],

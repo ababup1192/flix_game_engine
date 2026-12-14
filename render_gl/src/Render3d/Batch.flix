@@ -60,25 +60,27 @@ mod Render3d.Batch {
     //   この素直な形は「同じ入力で同じ候補の並びになるか」を確かめる答え合わせの相手（TestRender3dBatch・TestSceneList）として残す。
 
     /// xs を同じ bucketOf の字で同じ keyOf の物ごとにまとめる。keyOf が None の物は 1 体の batch。batch の中は来た順・batch どうしは頭の物が来た順。bucketOf = 形の鍵の字。
-    pub def groupInOrder(bucketOf: a -> String, keyOf: a -> Option[k], xs: List[a]): List[List[a]] \ IO with Order[k] =
+    pub def groupInOrder(bucketOf: a -> String, keyOf: a -> Option[k], xs: List[a]): List[List[a]] \ IO with Order[k] = unsafe { Read[Global], Write[Global] } as IO {
         let buckets: HashMap[String, Object] = new HashMap();
         let cells = xs |> List.foldLeft((order, x) -> match keyOf(x) {
             case None      => Ref.fresh(Static, x :: Nil) :: order
             case Some(key) => addToCell(bucketIn(buckets, bucketOf(x)), key, x, order)
         }, Nil);
         cells |> List.foldLeft((groups, cell) -> List.reverse(Ref.get(cell)) :: groups, Nil)
+    }
 
     /// 字 name の鍵の表（無ければ空の表を置いて返す）。
-    def bucketIn(buckets: HashMap[String, Object], name: String): Ref[Map[k, Ref[List[a], Static]], Static] \ IO =
+    def bucketIn(buckets: HashMap[String, Object], name: String): Ref[Map[k, Ref[List[a], Static]], Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let found = buckets.get(name);
         if (Objects.isNull(found)) {
             let made: Ref[Map[k, Ref[List[a], Static]], Static] = Ref.fresh(Static, Map.empty());
             discard buckets.put(name, unchecked_cast(made as Object));
             made
         } else unchecked_cast(found as Ref[Map[k, Ref[List[a], Static]], Static])
+    }
 
     /// x を held の key の batch へ足す。新しい batch なら order の頭へ足した並びを返す。
-    def addToCell(held: Ref[Map[k, Ref[List[a], Static]], Static], key: k, x: a, order: List[Ref[List[a], Static]]): List[Ref[List[a], Static]] \ IO with Order[k] =
+    def addToCell(held: Ref[Map[k, Ref[List[a], Static]], Static], key: k, x: a, order: List[Ref[List[a], Static]]): List[Ref[List[a], Static]] \ IO with Order[k] = unsafe { Read[Global], Write[Global] } as IO {
         match Map.get(key, Ref.get(held)) {
             case Some(cell) =>
                 Ref.put(x :: Ref.get(cell), cell);
@@ -88,6 +90,7 @@ mod Render3d.Batch {
                 Ref.put(Map.insert(key, cell, Ref.get(held)), held);
                 cell :: order
         }
+    }
 
     /// 同じ鍵の xs を、材質の絵の名前の並びが同じ物ごとにまとめる（材質の無い物は 1 つの batch）。材質の木が同じ 1 つの値なら木を辿らない。
     pub def groupByTextures(materialOf: a -> Option[Scene3d.MaterialFields], xs: List[a]): List[List[a]] \ IO =

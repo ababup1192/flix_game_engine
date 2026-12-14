@@ -48,8 +48,9 @@ mod Render3d.WebGpuStatic {
         { counts = holder#countsHolder, drawn = drawn }
 
     /// t の数を state の入れ物へ足す。
-    pub def addRowCounts(state: Render3d.Counts.Holders, t: RowCounts): Unit \ IO =
+    pub def addRowCounts(state: Render3d.Counts.Holders, t: RowCounts): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.forEachWithIndex((i, n) -> if (n == 0) () else Array.put(Array.get(i, state#countsHolder) + n, i, state#countsHolder), t#counts)
+    }
 
     /// 積んだ bundle 1 つ。group = 積んだ時の group 0（参照で比べる）・epoch = 積んだ時の材質の絵の世代（WebGpuMaterials.textureEpochOf）・
     /// groups = 積んだ行の group 1（bundle と一緒に手放す）・lastUsed = 最後に流したコマの世代（要素 1 つ）。
@@ -58,7 +59,9 @@ mod Render3d.WebGpuStatic {
     /// 状態。cache = 集まりの持ち越しの控え・retired = コマを締めた後に手放す物・recorded = bundle を積んだ回数（要素 1 つ・テストが使い回しを見る）・placed = 置いた集まりの数。
     pub type alias StaticCache = { cache = StaticRows.Cache[Carried], retired = Ref[List[Unit -> Unit \ IO], Static], recorded = Array[Int32, Static], placed = Array[Int64, Static] }
 
-    pub def fresh(): StaticCache \ IO = { cache = StaticRows.freshCache(), retired = Ref.fresh(Static, Nil), recorded = Array#{0} @ Static, placed = Array#{0i64} @ Static }
+    pub def fresh(): StaticCache \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        { cache = StaticRows.freshCache(), retired = Ref.fresh(Static, Nil), recorded = Array#{0} @ Static, placed = Array#{0i64} @ Static }
+    }
 
     /// 集まりの行を作る材料（どれも 3D の描き手の持ち物）。tables = 前半の行の番号を振る表・allocator = 形を作る関数の組・
     /// noteBuild = 材質の program を初めて組んだ知らせ・sourceOf = 場面の材質の絵の引き先・registered = 登録の絵の引き先。
@@ -107,7 +110,7 @@ mod Render3d.WebGpuStatic {
         Render3d.TextureTable3d.touchHandles(WebGpuMaterials.texturesOf(b#materials), gen, c#textureHandles)
 
     /// 集まりを作る仕事（StaticRows.BuildSteps）: 形を作る・材質の program を組む・行を置く・材質の絵を 1 枚ずつ上げる。
-    def stepsOf(st: StaticCache, b: Builder, scene: Scene3d.Scene3dCmd): StaticRows.BuildSteps[Carried] \ IO =
+    def stepsOf(st: StaticCache, b: Builder, scene: Scene3d.Scene3dCmd): StaticRows.BuildSteps[Carried] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let programs = Ref.fresh(Static, Vector.empty());
         let source = lazy b#sourceOf(scene);
         let kept = Ref.fresh(Static, Set.empty());
@@ -118,32 +121,36 @@ mod Render3d.WebGpuStatic {
           uploadCount = uploadCountOf,
           uploadAt = uploadTextureAt(b, source, kept),
           retire = retire(st) }
+    }
 
     /// requests への材質の program を programs に控え、順の番号を返す。
-    def resolveInto(b: Builder, programs: Ref[Vector[Option[WebGpuMaterials.Program]], Static], requests: Vector[Render3d.ScenePlan.MaterialRequest]): Vector[Int32] \ IO =
+    def resolveInto(b: Builder, programs: Ref[Vector[Option[WebGpuMaterials.Program]], Static], requests: Vector[Render3d.ScenePlan.MaterialRequest]): Vector[Int32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let found = WebGpuMaterials.programsFor(b#materials, b#noteBuild, requests);
         Ref.put(found, programs);
         WebGpuMaterials.ordersOf(found)
+    }
 
     def prepareMesh(b: Builder, mesh: Mesh3d.Mesh3d): Unit \ IO = discard MeshTable.ensure(b#tables#meshes, b#allocator, b#tables#gen, mesh)
 
     def prepareMaterial(b: Builder, request: Render3d.ScenePlan.MaterialRequest): Unit \ IO =
         discard WebGpuMaterials.programsFor(b#materials, b#noteBuild, Vector#{request})
 
-    def placeNext(st: StaticCache, b: Builder, programs: Ref[Vector[Option[WebGpuMaterials.Program]], Static], rows: CarriedRows): Carried \ IO =
+    def placeNext(st: StaticCache, b: Builder, programs: Ref[Vector[Option[WebGpuMaterials.Program]], Static], rows: CarriedRows): Carried \ IO = unsafe { Read[Global], Write[Global] } as IO {
         placeCarried(b, nextSerial(st), Ref.get(programs), rows)
+    }
 
     def uploadCountOf(c: Carried): Int32 = Vector.length(c#textureRows)
 
     /// c の k 番目の材質の絵を上げる。kept = 使った物にした c（1 体ごとの値の buffer の identityHashCode）。
     // WhyNot: 上げ終えた絵を上げる段の間に古いままにしない — 置き場の上限を超えたゲームでは 2 コマ後に捨てられ、その番号を持つ作りかけを外して始め直し、上げる段が数コマかかる集まりは作り終わらない。
-    def uploadTextureAt(b: Builder, source: Lazy[TextureSource], kept: Ref[Set[Int32], Static], c: Carried, k: Int32): Unit \ IO =
+    def uploadTextureAt(b: Builder, source: Lazy[TextureSource], kept: Ref[Set[Int32], Static], c: Carried, k: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let id = System.identityHashCode(c#instances);
         if (Set.memberOf(id, Ref.get(kept))) () else { Ref.put(Set.insert(id, Ref.get(kept)), kept); keep(b, b#tables#gen, c) };
         WebGpuMaterials.uploadTexturesAt(b#materials, force source, b#registered, b#tables#gen, c#rows#list, Vector#{Vector.get(k, c#textureRows)})
+    }
 
     /// 作った行 rows を GPU に置く（形を作り、1 体ごとの値と材質の値の buffer を作って書く）。programs = 行の欄 1 が引く材質の program。
-    def placeCarried(b: Builder, serial: Int64, programs: Vector[Option[WebGpuMaterials.Program]], rows: StaticRows.CarriedRows): Carried \ IO =
+    def placeCarried(b: Builder, serial: Int64, programs: Vector[Option[WebGpuMaterials.Program]], rows: StaticRows.CarriedRows): Carried \ IO = unsafe { Read[Global], Write[Global] } as IO {
         uploadRows(b#tables#meshes, b#allocator, b#tables#gen, rows#list);
         uploadRows(b#tables#meshes, b#allocator, b#tables#gen, rows#shadowList);
         let instanceBytes = rows#instanceCount * Render3dWgsl.instanceBytes();
@@ -154,12 +161,14 @@ mod Render3d.WebGpuStatic {
         { rows = rows, programs = programs, instances = instances, values = WebGpuMaterials.createValuesOf(b#materials, "fge scene3d static values", rows#list#values),
           textureRows = textureRows, textureReads = WebGpuMaterials.textureReadsAt(rows#list, textureRows), bundles = Ref.fresh(Static, Map.empty()), litCounts = rowCountsOf(rows#list), shadowCounts = rowCountsOf(rows#shadowList),
           textureHandles = Set.union(textureHandlesOf(rows#list), textureHandlesOf(rows#shadowList)), serial = serial }
+    }
 
     /// 置いた集まりの通し番号（作り直すたびに増える）。
-    def nextSerial(st: StaticCache): Int64 \ IO =
+    def nextSerial(st: StaticCache): Int64 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = Array.get(0, st#placed) + 1i64;
         Array.put(n, 0, st#placed);
         n
+    }
 
     /// 行の並び list の材質の絵の表の番号（絵の組の欄 0・無い絵の -1 は除く）。
     def textureHandlesOf(list: SceneList): Set[Int32] \ IO =
@@ -174,13 +183,15 @@ mod Render3d.WebGpuStatic {
         Vector.range(0, rowCountOf(list)) |> Vector.filter(row ->
             kindAt(list, row) == SceneRowKind.Material and valuesAt(list, row) >= 0 and not hasFlag(list, row, flagSameBinding()))
 
-    def retire(st: StaticCache): Carried -> Unit \ IO = c -> {
-        Map.forEach((_, b) -> retireBundle(st, b), Ref.get(c#bundles));
-        Ref.put((() -> { c#instances.destroy(); c#values.destroy() }) :: Ref.get(st#retired), st#retired)
-    }
+    def retire(st: StaticCache): Carried -> Unit \ IO =
+        c -> unsafe { Read[Global], Write[Global] } as IO {
+            Map.forEach((_, b) -> retireBundle(st, b), Ref.get(c#bundles));
+            Ref.put((() -> { c#instances.destroy(); c#values.destroy() }) :: Ref.get(st#retired), st#retired)
+        }
 
-    def retireBundle(st: StaticCache, b: Bundle): Unit \ IO =
+    def retireBundle(st: StaticCache, b: Bundle): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.put((() -> { b#bundle.release(); List.forEach(g -> g.release(), b#groups) }) :: Ref.get(st#retired), st#retired)
+    }
 
     /// bundle を積む描き先。color = 色の形式（色を持たない影の地図は None）・depth = 深度の形式・samples = 標本の数。
     pub type alias BundleTarget = { color = Option[TextureFormat], depth = TextureFormat, samples = Int32 }
@@ -189,7 +200,7 @@ mod Render3d.WebGpuStatic {
     /// record(積み先, group 1 の置き場) = 行を積む関数（group 0 は ここで付ける）。流した後の pass は pipeline・bind group・頂点の buffer を付け直す。
     // WhyNot: group 0 が替わった時に bundle を捨てずに使い続けない — bundle は積んだ時の group を読み続け、前のコマの影の地図や描き先の値を描く。
     pub def runBundle(st: StaticCache, gpu: WebGpu, gen: Int64, c: Carried, key: String, group: BindGroup, epoch: Int64, target: BundleTarget,
-                      record: (RenderCommands, Ref[List[BindGroup], Static]) -> Unit \ IO, pass: RenderPass): Unit \ IO =
+                      record: (RenderCommands, Ref[List[BindGroup], Static]) -> Unit \ IO, pass: RenderPass): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let held = Map.get(key, Ref.get(c#bundles));
         let current = currentOf(held, group, epoch);
         Option.forEach(b -> Array.put(gen, 0, b#lastUsed), current);
@@ -201,9 +212,10 @@ mod Render3d.WebGpuStatic {
                 recordBundle(gpu, gen, c, key, group, epoch, target, record)
         };
         pass.executeBundle(bundle)
+    }
 
     def recordBundle(gpu: WebGpu, gen: Int64, c: Carried, key: String, group: BindGroup, epoch: Int64, target: BundleTarget,
-                     record: (RenderCommands, Ref[List[BindGroup], Static]) -> Unit \ IO): RenderBundle \ IO =
+                     record: (RenderCommands, Ref[List[BindGroup], Static]) -> Unit \ IO): RenderBundle \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let encoder = gpu.createRenderBundleEncoder("fge scene3d static", colorOrNull(target#color), target#depth, target#samples);
         encoder.setBindGroup(0, group);
         let groups = Ref.fresh(Static, Nil);
@@ -211,6 +223,7 @@ mod Render3d.WebGpuStatic {
         let made = encoder.finish();
         Ref.put(Map.insert(key, { bundle = made, group = group, epoch = epoch, groups = Ref.get(groups), lastUsed = Array#{gen} @ Static }, Ref.get(c#bundles)), c#bundles);
         made
+    }
 
     /// held が group 0 group（参照で比べる）と材質の絵の世代 epoch で積んだ bundle ならそれ。
     def currentOf(held: Option[Bundle], group: BindGroup, epoch: Int64): Option[Bundle] \ IO = match held {
@@ -222,11 +235,12 @@ mod Render3d.WebGpuStatic {
     }
 
     /// c の bundle のうち idle のコマより長く流さなかった物を手放す（描き先が消えた・影の地図の鍵が替わった物）。
-    def sweepBundles(st: StaticCache, gen: Int64, idle: Int64, c: Carried): Unit \ IO =
+    def sweepBundles(st: StaticCache, gen: Int64, idle: Int64, c: Carried): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let isStale = (b: Bundle) -> Array.get(0, b#lastUsed) + idle < gen;
         let all = Ref.get(c#bundles);
         Map.forEach((_, b) -> if (isStale(b)) retireBundle(st, b) else (), all);
         Ref.put(Map.filter(b -> not isStale(b), all), c#bundles)
+    }
 
     /// 場面を描く前に持ち越した物 c を今のコマで使った物にする: 形と材質の絵を今の世代にし（絵は無ければ作る）、場面の時刻 time が変わっていれば値の区画の uTime を書き直す。
     // WhyNot: 同じ集まりを時刻の違う 2 つの場面で描く時に場面ごとに値を分けない — 書いた値は submit の前に効くので、後の場面の時刻で両方を描く。材質の時刻が絵に効く集まりは場面ごとに別の集まりにする。
@@ -249,9 +263,10 @@ mod Render3d.WebGpuStatic {
         case None    => unchecked_cast(null as TextureFormat)
     }
 
-    def releaseRetired(st: StaticCache): Unit \ IO =
+    def releaseRetired(st: StaticCache): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.get(st#retired) |> List.forEach(f -> f());
         Ref.put(Nil, st#retired)
+    }
 
     /// 置き場が前のコマの終わりから今までに捨てた番号（takeDropped）。meshes = 形・textures = 材質の絵（どちらも捨てた物が無いコマは空）。
     pub type alias Dropped = { meshes = Set[Int32], textures = Set[Int32] }
@@ -277,10 +292,14 @@ mod Render3d.WebGpuStatic {
         releaseRetired(st)
 
     /// 手放すのを待っている物の数（テストが、作り直した時に前の物をすぐ手放さない事を見る）。
-    pub def retiredCountOf(st: StaticCache): Int32 \ IO = List.length(Ref.get(st#retired))
+    pub def retiredCountOf(st: StaticCache): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        List.length(Ref.get(st#retired))
+    }
 
     /// bundle を積んだ回数。
-    pub def recordedCountOf(st: StaticCache): Int32 \ IO = Array.get(0, st#recorded)
+    pub def recordedCountOf(st: StaticCache): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.get(0, st#recorded)
+    }
 
     /// 持ち越した物の並び cs の識別（影の地図の控えの鍵 Render3d.ShadowMaps.cacheKeyOf の一部）。集まりを作り直すと 1 体ごとの値の buffer が替わり、字も替わる。
     pub def keyOfCarried(cs: List[Carried]): String \ IO =

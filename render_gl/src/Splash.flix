@@ -13,8 +13,9 @@ mod RenderSplash {
         lastNanos = Array[Int64, Static]
     }
 
-    pub def newState(): State \ IO =
+    pub def newState(): State \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { startNanos = System.nanoTime(), lastNanos = Array#{0i64} @ Static }
+    }
 
     /// 組み込みフォントとロゴを GPU へ載せ、名前で引ける表にして返す。
     /// ゲームのテクスチャを 1 枚も読む前に呼べる（画素はソースに埋め込んである）。
@@ -67,15 +68,17 @@ mod RenderSplash {
     def pastGrace(st: State, now: Int64): Bool =
         (now - st#startNanos) / 1000000i64 >= graceMillis()
 
-    def due(st: State, now: Int64): Bool \ IO =
+    def due(st: State, now: Int64): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let sinceLast = (now - Array.get(0, st#lastNanos)) / 1000000i64;
         pastGrace(st, now) and sinceLast >= intervalMillis()
+    }
 
     def render(st: State, draw: List[GameEngine.Drawable] -> Unit \ IO, design: Vec2.Vec2,
-               phase: String, done: Int32, total: Int32, now: Int64): Unit \ IO =
+               phase: String, done: Int32, total: Int32, now: Int64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.put(now, 0, st#lastNanos);
         let elapsed = Int64.toFloat64(now - st#startNanos) / 1000000000.0;
         draw(Splash.drawables(Splash.bootView(design, phase,
                                               Splash.clampRatio(done, total),
                                               Splash.turnsOf(elapsed))))
+    }
 }

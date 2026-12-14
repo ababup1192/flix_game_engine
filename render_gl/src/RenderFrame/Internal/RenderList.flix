@@ -131,43 +131,64 @@ pub mod RenderFrame.Internal.RenderList {
     pub def readFields(): Int32 = 3
 
     /// 空の列。instances と vertices は backend が貸す入れ物（描く物の数ぶん書ける大きさ）。
-    pub def newRenderList(instances: FloatBuffer, vertices: FloatBuffer): RenderList \ IO =
+    pub def newRenderList(instances: FloatBuffer, vertices: FloatBuffer): RenderList \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let list = { instances = instances, vertices = vertices, rows = Array#{Array.empty(Static, rowsHead() + 16 * rowStride())} @ Static,
                      values = Array#{Array.empty(Static, 64)} @ Static, valueCount = Array#{0} @ Static,
                      reads = Array#{Array.empty(Static, 4 * readFields())} @ Static, readCount = Array#{0} @ Static,
                      designSize = Array#{1.0, 1.0} @ Static };
         clearRenderList(list);
         list
+    }
 
-    pub def setDesignSize(list: RenderList, w: Float64, h: Float64): Unit \ IO =
+    pub def setDesignSize(list: RenderList, w: Float64, h: Float64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.put(w, 0, list#designSize);
         Array.put(h, 1, list#designSize)
+    }
 
-    pub def designWidthOf(list: RenderList): Float64 \ IO = Array.get(0, list#designSize)
+    pub def designWidthOf(list: RenderList): Float64 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.get(0, list#designSize)
+    }
 
-    pub def designHeightOf(list: RenderList): Float64 \ IO = Array.get(1, list#designSize)
+    pub def designHeightOf(list: RenderList): Float64 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.get(1, list#designSize)
+    }
 
-    pub def rowCountOf(list: RenderList): Int32 \ IO = Array.get(0, rowsOf(list))
+    pub def rowCountOf(list: RenderList): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.get(0, rowsOf(list))
+    }
 
-    pub def nextInstanceOf(list: RenderList): Int32 \ IO = Array.get(1, rowsOf(list))
+    pub def nextInstanceOf(list: RenderList): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.get(1, rowsOf(list))
+    }
 
-    pub def nextVertexOf(list: RenderList): Int32 \ IO = Array.get(2, rowsOf(list))
+    pub def nextVertexOf(list: RenderList): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.get(2, rowsOf(list))
+    }
 
     /// values（広げると差し替わるので、行を足した後は取り直す）。
-    pub def valuesOf(list: RenderList): Array[Float32, Static] \ IO = Array.get(0, list#values)
+    pub def valuesOf(list: RenderList): Array[Float32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.get(0, list#values)
+    }
 
     /// values に書いた float の数（頭の identity の view を含む）。
-    pub def valueCountOf(list: RenderList): Int32 \ IO = Array.get(0, list#valueCount)
+    pub def valueCountOf(list: RenderList): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.get(0, list#valueCount)
+    }
 
     /// 面の絵の組の配列（広げると差し替わるので、行を足した後は取り直す）。
-    pub def readsOf(list: RenderList): Array[Int32, Static] \ IO = Array.get(0, list#reads)
+    pub def readsOf(list: RenderList): Array[Int32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.get(0, list#reads)
+    }
 
     /// 頭と行を並べた Int32 の配列（広げると差し替わるので、行を足した後は取り直す）。
-    pub def rowsOf(list: RenderList): Array[Int32, Static] \ IO = Array.get(0, list#rows)
+    pub def rowsOf(list: RenderList): Array[Int32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.get(0, list#rows)
+    }
 
     /// 行 row の欄 col（並びはこのファイルの頭のコメント）。外からは名前の読み出し口で読む。
-    def rowAt(rows: Array[Int32, Static], row: Int32, col: Int32): Int32 \ IO =
+    def rowAt(rows: Array[Int32, Static], row: Int32, col: Int32): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.get(rowsHead() + row * rowStride() + col, rows)
+    }
 
     // ── 読み出し口（スプライト・多角形・タイル・static の行。mask の行も 1〜9 の意味は同じ） ──
     // WhyNot: 違う種類の欄を同じ名前で読ませない — 面の行の欄 6〜11 は reads・mask・stencil・values で、clip ではない。種類ごとの口は頭に種類の名前を付ける。
@@ -260,7 +281,7 @@ pub mod RenderFrame.Internal.RenderList {
     pub def sceneIndexAt(rows: Array[Int32, Static], row: Int32): Int32 \ IO = rowAt(rows, row, colFirst())
 
     /// 行を全部捨てる（instances と頂点の書く位置も頭へ戻し、values は頭の identity の view だけにする）。
-    pub def clearRenderList(list: RenderList): Unit \ IO =
+    pub def clearRenderList(list: RenderList): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let rows = Array.get(0, list#rows);
         Array.put(0, 0, rows);
         Array.put(0, 1, rows);
@@ -274,9 +295,10 @@ pub mod RenderFrame.Internal.RenderList {
         Array.put(0.0f32, 5, values);
         Array.put(viewValueFloats(), 0, list#valueCount);
         Array.put(0, 0, list#readCount)
+    }
 
     /// n 個書ける values と、書き始める位置を返し、書く位置を n 進める（足りなければ倍に広げて写す）。
-    def reserveValues(list: RenderList, n: Int32): (Array[Float32, Static], Int32) \ IO =
+    def reserveValues(list: RenderList, n: Int32): (Array[Float32, Static], Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let values = Array.get(0, list#values);
         let at = Array.get(0, list#valueCount);
         let need = at + n;
@@ -288,9 +310,10 @@ pub mod RenderFrame.Internal.RenderList {
             Array.put(grown, 0, list#values);
             (grown, at)
         }
+    }
 
     /// 書く位置を surfaceValueAlign の倍数へ進め、値 n 個の面の分（surfaceValuesTaken）を取る。取った所（進めた分を含む）を 0 で埋めて (values, 書き始める位置) を返す。
-    def reserveSurfaceValues(list: RenderList, n: Int32): (Array[Float32, Static], Int32) \ IO =
+    def reserveSurfaceValues(list: RenderList, n: Int32): (Array[Float32, Static], Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let align = surfaceValueAlign();
         let start = Array.get(0, list#valueCount);
         let at = (start + align - 1) / align * align;
@@ -298,16 +321,18 @@ pub mod RenderFrame.Internal.RenderList {
         let (values, _) = reserveValues(list, at - start + taken);
         fillZero(values, start, at + taken);
         (values, at)
+    }
 
-    def fillZero(values: Array[Float32, Static], i: Int32, stop: Int32): Unit \ IO =
+    def fillZero(values: Array[Float32, Static], i: Int32, stop: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= stop) ()
         else {
             Array.put(0.0f32, i, values);
             fillZero(values, i + 1, stop)
         }
+    }
 
     /// count 個の絵を書ける reads と、書き始める番号を返し、書く位置を count 進める（足りなければ倍に広げて写す）。
-    def reserveReads(list: RenderList, count: Int32): (Array[Int32, Static], Int32) \ IO =
+    def reserveReads(list: RenderList, count: Int32): (Array[Int32, Static], Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let reads = Array.get(0, list#reads);
         let at = Array.get(0, list#readCount);
         let need = (at + count) * readFields();
@@ -319,9 +344,10 @@ pub mod RenderFrame.Internal.RenderList {
             Array.put(grown, 0, list#reads);
             (grown, at)
         }
+    }
 
     /// 1 行足せる大きさの rows を返す（足りなければ倍に広げて写す）。
-    def rowsWithRoom(list: RenderList): Array[Int32, Static] \ IO =
+    def rowsWithRoom(list: RenderList): Array[Int32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let rows = Array.get(0, list#rows);
         let need = rowsHead() + (Array.get(0, rows) + 1) * rowStride();
         if (Array.length(rows) >= need) rows
@@ -331,35 +357,39 @@ pub mod RenderFrame.Internal.RenderList {
             Array.put(grown, 0, list#rows);
             grown
         }
+    }
 
     /// スプライトの run を 1 行として足す。次の run の instance は、この run の後ろから始まる。
     pub def appendSpriteRow(list: RenderList, first: Int32, count: Int32, texId: Int32, blendC: Int32,
-                            clipFlag: Int32, x0: Int32, y0: Int32, x1: Int32, y1: Int32): Unit \ IO =
+                            clipFlag: Int32, x0: Int32, y0: Int32, x1: Int32, y1: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let rows = rowsWithRoom(list);
         putRow(rows, Array.get(0, rows), ListRowKind.Sprite, first, count, texId, blendC, clipFlag, x0, y0, x1, y1, 0, 0);
         Array.put(first + count, 1, rows)
+    }
 
     /// 多角形の run（vertices の [first, first + count)）を 1 行として足す。次の run の頂点は、この run の後ろから始まる。
     /// view は values の頭の identity の view（頂点は画面の座標で書いてある）。
     pub def appendPolyRow(list: RenderList, first: Int32, count: Int32, blendC: Int32,
-                          clipFlag: Int32, x0: Int32, y0: Int32, x1: Int32, y1: Int32): Unit \ IO =
+                          clipFlag: Int32, x0: Int32, y0: Int32, x1: Int32, y1: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let rows = rowsWithRoom(list);
         putRow(rows, Array.get(0, rows), ListRowKind.Poly, first, count, 0, blendC, clipFlag, x0, y0, x1, y1, 0, 0);
         Array.put(first + count, 2, rows)
+    }
 
     /// 絵つきの多角形 1 個（vertices の first から count 頂点・1 頂点 texVertexSlots() 枠）を 1 行として足す。first は texVertexSlots() の倍数。
     /// view は values の頭の identity の view。次の頂点は、この行の後ろから始まる。
     pub def appendTexPolyRow(list: RenderList, first: Int32, count: Int32, texId: Int32, blendC: Int32,
-                             clipFlag: Int32, x0: Int32, y0: Int32, x1: Int32, y1: Int32): Unit \ IO =
+                             clipFlag: Int32, x0: Int32, y0: Int32, x1: Int32, y1: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let rows = rowsWithRoom(list);
         putRow(rows, Array.get(0, rows), ListRowKind.TexPoly, first, count, texId, blendC, clipFlag, x0, y0, x1, y1, 0, 0);
         Array.put(first + count * texVertexSlots(), 2, rows)
+    }
 
     /// マスク参照つきの絵つき多角形 1 個を 1 行として足す。buffer = maskTexId・values = (minU, minV, maxU, maxV, channelCode, invertFlag)。
     pub def appendTexPolyMaskedRow(list: RenderList, first: Int32, count: Int32, texId: Int32, blendC: Int32,
                                    clipFlag: Int32, x0: Int32, y0: Int32, x1: Int32, y1: Int32,
                                    maskTexId: Int32, minU: Float32, minV: Float32, maxU: Float32, maxV: Float32,
-                                   channelCode: Float32, invertFlag: Float32): Unit \ IO =
+                                   channelCode: Float32, invertFlag: Float32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (values, at) = reserveValues(list, viewValueFloats());
         Array.put(minU, at + 0, values);
         Array.put(minV, at + 1, values);
@@ -370,11 +400,12 @@ pub mod RenderFrame.Internal.RenderList {
         let rows = rowsWithRoom(list);
         putRow(rows, Array.get(0, rows), ListRowKind.TexPoly, first, count, texId, blendC, clipFlag, x0, y0, x1, y1, maskTexId, at);
         Array.put(first + count * texVertexSlots(), 2, rows)
+    }
 
     /// タイルの層を 1 行として足す。buffer = タイルの instance の buffer の番号・count = タイルの数。blend は Normal・clip は無し。
     pub def appendTileRow(list: RenderList, texId: Int32, buffer: Int32, count: Int32,
                           layer: { posX = Float32, posY = Float32, tileSize = Float32, scaleX = Float32, scaleY = Float32,
-                                   r = Float32, g = Float32, b = Float32 }): Unit \ IO =
+                                   r = Float32, g = Float32, b = Float32 }): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (values, at) = reserveValues(list, tileValueFloats());
         Array.put(layer#posX, at + 0, values);
         Array.put(layer#posY, at + 1, values);
@@ -386,12 +417,13 @@ pub mod RenderFrame.Internal.RenderList {
         Array.put(layer#b, at + 7, values);
         let rows = rowsWithRoom(list);
         putRow(rows, Array.get(0, rows), ListRowKind.Tile, 0, count, texId, 0, 0, 0, 0, 0, 0, buffer, at)
+    }
 
     /// static layer の範囲（buffer の頂点 [first, first + count)）を 1 行として足す。view = 世界の座標を画面へ写す値。
     pub def appendStaticRow(list: RenderList, buffer: Int32, first: Int32, count: Int32, blendC: Int32,
                             clipFlag: Int32, x0: Int32, y0: Int32, x1: Int32, y1: Int32,
                             view: { offsetX = Float32, offsetY = Float32, scaleX = Float32, scaleY = Float32,
-                                    halfX = Float32, halfY = Float32 }): Unit \ IO =
+                                    halfX = Float32, halfY = Float32 }): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (values, at) = reserveValues(list, viewValueFloats());
         Array.put(view#offsetX, at + 0, values);
         Array.put(view#offsetY, at + 1, values);
@@ -401,15 +433,17 @@ pub mod RenderFrame.Internal.RenderList {
         Array.put(view#halfY, at + 5, values);
         let rows = rowsWithRoom(list);
         putRow(rows, Array.get(0, rows), ListRowKind.StaticRange, first, count, 0, blendC, clipFlag, x0, y0, x1, y1, buffer, at)
+    }
 
     /// mask つきスプライト 1 体を 1 行として足す。instanceAt = 書いた 1 体の番号・maskFirst と maskCount = vertices に書いた mask の三角形の頂点・
     /// ref = stencil に書いて比べる値（nextMaskRef。maskCount が 3 未満なら 0）。次の instance と頂点は、この行の後ろから始まる。
     pub def appendMaskRow(list: RenderList, instanceAt: Int32, maskFirst: Int32, maskCount: Int32, texId: Int32, blendC: Int32,
-                          clipFlag: Int32, x0: Int32, y0: Int32, x1: Int32, y1: Int32, ref: Int32): Unit \ IO =
+                          clipFlag: Int32, x0: Int32, y0: Int32, x1: Int32, y1: Int32, ref: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let rows = rowsWithRoom(list);
         putRow(rows, Array.get(0, rows), ListRowKind.Mask, instanceAt, maskCount, texId, blendC, clipFlag, x0, y0, x1, y1, maskFirst, ref);
         Array.put(instanceAt + 1, 1, rows);
         Array.put(maskFirst + maskCount, 2, rows)
+    }
 
     /// stencil の比べる値の上限（stencil は 8 bit）。
     pub def maxMaskRef(): Int32 = 255
@@ -424,9 +458,10 @@ pub mod RenderFrame.Internal.RenderList {
 
     /// 3D の場面を貼る所を 1 行として足す。scene = Scene3dRenderer.Prepared の番号。
     // WhyNot: 場面の矩形と clip を欄に入れない — 番号で引ける場面の命令が持ち、GL は Render3d.drawItem がそこから出す。行にも写すと 2 か所が食い違いうる。
-    pub def appendSceneRow(list: RenderList, scene: Int32): Unit \ IO =
+    pub def appendSceneRow(list: RenderList, scene: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let rows = rowsWithRoom(list);
         putRow(rows, Array.get(0, rows), ListRowKind.Scene3d, scene, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    }
 
     /// 面 1 枚を 1 行として足す。program = backend の表の番号・surface と params = 面の値（values へ rect・time・alpha・params の順に書く）・
     /// reads = 絵の組（(絵の番号, 補間, 上下逆なら 1)）・maskFirst と maskCount = vertices に書いた mask の三角形の頂点・
@@ -434,7 +469,7 @@ pub mod RenderFrame.Internal.RenderList {
     pub def appendSurfaceRow(list: RenderList, program: Int32, blendC: Int32,
                              surface: { x = Float32, y = Float32, width = Float32, height = Float32, time = Float32, alpha = Float32 },
                              params: List[Float64], reads: List[(Int32, Int32, Int32)],
-                             maskFirst: Int32, maskCount: Int32, ref: Int32): Unit \ IO =
+                             maskFirst: Int32, maskCount: Int32, ref: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let count = 6 + List.length(params);
         let (values, at) = reserveSurfaceValues(list, count);
         Array.put(surface#x, at + 0, values);
@@ -456,6 +491,7 @@ pub mod RenderFrame.Internal.RenderList {
         let rows = rowsWithRoom(list);
         putRow(rows, Array.get(0, rows), ListRowKind.Surface, program, count, 0, blendC, 0, readsAt, readCount, maskFirst, maskCount, ref, at);
         Array.put(maskFirst + maskCount, 2, rows)
+    }
 
     /// 行 row が stencil に書いて比べる値（mask つきスプライトと面の行。ほかの行と、mask が 3 頂点未満の行は 0）。
     pub def stencilRefOf(rows: Array[Int32, Static], row: Int32): Int32 \ IO = match kindAt(rows, row) {
@@ -466,7 +502,7 @@ pub mod RenderFrame.Internal.RenderList {
 
     /// 行の欄を書いて行の数を 1 進める（rows は rowsWithRoom で取った物）。
     def putRow(rows: Array[Int32, Static], n: Int32, kind: ListRowKind, first: Int32, count: Int32, texId: Int32, blendC: Int32,
-               clipFlag: Int32, x0: Int32, y0: Int32, x1: Int32, y1: Int32, buffer: Int32, valuesFirst: Int32): Unit \ IO =
+               clipFlag: Int32, x0: Int32, y0: Int32, x1: Int32, y1: Int32, buffer: Int32, valuesFirst: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let at = rowsHead() + n * rowStride();
         Array.put(kindCodeOf(kind), at + colKind(), rows);
         Array.put(first, at + colFirst(), rows);
@@ -481,6 +517,7 @@ pub mod RenderFrame.Internal.RenderList {
         Array.put(buffer, at + colBuffer(), rows);
         Array.put(valuesFirst, at + colValues(), rows);
         Array.put(n + 1, 0, rows)
+    }
 
     // ── pass の指定 ──
 

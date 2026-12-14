@@ -161,14 +161,14 @@ pub mod Filmstrip {
         }
 
     /// 色（下位 24bit）→ パレット添字の索引表。全画素がパレット内なので引けない色は来ない。
-    def buildLut(rc: Region[r], colors: List[Int32]): ColorTable[r] \ r =
+    def buildLut(rc: Region[r], colors: List[Int32]): ColorTable[r] \ Read[r] + Write[r] =
         let table = freshColorTable(rc);
         List.forEachWithIndex((i, c) -> putColor(table, c, i), colors);
         table
 
     /// intbuf の各画素の色を lut で添字に写し bytebuf に詰める（tail-recursive）。
     def fillIndices(intbuf: Array[Int32, r], bytebuf: Array[Int8, r], j: Int32, len: Int32,
-                    lut: ColorTable[r]): Unit \ r =
+                    lut: ColorTable[r]): Unit \ Read[r] + Write[r] =
         if (j >= len) ()
         else {
             let rgb = Int32.bitwiseAnd(Array.get(j, intbuf), 16777215i32);
@@ -187,19 +187,19 @@ pub mod Filmstrip {
 
     def tableSize(): Int32 = 1024
 
-    def freshColorTable(rc: Region[r]): ColorTable[r] \ r =
+    def freshColorTable(rc: Region[r]): ColorTable[r] \ Write[r] =
         ColorTable.ColorTable(Array.repeat(rc, tableSize(), -1i32), Array.repeat(rc, tableSize(), 0i32))
 
     /// rgb の入っている枠か、入るべき空き枠。
-    def slotOf(keys: Array[Int32, r], rgb: Int32): Int32 \ r =
+    def slotOf(keys: Array[Int32, r], rgb: Int32): Int32 \ Read[r] + Write[r] =
         probe(keys, rgb, Int32.logicalRightShift(dist = 22, rgb * -1640531535i32))
 
-    def probe(keys: Array[Int32, r], rgb: Int32, slot: Int32): Int32 \ r =
+    def probe(keys: Array[Int32, r], rgb: Int32, slot: Int32): Int32 \ Read[r] + Write[r] =
         let k = Array.get(slot, keys);
         if (k == rgb or k == -1i32) slot
         else probe(keys, rgb, Int32.bitwiseAnd(slot + 1i32, tableSize() - 1i32))
 
-    def putColor(table: ColorTable[r], rgb: Int32, index: Int32): Unit \ r =
+    def putColor(table: ColorTable[r], rgb: Int32, index: Int32): Unit \ Read[r] + Write[r] =
         let ColorTable.ColorTable(keys, vals) = table;
         let slot = slotOf(keys, rgb);
         Array.put(rgb, slot, keys);
@@ -207,7 +207,7 @@ pub mod Filmstrip {
 
     /// 出現順の色（下位 24bit の RGB）から IndexColorModel（8bit・アルファなし）を組む。
     /// IndexColorModel は byte 配列を自前にコピーするので region 内の配列を渡して差し支えない。
-    def indexModel(rc: Region[r], colors: List[Int32]): IndexColorModel \ IO + r =
+    def indexModel(rc: Region[r], colors: List[Int32]): IndexColorModel \ IO + Read[r] + Write[r] =
         let size = List.length(colors);
         let rBytes = Array.empty(rc, size);
         let gBytes = Array.empty(rc, size);
@@ -228,7 +228,7 @@ pub mod Filmstrip {
     /// 色数が 256 を超えたら None（フルカラーへフォールバックすべき合図）。
     /// フレームごとに画素をまとめて読み（TYPE_INT_ARGB は画素の配列をそのまま、他は getRGB で）、tail-recursive に
     /// 走査する。内部リージョンに閉じ、List[Int32] だけ返す。
-    def collectPalette(frames: List[BufferedImage], fw: Int32, fh: Int32): Option[List[Int32]] \ IO = region rc {
+    def collectPalette(frames: List[BufferedImage], fw: Int32, fh: Int32): Option[List[Int32]] \ IO = unsafe { Read[Global], Write[Global] } as IO { region rc {
         let seen = freshColorTable(rc);
         let direct = img -> isPackedArgb(img) and img.getWidth() == fw and img.getHeight() == fh;
         // フレーム 1 枚ぶんの画素バッファ（使い回す）。全部のフレームを直接読めるなら要らない。
@@ -249,12 +249,12 @@ pub mod Filmstrip {
             frames);
         if (Ref.get(countRef) > maxColors()) None
         else Some(List.reverse(Ref.get(paletteRef)))
-    }
+    } }
 
     /// 画素バッファ [i, len) を走査し、未出現の色を seen に記録して palette に前置する。
     /// count が上限を超えたら（この画素以降は無駄なので）打ち切る。
     def scanPixels(pixbuf: Array[Int32, p], i: Int32, len: Int32, seen: ColorTable[r],
-                   paletteRef: Ref[List[Int32], r], countRef: Ref[Int32, r]): Unit \ p + r =
+                   paletteRef: Ref[List[Int32], r], countRef: Ref[Int32, r]): Unit \ Read[p] + Write[p] + Read[r] + Write[r] =
         if (i >= len or Ref.get(countRef) > maxColors())
             ()
         else {

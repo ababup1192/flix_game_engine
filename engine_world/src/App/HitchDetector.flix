@@ -293,9 +293,10 @@ pub mod App.HitchDetector {
         discard (new File(dir)).mkdirs();
         dir
 
-    def listNames(dir: File): List[String] \ IO =
+    def listNames(dir: File): List[String] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let names = dir.list();
         if (Object.isNull(names)) Nil else Array.toList(names)
+    }
 
     /// file を消す。シンボリックリンクはリンクだけを消し、先はたどらない。
     def deleteTree(file: File): Unit \ IO =

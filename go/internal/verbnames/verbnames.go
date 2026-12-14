@@ -179,11 +179,14 @@ func skipGroup(line string, i int) int {
 }
 
 var effTokenRe = regexp.MustCompile(`[A-Za-z_][\w.]*`)
+var localRegionEffRe = regexp.MustCompile(`\b(?:Read|Write)\[[a-z]\w*\]`)
 
 // ConcreteEffects は効果の式のうち、決まった効果 (大文字で始まる名前) だけを返す。
+// ローカルリージョン変数の Read[r] / Write[r] は旧来の \ r と同じくメモリ読み書きのため除く。
 func ConcreteEffects(eff string) []string {
+	cleaned := localRegionEffRe.ReplaceAllString(eff, "")
 	var out []string
-	for _, t := range effTokenRe.FindAllString(eff, -1) {
+	for _, t := range effTokenRe.FindAllString(cleaned, -1) {
 		if t[0] >= 'A' && t[0] <= 'Z' {
 			out = append(out, t)
 		}

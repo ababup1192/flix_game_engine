@@ -57,7 +57,7 @@ pub mod MultiMesh3d {
     @DontInline
     pub def animated(rc: Region[r], setup: { mesh = Mesh3d.Mesh3d, count = Int32, seed = Int32 -> s,
             color = Int32 -> Color, material = Scene3d.Material3d },
-            describe: (Input[s, r], Input[f, r]) -> (k -> Motion) \ r): (k -> Animation[f]) \ r =
+            describe: (Input[s, Read[r] + Write[r]], Input[f, Read[r] + Write[r]]) -> (k -> Motion) \ Read[r] + Write[r]): (k -> Animation[f]) \ Read[r] + Write[r] =
         let particles = Ref.fresh(rc, Nil);
         let frames = Ref.fresh(rc, Nil);
         let motion = describe(
@@ -174,12 +174,12 @@ pub mod MultiMesh3d {
         }, None, blocks)
 
     // WhyNot: worldOf を putOne に渡すと、特殊化したループでも体ごとにクロージャを作る。
-    def putFrom(a: Array[Float64, r], worldOf: Int32 -> Mat4.Mat4, first: Int32, i: Int32, n: Int32): Unit \ r =
+    def putFrom(a: Array[Float64, r], worldOf: Int32 -> Mat4.Mat4, first: Int32, i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) () else { putOne(a, worldOf(first + i), i); putFrom(a, worldOf, first, i + 1, n) }
 
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る putFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
-    def putOne(a: Array[Float64, r], world: Mat4.Mat4, i: Int32): Unit \ r =
+    def putOne(a: Array[Float64, r], world: Mat4.Mat4, i: Int32): Unit \ Read[r] + Write[r] =
         let m = Mat4.asRows(world);
         let o = i * 12;
         let put = (k: Int32) -> Array.put(Vector.get(k, m), o + k, a);
@@ -194,7 +194,7 @@ pub mod MultiMesh3d {
 
     // 群れ全体の境界 = 各体の (形の境界の真ん中を写した点) ± (形の境界の対角の半分 × 3×3 の Frobenius の長さ) の最小と最大。
     // WhyNot: 各体の 8 つの角を写さない — 体ごとに 8 回の写しになり、作る代金が詰める代金を超える。球で囲めば外れる側（大きめ）に倒れるだけで、絵は変わらない。
-    def boundsOf(mesh: Mesh3d.Mesh3d, a: Array[Float64, r], acc: Array[Float64, r], n: Int32): Option[Mesh3d.Bounds] \ r =
+    def boundsOf(mesh: Mesh3d.Mesh3d, a: Array[Float64, r], acc: Array[Float64, r], n: Int32): Option[Mesh3d.Bounds] \ Read[r] + Write[r] =
         if (n == 0 or Mesh3d.vertexCount(mesh) == 0) None
         else {
             let (c, radius) = centerAndRadiusOf(Mesh3d.bounds(mesh));
@@ -204,7 +204,7 @@ pub mod MultiMesh3d {
             Some({ min = Vec3.v3(at(0), at(1), at(2)), max = Vec3.v3(at(3), at(4), at(5)) })
         }
 
-    def growFrom(acc: Array[Float64, r], a: Array[Float64, r], cx: Float64, cy: Float64, cz: Float64, radius: Float64, i: Int32, n: Int32): Unit \ r =
+    def growFrom(acc: Array[Float64, r], a: Array[Float64, r], cx: Float64, cy: Float64, cz: Float64, radius: Float64, i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) () else {
             growOne(acc, a, cx, cy, cz, radius, i);
             growFrom(acc, a, cx, cy, cz, radius, i + 1, n)
@@ -212,7 +212,7 @@ pub mod MultiMesh3d {
 
     // WhyNot: 末尾を呼び出しで終えない — growFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
-    def growOne(acc: Array[Float64, r], a: Array[Float64, r], cx: Float64, cy: Float64, cz: Float64, radius: Float64, i: Int32): Unit \ r =
+    def growOne(acc: Array[Float64, r], a: Array[Float64, r], cx: Float64, cy: Float64, cz: Float64, radius: Float64, i: Int32): Unit \ Read[r] + Write[r] =
         let o = i * 12;
         let m = (k: Int32) -> Array.get(o + k, a);
         let xx = m(0); let xy = m(1); let xz = m(2);
@@ -239,7 +239,7 @@ pub mod MultiMesh3d {
         MultiMeshData.MultiMeshData({ colors = Some(colors) | r })
 
     // WhyNot: RGB ごとに色関数を呼ぶと同じ体の色を 3 回計算する。
-    def putColors(rgb: Array[Float64, r], colorOf: Int32 -> Color, i: Int32, n: Int32): Unit \ r =
+    def putColors(rgb: Array[Float64, r], colorOf: Int32 -> Color, i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) () else {
             let color = colorOf(i);
             Array.put(color#r, i * 3, rgb);

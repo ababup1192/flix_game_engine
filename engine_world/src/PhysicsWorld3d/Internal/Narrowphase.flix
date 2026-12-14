@@ -7,19 +7,19 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
 
     pub type alias Scratch[r: Region] = (Array[Float64, r], Array[Int32, r])
 
-    pub def newScratch(rc: Region[r]): Scratch[r] \ r = (Array.repeat(rc, 224, 0.0), Array.repeat(rc, 48, 0))
+    pub def newScratch(rc: Region[r]): Scratch[r] \ Write[r] = (Array.repeat(rc, 224, 0.0), Array.repeat(rc, 48, 0))
 
     /// 離れがこの値以下の組は点を作る（先回りの接触）。
     pub def margin(): Float64 = 0.02
 
-    pub def countOf(sc: Scratch[r]): Int32 \ r = let (_, ints) = sc; Array.get(0, ints)
-    pub def normalOf(sc: Scratch[r], c: Int32): Float64 \ r = let (f, _) = sc; Array.get(57 + c, f)
+    pub def countOf(sc: Scratch[r]): Int32 \ Read[r] = let (_, ints) = sc; Array.get(0, ints)
+    pub def normalOf(sc: Scratch[r], c: Int32): Float64 \ Read[r] = let (f, _) = sc; Array.get(57 + c, f)
     /// 点 k の欄（0-2 位置・3 離れ）。
-    pub def contactOf(sc: Scratch[r], k: Int32, field: Int32): Float64 \ r = let (f, _) = sc; Array.get(200 + k * 4 + field, f)
-    pub def featureOf(sc: Scratch[r], k: Int32): Int32 \ r = let (_, ints) = sc; Array.get(1 + k, ints)
+    pub def contactOf(sc: Scratch[r], k: Int32, field: Int32): Float64 \ Read[r] = let (f, _) = sc; Array.get(200 + k * 4 + field, f)
+    pub def featureOf(sc: Scratch[r], k: Int32): Int32 \ Read[r] = let (_, ints) = sc; Array.get(1 + k, ints)
 
     /// 体 a・b（rot = 体ごとの軸 9・he = 体ごとの半分の寸法 3・bs = 体の欄で先頭 3 つが位置）の箱どうしの接触を Scratch へ書く。
-    pub def collideBoxes(sc: Scratch[r], rot: Array[Float64, r], he: Array[Float64, r], bs: Array[Float64, r], bStride: Int32, a: Int32, b: Int32): Unit \ r =
+    pub def collideBoxes(sc: Scratch[r], rot: Array[Float64, r], he: Array[Float64, r], bs: Array[Float64, r], bStride: Int32, a: Int32, b: Int32): Unit \ Read[r] + Write[r] =
         let (f, ints) = sc;
         Array.put(0, 0, ints);
         loadPair(f, rot, he, bs, bStride, a, b);
@@ -28,7 +28,7 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
         else if (edgeSepsEarly(f, 0)) ()
         else { build(f, ints); () }
 
-    def loadPair(f: Array[Float64, r], rot: Array[Float64, r], he: Array[Float64, r], bs: Array[Float64, r], bStride: Int32, a: Int32, b: Int32): Unit \ r =
+    def loadPair(f: Array[Float64, r], rot: Array[Float64, r], he: Array[Float64, r], bs: Array[Float64, r], bStride: Int32, a: Int32, b: Int32): Unit \ Read[r] + Write[r] =
         copyN(rot, a * 9, f, 0, 9, 0);
         copyN(rot, b * 9, f, 9, 9, 0);
         copyN(bs, a * bStride, f, 45, 3, 0);
@@ -39,18 +39,18 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
         Array.put(Array.get(49, f) - Array.get(46, f), 43, f);
         Array.put(Array.get(50, f) - Array.get(47, f), 44, f)
 
-    def copyN(src: Array[Float64, r], so: Int32, dst: Array[Float64, r], d: Int32, n: Int32, i: Int32): Unit \ r =
+    def copyN(src: Array[Float64, r], so: Int32, dst: Array[Float64, r], d: Int32, n: Int32, i: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) ()
         else {
             Array.put(Array.get(so + i, src), d + i, dst);
             copyN(src, so, dst, d, n, i + 1)
         }
 
-    def dot3(f: Array[Float64, r], a: Int32, b: Int32): Float64 \ r =
+    def dot3(f: Array[Float64, r], a: Int32, b: Int32): Float64 \ Read[r] =
         Array.get(a, f) * Array.get(b, f) + Array.get(a + 1, f) * Array.get(b + 1, f) + Array.get(a + 2, f) * Array.get(b + 2, f)
 
     /// a の軸 i ごとに C[i][0..2]・|C|・tA[i] と a 面の離れを計算し、margin を超えたら即座に true（分離）で打ち切る。
-    def basisAndFaceA(f: Array[Float64, r], i: Int32): Bool \ r =
+    def basisAndFaceA(f: Array[Float64, r], i: Int32): Bool \ Read[r] + Write[r] =
         if (i >= 3) false
         else {
             let ai = i * 3;
@@ -72,7 +72,7 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
         }
 
     /// b の軸 j ごとに tB[j] と b 面の離れを計算し、margin を超えたら即座に true（分離）で打ち切る。
-    def faceB(f: Array[Float64, r], j: Int32): Bool \ r =
+    def faceB(f: Array[Float64, r], j: Int32): Bool \ Read[r] + Write[r] =
         if (j >= 3) false
         else {
             let tb = dot3(f, 42, 9 + j * 3);
@@ -84,7 +84,7 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
         }
 
     /// 辺どうしの 9 軸の離れを順に計算し、margin を超えたら即座に true（分離）で打ち切る。
-    def edgeSepsEarly(f: Array[Float64, r], k: Int32): Bool \ r =
+    def edgeSepsEarly(f: Array[Float64, r], k: Int32): Bool \ Read[r] + Write[r] =
         if (k >= 9) false
         else {
             let i = k / 3;
@@ -109,11 +109,11 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
         }
 
     /// off から n 個のうち最大の位置（同値は小さい番号）。
-    def argMax(f: Array[Float64, r], off: Int32, n: Int32, i: Int32, best: Int32): Int32 \ r =
+    def argMax(f: Array[Float64, r], off: Int32, n: Int32, i: Int32, best: Int32): Int32 \ Read[r] + Write[r] =
         if (i >= n) best
         else argMax(f, off, n, i + 1, if (Array.get(off + i, f) > Array.get(off + best, f)) i else best)
 
-    def build(f: Array[Float64, r], ints: Array[Int32, r]): Unit \ r =
+    def build(f: Array[Float64, r], ints: Array[Int32, r]): Unit \ Read[r] + Write[r] =
         let iA = argMax(f, 60, 3, 1, 0);
         let jB = argMax(f, 63, 3, 1, 0);
         let kE = argMax(f, 66, 9, 1, 0);
@@ -129,7 +129,7 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
 
     // ---- 辺 対 辺 ----
 
-    def edgeContact(f: Array[Float64, r], ints: Array[Int32, r], i: Int32, j: Int32): Unit \ r =
+    def edgeContact(f: Array[Float64, r], ints: Array[Int32, r], i: Int32, j: Int32): Unit \ Read[r] + Write[r] =
         let ax = Array.get(i * 3, f);
         let ay = Array.get(i * 3 + 1, f);
         let az = Array.get(i * 3 + 2, f);
@@ -173,7 +173,7 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
         Array.put(1, 0, ints)
 
     /// 箱の中心から、辺の軸 skip 以外の 2 軸を n と同じ向き（sgn = -1 なら逆向き）へ半分の寸法だけ進めた点。
-    def supportOnEdge(f: Array[Float64, r], axes: Int32, c: Int32, e: Int32, skip: Int32, nx: Float64, ny: Float64, nz: Float64, sgn: Float64): (Float64, Float64, Float64) \ r =
+    def supportOnEdge(f: Array[Float64, r], axes: Int32, c: Int32, e: Int32, skip: Int32, nx: Float64, ny: Float64, nz: Float64, sgn: Float64): (Float64, Float64, Float64) \ Read[r] =
         let k1 = Int32.modulo(skip + 1, 3);
         let k2 = Int32.modulo(skip + 2, 3);
         let d1 = (Array.get(axes + k1 * 3, f) * nx + Array.get(axes + k1 * 3 + 1, f) * ny + Array.get(axes + k1 * 3 + 2, f) * nz) * sgn;
@@ -188,7 +188,7 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
 
     /// ref = (軸の頭・中心・寸法の頭)・inc も同じ。k = 基準の面の軸・sgn = 外向き法線の符号・flipped = 基準が b。
     def faceContact(f: Array[Float64, r], ints: Array[Int32, r], ref: (Int32, Int32, Int32), inc: (Int32, Int32, Int32),
-                    k: Int32, sgn: Float64, flipped: Bool): Unit \ r =
+                    k: Int32, sgn: Float64, flipped: Bool): Unit \ Read[r] + Write[r] =
         let (rAx, rC, rE) = ref;
         let (iAx, iC, iE) = inc;
         let nrx = sgn * Array.get(rAx + k * 3, f);
@@ -238,17 +238,17 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
         Array.put(cand, 40, ints);
         reduce(f, ints, cand)
 
-    def setPlane(f: Array[Float64, r], dx: Float64, dy: Float64, dz: Float64, lim: Float64): Unit \ r =
+    def setPlane(f: Array[Float64, r], dx: Float64, dy: Float64, dz: Float64, lim: Float64): Unit \ Write[r] =
         Array.put(dx, 216, f); Array.put(dy, 217, f); Array.put(dz, 218, f); Array.put(lim, 219, f)
 
-    def incidentAxis(f: Array[Float64, r], iAx: Int32, nx: Float64, ny: Float64, nz: Float64): Int32 \ r =
+    def incidentAxis(f: Array[Float64, r], iAx: Int32, nx: Float64, ny: Float64, nz: Float64): Int32 \ Read[r] =
         let d0 = Float64.abs(nx * Array.get(iAx, f) + ny * Array.get(iAx + 1, f) + nz * Array.get(iAx + 2, f));
         let d1 = Float64.abs(nx * Array.get(iAx + 3, f) + ny * Array.get(iAx + 4, f) + nz * Array.get(iAx + 5, f));
         let d2 = Float64.abs(nx * Array.get(iAx + 6, f) + ny * Array.get(iAx + 7, f) + nz * Array.get(iAx + 8, f));
         if (d1 > d0 and d1 >= d2) 1 else if (d2 > d0 and d2 > d1) 2 else 0
 
     def writeCorner(f: Array[Float64, r], ints: Array[Int32, r], slot: Int32, tag: Int32, cx: Float64, cy: Float64, cz: Float64,
-                    iAx: Int32, m1: Int32, m2: Int32, e1: Float64, e2: Float64, s1: Float64, s2: Float64): Unit \ r =
+                    iAx: Int32, m1: Int32, m2: Int32, e1: Float64, e2: Float64, s1: Float64, s2: Float64): Unit \ Read[r] + Write[r] =
         Array.put(cx + s1 * e1 * Array.get(iAx + m1 * 3, f) + s2 * e2 * Array.get(iAx + m2 * 3, f), 80 + slot * 3, f);
         Array.put(cy + s1 * e1 * Array.get(iAx + m1 * 3 + 1, f) + s2 * e2 * Array.get(iAx + m2 * 3 + 1, f), 81 + slot * 3, f);
         Array.put(cz + s1 * e1 * Array.get(iAx + m1 * 3 + 2, f) + s2 * e2 * Array.get(iAx + m2 * 3 + 2, f), 82 + slot * 3, f);
@@ -256,7 +256,7 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
 
     /// 多角形 src（n 点）を面 (216-219) の内側へ切り取り dst へ。出した点の数を返す。
     def clipEdge(f: Array[Float64, r], ints: Array[Int32, r], src: Int32, dst: Int32, srcT: Int32, dstT: Int32, n: Int32, plane: Int32,
-                 i: Int32, out: Int32): Int32 \ r =
+                 i: Int32, out: Int32): Int32 \ Read[r] + Write[r] =
         if (i >= n) out
         else {
             let j = if (i + 1 >= n) 0 else i + 1;
@@ -291,7 +291,7 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
 
     /// 切り取った点のうち基準の面から margin 以内の物を候補へ（位置は 2 面の真ん中）。候補の数を返す。
     def collectCandidates(f: Array[Float64, r], ints: Array[Int32, r], face: (Float64, Float64, Float64), nr: (Float64, Float64, Float64),
-                          faceId: Int32, n: Int32, i: Int32, out: Int32): Int32 \ r =
+                          faceId: Int32, n: Int32, i: Int32, out: Int32): Int32 \ Read[r] + Write[r] =
         if (i >= n) out
         else {
             let (fx, fy, fz) = face;
@@ -313,7 +313,7 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
 
     // ---- 4 点へ減らす ----
 
-    def reduce(f: Array[Float64, r], ints: Array[Int32, r], n: Int32): Unit \ r =
+    def reduce(f: Array[Float64, r], ints: Array[Int32, r], n: Int32): Unit \ Read[r] + Write[r] =
         if (n <= 4) {
             copyCandidate(f, ints, 0, 0, n);
             Array.put(n, 0, ints)
@@ -329,25 +329,25 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
             Array.put(4, 0, ints)
         }
 
-    def copyCandidate(f: Array[Float64, r], ints: Array[Int32, r], i: Int32, o: Int32, n: Int32): Unit \ r =
+    def copyCandidate(f: Array[Float64, r], ints: Array[Int32, r], i: Int32, o: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) ()
         else {
             copyOne(f, ints, i, o + i);
             copyCandidate(f, ints, i + 1, o, n)
         }
 
-    def copyOne(f: Array[Float64, r], ints: Array[Int32, r], src: Int32, dst: Int32): Unit \ r =
+    def copyOne(f: Array[Float64, r], ints: Array[Int32, r], src: Int32, dst: Int32): Unit \ Read[r] + Write[r] =
         Array.put(Array.get(160 + src * 4, f), 200 + dst * 4, f);
         Array.put(Array.get(161 + src * 4, f), 201 + dst * 4, f);
         Array.put(Array.get(162 + src * 4, f), 202 + dst * 4, f);
         Array.put(Array.get(163 + src * 4, f), 203 + dst * 4, f);
         Array.put(Array.get(32 + src, ints), 1 + dst, ints)
 
-    def deepest(f: Array[Float64, r], n: Int32, i: Int32, best: Int32): Int32 \ r =
+    def deepest(f: Array[Float64, r], n: Int32, i: Int32, best: Int32): Int32 \ Read[r] + Write[r] =
         if (i >= n) best
         else deepest(f, n, i + 1, if (Array.get(163 + i * 4, f) < Array.get(163 + best * 4, f)) i else best)
 
-    def farthest(f: Array[Float64, r], n: Int32, a: Int32, i: Int32, best: Int32, bestD: Float64): Int32 \ r =
+    def farthest(f: Array[Float64, r], n: Int32, a: Int32, i: Int32, best: Int32, bestD: Float64): Int32 \ Read[r] + Write[r] =
         if (i >= n) best
         else if (i == a) farthest(f, n, a, i + 1, best, bestD)
         else {
@@ -359,7 +359,7 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
         }
 
     /// 線 a→b と点 i が作る三角形の、法線向きの符号つき面積（sgn 倍）が最大の点（a・b・skip を除く）。
-    def areaPick(f: Array[Float64, r], n: Int32, a: Int32, b: Int32, sgn: Float64, skip: Int32, i: Int32, best: Int32, bestV: Float64): Int32 \ r =
+    def areaPick(f: Array[Float64, r], n: Int32, a: Int32, b: Int32, sgn: Float64, skip: Int32, i: Int32, best: Int32, bestV: Float64): Int32 \ Read[r] + Write[r] =
         if (i >= n) best
         else if (i == a or i == b or i == skip) areaPick(f, n, a, b, sgn, skip, i + 1, best, bestV)
         else {
@@ -379,7 +379,7 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
     // ---- 球 ----
 
     /// 点 1 つの接触を Scratch へ書く（法線は a から b へ・sep は離れで負なら食い込み）。
-    def writeOne(f: Array[Float64, r], ints: Array[Int32, r], n: (Float64, Float64, Float64), p: (Float64, Float64, Float64), sep: Float64, feature: Int32): Unit \ r =
+    def writeOne(f: Array[Float64, r], ints: Array[Int32, r], n: (Float64, Float64, Float64), p: (Float64, Float64, Float64), sep: Float64, feature: Int32): Unit \ Write[r] =
         let (nx, ny, nz) = n;
         let (px, py, pz) = p;
         Array.put(nx, 57, f); Array.put(ny, 58, f); Array.put(nz, 59, f);
@@ -388,7 +388,7 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
         Array.put(1, 0, ints)
 
     /// 体 a・b がどちらも球（he の 3 つ組の先頭が半径）の接触。
-    pub def collideSpheres(sc: Scratch[r], he: Array[Float64, r], bs: Array[Float64, r], bStride: Int32, a: Int32, b: Int32): Unit \ r =
+    pub def collideSpheres(sc: Scratch[r], he: Array[Float64, r], bs: Array[Float64, r], bStride: Int32, a: Int32, b: Int32): Unit \ Read[r] + Write[r] =
         let (f, ints) = sc;
         Array.put(0, 0, ints);
         let ra = Array.get(a * 3, he);
@@ -416,7 +416,7 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
 
     /// 体 s が球・体 x が箱の接触。sphereIsA = 球が a（法線は a から b なので、球が a なら箱の外向きの逆）。
     pub def collideSphereBox(sc: Scratch[r], rot: Array[Float64, r], he: Array[Float64, r], bs: Array[Float64, r], bStride: Int32,
-                             s: Int32, x: Int32, sphereIsA: Bool): Unit \ r =
+                             s: Int32, x: Int32, sphereIsA: Bool): Unit \ Read[r] + Write[r] =
         let (f, ints) = sc;
         Array.put(0, 0, ints);
         let radius = Array.get(s * 3, he);

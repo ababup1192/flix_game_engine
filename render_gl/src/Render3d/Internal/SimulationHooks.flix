@@ -23,26 +23,27 @@ pub mod Render3d.Internal.SimulationHooks {
 
     /// WebGPU の受け口。compute の buffer と pipeline は初めて宣言を積む時に作る。resolve は宣言をそのまま返す（CPU で解く実体は別）。
     // WhyNot: 作る時に pipeline を作らない — デスクトップの入口はいつも受け口を渡すので、群れを描かない 3D のゲームの起動にも compute の組み立てが乗る。
-    pub def webGpu(gpu: WebGpu): SimulationHooks \ IO =
+    pub def webGpu(gpu: WebGpu): SimulationHooks \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let held: Ref[Option[Runner], Static] = Ref.fresh(Static, None);
-        let runnerOf = () -> match Ref.get(held) {
+        let runnerOf = () -> unsafe { Read[Global], Write[Global] } as IO { match Ref.get(held) {
             case Some(r) => r
             case None =>
                 let r = Render3d.Internal.SimulationRunner.create(gpu);
                 Render3d.Internal.SimulationRunner.buildPipelines(r);
                 Ref.put(Some(r), held);
                 r
-        };
+        } };
         { encode = (encoder, requests) ->
               if (List.isEmpty(requests)) false
               else { Render3d.Internal.SimulationRunner.encode(runnerOf(), encoder, nowSeconds(), requests); true },
-          instancesOf = id -> Ref.get(held) |> Option.flatMap(r -> Render3d.Internal.SimulationRunner.instancesOf(r, id)),
+          instancesOf = id -> unsafe { Read[Global], Write[Global] } as IO { Ref.get(held) |> Option.flatMap(r -> Render3d.Internal.SimulationRunner.instancesOf(r, id)) },
           resolve = mm -> mm,
-          endFrame = () -> Ref.get(held) |> Option.forEach(r -> Render3d.Internal.SimulationRunner.endFrame(r, nowSeconds())),
-          release = () -> {
+          endFrame = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.get(held) |> Option.forEach(r -> Render3d.Internal.SimulationRunner.endFrame(r, nowSeconds())) },
+          release = () -> unsafe { Read[Global], Write[Global] } as IO {
               Ref.get(held) |> Option.forEach(Render3d.Internal.SimulationRunner.release);
               Ref.put(None, held)
           } }
+    }
 
     /// cmds のどれかの場面が見た目の仕事の MultiMesh を持つか。
     pub def hasSimulations(cmds: List[Scene3d.RenderCmd]): Bool =

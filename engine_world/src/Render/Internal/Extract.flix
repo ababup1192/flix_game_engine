@@ -59,7 +59,7 @@ pub mod Render.Internal.Extract {
     // WhyNot: pushPlain に infos を足して 1 つにしない — draw（寸法を引かない道）の 1 個ごとに使わない表の引数を運ぶ。
     @DontInline
     def pushPlainAtlas(infos: Map[String, Option[GameEngine.TextureInfo]], ds: MutList[GameEngine.Drawable, rc],
-                       placed: Render.PlacedItem): Bool \ rc =
+                       placed: Render.PlacedItem): Bool \ Read[rc] + Write[rc] =
         match placed#item {
             case Render.Item.Sprite(s) if Option.nonEmpty(s#sourceRect) =>
                 let info = Map.get(s#texture, infos) |> Option.flatten;
@@ -80,7 +80,7 @@ pub mod Render.Internal.Extract {
     // WhyNot: 欄を並べる所を Render.toDrawables と共有の def に寄せない — 寄せた形は同じ絵 20,000 個で 1 コマが目に見えて遅くなった
     //   （bench/sprite_stress/RESULTS.md）。2 つの道が同じ値を作る事は TestClip が欄を全部比べて守る。
     @DontInline
-    def pushPlain(ds: MutList[GameEngine.Drawable, rc], placed: Render.PlacedItem): Bool \ rc =
+    def pushPlain(ds: MutList[GameEngine.Drawable, rc], placed: Render.PlacedItem): Bool \ Read[rc] + Write[rc] =
         match placed#item {
             case Render.Item.Sprite(s) if Option.isEmpty(s#sourceRect) =>
                 MutList.push(spriteDrawable(s#texture, s#tint, s#alpha, s#scale, s#rotation, s#centered, s#flipH, s#flipV,
@@ -100,7 +100,7 @@ pub mod Render.Internal.Extract {
     @DontInline
     def pushPlaced(toDs: (Render.Item, Vec2.Vec2) -> List[GameEngine.Drawable] \ ef,
                    ds: MutList[GameEngine.Drawable, rc], ps: MutList[GameEngine.PolygonRenderCmd, rc],
-                   placed: Render.PlacedItem): Unit \ ef + rc =
+                   placed: Render.PlacedItem): Unit \ ef + Read[rc] + Write[rc] =
         let at = placed#at;
         // Clipped でない物は Render.unwrapClip を呼ばない（呼ぶと返す値の箱とタプルを 1 個ごとに作る。Render.unwrapClip の WhyNot）。
         // clip 矩形が無いときは刻まない。作りたての Drawable / 描画命令は clip = None なので、
@@ -120,7 +120,7 @@ pub mod Render.Internal.Extract {
     //   clip のある画面はごく一部なので、枝ごと別の def に出して pushPlaced を小さく保つ。
     def pushClipped(toDs: (Render.Item, Vec2.Vec2) -> List[GameEngine.Drawable] \ ef,
                     ds: MutList[GameEngine.Drawable, rc], ps: MutList[GameEngine.PolygonRenderCmd, rc],
-                    placed: Render.PlacedItem): Unit \ ef + rc =
+                    placed: Render.PlacedItem): Unit \ ef + Read[rc] + Write[rc] =
         let at = placed#at;
         let (leaf, clip) = Render.unwrapClip(placed#item, None);
         match (leaf, clip) {
@@ -231,7 +231,7 @@ pub mod Render.Internal.Extract {
     // WhyNot: 1 匹ぶんを呼ぶ所へインライン展開させない — ループの 1 匹ぶんが大きいと JIT されない（docs/performance.md の 13 節）。
     @DontInline
     def pushMultiMesh(info: Option[GameEngine.TextureInfo], ds: MutList[GameEngine.Drawable, rc], pos: Vec2.Vec2,
-                      g: Render.Internal.MultiMeshItem.Group): Unit \ rc =
+                      g: Render.Internal.MultiMeshItem.Group): Unit \ Read[rc] + Write[rc] =
         let { zIndex = z, tint = tint, alpha = alpha, blend = blend, scale = s, rotation = r, mesh = mesh | _ } = g;
         let { texture = texture, sourceRect = sourceRect, xs = xs, ys = ys, rotations = rots, scales = scs, colors = colors | _ } =
             MultiMesh2d.fieldsOf(mesh);
@@ -246,7 +246,7 @@ pub mod Render.Internal.Extract {
                             tint = Option[Color], alpha = Float64, blend = DrawCmd.BlendMode, z = Int32,
                             pos = Vec2.Vec2, s = Float64, r = Float64, c = Float64, sn = Float64 },
                     xs: Vector[Float64], ys: Vector[Float64], rots: Vector[Float64], scs: Vector[Float64], colors: Vector[Float64],
-                    i: Int32, n: Int32): Unit \ rc =
+                    i: Int32, n: Int32): Unit \ Read[rc] + Write[rc] =
         if (i >= n) () else { pushMember(ds, look, xs, ys, rots, scs, colors, i); pushMembers(ds, look, xs, ys, rots, scs, colors, i + 1, n) }
 
     // WhyNot: 末尾を呼び出しで終えない — pushMembers のループが JIT から外れる（docs/performance.md の 13 節）。
@@ -256,7 +256,7 @@ pub mod Render.Internal.Extract {
                            tint = Option[Color], alpha = Float64, blend = DrawCmd.BlendMode, z = Int32,
                            pos = Vec2.Vec2, s = Float64, r = Float64, c = Float64, sn = Float64 },
                    xs: Vector[Float64], ys: Vector[Float64], rots: Vector[Float64], scs: Vector[Float64], colors: Vector[Float64],
-                   i: Int32): Unit \ rc =
+                   i: Int32): Unit \ Read[rc] + Write[rc] =
         let x = Vector.get(i, xs);
         let y = MultiMesh2d.valueAt(ys, i, 0.0);
         let size = MultiMesh2d.valueAt(scs, i, 1.0) * look#s;

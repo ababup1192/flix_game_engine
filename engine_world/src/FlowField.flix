@@ -97,7 +97,7 @@ pub mod FlowField {
         case _ => 0
     }
 
-    def fillOpen(isOpen: (Int32, Int32) -> Bool, cols: Int32, open: Array[Bool, r], i: Int32, count: Int32): Unit \ r =
+    def fillOpen(isOpen: (Int32, Int32) -> Bool, cols: Int32, open: Array[Bool, r], i: Int32, count: Int32): Unit \ Read[r] + Write[r] =
         if (i >= count) ()
         else {
             Array.put(isOpen(Int32.remainder(i, cols), i / cols), i, open);
@@ -105,7 +105,7 @@ pub mod FlowField {
         }
 
     /// 目的のマスを 0 歩で queue の tail へ積み、次の tail を返す。
-    def seedGoal(cols: Int32, rows: Int32, open: Array[Bool, r], steps: Array[Int32, r], queue: Array[Int32, r], goal: (Int32, Int32), tail: Int32): Int32 \ r =
+    def seedGoal(cols: Int32, rows: Int32, open: Array[Bool, r], steps: Array[Int32, r], queue: Array[Int32, r], goal: (Int32, Int32), tail: Int32): Int32 \ Read[r] + Write[r] =
         let (col, row) = goal;
         if (isInside(cols, rows, col, row) and Array.get(row * cols + col, open) and Array.get(row * cols + col, steps) < 0) {
             Array.put(0, row * cols + col, steps);
@@ -115,7 +115,7 @@ pub mod FlowField {
         else tail
 
     /// queue の head から tail の手前までを幅優先で広げる。
-    def flood(cols: Int32, rows: Int32, open: Array[Bool, r], steps: Array[Int32, r], queue: Array[Int32, r], maxSteps: Int32, head: Int32, tail: Int32): Unit \ r =
+    def flood(cols: Int32, rows: Int32, open: Array[Bool, r], steps: Array[Int32, r], queue: Array[Int32, r], maxSteps: Int32, head: Int32, tail: Int32): Unit \ Read[r] + Write[r] =
         if (head >= tail) ()
         else {
             let cell = Array.get(head, queue);
@@ -125,7 +125,7 @@ pub mod FlowField {
         }
 
     /// cell の上下左右（d = 0〜3）の開いたマスのうち、まだ塗っていない物を歩数 reached で塗って積む。
-    def spread(cols: Int32, rows: Int32, open: Array[Bool, r], steps: Array[Int32, r], queue: Array[Int32, r], cell: Int32, reached: Int32, d: Int32, tail: Int32): Int32 \ r =
+    def spread(cols: Int32, rows: Int32, open: Array[Bool, r], steps: Array[Int32, r], queue: Array[Int32, r], cell: Int32, reached: Int32, d: Int32, tail: Int32): Int32 \ Read[r] + Write[r] =
         if (d >= 4) tail
         else {
             let col = Int32.remainder(cell, cols) + colOffset(d);
@@ -138,14 +138,14 @@ pub mod FlowField {
             else spread(cols, rows, open, steps, queue, cell, reached, d + 1, tail)
         }
 
-    def isOpenAt(cols: Int32, rows: Int32, open: Array[Bool, r], col: Int32, row: Int32): Bool \ r =
+    def isOpenAt(cols: Int32, rows: Int32, open: Array[Bool, r], col: Int32, row: Int32): Bool \ Read[r] =
         isInside(cols, rows, col, row) and Array.get(row * cols + col, open)
 
     /// 斜めなら両脇のマスが開いている時だけ進める。
-    def canStep(cols: Int32, rows: Int32, open: Array[Bool, r], col: Int32, row: Int32, d: Int32): Bool \ r =
+    def canStep(cols: Int32, rows: Int32, open: Array[Bool, r], col: Int32, row: Int32, d: Int32): Bool \ Read[r] =
         d < 4 or (isOpenAt(cols, rows, open, col + colOffset(d), row) and isOpenAt(cols, rows, open, col, row + rowOffset(d)))
 
-    def fillNext(cols: Int32, rows: Int32, open: Array[Bool, r], steps: Array[Int32, r], next: Array[Int32, r], directions: Int32, i: Int32, count: Int32): Unit \ r =
+    def fillNext(cols: Int32, rows: Int32, open: Array[Bool, r], steps: Array[Int32, r], next: Array[Int32, r], directions: Int32, i: Int32, count: Int32): Unit \ Read[r] + Write[r] =
         if (i >= count) ()
         else {
             let here = Array.get(i, steps);
@@ -154,7 +154,7 @@ pub mod FlowField {
         }
 
     /// d 番目から後の向きの隣で、歩数が lowest より小さい物があればその番号、無ければ best。
-    def lowestNeighbor(cols: Int32, rows: Int32, open: Array[Bool, r], steps: Array[Int32, r], col: Int32, row: Int32, directions: Int32, d: Int32, lowest: Int32, best: Int32): Int32 \ r =
+    def lowestNeighbor(cols: Int32, rows: Int32, open: Array[Bool, r], steps: Array[Int32, r], col: Int32, row: Int32, directions: Int32, d: Int32, lowest: Int32, best: Int32): Int32 \ Read[r] + Write[r] =
         if (d >= directions) best
         else {
             let toCol = col + colOffset(d);

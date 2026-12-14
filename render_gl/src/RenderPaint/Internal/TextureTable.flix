@@ -24,23 +24,26 @@ pub mod RenderPaint.Internal.TextureTable {
     }
 
     /// 1 枚を名前で置く（同じ名前は置き換える）。
-    pub def putTexture(tables: Tables, name: String, info: RenderAsset.TextureInfo): Unit \ IO =
+    pub def putTexture(tables: Tables, name: String, info: RenderAsset.TextureInfo): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.put(Map.insert(name, info, Ref.get(tables#registryRef)), tables#registryRef)
+    }
 
     /// 名前を registry から外す（GPU の絵は捨てない。捨てるのは呼ぶ側）。
-    pub def removeTexture(tables: Tables, name: String): Unit \ IO =
+    pub def removeTexture(tables: Tables, name: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.put(Map.remove(name, Ref.get(tables#registryRef)), tables#registryRef)
+    }
 
     /// ensureTexture で上げた絵を、GPU・登録簿・key の控えからまとめて消す（消した後は同じ name と key で上げ直せる）。
     /// key の控えが無い名前（manifest で読んだ絵）と知らない名前は何もしない。
     // WhyNot: removeTexture だけで済ませない — key の控えが残ると、同じ key での上げ直しが早期 return して絵が消えたままになる。
-    pub def dropTexture(uploads: Uploads, tables: Tables, name: String): Unit \ IO =
+    pub def dropTexture(uploads: Uploads, tables: Tables, name: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let keys = Ref.get(tables#textureKeyRef);
         if (Map.memberOf(name, keys)) {
             Map.get(name, Ref.get(tables#registryRef)) |> Option.forEach(info -> uploads#drop(info));
             removeTexture(tables, name);
             Ref.put(Map.remove(name, keys), tables#textureKeyRef)
         } else ()
+    }
 
     /// RGB（1 画素 3 バイト）の頭 count 画素を、alpha を 255 にした RGBA（4 バイト）の新しい入れ物へ写す。
     /// 3 バイトの形式を持たない backend（WebGPU）が createImage で alpha の無い絵を広げる。
@@ -56,7 +59,7 @@ pub mod RenderPaint.Internal.TextureTable {
     }
 
     /// src の RGB を dst の RGBA の頭 3 バイトへ画素 i から写す（dst の alpha は呼ぶ側が埋めておく）。
-    def spreadRgb(src: Array[Int8, r], dst: Array[Int8, r], count: Int32, i: Int32): Unit \ r =
+    def spreadRgb(src: Array[Int8, r], dst: Array[Int8, r], count: Int32, i: Int32): Unit \ Read[r] + Write[r] =
         if (i >= count) ()
         else {
             Array.put(Array.get(i * 3, src), i * 4, dst);
@@ -76,7 +79,7 @@ pub mod RenderPaint.Internal.TextureTable {
     // WhyNot: 起動時に上げない — 256×256 を 2 枚、画素ごとに平方根を取る仕事が、ブラウザでは「タッチして開始」の後の待ちに入る。引くゲームは少ない。
     // WhyNot: 同じ名前が登録簿にあれば上書きしない — `__` で始まる名前は engine の予約の綴りで、manifest の絵の名前に使われない。
     pub def ensureRadialBuiltins(uploads: Uploads, tables: Tables, reads: Unit -> Bool \ ef): Unit \ ef + IO =
-        if (Map.memberOf(RadialBuiltin.lightName(), Ref.get(tables#registryRef))) ()
+        if (unsafe { Read[Global], Write[Global] } as IO { Map.memberOf(RadialBuiltin.lightName(), Ref.get(tables#registryRef)) }) ()
         else if (reads()) putRadialBuiltins(uploads, tables)
         else ()
 
@@ -116,25 +119,27 @@ pub mod RenderPaint.Internal.TextureTable {
     /// マニフェストで読んだ絵（key を持たない名前）と同じ名前には書かない — 辺長が同じだと元の絵の中身を上書きしてしまう。
     pub def ensureTexture(uploads: Uploads, tables: Tables, noteUpload: Unit -> Unit \ ef,
                           name: String, key: String, width: Int32, height: Int32, argb: Vector[Int32]): Unit \ ef + IO =
-        let keys = Ref.get(tables#textureKeyRef);
+        let keys = unsafe { Read[Global], Write[Global] } as IO { Ref.get(tables#textureKeyRef) };
         if (Map.get(name, keys) == Some(key)) ()
         else {
             noteUpload();
-            let prev = Map.get(name, Ref.get(tables#registryRef));
-            let taken = not Option.isEmpty(prev) and Option.isEmpty(Map.get(name, keys));
-            if (taken) println("[ensureTexture] 名前 '${name}' はすでに別の絵が使っています（上書きしません）")
-            else {
-                let info = match prev {
-                    case Some(old) if old#width == Int32.toFloat64(width) and old#height == Int32.toFloat64(height) =>
-                        uploads#writeArgb(old, width, height, argb);
-                        old
-                    case Some(old) =>
-                        uploads#drop(old);
-                        uploads#createArgb(width, height, argb)
-                    case None => uploads#createArgb(width, height, argb)
-                };
-                putTexture(tables, name, info);
-                Ref.put(Map.insert(name, key, Ref.get(tables#textureKeyRef)), tables#textureKeyRef)
+            unsafe { Read[Global], Write[Global] } as IO {
+                let prev = Map.get(name, Ref.get(tables#registryRef));
+                let taken = not Option.isEmpty(prev) and Option.isEmpty(Map.get(name, keys));
+                if (taken) println("[ensureTexture] 名前 '${name}' はすでに別の絵が使っています（上書きしません）")
+                else {
+                    let info = match prev {
+                        case Some(old) if old#width == Int32.toFloat64(width) and old#height == Int32.toFloat64(height) =>
+                            uploads#writeArgb(old, width, height, argb);
+                            old
+                        case Some(old) =>
+                            uploads#drop(old);
+                            uploads#createArgb(width, height, argb)
+                        case None => uploads#createArgb(width, height, argb)
+                    };
+                    putTexture(tables, name, info);
+                    Ref.put(Map.insert(name, key, Ref.get(tables#textureKeyRef)), tables#textureKeyRef)
+                }
             }
         }
 }

@@ -248,7 +248,8 @@ pub mod SoftRaster3d {
 
     /// drawScene の、R32Float の Pass の絵 floatPasses（名前 → 絵）を読める版（画面の上の技の奥行き）。
     pub def drawSceneWithPasses(image: BufferedImage, sf: Float64, textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]],
-                             floatPasses: Map[String, ShaderEval.HdrTexture], time: Float64, cmd: Scene3d.RenderCmd): Unit \ IO = region rc {
+                             floatPasses: Map[String, ShaderEval.HdrTexture], time: Float64, cmd: Scene3d.RenderCmd): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        region rc {
         let scene = cmd#scene;
         let (rx0, ry0, rx1, ry1) = DrawCmd.clipPixels({ scaleX = sf, scaleY = sf }, { position = cmd#at, size = scene#size });
         let dw = rx1 - rx0;
@@ -286,6 +287,7 @@ pub mod SoftRaster3d {
             image.setRGB(x0, y0, w, h, buf, 0, w)
         }
     }
+    }
 
     /// 層の画素の置き場。Argb = 8bit（argbOfRgba で 0..1 に切る）・Rgba = 1 画素に r, g, b, α の 4 つ（切らない）。
     enum LayerOut {
@@ -304,13 +306,15 @@ pub mod SoftRaster3d {
         }
 
     /// 層の画素 i を不透明な灰色 v にする。
-    def putGray(out: LayerOut, i: Int32, v: Float64): Unit \ IO = match out {
+    def putGray(out: LayerOut, i: Int32, v: Float64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        match out {
         case LayerOut.Argb(a) => Array.put(SoftRaster.argbOfRgba(v, v, v, 1.0), i, a)
         case LayerOut.Rgba(a) => { Array.put(v, i * 4, a); Array.put(v, i * 4 + 1, a); Array.put(v, i * 4 + 2, a); Array.put(1.0, i * 4 + 3, a) }
     }
+    }
 
     /// 層の画素 i に (r, g, b, a) を書く。
-    def putLayer(out: LayerOut, i: Int32, r: Float64, g: Float64, b: Float64, a: Float64): Unit \ IO =
+    def putLayer(out: LayerOut, i: Int32, r: Float64, g: Float64, b: Float64, a: Float64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match out {
             case LayerOut.Argb(argb) => Array.put(SoftRaster.argbOfRgba(r, g, b, a), i, argb)
             case LayerOut.Rgba(rgba) =>
@@ -319,6 +323,7 @@ pub mod SoftRaster3d {
                 Array.put(b, i * 4 + 2, rgba);
                 Array.put(a, i * 4 + 3, rgba)
         }
+    }
 
     /// 出力の画素 o（0..outN−1）が拾う層の画素（0..srcN−1）。同じ数なら o のまま。
     def nearestIndex(o: Int32, outN: Int32, srcN: Int32): Int32 =
@@ -446,7 +451,7 @@ pub mod SoftRaster3d {
     /// 場面を lw × lh（行優先）の out に塗る。ao = 画面の上の SSAO の mask（lw × lh の画素で読む・+ao の場面だけ）。
     def renderLayer(scene: Scene3d.Scene3dCmd, lw: Int32, lh: Int32,
                     textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]], time: Float64, ao: Option[SoftRaster3d.ScreenEffects.Mask],
-                    out: LayerOut): Unit \ IO = region rc {
+                    out: LayerOut): Unit \ IO =
         let {billboards = sceneBillboards, camera = cam, environment = sceneEnvironment, output = output, psx = scenePsx, sky = sceneSky | _} = scene;
         let picked = Scene3d.Backend.pickLights(scene);
         let view = Camera3d.viewMatrix(cam);
@@ -461,8 +466,6 @@ pub mod SoftRaster3d {
                        vertexSnap = Scene3d.Psx.vertexSnapOf(psx), affine = Scene3d.Psx.affineOf(psx) };
         let frustum = Scene3d.frustumOf(scene);
         let materialTextures = materialTexturesOf(textures);
-        // WhyNot: 表を場面ごとに作り直すのを JVM で 1 つに控えない — Flix に top-level の値が無く、作るのは 8194 回の pow（場面 1 つに 1 回）で済む。
-        let lut = hoist(rc, Texture3d.colorLut());
         let placed = billboardsInViewOf(frustum, materialTextures, sceneBillboards);
         let inks = placed |> List.map(pair -> inkOf(snd(pair), fst(pair))) |> List.toVector;
         let numbered = numberMaterials(Scene3d.instancesOf(scene) |> List.map(placedOf));
@@ -476,6 +479,9 @@ pub mod SoftRaster3d {
         let (earlyNumbered, plainNumbered) = if (copying) List.partition(pair -> ssrOn and readsSsr(fst(pair)), notSeeNumbered) else (Nil, notSeeNumbered);
         // デカールの板は写しの前に塗って写しに入れる（GPU の描き手と同じ。写しを読む材質のある場面だけ）。
         let (decalNumbered, laterBlended) = if (copying) List.partition(pair -> isDecal(fst(pair)), blendedNumbered) else (Nil, blendedNumbered);
+        region rc {
+        // WhyNot: 表を場面ごとに作り直すのを JVM で 1 つに控えない — Flix に top-level の値が無く、作るのは 8194 回の pow（場面 1 つに 1 回）で済む。
+        let lut = hoist(rc, Texture3d.colorLut());
         let mats = hoist(rc, materialsOf(textures, materialTextures, numbered));
         let aoOnBlend = hoist(rc, aoOnBlendOf(numbered));
         let halves = SoftRaster3d.Internal.halfChainsOf(scene);
@@ -517,7 +523,8 @@ pub mod SoftRaster3d {
         let rows = hoist(rc, { lw = lw, tris = tris, bins = bins, inks = inkTable,
                                blended = { tris = blendedTris, mats = mats, bakes = bakes, env = shadeEnv, glassEnv = { ao = None | shadeEnv }, aoOnBlend = aoOnBlend,
                                            psx = hoist(rc, SoftRaster3d.Psx.colorOf(psx)) },
-                               blendedBins = blendedBins, fill = fillAt, depthBand = depthBand, depthOut = Array.empty(Static, 0) });
+                               blendedBins = blendedBins, fill = fillAt, depthBand = depthBand,
+                               depthOut = unsafe { Read[Global], Write[Global] } as IO { Array.empty(Static, 0) } });
         if (copying) renderWithCopy(rows, lw, lh, out, textures, materialTextures, numbered, view, proj, cam, ssrOn, earlyTris, earlyBins, seeTris, seeBins, decalTris, decalBins)
         else forEachRow(lh, renderRow(rows, out))
     }
@@ -529,7 +536,7 @@ pub mod SoftRaster3d {
     def renderWithCopy(rows: RowShading, lw: Int32, lh: Int32, out: LayerOut, textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]],
                        materialTextures: Map[String, Vector[ShaderEval.TexData]], numbered: List[(Placed, Int32)], view: Mat4.Mat4, proj: Mat4.Mat4, cam: Camera3d.Camera3d, ssrOn: Bool,
                        earlyTris: Vector[Tri], earlyBins: Vector[List[Int32]],
-                       seeTris: Vector[Tri], seeBins: Vector[List[Int32]], decalTris: Vector[Tri], decalBins: Vector[List[Int32]]): Unit \ IO =
+                       seeTris: Vector[Tri], seeBins: Vector[List[Int32]], decalTris: Vector[Tri], decalBins: Vector[List[Int32]]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let base: Array[Float64, Static] = Array.repeat(Static, lw * lh * 4, 0.0);
         let depth: Array[Float64, Static] = Array.repeat(Static, lw * lh, 2.0);
         let first = rows#blended;
@@ -561,6 +568,7 @@ pub mod SoftRaster3d {
                                 glassEnv = { copy = frame | blended#glassEnv } | blended },
                     blendedBins = rows#blendedBins, base = base, depth = depth, commitDepth = false };
         forEachRow(lh, renderSeeRow(see, out))
+    }
 
     /// 行 y の 2 段目: 1 段目の色と奥行きの上へ、写しを読む不透明の物を手前のものだけ塗り（深度を書く）、半透明の物を重ねる。
     def renderSeeRow(rows: SeeShading, out: LayerOut, y: Int32): Unit \ IO = region rr {
@@ -578,14 +586,16 @@ pub mod SoftRaster3d {
         let w0: Array[Float64, rr] = Array.repeat(rr, lw, 0.0);
         let w1: Array[Float64, rr] = Array.repeat(rr, lw, 0.0);
         let rgba: Array[Float64, rr] = Array.repeat(rr, lw * 4, 0.0);
-        List.range(0, lw) |> List.forEach(x -> {
-            let i = y * lw + x;
-            Array.put(Array.get(i, rows#depth), x, depth);
-            Array.put(Array.get(i * 4, rows#base), x * 4, rgba);
-            Array.put(Array.get(i * 4 + 1, rows#base), x * 4 + 1, rgba);
-            Array.put(Array.get(i * 4 + 2, rows#base), x * 4 + 2, rgba);
-            Array.put(Array.get(i * 4 + 3, rows#base), x * 4 + 3, rgba)
-        });
+        unsafe { Read[Global], Write[Global] } as IO {
+            List.range(0, lw) |> List.forEach(x -> {
+                let i = y * lw + x;
+                Array.put(Array.get(i, rows#depth), x, depth);
+                Array.put(Array.get(i * 4, rows#base), x * 4, rgba);
+                Array.put(Array.get(i * 4 + 1, rows#base), x * 4 + 1, rgba);
+                Array.put(Array.get(i * 4 + 2, rows#base), x * 4 + 2, rgba);
+                Array.put(Array.get(i * 4 + 3, rows#base), x * 4 + 3, rgba)
+            })
+        };
         let py = Int32.toFloat64(y) + 0.5;
         Vector.get(y, rows#bins) |> List.forEach(ti -> coverRow(lw, py, tris, inks, mats, env#time, env#affine, ti, depth, winner, w0, w1));
         List.range(0, lw) |> List.forEach(x -> {
@@ -601,7 +611,7 @@ pub mod SoftRaster3d {
         });
         Vector.get(y, rows#blendedBins) |> List.forEach(ti -> SoftRaster3d.Blended.blendRow(lw, y, blended, ti, depth, rgba));
         // WhyNot: 最後の段は深度を書き戻さない — 読む段が無く、行ごとに lw 回の書き込みが無駄になる。
-        if (rows#commitDepth) List.range(0, lw) |> List.forEach(x -> Array.put(Array.get(x, depth), y * lw + x, rows#depth)) else ();
+        if (rows#commitDepth) unsafe { Read[Global], Write[Global] } as IO { List.range(0, lw) |> List.forEach(x -> Array.put(Array.get(x, depth), y * lw + x, rows#depth)) } else ();
         List.range(0, lw) |> List.forEach(x ->
             putLayer(out, y * lw + x, Array.get(x * 4, rgba), Array.get(x * 4 + 1, rgba), Array.get(x * 4 + 2, rgba), Array.get(x * 4 + 3, rgba)))
     }
@@ -754,7 +764,7 @@ pub mod SoftRaster3d {
         let py = Int32.toFloat64(y) + 0.5;
         Vector.get(y, rows#bins) |> List.forEach(ti -> coverRow(lw, py, tris, inks, mats, env#time, env#affine, ti, depth, winner, w0, w1));
         let depthOut = rows#depthOut;
-        if (Array.length(depthOut) > 0) List.range(0, lw) |> List.forEach(x -> Array.put(Array.get(x, depth), y * lw + x, depthOut)) else ();
+        if (Array.length(depthOut) > 0) unsafe { Read[Global], Write[Global] } as IO { List.range(0, lw) |> List.forEach(x -> Array.put(Array.get(x, depth), y * lw + x, depthOut)) } else ();
         let blendedRow = Vector.get(y, rows#blendedBins);
         let shadeAt = (x: Int32) -> {
             let ti = Array.get(x, winner);
@@ -790,7 +800,7 @@ pub mod SoftRaster3d {
     /// 画素ループの外で 1 回だけ計算した値を、そのまま返す。
     // WhyNot: `let x = 式` で直に置かない — Flix 0.78 の最適化は、純粋な let の値がラムダの中で 1 回だけ使われると
     // 式をラムダの中へ書き写すので、三角形の組み立てが行ごとに走る（SoftRaster.onceOutsideLoop と同じ罠）。
-    def hoist(rc: Region[r], x: a): a \ r = Ref.get(Ref.fresh(rc, x))
+    def hoist(rc: Region[r], x: a): a \ Read[r] + Write[r] = Ref.get(Ref.fresh(rc, x))
 
     /// 行 0..n−1 を rowFn で塗る。行どうしは互いの画素を読まないので、Java の並列ストリームでコアの数だけ並べる
     /// （SoftRaster.shadeAll と同じく FGE_SOFT_SERIAL=1 なら 1 本で回す）。
@@ -1003,7 +1013,7 @@ pub mod SoftRaster3d {
         Vector.mapWithIndex((i, x) -> if (i == 0) sx else if (i == 1) sy else if (i == 2) sz else if (i == 3) invW else x, v)
 
     /// 行ごとに、その行の画素の中心を通る三角形の番号（番号の小さい順）。
-    def binRows(rc: Region[r], lh: Int32, tris: Vector[Tri]): Vector[List[Int32]] \ r =
+    def binRows(rc: Region[r], lh: Int32, tris: Vector[Tri]): Vector[List[Int32]] \ Read[r] + Write[r] =
         let bins: Array[List[Int32], r] = Array.repeat(rc, lh, Nil);
         // 後ろの三角形から先頭へ積むので、各行の並びは番号の小さい順になる（同じ深さなら先に渡した物が勝つ）。
         List.range(0, Vector.length(tris)) |> List.reverse |> List.forEach(ti -> {

@@ -80,7 +80,7 @@ pub mod LwjglLayer {
     def splashShotGapMillis(): Int64 = 700i64
 
     def splashShot(path: String, fbW: Int32, fbH: Int32, taken: Array[Int32, Static],
-                   lastNanos: Array[Int64, Static]): Unit \ IO =
+                   lastNanos: Array[Int64, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let count = Array.get(0, taken);
         let now = System.nanoTime();
         let gap = (now - Array.get(0, lastNanos)) / 1000000i64;
@@ -94,6 +94,7 @@ pub mod LwjglLayer {
             discard ImageIO.write(framebufferImage(fbW, fbH), "png",
                                   new File("${stem}-${count + 1}.png"))
         }
+    }
 
     /// 画面 1 フレームの絵を確かめるための書き出し口。環境変数 FLIX_GE_FRAME_SHOT に
     /// 保存先ディレクトリを入れて起動すると、swap の直前の絵を `frame-1.png` … と落とす
@@ -104,7 +105,7 @@ pub mod LwjglLayer {
     /// （場面を足して上限を超えると、後ろの場面の絵が落ちずに比べが外れる）。
     def frameShotLimit(): Int32 = 128
 
-    def frameShot(dirOpt: Option[String], fbW: Int32, fbH: Int32, taken: Array[Int32, Static]): Unit \ IO =
+    def frameShot(dirOpt: Option[String], fbW: Int32, fbH: Int32, taken: Array[Int32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let count = Array.get(0, taken);
         match dirOpt {
             case Some(dir) if count < frameShotLimit() =>
@@ -112,6 +113,7 @@ pub mod LwjglLayer {
                 GlReadback.readBoundPng(fbW, fbH, "${dir}/frame-${count + 1}.png")
             case _ => ()
         }
+    }
 
     // WhyNot: withLwjgl の中に match を直に置かない — Log.warn は純粋な Unit で、`;` で捨てると呼び出しごと消える。
     /// dt を固定して起動したことを 1 行言う（実機に残し忘れると、遅い機械で遊びがゆっくりになる）。maxDeltaTime で切った時はそれも言う。
@@ -420,7 +422,7 @@ pub mod LwjglLayer {
 
         // フレームバッファサイズ。毎フレーム MemoryStack で問い合わせると呼び出しコストが積み上がるため、
         // 起動時に実測した値を持ち回り、変化はリサイズ callback だけが更新する。
-        let framebufferSizeHolder = Array#{(fbWidth, fbHeight)} @ Static;
+        let framebufferSizeHolder = unsafe { Read[Global], Write[Global] } as IO { Array#{(fbWidth, fbHeight)} @ Static };
 
         GL11.glEnable(GL11.GL_BLEND);
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
@@ -451,7 +453,7 @@ pub mod LwjglLayer {
         // **読み込みを始める前に付ける** — 読み込み中も起動画面が出ているぶんウィンドウを掴まれる。
         // 付いていないと、その間のサイズ変更が誰にも拾われず、読み込み後もずれたまま描き続ける。
         discard GLFW.glfwSetFramebufferSizeCallback(window, new GLFWFramebufferSizeCallbackI {
-            def invoke(_this: GLFWFramebufferSizeCallbackI, cbWindow: Int64, width: Int32, height: Int32): Unit \ IO = {
+            def invoke(_this: GLFWFramebufferSizeCallbackI, cbWindow: Int64, width: Int32, height: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
                 // 隠しウィンドウでは無視する — fb 寸は design 寸に固定済みで、この callback が
                 // 万一発火すると（問い合わせ同様に嘘をつく）実測値で上書きされてしまう。
                 if (hidden) ()
@@ -468,16 +470,14 @@ pub mod LwjglLayer {
         // 固まったように見える。組み込みの絵だけで進み具合を出し続ける。
         RenderPaint.addTextures(RenderSplash.install(gl), paint);
         let splashState = RenderSplash.newState();
-        let splashShotTaken = Array#{0} @ Static;
-        let splashShotAt = Array#{0i64} @ Static;
-        let frameShotTaken = Array#{0} @ Static;
+        let (splashShotTaken, splashShotAt, frameShotTaken, polledAt) = unsafe { Read[Global], Write[Global] } as IO {
+            (Array#{0} @ Static, Array#{0i64} @ Static, Array#{0} @ Static, Array#{0i64} @ Static)
+        };
         let design = { x = screenW, y = screenH };
-        // 最後にイベントを poll した時刻（LoadProgress の知らせが、描かない回にも poll するかを決める）。
-        let polledAt = Array#{0i64} @ Static;
         // 起動画面も塗りのコアの控えへ入れる。読み込み中にウィンドウの大きさを変えると
         // リサイズ callback が控えの中身で描き直すので、空だと真っ黒に落ちる。
         // macOS では画面を出すたびにイベントを汲まないとウィンドウが「応答なし」になる。
-        let drawSplash = (ds: List[GameEngine.Drawable]) -> {
+        let drawSplash = (ds: List[GameEngine.Drawable]) -> unsafe { Read[Global], Write[Global] } as IO {
             let splashFrame = { sprites = ds | RenderPaint.emptyFrame() };
             RenderPaint.rememberFrame(paint, splashFrame);
             let (splashW, splashH) = Array.get(0, framebufferSizeHolder);
@@ -501,51 +501,54 @@ pub mod LwjglLayer {
         // ゲームの本体は LoadProgress で知らせるまで（知らせないゲームは最初のコマまで）描き直さないので、残る字をここで合わせる。
         RenderSplash.show(splashState, drawSplash, design, "preparing game...", 0, 0);
 
-        // 本体が初めて pollEvents を呼んだか（ゲームのループが回り始めたか）。垂直同期はそこで戻す。
-        // WhyNot: f() の前に垂直同期を戻さない — 最初のコマまでの LoadProgress の 1 枚ごとに 1 コマ分待つ。
-        let looping = Array#{false} @ Static;
+        let (looping, timeHolder, cursors, devices, present, windowState) = unsafe { Read[Global], Write[Global] } as IO {
+            // 本体が初めて pollEvents を呼んだか（ゲームのループが回り始めたか）。垂直同期はそこで戻す。
+            // WhyNot: f() の前に垂直同期を戻さない — 最初のコマまでの LoadProgress の 1 枚ごとに 1 コマ分待つ。
+            let looping = Array#{false} @ Static;
 
-        // Windows だけ、毎フレームの受け渡し後に GPU の完了を待つ。ドライバが 2〜3 フレーム
-        // 先まで絵を貯め込むことがあり、60fps のままでも入力から表示までがその分遅れて
-        // 重く感じるため。vsync 待ちでどのみち止まる場所なので、待つ相手が変わるだけで
-        // フレームレートは落ちない。他の OS には貯め込みの癖が無いので付けない。
-        let finishAfterSwap = {
-            let osName = System.getProperty("os.name");
-            not Object.isNull(osName) and String.contains({substr = "Windows"}, osName)
+            // Windows だけ、毎フレームの受け渡し後に GPU の完了を待つ。ドライバが 2〜3 フレーム
+            // 先まで絵を貯め込むことがあり、60fps のままでも入力から表示までがその分遅れて
+            // 重く感じるため。vsync 待ちでどのみち止まる場所なので、待つ相手が変わるだけで
+            // フレームレートは落ちない。他の OS には貯め込みの癖が無いので付けない。
+            let finishAfterSwap = {
+                let osName = System.getProperty("os.name");
+                not Object.isNull(osName) and String.contains({substr = "Windows"}, osName)
+            };
+
+            let timeHolder = Array#{System.nanoTime()} @ Static;
+
+            // フルスクリーンからウィンドウへ戻すとき、起動時のウィンドウ位置・サイズへ復元する
+            // （フルスクリーン中に glfwSetWindowMonitor(NULL) で消える情報なので事前に確保しておく）。
+            let originalWindowRectHolder = {
+                let posStack = MemoryStack.stackPush();
+                let xBuf = posStack.mallocInt(1);
+                let yBuf = posStack.mallocInt(1);
+                GLFW.glfwGetWindowPos(window, xBuf, yBuf);
+                let x = xBuf.get(0);
+                let y = yBuf.get(0);
+                discard MemoryStack.stackPop();
+                Array#{(x, y, config#windowWidth, config#windowHeight)} @ Static
+            };
+            let fullscreenHolder = Array#{false} @ Static;
+
+            let cursors = openCursors();
+            // 同じ Cursor を毎フレーム渡されたときに glfwSetCursor を抑制するためのキャッシュ
+            let lastCursorHolder = Array#{(GameEngine.Cursor.Default: GameEngine.Cursor)} @ Static;
+
+            // 入力の読む物（ホイール・フォーカス・マウスのボタンの callback とゲームパッド）。
+            let devices = LwjglInput.open(window, design);
+            let present = { window = window, paint = paint, framebufferSize = framebufferSizeHolder, frameStats = frameStats,
+                            frameShotDir = env#frameShotDir, frameShotTaken = frameShotTaken, finishAfterSwap = finishAfterSwap,
+                            screenPainted = Ref.fresh(Static, None) };
+            let windowState = {
+                window = window, config = config, hidden = hidden, noVsync = env#noVsync, looping = looping, devices = devices,
+                design = design, cursors = cursors#lookup, lastCursor = lastCursorHolder,
+                mouseCaptured = Array#{false} @ Static, cursorVisible = Array#{true} @ Static,
+                fullscreen = fullscreenHolder, originalWindowRect = originalWindowRectHolder, present = present
+            };
+            (looping, timeHolder, cursors, devices, present, windowState)
         };
-
-        let timeHolder = Array#{System.nanoTime()} @ Static;
-
-        // フルスクリーンからウィンドウへ戻すとき、起動時のウィンドウ位置・サイズへ復元する
-        // （フルスクリーン中に glfwSetWindowMonitor(NULL) で消える情報なので事前に確保しておく）。
-        let originalWindowRectHolder = {
-            let posStack = MemoryStack.stackPush();
-            let xBuf = posStack.mallocInt(1);
-            let yBuf = posStack.mallocInt(1);
-            GLFW.glfwGetWindowPos(window, xBuf, yBuf);
-            let x = xBuf.get(0);
-            let y = yBuf.get(0);
-            discard MemoryStack.stackPop();
-            Array#{(x, y, config#windowWidth, config#windowHeight)} @ Static
-        };
-        let fullscreenHolder = Array#{false} @ Static;
-
-        let cursors = openCursors();
-        // 同じ Cursor を毎フレーム渡されたときに glfwSetCursor を抑制するためのキャッシュ
-        let lastCursorHolder = Array#{(GameEngine.Cursor.Default: GameEngine.Cursor)} @ Static;
-
-        // 入力の読む物（ホイール・フォーカス・マウスのボタンの callback とゲームパッド）。
-        let devices = LwjglInput.open(window, design);
-        let present = { window = window, paint = paint, framebufferSize = framebufferSizeHolder, frameStats = frameStats,
-                        frameShotDir = env#frameShotDir, frameShotTaken = frameShotTaken, finishAfterSwap = finishAfterSwap,
-                        screenPainted = Ref.fresh(Static, None) };
-        let windowState = {
-            window = window, config = config, hidden = hidden, noVsync = env#noVsync, looping = looping, devices = devices,
-            design = design, cursors = cursors#lookup, lastCursor = lastCursorHolder,
-            mouseCaptured = Array#{false} @ Static, cursorVisible = Array#{true} @ Static,
-            fullscreen = fullscreenHolder, originalWindowRect = originalWindowRectHolder, present = present
-        };
-        let framebufferSize = () -> Array.get(0, framebufferSizeHolder);
+        let framebufferSize = () -> unsafe { Read[Global], Write[Global] } as IO { Array.get(0, framebufferSizeHolder) };
         let annotation = { window = window, config = config, gl = gl, paint = paint, design = design,
                            shutterSource = audio#shutterSource };
 
@@ -561,7 +564,7 @@ pub mod LwjglLayer {
             RenderPaintHandlers.handleDraw3dWith(LwjglEnv.isPreloadAhead(env), LwjglEnv.isPreloadAheadBeforeLoop(env), paint, () ->
             handleFrameClock({ fixedDt = env#fixedDt, maxDeltaTime = config#maxDeltaTime, last = timeHolder }, () ->
             handleWindow(windowState, gl, paint, () ->
-            RenderPaintHandlers.handleDraw2d(gl, paint, framebufferSize, (paintFrom, paintTo) -> { Ref.put(Some((paintFrom, paintTo)), present#screenPainted); opened#onScreenFrame() }, () ->
+            RenderPaintHandlers.handleDraw2d(gl, paint, framebufferSize, (paintFrom, paintTo) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Some((paintFrom, paintTo)), present#screenPainted); opened#onScreenFrame() }, () ->
             LwjglInput.handleInput(devices, () ->
             RenderPaintHandlers.handleGpuResources(gl, paint, fonts, f))))))))))));
 
@@ -586,15 +589,15 @@ pub mod LwjglLayer {
         if (Runtime.getRuntime().availableProcessors() < 2) Platform.runTasksInPlace(f)
         else {
             let pool = Executors.newSingleThreadExecutor(taskThreads());
-            let held = Ref.fresh(Static, None);
+            let held = unsafe { Read[Global], Write[Global] } as IO { Ref.fresh(Static, None) };
             let result = try {
                 run f() with handler Platform.Tasks {
-                    def startTask(task, k) = if (Option.nonEmpty(Ref.get(held))) bug!("Platform.Tasks: 前に預けた仕事を finishTask で受け取る前に、次を預けた") else {
-                        Ref.put(Some(pool.submit(new Callable[JObject] { def call(_this: Callable[JObject]): JObject \ IO = task() })), held);
+                    def startTask(task, k) = if (unsafe { Read[Global], Write[Global] } as IO { Option.nonEmpty(Ref.get(held)) }) bug!("Platform.Tasks: 前に預けた仕事を finishTask で受け取る前に、次を預けた") else {
+                        unsafe { Read[Global], Write[Global] } as IO { Ref.put(Some(pool.submit(new Callable[JObject] { def call(_this: Callable[JObject]): JObject \ IO = task() })), held) };
                         k(())
                     }
-                    def finishTask(k) = match Ref.get(held) {
-                        case Some(future) => { Ref.put(None, held); k(valueOrThrow(future)) }
+                    def finishTask(k) = match unsafe { Read[Global], Write[Global] } as IO { Ref.get(held) } {
+                        case Some(future) => { unsafe { Read[Global], Write[Global] } as IO { Ref.put(None, held) }; k(valueOrThrow(future)) }
                         case None         => bug!("Platform.Tasks: finishTask の前に startTask で預けていない")
                     }
                 }
@@ -669,8 +672,8 @@ pub mod LwjglLayer {
         let config = ws#config;
         run f() with handler Platform.Window {
             def pollEvents(k) = {
-                if (not Array.get(0, ws#looping)) {
-                    Array.put(true, 0, ws#looping);
+                if (not unsafe { Read[Global], Write[Global] } as IO { Array.get(0, ws#looping) }) {
+                    unsafe { Read[Global], Write[Global] } as IO { Array.put(true, 0, ws#looping) };
                     onLoopStart()
                 } else ();
                 LwjglInput.poll(ws#devices);
@@ -688,16 +691,16 @@ pub mod LwjglLayer {
                 k(())
             }
             def setCursor(cursor, k) = {
-                if (Array.get(0, ws#lastCursor) != cursor) {
+                if (unsafe { Read[Global], Write[Global] } as IO { Array.get(0, ws#lastCursor) } != cursor) {
                     GLFW.glfwSetCursor(window, (ws#cursors)(cursor));
-                    Array.put(cursor, 0, ws#lastCursor)
+                    unsafe { Read[Global], Write[Global] } as IO { Array.put(cursor, 0, ws#lastCursor) }
                 } else ();
                 k(())
             }
             def setCursorVisible(visible, k) = {
-                Array.put(visible, 0, ws#cursorVisible);
+                unsafe { Read[Global], Write[Global] } as IO { Array.put(visible, 0, ws#cursorVisible) };
                 // WhyNot: キャプチャしている間に当てない — GLFW_CURSOR_DISABLED を HIDDEN / NORMAL で上書きするとキャプチャが外れる。
-                if (Array.get(0, ws#mouseCaptured)) () else GLFW.glfwSetInputMode(window, GLFW.GLFW_CURSOR, cursorModeOf(visible));
+                if (unsafe { Read[Global], Write[Global] } as IO { Array.get(0, ws#mouseCaptured) }) () else GLFW.glfwSetInputMode(window, GLFW.GLFW_CURSOR, cursorModeOf(visible));
                 k(())
             }
             def setMouseCaptured(captured, k) = {
@@ -708,7 +711,7 @@ pub mod LwjglLayer {
                 applyFullscreen(window, config, ws#fullscreen, ws#originalWindowRect, on);
                 k(())
             }
-            def isFullscreen(k) = k(Array.get(0, ws#fullscreen))
+            def isFullscreen(k) = k(unsafe { Read[Global], Write[Global] } as IO { Array.get(0, ws#fullscreen) })
             def setDebugBadge(enabled, k) = {
                 GLFW.glfwSetWindowTitle(window, if (enabled) "${config#title} (Debug)" else config#title);
                 k(())
@@ -739,7 +742,7 @@ pub mod LwjglLayer {
 
     /// マウスのキャプチャを切り替える（同じなら何もしない）。放す時は setCursorVisible で宣言した矢印の見せ方へ戻す。GL と WebGPU のウィンドウで同じ物を使う。
     def applyMouseCaptured(window: Int64, devices: LwjglInput.Devices, mouseCaptured: Array[Bool, Static],
-                           cursorVisible: Array[Bool, Static], captured: Bool): Unit \ IO =
+                           cursorVisible: Array[Bool, Static], captured: Bool): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (captured == Array.get(0, mouseCaptured)) ()
         else {
             Array.put(captured, 0, mouseCaptured);
@@ -753,10 +756,11 @@ pub mod LwjglLayer {
                 GLFW.glfwSetInputMode(window, GLFW.GLFW_CURSOR, cursorModeOf(Array.get(0, cursorVisible)))
             }
         }
+    }
 
     /// フルスクリーンを切り替える（同じなら何もしない）。GL と WebGPU のウィンドウで同じ物を使う。
     def applyFullscreen(window: Int64, config: GameEngine.EngineConfig, fullscreenHolder: Array[Bool, Static],
-                        originalWindowRectHolder: Array[(Int32, Int32, Int32, Int32), Static], on: Bool): Unit \ IO =
+                        originalWindowRectHolder: Array[(Int32, Int32, Int32, Int32), Static], on: Bool): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let wasFullscreen = Array.get(0, fullscreenHolder);
         if (on == wasFullscreen) ()
         else if (on) {
@@ -795,11 +799,12 @@ pub mod LwjglLayer {
                 width, height, GLFW.GLFW_DONT_CARE)
         };
         Array.put(on, 0, fullscreenHolder)
+    }
 
     /// 前の presentFrame の後に画面へ塗ったコマがあれば、FrameStats と撮る口に渡してから swap する（無ければ何もしない）。
     // WhyNot: 撮る前に既定のフレームバッファを bind し直さない — presentFrame はレンダーターゲットを閉じてから呼ぶ決まり（Platform.Window の doc）で、
     //   App のループもそう呼ぶ。開いたまま呼ぶ誤りを隠すと、撮る口が別の絵を撮っても気づけない。
-    def presentScreen(ws: PresentState): Unit \ IO =
+    def presentScreen(ws: PresentState): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match Ref.get(ws#screenPainted) {
             case None => ()
             case Some((paintFrom, paintTo)) =>
@@ -812,6 +817,7 @@ pub mod LwjglLayer {
                 if (ws#finishAfterSwap) GL11.glFinish() else ();
                 RenderPaint.noteFrame(ws#paint, 0i64, System.nanoTime() - swapFrom, () -> 0)
         }
+    }
 
     /// Platform.FrameClock を実時間（FLIX_GE_FIXED_DT があればその値）で受ける。last = 前に読んだ時刻（System.nanoTime）。
     def handleFrameClock(clock: { fixedDt = Option[Float64], maxDeltaTime = Float64, last = Array[Int64, Static] },
@@ -819,8 +825,11 @@ pub mod LwjglLayer {
         run f() with handler Platform.FrameClock {
             def getDeltaTime(k) = {
                 let currentTime = System.nanoTime();
-                let prev = Array.get(0, clock#last);
-                Array.put(currentTime, 0, clock#last);
+                let prev = unsafe { Read[Global], Write[Global] } as IO {
+                    let p = Array.get(0, clock#last);
+                    Array.put(currentTime, 0, clock#last);
+                    p
+                };
                 k(LwjglEnv.frameDt(clock#fixedDt, clock#maxDeltaTime, currentTime - prev) |> Duration.seconds)
             }
             def wallTimeMillis(k) = k(System.currentTimeMillis())
@@ -918,7 +927,7 @@ pub mod LwjglLayer {
     type alias AudioSession = { device = Int64, context = Int64, state = AudioState, shutterSource = Int32 }
 
     /// OpenAL を開き、project.json の音を読む（起動画面に進み具合を出しながら）。開けなければ bug!（起動時に音の実体が要る）。
-    def openAudio(config: GameEngine.EngineConfig, muted: Bool, splash: (String, Int32, Int32) -> Unit \ IO): AudioSession \ IO =
+    def openAudio(config: GameEngine.EngineConfig, muted: Bool, splash: (String, Int32, Int32) -> Unit \ IO): AudioSession \ IO = unsafe { Read[Global], Write[Global] } as IO {
         println("Initializing audio...");
         let alDevice = ALC10.nalcOpenDevice(MemoryUtil.NULL);
         if (alDevice == 0i64) {
@@ -945,7 +954,7 @@ pub mod LwjglLayer {
         // 何も知らせずに捨てると、名前の打ち間違いが「ずっと無音」としてしか現れない。
         // 毎フレーム呼ばれる口なので、名前が registry にある間は Set を一度も触らない。
         let missingSoundRef: Ref[Set[String], Static] = Ref.fresh(Static, Set.empty());
-        let warnMissingSound = (op: String, name: String) -> {
+        let warnMissingSound = (op: String, name: String) -> unsafe { Read[Global], Write[Global] } as IO {
             let warned = Ref.get(missingSoundRef);
             if (Set.memberOf(name, warned)) ()
             else {
@@ -968,14 +977,16 @@ pub mod LwjglLayer {
         { device = alDevice, context = alContext, shutterSource = shutterSource,
           state = { registry = audioRegistry, muted = muted, warnMissing = warnMissingSound, hasEfx = hasEfx,
                     lowpass = lowpassRef, lastGainHF = lastGainHFRef, seconds = audioSecondsRef } }
+    }
 
     /// openAudio で開いた物を捨てる。
-    def closeAudio(audio: AudioSession): Unit \ IO =
+    def closeAudio(audio: AudioSession): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         AL10.alDeleteSources(audio#shutterSource);
         Map.forEach((_, src) -> AL10.alDeleteSources(src), audio#state#registry);
         Map.forEach((_, filter) -> EXTEfx.alDeleteFilters(filter), Ref.get(audio#state#lowpass));
         ALC10.alcDestroyContext(audio#context);
         discard ALC10.alcCloseDevice(audio#device)
+    }
 
     /// GameEngine.Audio の handler の状態。lowpass = 音源ごとの EFX のフィルタ・lastGainHF = 最後に送った gainHF・seconds = 音の長さの控え。
     type alias AudioState = {
@@ -1039,45 +1050,49 @@ pub mod LwjglLayer {
                 k(())
             }
             def setLowpass(name, gainHF, k) = {
-                let g = Float64.max(0.0, Float64.min(1.0, gainHF));
-                let unchanged = Map.get(name, Ref.get(lastGainHFRef)) == Some(g);
-                match Map.get(name, audioRegistry) {
-                    case Some(_) if hasEfx and unchanged => ()
-                    case Some(src) if hasEfx =>
-                        Ref.put(Map.insert(name, g, Ref.get(lastGainHFRef)), lastGainHFRef);
-                        let made = Map.get(name, Ref.get(lowpassRef));
-                        if (g >= 0.999) {
-                            // 素通しへ戻すときはフィルタを外す（削らない音は OpenAL の素の道を通す）。
-                            if (Option.isEmpty(made)) () else AL10.alSourcei(src, EXTEfx.AL_DIRECT_FILTER, EXTEfx.AL_FILTER_NULL)
-                        } else {
-                            let filter = match made {
-                                case Some(existing) => existing
-                                case None    =>
-                                    let fresh = EXTEfx.alGenFilters();
-                                    EXTEfx.alFilteri(fresh, EXTEfx.AL_FILTER_TYPE, EXTEfx.AL_FILTER_LOWPASS);
-                                    Ref.put(Map.insert(name, fresh, Ref.get(lowpassRef)), lowpassRef);
-                                    fresh
-                            };
-                            EXTEfx.alFilterf(filter, EXTEfx.AL_LOWPASS_GAINHF, RenderUtil.f32(g));
-                            // 音源はフィルタの値を写し取るので、値を変えるたびに付け直す。
-                            AL10.alSourcei(src, EXTEfx.AL_DIRECT_FILTER, filter)
-                        }
-                    case Some(_) => ()
-                    case None    => warnMissingSound("setLowpass", name)
+                unsafe { Read[Global], Write[Global] } as IO {
+                    let g = Float64.max(0.0, Float64.min(1.0, gainHF));
+                    let unchanged = Map.get(name, Ref.get(lastGainHFRef)) == Some(g);
+                    match Map.get(name, audioRegistry) {
+                        case Some(_) if hasEfx and unchanged => ()
+                        case Some(src) if hasEfx =>
+                            Ref.put(Map.insert(name, g, Ref.get(lastGainHFRef)), lastGainHFRef);
+                            let made = Map.get(name, Ref.get(lowpassRef));
+                            if (g >= 0.999) {
+                                // 素通しへ戻すときはフィルタを外す（削らない音は OpenAL の素の道を通す）。
+                                if (Option.isEmpty(made)) () else AL10.alSourcei(src, EXTEfx.AL_DIRECT_FILTER, EXTEfx.AL_FILTER_NULL)
+                            } else {
+                                let filter = match made {
+                                    case Some(existing) => existing
+                                    case None    =>
+                                        let fresh = EXTEfx.alGenFilters();
+                                        EXTEfx.alFilteri(fresh, EXTEfx.AL_FILTER_TYPE, EXTEfx.AL_FILTER_LOWPASS);
+                                        Ref.put(Map.insert(name, fresh, Ref.get(lowpassRef)), lowpassRef);
+                                        fresh
+                                };
+                                EXTEfx.alFilterf(filter, EXTEfx.AL_LOWPASS_GAINHF, RenderUtil.f32(g));
+                                // 音源はフィルタの値を写し取るので、値を変えるたびに付け直す。
+                                AL10.alSourcei(src, EXTEfx.AL_DIRECT_FILTER, filter)
+                            }
+                        case Some(_) => ()
+                        case None    => warnMissingSound("setLowpass", name)
+                    }
                 };
                 k(())
             }
             def audioSeconds(name, k) = {
                 // 鳴らすたびに AL へ 5 回問い合わせないよう、名前ごとに覚える（reloadAudio で捨てる）。
-                let seconds = match Map.get(name, Ref.get(audioSecondsRef)) {
-                    case Some(known) => known
-                    case None        =>
-                        let measured = match Map.get(name, audioRegistry) {
-                            case Some(src) => bufferSeconds(AL10.alGetSourcei(src, AL10.AL_BUFFER))
-                            case None      => 0.0
-                        };
-                        Ref.put(Map.insert(name, measured, Ref.get(audioSecondsRef)), audioSecondsRef);
-                        measured
+                let seconds = unsafe { Read[Global], Write[Global] } as IO {
+                    match Map.get(name, Ref.get(audioSecondsRef)) {
+                        case Some(known) => known
+                        case None        =>
+                            let measured = match Map.get(name, audioRegistry) {
+                                case Some(src) => bufferSeconds(AL10.alGetSourcei(src, AL10.AL_BUFFER))
+                                case None      => 0.0
+                            };
+                            Ref.put(Map.insert(name, measured, Ref.get(audioSecondsRef)), audioSecondsRef);
+                            measured
+                    }
                 };
                 k(seconds)
             }
@@ -1097,7 +1112,7 @@ pub mod LwjglLayer {
                             AL10.alSourcei(src, AL10.AL_BUFFER, 0);
                             let buffer = RenderAudio.loadBuffer(path);
                             AL10.alSourcei(src, AL10.AL_BUFFER, buffer);
-                            Ref.put(Map.remove(name, Ref.get(audioSecondsRef)), audioSecondsRef);
+                            unsafe { Read[Global], Write[Global] } as IO { Ref.put(Map.remove(name, Ref.get(audioSecondsRef)), audioSecondsRef) };
                             if (old != 0) AL10.alDeleteBuffers(old) else ()
                         }
                 };
@@ -1116,7 +1131,7 @@ pub mod LwjglLayer {
     // 描いている途中の RenderTarget を開いたまま描き直しと swap をしうる。
     def showLoadProgress(load: { looping = Array[Bool, Static], splash = (String, Int32, Int32) -> Unit \ IO,
                                  polledAt = Array[Int64, Static], devices = LwjglInput.Devices },
-                         phase: String, done: Int32, total: Int32): Unit \ IO =
+                         phase: String, done: Int32, total: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (not Array.get(0, load#looping)) {
             (load#splash)(phase, done, total);
             // tick は間引いた回と FLIX_GE_NO_SPLASH の時に poll しないので、描かなくても poll だけはする。
@@ -1129,4 +1144,5 @@ pub mod LwjglLayer {
             // WhyNot: 最初の pollEvents で 0 に戻さない — ループは pollEvents より前にホイールを読む。
             LwjglInput.dropScroll(load#devices)
         } else ()
+    }
 }

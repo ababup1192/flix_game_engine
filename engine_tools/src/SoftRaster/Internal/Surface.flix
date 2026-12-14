@@ -65,7 +65,7 @@ pub mod SoftRaster.Internal.Surface {
     /// 面の混ぜる前の画素の列（memo に控えがあれば写さずに返し、無ければ評価する。2 回目に見た面の列は控える）。
     def srcPixels(rc: Region[r], texEnv: Map[String, ShaderEval.TexImage], memo: Option[SurfaceMemo],
                   sf: Float64, texels: Option[(Int32, Int32)], dw: Int32, dh: Int32, n: Int32,
-                  pointOf: Int32 -> Option[(Float64, Float64)], s: SurfaceCmd): Vector[Int32] \ {IO, r} =
+                  pointOf: Int32 -> Option[(Float64, Float64)], s: SurfaceCmd): Vector[Int32] \ {IO, Read[r], Write[r]} =
         let key = memo |> Option.flatMap(m -> memoKeyOf(m, sf, texels, dw, dh, s) |> Option.map(k -> (m, k)));
         let remembered = key |> Option.flatMap(match (m, k) -> recallSrc(m, k, n));
         match remembered {
@@ -78,16 +78,18 @@ pub mod SoftRaster.Internal.Surface {
 
     /// 面の画素 0..n−1 の、混ぜる前の ARGB の列（塗らない画素は 0。混ぜる側が pointOf で飛ばす）。
     def evalSrc(rc: Region[r], texEnv: Map[String, ShaderEval.TexImage], s: SurfaceCmd, n: Int32,
-                pointOf: Int32 -> Option[(Float64, Float64)]): Vector[Int32] \ {IO, r} =
+                pointOf: Int32 -> Option[(Float64, Float64)]): Vector[Int32] \ {IO, Read[r], Write[r]} =
         let compiled = onceOutsideLoop(rc, ShaderEval.compile(s#spec, texEnv));
         let (ox, oy, sw, sh, time) = onceOutsideLoop(rc,
             (s#rect#position#x, s#rect#position#y, s#rect#size#x, s#rect#size#y, s#time));
-        Array.toVector(shadeAll(n, i -> match pointOf(i) {
-            case None => 0i32
-            case Some((dx, dy)) =>
-                let (r, g, b, a0) = ShaderEval.evalCompiled(compiled, (dx - ox) / sw, (dy - oy) / sh, time);
-                argbOfRgba(r, g, b, Float64.max(0.0, Float64.min(1.0, a0)))
-        }))
+        unsafe { Read[Global], Write[Global] } as IO {
+            Array.toVector(shadeAll(n, i -> match pointOf(i) {
+                case None => 0i32
+                case Some((dx, dy)) =>
+                    let (r, g, b, a0) = ShaderEval.evalCompiled(compiled, (dx - ox) / sw, (dy - oy) / sh, time);
+                    argbOfRgba(r, g, b, Float64.max(0.0, Float64.min(1.0, a0)))
+            }))
+        }
 
     /// シェーダー面の画素の控え: table = 面の入力の字 → 混ぜる前の画素の列、seen = 1 回見た面の字、
     /// pathOf = 名前 → ファイルの絵のパス（控えてよい絵だけ）。
@@ -164,7 +166,7 @@ pub mod SoftRaster.Internal.Surface {
                 (s#rect#position#x, s#rect#position#y, s#rect#size#x, s#rect#size#y, s#time));
             let blend = onceOutsideLoop(rc, s#blend);
             let sample = onceOutsideLoop(rc, sampleRatios(texels, dw, dh));
-            forEachPixel(w * h, j -> {
+            forEachPixel(w * h, j -> unsafe { Read[Global], Write[Global] } as IO {
                 let px = Int32.remainder(j, w) + x0;
                 let py = j / w + y0;
                 let (pickedX, sampleX) = samplePoint(px, sample |> Option.map(fst), false);

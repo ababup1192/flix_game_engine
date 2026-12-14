@@ -25,9 +25,10 @@ mod Render3d.ScenePlan.MaterialIntern {
         bySpec = IdentityHashMap[Object, Object], crowded = HashSet[String]
     }
 
-    pub def fresh(): MaterialIntern \ IO =
+    pub def fresh(): MaterialIntern \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { refs = IdentityCache.fresh(), now = Ref.fresh(Static, new HashMap()), before = Ref.fresh(Static, new HashMap()), treeCount = Ref.fresh(Static, 0),
           bySpec = new IdentityHashMap(), crowded = new HashSet() }
+    }
 
     /// 1 つの名前の列に並べる木の数の目安（越えたら、その名前の木は読む絵の名前でも分ける）。
     def rowLimit(): Int32 = 16
@@ -77,7 +78,7 @@ mod Render3d.ScenePlan.MaterialIntern {
         if (t#bySpec.size() < 2048) discard t#bySpec.put(spec, unchecked_cast(e as Object)) else ();
         valueWithFieldsOf(e, m)
 
-    def entryOf(t: MaterialIntern, m: Scene3d.MaterialFields): TreeEntry \ IO =
+    def entryOf(t: MaterialIntern, m: Scene3d.MaterialFields): TreeEntry \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let name = m#spec#name;
         let crowded = t#crowded.contains(name);
         let key = rowKeyOf(crowded, m);
@@ -91,6 +92,7 @@ mod Render3d.ScenePlan.MaterialIntern {
                     e
             }
         }
+    }
 
     /// 列の鍵: spec の名前（混んだ名前は、読む絵の名前の並びも \u0000 でつないで足す）。
     def rowKeyOf(crowded: Bool, m: Scene3d.MaterialFields): Object =
@@ -121,7 +123,7 @@ mod Render3d.ScenePlan.MaterialIntern {
         ShaderDoc.Internal.SpecKey.eqMaterialExact(a#spec, a#emission, a#metallicRoughnessShade, b#spec, b#emission, b#metallicRoughnessShade)
 
     /// e の木で m と木の外の欄が同じ値（無ければ e の木と Lazy を借りた m を作って控える）。使った値を列の頭へ動かす。
-    def valueWithFieldsOf(e: TreeEntry, m: Scene3d.MaterialFields): Scene3d.MaterialFields \ IO =
+    def valueWithFieldsOf(e: TreeEntry, m: Scene3d.MaterialFields): Scene3d.MaterialFields \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let known = Ref.get(e#byFields);
         match known {
             case head :: _ if isSameFields(head, m) => head
@@ -133,15 +135,17 @@ mod Render3d.ScenePlan.MaterialIntern {
                     Ref.put(List.take(fieldsLimit(), made :: known), e#byFields); made
             }
         }
+    }
 
     def isSameObject(a: Scene3d.MaterialFields, b: Scene3d.MaterialFields): Bool \ IO =
         new WeakReference(unchecked_cast(a as Object)).refersTo(unchecked_cast(b as Object))
 
     /// 1 つ前の世代の key の列から e を外す（今の世代へ移す前に）。
-    def takeFromBefore(t: MaterialIntern, key: Object, e: TreeEntry): Unit \ IO =
+    def takeFromBefore(t: MaterialIntern, key: Object, e: TreeEntry): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let before = Ref.get(t#before);
         let rest = List.filter(x -> not isSameObject(x#tree, e#tree), unchecked_cast(before.get(key) as List[TreeEntry]));
         discard before.put(key, unchecked_cast(rest as Object))
+    }
 
     def prependTree(table: HashMap[Object, Object], key: Object, e: TreeEntry): List[TreeEntry] \ IO =
         let found = table.get(key);
@@ -150,7 +154,7 @@ mod Render3d.ScenePlan.MaterialIntern {
         discard table.put(key, unchecked_cast(row as Object));
         row
 
-    def addTree(t: MaterialIntern, key: Object, crowded: Bool, e: TreeEntry): Unit \ IO =
+    def addTree(t: MaterialIntern, key: Object, crowded: Bool, e: TreeEntry): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.put(Ref.get(t#treeCount) + 1, t#treeCount);
         let row = prependTree(Ref.get(t#now), key, e);
         if (not crowded and List.length(row) > rowLimit()) {
@@ -158,6 +162,7 @@ mod Render3d.ScenePlan.MaterialIntern {
             splitRow(Ref.get(t#now), key);
             splitRow(Ref.get(t#before), key)
         } else ()
+    }
 
     /// m の木と Lazy を c の物にした値。木の外の欄（params・cutout・kind を決める欄）は m のまま。
     def withTreeOf(c: Scene3d.MaterialFields, m: Scene3d.MaterialFields): Scene3d.MaterialFields =
@@ -221,7 +226,7 @@ mod Render3d.ScenePlan.MaterialIntern {
     }
 
     /// コマの終わりに 1 回: 今の世代の木が generationLimit() 個以上なら世代を進める（1 つ前の世代の木を捨てる）。
-    pub def endFrame(t: MaterialIntern): Unit \ IO =
+    pub def endFrame(t: MaterialIntern): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Ref.get(t#treeCount) < generationLimit()) ()
         else {
             t#bySpec.clear();
@@ -229,6 +234,7 @@ mod Render3d.ScenePlan.MaterialIntern {
             Ref.put(new HashMap(), t#now);
             Ref.put(0, t#treeCount)
         }
+    }
 
     // ── 計画の段の控え（材質の値ごとの分け方）を中身の同じ値で分け合う ──
 

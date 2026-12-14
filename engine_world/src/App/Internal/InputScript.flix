@@ -19,8 +19,9 @@ pub mod App.Internal.InputScript {
     type alias Cursor = { frames = Vector[App.Frame], ticks = Int32, wheelTaken = Bool, deltaTaken = Bool }
 
     /// 台本を読み、フレームごとの入力に開く。読めない・World を読む手がある時は理由。
-    pub def load(path: String): Result[String, Playback] \ Fs.FileRead + IO =
+    pub def load(path: String): Result[String, Playback] \ Fs.FileRead + IO = unsafe { Read[Global], Write[Global] } as IO {
         framesOf(path) |> Result.map(frames -> Ref.fresh(Static, { frames = frames, ticks = 0, wheelTaken = false, deltaTaken = false }))
+    }
 
     /// 台本のフレームごとの入力（flow の再生と同じ Frame）。World の代わりに何もしない App で流す。
     pub def framesOf(path: String): Result[String, Vector[App.Frame]] \ Fs.FileRead =
@@ -59,9 +60,10 @@ pub mod App.Internal.InputScript {
                     |> Result.map(outcome -> outcome#frames |> List.map(played -> played#step#frame) |> List.toVector)
 
     /// 台本を流し終えたか（最後のフレームの次の周に入った）。
-    pub def isFinished(p: Playback): Bool \ IO =
+    pub def isFinished(p: Playback): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let c = Ref.get(p);
         c#ticks > Vector.length(c#frames)
+    }
 
     /// body の Platform.Input を台本から答え、Platform.FrameClock はコマを数えてから外の時計へ投げ直す。
     pub def drive(p: Playback, body: Unit -> a \ ef + Platform.Input + Platform.FrameClock): a \ ef + Platform.FrameClock + IO =
@@ -77,33 +79,38 @@ pub mod App.Internal.InputScript {
             def isWindowFocused(k)            = k(current(p)#windowFocused)
         } with handler Platform.FrameClock {
             def getDeltaTime(k) = {
-                Ref.put({ ticks = Ref.get(p)#ticks + 1, wheelTaken = false, deltaTaken = false | Ref.get(p) }, p);
+                unsafe { Read[Global], Write[Global] } as IO {
+                    Ref.put({ ticks = Ref.get(p)#ticks + 1, wheelTaken = false, deltaTaken = false | Ref.get(p) }, p)
+                };
                 k(Platform.FrameClock.getDeltaTime())
             }
             def wallTimeMillis(k) = k(0i64)
         }
 
     /// 今のフレームの入力。最初の getDeltaTime の前と、流し終えた後は何も触っていないフレーム（記録の再生の始まりと同じ手の様子）。
-    def current(p: Playback): App.Frame \ IO =
+    def current(p: Playback): App.Frame \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let c = Ref.get(p);
         Vector.nth(c#ticks - 1, c#frames) |> Option.getWithDefault(restFrame())
+    }
 
     def restFrame(): App.Frame =
         { cursor = { x = -100.0, y = -100.0 } | App.emptyFrame() }
 
-    def takeWheel(p: Playback): Float64 \ IO =
+    def takeWheel(p: Playback): Float64 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let c = Ref.get(p);
         if (c#wheelTaken) 0.0
         else {
             Ref.put({ wheelTaken = true | c }, p);
             current(p)#wheel
         }
+    }
 
-    def takeDelta(p: Playback): Vec2.Vec2 \ IO =
+    def takeDelta(p: Playback): Vec2.Vec2 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let c = Ref.get(p);
         if (c#deltaTaken) Vec2.zero()
         else {
             Ref.put({ deltaTaken = true | c }, p);
             current(p)#mouseDelta
         }
+    }
 }

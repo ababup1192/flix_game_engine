@@ -84,10 +84,11 @@ pub mod FontAtlasBake {
         }
 
     /// 字の集合のファイル（UTF-8 の字を並べただけ・改行も字として読まない）を読む。
-    pub def readCharset(path: String): Set[Int32] \ IO =
+    pub def readCharset(path: String): Set[Int32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let text = Files.readString(new File(path).toPath());
         let cps: Array[Int32, Static] = text.codePoints().toArray();
         Array.foldLeft((acc, cp) -> if (cp < 0x20) acc else Set.insert(cp, acc), Set.empty(), cps)
+    }
 
     /// コマンドの入口: `<ゲームの根> <--all | --used | 字の集合のファイル> <出力のフォルダ>`。
     /// 1 本ごとに `fontatlas<TAB>名前<TAB>パス<TAB>辺<TAB>字の数` を標準出力へ 1 行出す。

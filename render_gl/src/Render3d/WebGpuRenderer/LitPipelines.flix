@@ -36,7 +36,7 @@ pub mod Render3d.WebGpuRenderer.LitPipelines {
         }
 
     /// PS1 風の変種の頂点の色の頂点シェーダー（skinned なら骨つきの版。初めて要る時に作って控える・字が無ければ None）。
-    def psxVertexModuleOf(r: Renderer, skinned: Bool): Option[ShaderModule] \ IO =
+    def psxVertexModuleOf(r: Renderer, skinned: Bool): Option[ShaderModule] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({gpu = gpu, shaders = shaders | _}) = r;
         let {psxVertexModules = psxVertexModules | _} = programsOf(r);
         match Map.get(skinned, Ref.get(psxVertexModules)) {
@@ -47,9 +47,10 @@ pub mod Render3d.WebGpuRenderer.LitPipelines {
                 Ref.put(Map.insert(skinned, made, Ref.get(psxVertexModules)), psxVertexModules);
                 made
         }
+    }
 
     /// 変種 variant（鍵 key）の光の frag（初めて要る時に作って控える・字が無ければ None）。
-    def variantFragmentOf(r: Renderer, variant: ShaderVariant, key: String): Option[ShaderModule] \ IO =
+    def variantFragmentOf(r: Renderer, variant: ShaderVariant, key: String): Option[ShaderModule] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({gpu = gpu, shaders = shaders | _}) = r;
         let {variantFragments = variantFragments | _} = programsOf(r);
         match Map.get(key, Ref.get(variantFragments)) {
@@ -61,11 +62,12 @@ pub mod Render3d.WebGpuRenderer.LitPipelines {
                 Ref.put(Map.insert(key, made, Ref.get(variantFragments)), variantFragments);
                 made
         }
+    }
 
     /// 形式 format・標本 samples・pass spec・頂点のバイト数 stride（Render3d.WebGpuRows の形の版）の頂点の色の pipeline（無ければ作る）。
     /// skin = 骨つきの版なら形の版のジョイントの番号の位置（バイト。group 1 は空・group 2 に姿勢）。表の面は時計回り（Render3d の頭の約束）で裏を間引き、深度は LESS で書く。variant = 場面の pass の変種（frag と group 0 の layout）。
     // WhyNot: 鍵にジョイントの番号の位置を入れない — 位置は形の版の末尾の 8 float（Render3d.WebGpuRows.floatsPerVertex）で、頂点のバイト数から 1 つに決まる。
-    pub def pipelineOf(r: Renderer, format: RenderTarget.Format, samples: Int32, spec: ScenePassSpec, stride: Int32, skin: Option[Int32], variant: ShaderVariant): Option[RenderPipeline] \ IO =
+    pub def pipelineOf(r: Renderer, format: RenderTarget.Format, samples: Int32, spec: ScenePassSpec, stride: Int32, skin: Option[Int32], variant: ShaderVariant): Option[RenderPipeline] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let {pipelines = pipelines, skinnedModule = skinnedModule, vertexModule = plainModule | _} = programsOf(r);
         let key = litPipelineSlotOf({ format = WebGpuPipelines.formatCode(format), samples = samples, pass = passCodeOf(spec), stride = stride, skinned = Option.nonEmpty(skin), variant = variantKeyOf(variant) });
         match Map.get(key, Ref.get(pipelines)) {
@@ -77,10 +79,11 @@ pub mod Render3d.WebGpuRenderer.LitPipelines {
                     case _                                          => None
                 }
         }
+    }
 
     /// 頂点の色の pipeline を作って控える（pipelineOf の作る所）。
     def buildLitPipeline(r: Renderer, key: LitPipelineSlot, format: RenderTarget.Format, samples: Int32, stride: Int32, skin: Option[Int32], variant: ShaderVariant,
-                         vertexModule: ShaderModule, fragmentModule: ShaderModule): RenderPipeline \ IO =
+                         vertexModule: ShaderModule, fragmentModule: ShaderModule): RenderPipeline \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({gpu = gpu | _}) = r;
         let {pipelines = pipelines | _} = programsOf(r);
         let {emptyLayout = emptyLayout, poseLayout = poseLayout | _} = bindingsOf(r);
@@ -100,4 +103,5 @@ pub mod Render3d.WebGpuRenderer.LitPipelines {
         let made = gpu.createRenderPipeline(desc);
         Ref.put(Map.insert(key, made, Ref.get(pipelines)), pipelines);
         made
+    }
 }

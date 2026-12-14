@@ -50,7 +50,7 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
     }
 
     /// shader module と、stencil を 0 に戻す 6 頂点の buffer を作った空の表。design = 射影の寸。
-    pub def fresh(gpu: WebGpu, frameLayout: BindGroupLayout, imageLayout: BindGroupLayout, design: (Float64, Float64)): Pipelines \ IO =
+    pub def fresh(gpu: WebGpu, frameLayout: BindGroupLayout, imageLayout: BindGroupLayout, design: (Float64, Float64)): Pipelines \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { gpu = gpu,
           spriteModule = gpu.createShaderModule("fge sprite", WebGpuShader.spriteWgsl()),
           polyModule = gpu.createShaderModule("fge polygon", WebGpuShader.polyWgsl()),
@@ -63,6 +63,7 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
           frameLayout = frameLayout, imageLayout = imageLayout,
           pipelines = Ref.fresh(Static, Map.empty()), stencils = Ref.fresh(Static, Map.empty()),
           stencilResetQuad = createResetQuad(gpu, design) }
+    }
 
     /// 場面を貼る形の group 1 の layout の作り方（場面の texture と、貼る矩形の uniform）。r32Float = R32Float の描き先へ貼る形（unfilterable-float の絵）。
     /// 3D の描き手（Render3d.WebGpuRenderer）も同じ作り方で group を作る（同じ entry の layout は WebGPU では取り替えが効く）。
@@ -89,7 +90,7 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
         discard pipelineOf(pipes, WebGpuRows.shapePoly(), 0, RenderTarget.Format.Rgba8Unorm, 1, WebGpuRows.stencilWrite())
 
     /// pipeline・stencil・shader module・6 頂点の buffer を手放す。この後 pipes は使えない。
-    pub def release(pipes: Pipelines): Unit \ IO =
+    pub def release(pipes: Pipelines): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Map.forEach((_, pipeline) -> pipeline.release(), Ref.get(pipes#pipelines));
         Ref.put(Map.empty(), pipes#pipelines);
         Map.forEach((_, e) -> { let (texture, _, _, _) = e; texture.destroy() }, Ref.get(pipes#stencils));
@@ -103,6 +104,7 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
         pipes#sceneModule.release();
         pipes#sceneLayout.release();
         pipes#floatSceneLayout.release()
+    }
 
     /// pipeline の鍵のうち描き先と重ね方の分: ((blend の番号 × formats() + 形式) × 2 + 標本（0 = 1・1 = 4）) × 4 + stencil の使い方（0 以上 targetKeys() 未満）。
     /// 鍵の残り（形か面の program の番号）は × targetKeys() して足す。
@@ -132,7 +134,7 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
 
     /// 形（WebGpuRows.shape*）と blend の番号（RenderFrame.blendCode）と描き先の形式と標本の数（1 か 4）と stencil の使い方（WebGpuRows.stencil*）の
     /// pipeline（無ければ作る）。
-    pub def pipelineOf(pipes: Pipelines, shape: Int32, blendC: Int32, format: RenderTarget.Format, samples: Int32, stencil: Int32): RenderPipeline \ IO =
+    pub def pipelineOf(pipes: Pipelines, shape: Int32, blendC: Int32, format: RenderTarget.Format, samples: Int32, stencil: Int32): RenderPipeline \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = shape * targetKeys() + targetKeyOf(blendC, format, samples, stencil);
         match Map.get(key, Ref.get(pipes#pipelines)) {
             case Some(pipeline) => pipeline
@@ -141,6 +143,7 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
                 Ref.put(Map.insert(key, pipeline, Ref.get(pipes#pipelines)), pipes#pipelines);
                 pipeline
         }
+    }
 
     /// glBlendFunc と同じ因子を色と alpha の両方に書く。Normal = (src-alpha, 1 − src-alpha)・Add = (src-alpha, 1)・Multiply = (dst, 1 − src-alpha)・
     /// 場面を貼る（WebGpuRows.blendScene）= (1, 1 − src-alpha)（GL の Render3d.blitDesign と同じ）。
@@ -263,7 +266,7 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
 
     /// 描き先 key の stencil（width × height・標本 samples）。無ければ作り、大きさか標本が違えば作り直す
     /// （古い物は、flush で積んだ pass を submit してから捨てる）。
-    pub def stencilOf(pipes: Pipelines, flush: Unit -> Unit \ IO, key: Int32, width: Int32, height: Int32, samples: Int32): Texture \ IO =
+    pub def stencilOf(pipes: Pipelines, flush: Unit -> Unit \ IO, key: Int32, width: Int32, height: Int32, samples: Int32): Texture \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match Map.get(key, Ref.get(pipes#stencils)) {
             case Some((texture, w, h, n)) if w == width and h == height and n == samples => texture
             case old =>
@@ -272,13 +275,15 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
                 Ref.put(Map.insert(key, (texture, width, height, samples), Ref.get(pipes#stencils)), pipes#stencils);
                 texture
         }
+    }
 
     /// 描き先 key の stencil を捨てる（flush で積んだ pass を submit してから）。
-    pub def dropStencil(pipes: Pipelines, flush: Unit -> Unit \ IO, key: Int32): Unit \ IO =
+    pub def dropStencil(pipes: Pipelines, flush: Unit -> Unit \ IO, key: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Map.get(key, Ref.get(pipes#stencils)) |> Option.forEach(e -> {
             let (texture, _, _, _) = e;
             flush();
             texture.destroy();
             Ref.put(Map.remove(key, Ref.get(pipes#stencils)), pipes#stencils)
         })
+    }
 }

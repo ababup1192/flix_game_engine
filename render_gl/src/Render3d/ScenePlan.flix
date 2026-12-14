@@ -37,12 +37,13 @@ mod Render3d.ScenePlan {
     /// GL の描き手の計画の状態（頂点の tint を読む版を持つので tint を越えて繋ぎ、draw の数が CPU に効くので 2 回以上使う小さな形も繋ぐ）。
     pub def freshGlPlanner(drawMode: DrawMode): Planner \ IO = plannerWith({ vertexTints = true, sharedShapes = true }, drawMode)
 
-    def plannerWith(combineMode: Scene3d.StaticBatch.CombineMode, drawMode: DrawMode): Planner \ IO =
+    def plannerWith(combineMode: Scene3d.StaticBatch.CombineMode, drawMode: DrawMode): Planner \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { placement = Render3d.ScenePlan.StaticPlacement.fresh(), drawMode = drawMode, combineMode = combineMode, sceneWarnedRef = Ref.fresh(Static, Set.empty()), skinWarnedRef = Ref.fresh(Static, Set.empty()),
           shadowWarnedRef = Ref.fresh(Static, Set.empty()), sunHeldRef = Ref.fresh(Static, Nil), crowdedScenesRef = Ref.fresh(Static, 0), shapeSplitScenesRef = Ref.fresh(Static, 0),
           sameShapeScenesRef = Ref.fresh(Static, 0), spreadScenesRef = Ref.fresh(Static, 0), verified = IdentityCache.fresh(), shapes = Render3d.ContentMatch.fresh(),
           colorLayout = freshLayoutCache(), shadowLayout = freshLayoutCache(),
           remade = Array#{0, 0, 0, 0} @ Static, interned = Render3d.ScenePlan.MaterialIntern.fresh() }
+    }
 
     /// 描き手の画面のコマの終わりに 1 回呼ぶ（確かめた組の世代を進め、作り直しの知らせの数を締める）。
     // WhyNot: Pass ごとの prepare で世代を進めない — 1 コマに何度も進むと、前のコマの組が次のコマまで残らない。
@@ -66,28 +67,31 @@ mod Render3d.ScenePlan {
     // ── 同じ中身の作り直しの数と知らせ（@material-rebuild-hint・@static-group-rebuild-hint）──
 
     /// 材質の表（GL の Render3d.Material・WebGPU の Render3d.WebGpuMaterials）が、前に組んだ材質と同じ木を、知らない参照の木で n 回引いた（Render3d.MaterialCacheCheck.Verdict.SameTree）。
-    pub def noteRemadeMaterials(planner: Planner, n: Int32): Unit \ IO =
+    pub def noteRemadeMaterials(planner: Planner, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let r = planner#remade;
         Array.put(Array.get(0, r) + n, 0, r);
         Array.put(Array.get(2, r) + n, 2, r)
+    }
 
     /// 動かない物の集まりを、items の値は同じまま作り直した（Render3d.StaticRows）。
-    pub def noteRemadeGroup(planner: Planner): Unit \ IO =
+    pub def noteRemadeGroup(planner: Planner): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let r = planner#remade;
         Array.put(Array.get(3, r) + 1, 3, r)
+    }
 
     /// counts に、前に呼んでからの同じ中身の作り直しの数（remadeMaterials・remadeGroups）を入れて返し、数を 0 に戻す。
-    pub def withRemadeCounts(planner: Planner, counts: FrameDiagnostics.Scene3dCounts): FrameDiagnostics.Scene3dCounts \ IO =
+    pub def withRemadeCounts(planner: Planner, counts: FrameDiagnostics.Scene3dCounts): FrameDiagnostics.Scene3dCounts \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let r = planner#remade;
         let (materials, groups) = (Array.get(2, r), Array.get(3, r));
         Array.put(0, 2, r);
         Array.put(0, 3, r);
         { remadeMaterials = materials, remadeGroups = groups | counts }
+    }
 
     /// 同じ木の材質を知らない参照で引いたコマが Render3d.rebuildStreakLimit() コマ続いたら、1 回だけ知らせる（コマの終わりに 1 回）。
     // WhyNot: 1 コマの数で知らせない — 読み込みの途中に同じ木の材質が何コマかに分かれて届くのは正しい使い方。
     // WhyNot: 材質の値（MaterialFields）の参照で数えない — withParams・withTint・withAlphaBlend は木の参照をそのまま渡すので、毎コマ呼んでも木を比べ直さない。
-    def noteMaterialRebuildHint(planner: Planner): Unit \ IO =
+    def noteMaterialRebuildHint(planner: Planner): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let r = planner#remade;
         let streak = if (Array.get(0, r) > 0) Array.get(1, r) + 1 else 0;
         Array.put(0, 0, r);
@@ -97,11 +101,12 @@ mod Render3d.ScenePlan {
                 + "材質は読み込みの時に 1 回作って Resources に持ち、毎コマ同じ値を渡す。毎コマ変える数は ShaderDoc の param にして Scene3d.withParams で、"
                 + "1 体ごとの色と透け具合は Scene3d.withTint・Scene3d.withDitherOpacity で渡す（木を作り直すと毎コマ木のハッシュと木の比べを払う）")
         else ()
+    }
 
     /// 置いた物が staticHintInstances() 個を超え、staticGroup が 1 つも無い場面が staticHintScenes() 回続いたら、1 回だけ知らせる（GL と WebGPU が場面ごとに呼ぶ）。
     /// placed = 場面の instances と集まりの物の数（MultiMesh の体は入れない・Render3d.StaticRows.placedCountOf / itemCountOf）。
     // WhyNot: 1 回超えただけで知らせない — 人の多い場面を一瞬通るだけのゲームにまで、まとめ直しを勧めることになる。
-    pub def noteStaticGroupHint(planner: Planner, placed: Int32, scene: Scene3d.Scene3dCmd): Unit \ IO =
+    pub def noteStaticGroupHint(planner: Planner, placed: Int32, scene: Scene3d.Scene3dCmd): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let crowded = placed > staticHintInstances() and List.isEmpty(scene#groups);
         let streak = if (crowded) Ref.get(planner#crowdedScenesRef) + 1 else 0;
         Ref.put(streak, planner#crowdedScenesRef);
@@ -109,12 +114,13 @@ mod Render3d.ScenePlan {
             warnOnce(planner, "@static-group-hint", "scene3d: 置いた物が ${placed} 個あり自動バッチが成立していない。固定物は instances の順序と材質を確認。種類と位置の表から配置するなら読み込み時に Scene3d.placeMany を使う。"
                 + "同じ形で動く群れは MultiMesh3d.animated または MultiMesh3d.build を検討（docs/scene3d.md）")
         else ()
+    }
 
     /// instances の中の同じ形と材質の物（1 つの候補にまとまった物）が sameShapeHintCount() 体以上ある場面が staticHintScenes() 回続いたら、1 回だけ知らせる
     /// （groupScenesWith が場面ごとに呼ぶ）。largest = 場面の候補の描く物の数の一番大きい物（間引いた物と集まりの物は入らない）。
     // WhyNot: noteStaticGroupHint に足して 1 つの文にしない — あちらは置いた物の数だけで鳴り、形の違う町（30 種 × 数百）でも鳴る。こちらは同じ形が多い時だけで、勧める口が違う。
     // WhyNot: 材質を中身で比べて数えない — 候補は材質の値と形でまとまった物で、毎コマ材質を作り直すゲームでは分かれて鳴らないが、その時は noteStaticGroupHint が数だけで鳴る。
-    pub def noteSameShapeHint(planner: Planner, largest: Int32): Unit \ IO =
+    pub def noteSameShapeHint(planner: Planner, largest: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let crowded = largest >= sameShapeHintCount();
         let streak = if (crowded) Ref.get(planner#sameShapeScenesRef) + 1 else 0;
         Ref.put(streak, planner#sameShapeScenesRef);
@@ -122,6 +128,7 @@ mod Render3d.ScenePlan {
             warnOnce(planner, "@same-shape-hint", "scene3d: 同じ形と材質の物が ${largest} 体 instances にある。固定物は順序と自動バッチの条件を確認。"
                 + "影なしで時刻や初期値から動かすなら MultiMesh3d.animated、行列を個別に更新するなら MultiMesh3d.build を検討（docs/scene3d.md）")
         else ()
+    }
 
     /// noteSameShapeHint が多いと見る同じ形の物の数（docs/scene3d.md の目安と同じ数。ブラウザで MultiMesh3d が 1 コマ 1 ms 以上縮める境目）。
     pub def sameShapeHintCount(): Int32 = 2000
@@ -131,7 +138,7 @@ mod Render3d.ScenePlan {
     // WhyNot: コマごとにまとめて数えない — 場面ごとに数えるので、1 コマに小さな場面（ミニマップ）が混ざると続いた数が 0 に戻って鳴らない。
     //   noteStaticGroupHint と同じ作りで、まとめるなら 2 つを一緒に替える。
     // WhyNot: 置いた物の数で知らせない — 違う形の小物 800 個は置いた物の線（staticHintInstances）に届かないまま、draw call だけが 800 になる。
-    pub def noteDrawCallHint(planner: Planner, drawCalls: Int32, meshBreaks: Int32): Unit \ IO =
+    pub def noteDrawCallHint(planner: Planner, drawCalls: Int32, meshBreaks: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let split = drawCalls > drawCallHintCalls() and meshBreaks * 2 > drawCalls;
         let streak = if (split) Ref.get(planner#shapeSplitScenesRef) + 1 else 0;
         Ref.put(streak, planner#shapeSplitScenesRef);
@@ -139,6 +146,7 @@ mod Render3d.ScenePlan {
             warnOnce(planner, "@draw-call-hint", "scene3d: 場面の draw call が ${drawCalls} あり、うち ${meshBreaks} は形の違いで分かれた。固定物は自動バッチの条件と材質の違いを確認。"
                 + "種類と位置の表なら Scene3d.placeMany、区画単位で切り替えるなら Scene3d.staticGroup を読み込み時に作る（docs/scene3d.md）")
         else ()
+    }
 
     /// noteDrawCallHint が多いと見る draw call の数。
     pub def drawCallHintCalls(): Int32 = 300
@@ -153,12 +161,13 @@ mod Render3d.ScenePlan {
     pub def warnOnce(planner: Planner, key: String, message: String): Unit \ IO = warnOnceIn(planner#sceneWarnedRef, key, message)
 
     /// warned に無い鍵なら控えて message を出す。
-    pub def warnOnceIn(warned: Ref[Set[String], Static], key: String, message: String): Unit \ IO =
+    pub def warnOnceIn(warned: Ref[Set[String], Static], key: String, message: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Set.memberOf(key, Ref.get(warned))) ()
         else {
             Ref.put(Set.insert(key, Ref.get(warned)), warned);
             Log.warn(message)
         }
+    }
 
     /// backend に聞いて決める描き先の能力。alphaToOne = 標本つきの描き先で cutout を alpha to coverage で抜けるか・poseRowLimit = 姿勢の行の数の上限。
     pub type alias PlanCaps = { alphaToOne = Bool, poseRowLimit = Int32 }
@@ -266,9 +275,10 @@ mod Render3d.ScenePlan {
         requestIds = Ref[Map[(Int32, Int64), Int32], Static], members = MutList[MeshDraw, Static]
     }
 
-    pub def freshTables(): Tables \ IO =
+    pub def freshTables(): Tables \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { keys = Ref.fresh(Static, Map.empty()), textures = Ref.fresh(Static, Map.empty()), requests = MutList.empty(Static),
           requestIds = Ref.fresh(Static, Map.empty()), members = MutList.empty(Static) }
+    }
 
     /// 材質の値と頂点の形 1 組の分け方。surface = 聞く材質（頂点の色で描くなら None）・handle = その聞いた番号（無ければ -1）・
     /// key = batch の鍵の番号（-1 = batch にしない）・texture = 材質の絵の名前の並びの番号・needsUv = 法線マップを持つ材質（uv の無い形なら知らせる）。
@@ -287,11 +297,12 @@ mod Render3d.ScenePlan {
 
     /// groupScenes の、場面ごとに計画へ通す置いた物を場面と組で渡す形（組の外の集まりの物は backend が持ち越した行で描く・Render3d.StaticRows）。
     /// 影を落とす光があるかは組の物でなく場面の全部の物で決める。
-    pub def groupScenesWith(planner: Planner, caps: PlanCaps, samples: Int32, cmds: List[(Scene3d.RenderCmd, List[Scene3d.Instance3d])]): Grouped \ IO =
+    pub def groupScenesWith(planner: Planner, caps: PlanCaps, samples: Int32, cmds: List[(Scene3d.RenderCmd, List[Scene3d.Instance3d])]): Grouped \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let tables = freshTables();
         let scenes = cmds |> List.map(groupScene(planner, tables, caps, samples));
         scenes |> List.forEach(s -> noteSameShapeHint(planner, List.foldLeft((acc, g) -> Int32.max(acc, g#batch#count), 0, s#groups)));
         { scenes = scenes, requests = MutList.toArray(Static, tables#requests) |> Array.toVector, members = tables#members }
+    }
 
     /// 場面 scene の持ち越す物 items を、視錐台で間引かずに候補に分ける（場面の pass の候補と、影の地図の形だけの候補）。
     /// 場面の pass の候補は groupScene と同じ決め方（材質を組む物・変種は場面の Output で決まる）。奥行きの書き出しの場面は影の地図を描かないので影の候補は空。
@@ -320,7 +331,7 @@ mod Render3d.ScenePlan {
     def castsShadow(i: Scene3d.Instance3d): Bool = Scene3d.Internal.Instances.castsShadowFields(Scene3d.instanceFieldsOf(i))
 
     /// groupCarried の作りかけを始める（まだ 1 つも分けない）。
-    pub def startCarried(planner: Planner, coverage: Bool, scene: Scene3d.Scene3dCmd, items: List[Scene3d.Instance3d]): CarriedGrouping \ IO =
+    pub def startCarried(planner: Planner, coverage: Bool, scene: Scene3d.Scene3dCmd, items: List[Scene3d.Instance3d]): CarriedGrouping \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let tables = freshTables();
         let spec = passSpecOf(scene#output);
         let variant = Render3d.ProgramKey.passVariantOf(scene);
@@ -330,9 +341,10 @@ mod Render3d.ScenePlan {
         };
         { tables = tables, lit = placeWorkOf(grouping(planner, tables, _ -> false, materialWantedIn(spec), coverage, variant, Scene3d.Internal.ScreenInputs.reflectionsOff(scene)), items), shadow = shadow,
           litGroups = Ref.fresh(Static, None), shadowGroups = Ref.fresh(Static, None) }
+    }
 
     /// c の物を count 個まで分け進める。全部を分け終えたら真。
-    pub def stepCarried(c: CarriedGrouping, count: Int32): Bool \ IO =
+    pub def stepCarried(c: CarriedGrouping, count: Int32): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Option.isEmpty(Ref.get(c#litGroups))) {
             if (placeSome(c#lit, count)) {
                 Ref.put(Some(spansOfWork(c#lit)), c#litGroups);
@@ -340,42 +352,49 @@ mod Render3d.ScenePlan {
             } else ()
         } else c#shadow |> Option.forEach(w -> if (placeSome(w, count)) Ref.put(Some(spansOfWork(w) |> List.map(gr -> gr#batch)), c#shadowGroups) else ());
         Option.nonEmpty(Ref.get(c#shadowGroups))
+    }
 
     def stepCarriedToEnd(c: CarriedGrouping): Unit \ IO =
         if (stepCarried(c, Int32.maxValue())) () else stepCarriedToEnd(c)
 
     /// 分け終えた c の答え（groupCarried と同じ形）。
-    pub def carriedResultOf(c: CarriedGrouping): (List[Group], List[SpanBatch], Vector[MaterialRequest], MutList[MeshDraw, Static]) \ IO =
+    pub def carriedResultOf(c: CarriedGrouping): (List[Group], List[SpanBatch], Vector[MaterialRequest], MutList[MeshDraw, Static]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         (Ref.get(c#litGroups) |> Option.getWithDefault(Nil), Ref.get(c#shadowGroups) |> Option.getWithDefault(Nil),
          MutList.toArray(Static, c#tables#requests) |> Array.toVector, c#tables#members)
+    }
 
-    def placeWorkOf(g: Grouping, items: List[Scene3d.Instance3d]): PlaceWork \ IO =
+    def placeWorkOf(g: Grouping, items: List[Scene3d.Instance3d]): PlaceWork \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = List.length(items);
         let placed = Array.empty(Static, n);
         copyInstances(items, placed, 0);
         newWork(g, placed)
+    }
 
-    def newWork(g: Grouping, placed: Array[Scene3d.Instance3d, Static]): PlaceWork \ IO =
+    def newWork(g: Grouping, placed: Array[Scene3d.Instance3d, Static]): PlaceWork \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = Array.length(placed);
         { g = g, split = freshSplit(), placed = placed, draws = Array.empty(Static, n), placements = Array.empty(Static, n),
           levels = Array.repeat(Static, n, 0), subs = Array.repeat(Static, n, 0), next = Array#{0} @ Static }
+    }
 
     // List.toArray の zipWithIndex は描画のたびに全インスタンス分のペアとリストを作る。
-    def copyInstances(items: List[Scene3d.Instance3d], dst: Array[Scene3d.Instance3d, Static], i: Int32): Unit \ IO = match items {
+    def copyInstances(items: List[Scene3d.Instance3d], dst: Array[Scene3d.Instance3d, Static], i: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        match items {
         case Nil => ()
         case item :: rest =>
             Array.put(item, i, dst);
             copyInstances(rest, dst, i + 1)
     }
+    }
 
     /// w の物を count 個まで分け進める。全部を分け終えたら真。
-    def placeSome(w: PlaceWork, count: Int32): Bool \ IO =
+    def placeSome(w: PlaceWork, count: Int32): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let i = Array.get(0, w#next);
         let n = Array.length(w#placed);
         let end = if (count >= n - i) n else i + count;
         placeFrom(w#g, w#split, w#placed, w#draws, w#placements, w#levels, w#subs, i, end);
         Array.put(end, 0, w#next);
         end >= n
+    }
 
     def spansOfWork(w: PlaceWork): List[Group] \ IO = spansOf(w#g#planner, w#g#tables, w#split, w#draws, w#placements, w#levels, w#subs)
 
@@ -392,10 +411,11 @@ mod Render3d.ScenePlan {
 
     /// 置いた物を候補に分ける（Preload の形。場面の矩形も影も持たない）。outside = 間引く物か・variant = 組むプログラムの変種。
     pub def groupInstances(planner: Planner, variant: ShaderVariant, outside: Scene3d.Instance3d -> Bool, wants: Scene3d.MaterialFields -> Bool, coverage: Bool,
-                           instances: List[Scene3d.Instance3d]): (List[Group], Vector[MaterialRequest]) \ IO =
+                           instances: List[Scene3d.Instance3d]): (List[Group], Vector[MaterialRequest]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let tables = freshTables();
         let groups = groupWith(grouping(planner, tables, outside, wants, coverage, variant, false), instances);
         (groups, MutList.toArray(Static, tables#requests) |> Array.toVector)
+    }
 
     pub def grouping(planner: Planner, tables: Tables, outside: Scene3d.Instance3d -> Bool, wants: Scene3d.MaterialFields -> Bool, coverage: Bool,
                  variant: ShaderVariant, reflectionsOff: Bool): Grouping \ IO =
@@ -465,14 +485,17 @@ mod Render3d.ScenePlan {
     type alias LayoutCache = { previous = Ref[Option[SavedLayout], Static], current = Ref[Option[SavedLayout], Static] }
     type alias FrameBatches = { draws = Array[MeshDraw, Static], placements = Array[Placement, Static], layout = SpanLayout }
 
-    def freshLayoutCache(): LayoutCache \ IO = { previous = Ref.fresh(Static, None), current = Ref.fresh(Static, None) }
+    def freshLayoutCache(): LayoutCache \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        { previous = Ref.fresh(Static, None), current = Ref.fresh(Static, None) }
+    }
 
-    def rotateLayout(cache: LayoutCache): Unit \ IO =
+    def rotateLayout(cache: LayoutCache): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.put(Ref.get(cache#current), cache#previous);
         Ref.put(None, cache#current)
+    }
 
     /// 色と影専用。奥行き・先読みは材質を選ぶ条件が別なので groupWith を使う。
-    def frameBatches(g: Grouping, items: List[Scene3d.Instance3d], shadow: Bool): FrameBatches \ IO =
+    def frameBatches(g: Grouping, items: List[Scene3d.Instance3d], shadow: Bool): FrameBatches \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = List.length(items);
         let cache = if (shadow) g#planner#shadowLayout else g#planner#colorLayout;
         let eligible = n >= 16 and n <= 16384 and g#planner#drawMode == DrawMode.Instanced;
@@ -510,6 +533,7 @@ mod Render3d.ScenePlan {
             }
         } else ();
         batches
+    }
 
     def isPlain(f: Scene3d.InstanceFields): Bool = Option.isEmpty(f#pose) and Option.isEmpty(f#lightmap)
 
@@ -535,7 +559,7 @@ mod Render3d.ScenePlan {
 
     // WhyNot: 影は isShadowCasting で選び直した後なので、材質が変わっただけなら分け直さない。
     @DontInline
-    def refreshOne(g: Grouping, old: SavedLayout, item: Scene3d.Instance3d, draws: Array[MeshDraw, Static], shadow: Bool, i: Int32): Bool \ IO =
+    def refreshOne(g: Grouping, old: SavedLayout, item: Scene3d.Instance3d, draws: Array[MeshDraw, Static], shadow: Bool, i: Int32): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = Array.get(i, old#keys);
         let f = Scene3d.instanceFieldsOf(item);
         if (key#fields.refersTo(unchecked_cast(f as Object))) {
@@ -547,18 +571,21 @@ mod Render3d.ScenePlan {
             Array.put({ fields = f, pose = None, poseRow = 0, culled = not shadow and (g#outside)(item) }, i, draws);
             true
         } else false
+    }
 
     // WhyNot: 一致を確かめながら問い合わせない。途中で外れた時に、今回の表に余分な問い合わせが残る。
-    def bindFrom(g: Grouping, layout: SpanLayout, draws: Array[MeshDraw, Static], placements: Array[Placement, Static], i: Int32, n: Int32): Unit \ IO =
+    def bindFrom(g: Grouping, layout: SpanLayout, draws: Array[MeshDraw, Static], placements: Array[Placement, Static], i: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= n) ()
         else {
             if (Array.get(Array.get(i, layout#groupOf), layout#heads) == i) Array.put(placementOf(g, Array.get(i, draws)), i, placements) else ();
             bindFrom(g, layout, draws, placements, i + 1, n)
         }
+    }
 
-    def freshSplit(): Split \ IO =
+    def freshSplit(): Split \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { buckets = (new HashMap(): HashMap[String, Object]), firstTexture = MutList.empty(Static), subCount = MutList.empty(Static),
           extraSubs = Ref.fresh(Static, (Map.empty(): Map[(Int32, Int32), Int32])), plainSeen = new IdentityHashMap(), heads = MutList.empty(Static) }
+    }
 
     /// (形, 鍵) の候補の番号を振る控え。buckets = 形の鍵の字 → (batch の鍵の番号 → その鍵の候補の番号の列)・firstTexture = 候補ごとの最初の絵の並びの番号・
     /// subCount = 候補ごとの絵の並びの数・extraSubs = (候補, 2 つ目からの絵の並び) → その中の番号・
@@ -582,7 +609,7 @@ mod Render3d.ScenePlan {
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る placeFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
     def placeOne(g: Grouping, split: Split, placed: Array[Scene3d.Instance3d, Static], draws: Array[MeshDraw, Static], placements: Array[Placement, Static],
-                 levels: Array[Int32, Static], subs: Array[Int32, Static], i: Int32): Unit \ IO =
+                 levels: Array[Int32, Static], subs: Array[Int32, Static], i: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let item = Array.get(i, placed);
         let fields = Scene3d.instanceFieldsOf(item);
         if (not isPlain(fields)) placeFresh(g, split, placed, draws, placements, levels, subs, i)
@@ -602,6 +629,7 @@ mod Render3d.ScenePlan {
             }
         };
         ()
+    }
 
     // 材質の値（参照・無ければ控えそのものを鍵にする）ごとの、形の値（参照）→ 初めて分けた物の番号の表。
     // WhyNot: ここで中身の同じ材質（internOf）でも引かない — 置いた物ごとに通る道で、参照で当たる時も分岐と引数が増え、ブラウザ版の 1 万個の箱で計画の時間に出た。
@@ -625,7 +653,7 @@ mod Render3d.ScenePlan {
     // 姿勢・lightmap の無い物で、同じ材質の値と同じ形の値の組を前に分けた物があれば、その分け方と候補の番号をそのまま使う（placeOne）。初めての組はここで決める。
     // WhyNot: 2 つ目からの同じ形で batchKeyOf・表の引き・形の鍵の字の引きをやり直さない — どれも形と材質だけで決まり、1 万個の物では 1 コマの数 ms になる。
     def placeFresh(g: Grouping, split: Split, placed: Array[Scene3d.Instance3d, Static], draws: Array[MeshDraw, Static], placements: Array[Placement, Static],
-                   levels: Array[Int32, Static], subs: Array[Int32, Static], i: Int32): Unit \ IO =
+                   levels: Array[Int32, Static], subs: Array[Int32, Static], i: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let item = Array.get(i, placed);
         Scene3d.Backend.lightmapWarning(item) |> Option.forEach(line ->
             warnOnce(g#planner, "lightmap:" + line + Mesh3d.contentHash(Scene3d.instanceFieldsOf(item)#mesh), line));
@@ -638,6 +666,7 @@ mod Render3d.ScenePlan {
         Array.put(level, i, levels);
         Array.put(subOf(split, level, p#texture), i, subs);
         ()
+    }
 
     def warnNoUv(planner: Planner, d: MeshDraw, p: Placement): Unit \ IO =
         p#surface |> Option.forEach(mk ->
@@ -656,7 +685,7 @@ mod Render3d.ScenePlan {
         }
 
     /// 材質 m の値と d の頂点の形の分け方（控えに無ければ決めて控える）。
-    def cachedPlacement(g: Grouping, d: MeshDraw, m: Scene3d.Material3d): Placement \ IO =
+    def cachedPlacement(g: Grouping, d: MeshDraw, m: Scene3d.Material3d): Placement \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let bits = shapeBitsOf(d);
         let found = Render3d.ScenePlan.MaterialIntern.lookupShared(g#planner#interned, g#cache, m);
         let byShape: Ref[Map[Int32, Placement], Static] = if (not Objects.isNull(found)) unchecked_cast(found as Ref[Map[Int32, Placement], Static]) else {
@@ -671,6 +700,7 @@ mod Render3d.ScenePlan {
                 Ref.put(Map.insert(bits, made, Ref.get(byShape)), byShape);
                 made
         }
+    }
 
     def plainPlacement(g: Grouping, d: MeshDraw): Placement \ IO =
         { surface = None, handle = -1, key = keySlotOf(g#tables, batchKeyOf(g#planner#drawMode, d, None)), texture = textureSlotOf(g#tables, Nil), needsUv = false }
@@ -693,7 +723,7 @@ mod Render3d.ScenePlan {
         Render3d.ScenePlan.MaterialIntern.internOf(planner#interned, asked)
 
     /// 材質 m を版 kind で聞いた番号（版と木の鍵が同じ材質を前に聞いていれば、その番号。木の中身は比べない — 候補の頭で verifiedHandle が比べる）。
-    pub def requestOf(tables: Tables, m: Scene3d.MaterialFields, kind: ProgramKind): Int32 \ IO =
+    pub def requestOf(tables: Tables, m: Scene3d.MaterialFields, kind: ProgramKind): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let id = (kindCodeOf(kind), force m#shaderHash);
         match Map.get(id, Ref.get(tables#requestIds)) {
             case Some(handle) => handle
@@ -702,22 +732,25 @@ mod Render3d.ScenePlan {
                 Ref.put(Map.insert(id, handle, Ref.get(tables#requestIds)), tables#requestIds);
                 handle
         }
+    }
 
     /// handle 番の材質と m が同じ GLSL を生むならその番号・違えば（木の鍵の衝突）新しい番号で聞く。
     // WhyNot: 物ごとに比べない — 材質の値を毎コマ作り直すゲームでは参照で比べられず、物の数だけ木を辿る。候補の中の物は頭の材質で描くので、頭で 1 回比べれば足りる。
     // WhyNot: ぶつかった 2 つを同じ控えの中で両方保たない — backend の控えの鍵は木の鍵なので、ぶつかった 2 つは毎コマ組み直しになるが、64 ビットの衝突でだけ起き、絵は正しい。
     // WhyNot: 確かめた組の控えを 1 つのコマの中だけにしない — 材質の値を作り置くゲームでも、毎コマ候補の数だけ木を辿ることになる。
-    pub def verifiedHandle(planner: Planner, tables: Tables, handle: Int32, m: Scene3d.MaterialFields, kind: ProgramKind): Int32 \ IO =
+    pub def verifiedHandle(planner: Planner, tables: Tables, handle: Int32, m: Scene3d.MaterialFields, kind: ProgramKind): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let asked = fst(MutList.get(handle, tables#requests));
         let (askedObj, headObj) = (unchecked_cast(asked as Object), unchecked_cast(m as Object));
         if (wasVerified(planner#verified, headObj, askedObj)) handle
         else if (isSameProgram(asked, m)) { noteVerified(planner#verified, headObj, askedObj); handle }
         else pushRequest(tables, m, kind)
+    }
 
-    def pushRequest(tables: Tables, m: Scene3d.MaterialFields, kind: ProgramKind): Int32 \ IO =
+    def pushRequest(tables: Tables, m: Scene3d.MaterialFields, kind: ProgramKind): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let handle = MutList.size(tables#requests);
         MutList.push((m, kind), tables#requests);
         handle
+    }
 
     /// a と b が同じ GLSL を生むか（参照が同じ木なら木を辿らない・ShaderGen.eqMaterial）。
     def isSameProgram(a: Scene3d.MaterialFields, b: Scene3d.MaterialFields): Bool =
@@ -730,7 +763,7 @@ mod Render3d.ScenePlan {
     def textureSlotOf(tables: Tables, names: List[String]): Int32 \ IO = slotIn(tables#textures, names)
 
     /// 表 table の中の k の番号（無ければ次の番号を振る）。
-    def slotIn(table: Ref[Map[k, Int32], Static], k: k): Int32 \ IO with Order[k] =
+    def slotIn(table: Ref[Map[k, Int32], Static], k: k): Int32 \ IO with Order[k] = unsafe { Read[Global], Write[Global] } as IO {
         match Map.get(k, Ref.get(table)) {
             case Some(slot) => slot
             case None       =>
@@ -738,10 +771,11 @@ mod Render3d.ScenePlan {
                 Ref.put(Map.insert(k, slot, Ref.get(table)), table);
                 slot
         }
+    }
 
     /// d の (形, batch の鍵) の候補の番号（鍵が無ければ新しい番号）。形の鍵と batch の鍵が同じでも、頭の物と頂点か材質の木が違えば別の候補にする
     /// （候補の物は頭の物の形と材質のプログラムで描く。鍵は 64 bit のハッシュを含み、違う中身が同じ鍵になりうる）。
-    def levelOf(planner: Planner, split: Split, d: MeshDraw, p: Placement): Int32 \ IO =
+    def levelOf(planner: Planner, split: Split, d: MeshDraw, p: Placement): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (p#key < 0) newLevel(split, d, p)
         else {
             let byKey = bucketOf(split#buckets, Mesh3d.contentHash(d#fields#mesh));
@@ -754,13 +788,15 @@ mod Render3d.ScenePlan {
                     level
             }
         }
+    }
 
-    def newLevel(split: Split, d: MeshDraw, p: Placement): Int32 \ IO =
+    def newLevel(split: Split, d: MeshDraw, p: Placement): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let level = MutList.size(split#firstTexture);
         MutList.push(p#texture, split#firstTexture);
         MutList.push(1, split#subCount);
         MutList.push((d#fields#mesh, p#surface), split#heads);
         level
+    }
 
     /// 候補の頭 head と d が同じ頂点の形で、同じプログラムの材質か（材質の比べは verifiedHandle と同じ控えを引く）。
     def isSameHead(planner: Planner, head: (Mesh3d.Mesh3d, Option[MaterialRequest]), d: MeshDraw, p: Placement): Bool \ IO =
@@ -781,16 +817,17 @@ mod Render3d.ScenePlan {
         else if (isSameProgram(head, asked)) { noteVerified(planner#verified, headObj, askedObj); true }
         else false
 
-    def bucketOf(buckets: HashMap[String, Object], name: String): Ref[Map[Int32, List[Int32]], Static] \ IO =
+    def bucketOf(buckets: HashMap[String, Object], name: String): Ref[Map[Int32, List[Int32]], Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let found = buckets.get(name);
         if (Objects.isNull(found)) {
             let made: Ref[Map[Int32, List[Int32]], Static] = Ref.fresh(Static, Map.empty());
             discard buckets.put(name, unchecked_cast(made as Object));
             made
         } else unchecked_cast(found as Ref[Map[Int32, List[Int32]], Static])
+    }
 
     /// 候補 level の中の、材質の絵の並び texture の番号（初めて来た並びは次の番号）。
-    def subOf(split: Split, level: Int32, texture: Int32): Int32 \ IO =
+    def subOf(split: Split, level: Int32, texture: Int32): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (MutList.get(level, split#firstTexture) == texture) 0
         else match Map.get((level, texture), Ref.get(split#extraSubs)) {
             case Some(sub) => sub
@@ -800,6 +837,7 @@ mod Render3d.ScenePlan {
                 Ref.put(Map.insert((level, texture), sub, Ref.get(split#extraSubs)), split#extraSubs);
                 sub
         }
+    }
 
     /// 物ごとの候補の番号から、候補ごとの頭の物と描く物の範囲を作る（描く物は members の後ろへ候補の順に足す・候補の中は来た順）。
     def spansOf(planner: Planner, tables: Tables, split: Split, draws: Array[MeshDraw, Static], placements: Array[Placement, Static],
@@ -809,26 +847,27 @@ mod Render3d.ScenePlan {
     /// 物ごとの候補の番号と候補ごとの頭の物（どちらも間引く物によらない）。groupOf = 物の候補の番号・heads = 候補の頭の物の番号（候補の中で一番前の物）。
     type alias SpanLayout = { groupOf = Array[Int32, Static], heads = Array[Int32, Static] }
 
-    def layoutOf(split: Split, levels: Array[Int32, Static], subs: Array[Int32, Static]): SpanLayout \ IO =
+    def layoutOf(split: Split, levels: Array[Int32, Static], subs: Array[Int32, Static]): SpanLayout \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let levelCount = MutList.size(split#subCount);
         let offsets = Array.repeat(Static, levelCount + 1, 0);
-        prefixFrom(offsets, l -> MutList.get(l, split#subCount), 0, levelCount);
+        prefixFrom(offsets, l -> unsafe { Read[Global], Write[Global] } as IO { MutList.get(l, split#subCount) }, 0, levelCount);
         let n = Array.length(levels);
         let layout = { groupOf = Array.repeat(Static, n, 0), heads = Array.repeat(Static, Array.get(levelCount, offsets), -1) };
         layoutFrom(layout, levels, subs, offsets, 0, n);
         layout
+    }
 
     /// layout の候補を、candidates（番号の小さい順・None は全部の物）の中の間引かない物で範囲にする。
     /// 間引くかは culled（None は draws の culled）で決め、頭の物の culled もそれに合わせる。頭が candidates の外の時は、culled のその番号を真にして渡す
     /// （点光源の届く球の外の物が頭の候補は、頭の culled が真で数 0 の範囲になる）。
     def emitSpans(planner: Planner, tables: Tables, draws: Array[MeshDraw, Static], placements: Array[Placement, Static], layout: SpanLayout,
-                  culled: Option[Array[Bool, Static]], candidates: Option[Array[Int32, Static]]): List[Group] \ IO =
+                  culled: Option[Array[Bool, Static]], candidates: Option[Array[Int32, Static]]): List[Group] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let groupCount = Array.length(layout#heads);
         let span = { draws = draws, culled = culled, groupOf = layout#groupOf, candidates = candidates, counts = Array.repeat(Static, groupCount, 0) };
         let n = candidateCountOf(candidates, Array.length(draws));
         countFrom(span, 0, n);
         let starts = Array.repeat(Static, groupCount + 1, 0);
-        prefixFrom(starts, k -> Array.get(k, span#counts), 0, groupCount);
+        prefixFrom(starts, k -> unsafe { Read[Global], Write[Global] } as IO { Array.get(k, span#counts) }, 0, groupCount);
         let base = MutList.size(tables#members);
         let ordered: Array[MeshDraw, Static] = Array.empty(Static, Array.get(groupCount, starts));
         let filled = Array.repeat(Static, groupCount + 1, 0);
@@ -841,6 +880,7 @@ mod Render3d.ScenePlan {
             { batch = { head = drawWithCulled(isCulledAt(span, head), Array.get(head, draws)), start = base + Array.get(k, starts), count = Array.get(k, span#counts) }, surface = p#surface,
               handle = p#surface |> Option.map(mk -> verifiedHandle(planner, tables, p#handle, fst(mk), snd(mk))) |> Option.getWithDefault(-1) }
         })
+    }
 
     /// emitSpans の物ごとの控え。culled = 間引く物（None は draws の culled）・groupOf = 物の候補の番号・candidates = 見る物の番号（None は全部）・counts = 候補の描く物の数。
     type alias SpanWork = { draws = Array[MeshDraw, Static], culled = Option[Array[Bool, Static]], groupOf = Array[Int32, Static], candidates = Option[Array[Int32, Static]], counts = Array[Int32, Static] }
@@ -852,33 +892,39 @@ mod Render3d.ScenePlan {
     }
 
     /// candidates の j 番目の物の番号（None は j）。
-    def candidateAt(candidates: Option[Array[Int32, Static]], j: Int32): Int32 \ IO = match candidates {
+    def candidateAt(candidates: Option[Array[Int32, Static]], j: Int32): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        match candidates {
         case Some(c) => Array.get(j, c)
         case None    => j
     }
+    }
 
-    def isCulledAt(span: SpanWork, i: Int32): Bool \ IO = match span#culled {
+    def isCulledAt(span: SpanWork, i: Int32): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        match span#culled {
         case Some(c) => Array.get(i, c)
         case None    => Array.get(i, span#draws)#culled
+    }
     }
 
     /// d の culled を c にした物（同じなら d のまま）。
     def drawWithCulled(c: Bool, d: MeshDraw): MeshDraw = if (d#culled == c) d else { culled = c | d }
 
     /// out[k + 1] = out[k] + sizeOf(k)（k = from..n − 1）。
-    def prefixFrom(out: Array[Int32, Static], sizeOf: Int32 -> Int32 \ IO, k: Int32, n: Int32): Unit \ IO =
+    def prefixFrom(out: Array[Int32, Static], sizeOf: Int32 -> Int32 \ IO, k: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (k >= n) ()
         else {
             Array.put(Array.get(k, out) + sizeOf(k), k + 1, out);
             prefixFrom(out, sizeOf, k + 1, n)
         }
+    }
 
-    def pushFrom(xs: Array[MeshDraw, Static], out: MutList[MeshDraw, Static], i: Int32, n: Int32): Unit \ IO =
+    def pushFrom(xs: Array[MeshDraw, Static], out: MutList[MeshDraw, Static], i: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= n) ()
         else {
             MutList.push(Array.get(i, xs), out);
             pushFrom(xs, out, i + 1, n)
         }
+    }
 
     def layoutFrom(layout: SpanLayout, levels: Array[Int32, Static], subs: Array[Int32, Static], offsets: Array[Int32, Static], i: Int32, n: Int32): Unit \ IO =
         if (i >= n) ()
@@ -888,11 +934,12 @@ mod Render3d.ScenePlan {
         }
 
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る layoutFrom のループが JIT から外れる（docs/performance.md の 13 節）。
-    def layoutOne(layout: SpanLayout, levels: Array[Int32, Static], subs: Array[Int32, Static], offsets: Array[Int32, Static], i: Int32): Unit \ IO =
+    def layoutOne(layout: SpanLayout, levels: Array[Int32, Static], subs: Array[Int32, Static], offsets: Array[Int32, Static], i: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let group = Array.get(Array.get(i, levels), offsets) + Array.get(i, subs);
         Array.put(group, i, layout#groupOf);
         if (Array.get(group, layout#heads) < 0) Array.put(i, group, layout#heads) else ();
         ()
+    }
 
     def countFrom(span: SpanWork, j: Int32, n: Int32): Unit \ IO =
         if (j >= n) ()
@@ -902,7 +949,7 @@ mod Render3d.ScenePlan {
         }
 
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る countFrom のループが JIT から外れる（docs/performance.md の 13 節）。
-    def countOne(span: SpanWork, j: Int32): Unit \ IO =
+    def countOne(span: SpanWork, j: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let i = candidateAt(span#candidates, j);
         if (isCulledAt(span, i)) ()
         else {
@@ -910,6 +957,7 @@ mod Render3d.ScenePlan {
             Array.put(Array.get(group, span#counts) + 1, group, span#counts)
         };
         ()
+    }
 
     def orderFrom(span: SpanWork, ordered: Array[MeshDraw, Static], filled: Array[Int32, Static], j: Int32, n: Int32): Unit \ IO =
         if (j >= n) ()
@@ -919,7 +967,7 @@ mod Render3d.ScenePlan {
         }
 
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る orderFrom のループが JIT から外れる（docs/performance.md の 13 節）。
-    def orderOne(span: SpanWork, ordered: Array[MeshDraw, Static], filled: Array[Int32, Static], j: Int32): Unit \ IO =
+    def orderOne(span: SpanWork, ordered: Array[MeshDraw, Static], filled: Array[Int32, Static], j: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let i = candidateAt(span#candidates, j);
         if (isCulledAt(span, i)) ()
         else {
@@ -929,6 +977,7 @@ mod Render3d.ScenePlan {
             Array.put(Array.get(group, filled) + 1, group, filled)
         };
         ()
+    }
 
     // ── 影 ──
 
@@ -1044,7 +1093,9 @@ mod Render3d.ScenePlan {
 
     /// 使った向きを全部忘れる（窓なしの描き出しが、場面の区切りごとに呼ぶ）。
     // WhyNot: 描き出しの場面で向きを持ち越さない — 場面を続けて描くと 2 枚目以降が前の場面の向きで描かれ、1 枚ずつ描いた時と画が割れる。
-    pub def forgetSunDirections(planner: Planner): Unit \ IO = Ref.put(Nil, planner#sunHeldRef)
+    pub def forgetSunDirections(planner: Planner): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.put(Nil, planner#sunHeldRef)
+    }
 
     def isSameDirection(a: Vec3.Vec3, b: Vec3.Vec3): Bool = a#x == b#x and a#y == b#y and a#z == b#z
 
@@ -1054,11 +1105,12 @@ mod Render3d.ScenePlan {
             |> Option.map(found -> heldSunSetupWith(planner, scene, setup, fst(found), snd(found)))
             |> Option.getWithDefault(setup)
 
-    def heldSunSetupWith(planner: Planner, scene: Scene3d.Scene3dCmd, setup: Scene3d.SunShadowSetup, d: Vec3.Vec3, s: Scene3d.DirectionalShadow): Scene3d.SunShadowSetup \ IO =
+    def heldSunSetupWith(planner: Planner, scene: Scene3d.Scene3dCmd, setup: Scene3d.SunShadowSetup, d: Vec3.Vec3, s: Scene3d.DirectionalShadow): Scene3d.SunShadowSetup \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (dir, next) = heldSunDirection(Ref.get(planner#sunHeldRef), d);
         Ref.put(next, planner#sunHeldRef);
         if (isSameDirection(dir, d)) setup
         else Scene3d.Internal.SunShadow.setupOf(scene, dir, s) |> Option.getWithDefault(setup)
+    }
 
     /// 影を落とすスポット。Output.Depth の場面と、置いた物の無い場面は None。
     /// mapSize が 0 以下の shadow は無い物として扱う。2 本目以降の shadow は使わない（1 回知らせる）。
@@ -1087,7 +1139,7 @@ mod Render3d.ScenePlan {
     /// 候補に分けた場面を batch に分けて描く順に並べ、描く物の姿勢の行を振って、割り当てと一緒に返す。orders = backend が聞いた材質の順に返した順の番号。
     /// 姿勢の行は場面の順に、頂点の色の骨つき → 不透明の材質 → 半透明（遠い順）→ 影の地図の骨つきの batch の順で振る（1 体ごとの値の番号も同じ並び）。
     /// 姿勢の行か 1 体ごとの値が上限を超えると後ろから落ちるので、半透明の物は目に近い物から落ちる。
-    pub def planScenes(planner: Planner, caps: PlanCaps, orders: Vector[Int32], grouped: Grouped): (List[ScenePlan[SpanBatch]], PoseRows) \ IO =
+    pub def planScenes(planner: Planner, caps: PlanCaps, orders: Vector[Int32], grouped: Grouped): (List[ScenePlan[SpanBatch]], PoseRows) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let rows = Ref.fresh(Static, noRows(caps#poseRowLimit));
         let plans = grouped#scenes |> List.map(s -> {
             let draws = sceneDrawsOf(planner, orders, s);
@@ -1096,6 +1148,7 @@ mod Render3d.ScenePlan {
             { cmd = s#cmd, frustum = s#frustum, mainPass = s#mainPass, draws = draws, shadowPlans = s#shadowPlans, multis = List.map(Render3d.MultiMeshPlan.plannedOf(orders), s#multis) }
         });
         (plans, Ref.get(rows))
+    }
 
     /// 候補を頂点の色で描く batch と材質の batch に分ける。orders = backend の答え（handle の番号で引く。0 なら頂点の色で描く）。
     pub def splitGroups(groups: List[Group], orders: Vector[Int32]): (List[SpanBatch], List[MaterialBatch[SpanBatch]]) =
@@ -1124,12 +1177,13 @@ mod Render3d.ScenePlan {
     def spanPoseRows(rows: Ref[PoseRows, Static], members: MutList[MeshDraw, Static], b: SpanBatch): Unit \ IO =
         if (not isSkinned(b#head)) () else poseRowsFrom(rows, members, b#start, b#start + b#count)
 
-    def poseRowsFrom(rows: Ref[PoseRows, Static], members: MutList[MeshDraw, Static], i: Int32, end: Int32): Unit \ IO =
+    def poseRowsFrom(rows: Ref[PoseRows, Static], members: MutList[MeshDraw, Static], i: Int32, end: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= end) ()
         else {
             MutList.put(withPoseRow(rows, MutList.get(i, members)), i, members);
             poseRowsFrom(rows, members, i + 1, end)
         }
+    }
 
     /// 候補を batch に分けて描く順に並べる。
     // WhyNot: 不透明の物を来た順のまま描かない — 深度で前後が決まるので順は同じ深さの面の勝ち方しか変えず、batch にするとプログラムの切り替えも draw も減る。

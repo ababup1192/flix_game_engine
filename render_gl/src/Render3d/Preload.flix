@@ -35,7 +35,7 @@ mod Render3d.Preload {
     //   途中で止めて続きから組む形を持たない。分けるには物を区切って分け直す段と、それを進み具合に数える欄が GL と WebGPU の両方に要る。
     //   key が替わるのは起動と束が届いた時だけで、その 1 コマは暗転の内（docs/scene3d.md の手本）に払う。
     pub def upload(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
-                   cmd: Scene3d.PreloadCmd): Unit \ IO =
+                   cmd: Scene3d.PreloadCmd): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { preloadRef = preloadRef, planner = planner, counts = counts | _ } = state;
         let held = Ref.get(preloadRef);
         if (held#builtKey == Some(cmd#key)) ()
@@ -44,9 +44,10 @@ mod Render3d.Preload {
             let uploaded = timed(counts, Phase.Preload, () -> uploadCmd(gl, state, gen, textureOf, cmd));
             Ref.put({ rebuilds = rebuilds | uploaded }, preloadRef)
         }
+    }
 
     /// 宣言の集まりを場面ごとに GL の持ち越しの行で先に作り、進み具合を返す。
-    def prepareGroups(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO): Scene3d.PreloadProgress \ IO =
+    def prepareGroups(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO): Scene3d.PreloadProgress \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { preloadRef = preloadRef | _ } = state;
         let held = Ref.get(preloadRef);
         if (Vector.isEmpty(held#pairs)) Scene3d.noPreload()
@@ -63,6 +64,7 @@ mod Render3d.Preload {
             Ref.put({ settled = settled, meshes = Set.union(held#meshes, meshes), kept = kept | held }, preloadRef);
             progress
         }
+    }
 
     /// 宣言 cmd の集まり × 場面の組（groups と scenes をここで 1 回読む）。同じ名前の集まりが 2 つ以上あれば planner で 1 回知らせる。
     pub def groupPairsOf(planner: Render3d.ScenePlan.Planner, cmd: Scene3d.PreloadCmd): Vector[(Scene3d.StaticGroup, Scene3d.Scene3dCmd)] \ IO =
@@ -81,7 +83,7 @@ mod Render3d.Preload {
     // WhyNot: kept の lastUsed を触らずに間引かない — 置き場の上限を超える構成では「今のコマに使った物は捨てない」が唯一の守りで、古くなると捨てて作り直しが続く。
     pub def stepGroups(pairs: Vector[(Scene3d.StaticGroup, Scene3d.Scene3dCmd)], settled: Set[Int32], kept: Vector[Array[Int64, Static]], gen: Int64,
                        prepare: (Scene3d.StaticGroup, Scene3d.Scene3dCmd) -> Option[Vector[Array[Int64, Static]]] \ IO):
-                       (Scene3d.PreloadProgress, Set[Int32], Set[String], Vector[Array[Int64, Static]]) \ IO =
+                       (Scene3d.PreloadProgress, Set[Int32], Set[String], Vector[Array[Int64, Static]]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Vector.forEach(cell -> Array.put(gen, 0, cell), kept);
         let refresh = Int64.remainder(gen, refreshEvery()) == 0i64;
         let pending = pairs |> Vector.mapWithIndex((i, pair) -> (i, pair)) |> Vector.filter(ip -> refresh or not Set.memberOf(fst(ip), settled));
@@ -94,6 +96,7 @@ mod Render3d.Preload {
         let nextSettled = if (refresh) done |> Vector.toList |> List.toSet else Set.union(settled, List.toSet(fresh));
         let nextKept = if (refresh) cells else Vector.append(kept, cells);
         ({ done = doneCount, total = Vector.length(pairs) }, nextSettled, List.toSet(meshes), nextKept)
+    }
 
     /// 作り終えた組を prepare し直す間隔（コマ）。持ち越しを手放す idleFrames（128）より短く、捨てられる前に守れる。
     def refreshEvery(): Int64 = 64i64

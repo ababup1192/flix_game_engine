@@ -81,7 +81,7 @@ pub mod Scene3dCheck {
 
     def cellIndexOf(x: Float64): Int32 = Float64.floor(x / triangleCell()) |> Float64.tryToInt32 |> Option.getWithDefault(0)
 
-    def addTriangle(rc: Region[r], cells: MutMap[(Int32, Int32), MutList[Triangle, r], r], t: Triangle): Unit \ r =
+    def addTriangle(rc: Region[r], cells: MutMap[(Int32, Int32), MutList[Triangle, r], r], t: Triangle): Unit \ Read[r] + Write[r] =
         foreach (ix <- List.range(cellIndexOf(t#bounds#min#x), cellIndexOf(t#bounds#max#x) + 1); iz <- List.range(cellIndexOf(t#bounds#min#z), cellIndexOf(t#bounds#max#z) + 1)) {
             let list = MutMap.getOrElsePut((ix, iz), MutList.empty(rc), cells);
             MutList.push(t, list)
@@ -90,7 +90,7 @@ pub mod Scene3dCheck {
     /// 箱 a に見た目が掛かるか: 中を通る三角形か、箱の面の上で外を向く三角形が 1 枚でもある。
     // WhyNot: 三角形の AABB が掛かるだけで見えるとしない — 床の大きな三角形は、床に置いた見えない箱の底の面に必ず触れる。
     // WhyNot: 面の上の三角形が面に収まるかで見ない — 20 m の壁の 1 枚の四角を戸で切った壁の箱に当てると、どの箱の面にも収まらない。
-    def isCovered(cells: MutMap[(Int32, Int32), MutList[Triangle, r], r], a: Aabb): Bool \ r =
+    def isCovered(cells: MutMap[(Int32, Int32), MutList[Triangle, r], r], a: Aabb): Bool \ Read[r] + Write[r] =
         let outer = grown(a, touchGap());
         let inner = grown(a, 0.0 - touchGap());
         let hits = (t: Triangle) -> overlaps(t#bounds, outer) and (crossesInside(t, inner) or isOnOutwardFace(t, a));
@@ -241,7 +241,7 @@ pub mod Scene3dCheck {
     }
 
     def floodFrom(g: Grid, bb: BodyBoxes, body: CharacterBody3d.Settings,
-                  seen: MutSet[(Int32, Int32), r], queue: MutDeque[((Int32, Int32), (Int32, Int32)), r]): Option[Problem] \ r =
+                  seen: MutSet[(Int32, Int32), r], queue: MutDeque[((Int32, Int32), (Int32, Int32)), r]): Option[Problem] \ Read[r] + Write[r] =
         match MutDeque.popFront(queue) {
             case None => None
             case Some((c, prev)) if isOutside(g, c) => Some(escapeAt(centerOf(g, prev)))

@@ -79,8 +79,9 @@ pub mod Render3d.ShaderLibrary {
     pub type alias ShaderSources = { provider = ShaderSourceProvider, record = CollectionKeys -> Unit \ IO, missed = Ref[Set[String], Static] }
 
     /// 記録しない ShaderSources。
-    pub def withoutRecording(provider: ShaderSourceProvider): ShaderSources \ IO =
+    pub def withoutRecording(provider: ShaderSourceProvider): ShaderSources \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { provider = provider, record = _ -> (), missed = Ref.fresh(Static, Set.empty()) }
+    }
 
     /// 既定の一式（requiredKeysOf の「いつも」）の GLSL の字。無いのは同じ engine の版の表の約束が破れた所なので止める。
     pub def glslOrBug(s: ShaderSources, key: ShaderSourceKey): String = match s#provider#glsl(key) {
@@ -101,7 +102,8 @@ pub mod Render3d.ShaderLibrary {
     /// optionalGlsl の WGSL の版。
     pub def optionalWgsl(s: ShaderSources, key: ShaderSourceKey): Option[String] \ IO = s#provider#wgsl(key) |> noteIfMissing(s, key)
 
-    def noteIfMissing(s: ShaderSources, key: ShaderSourceKey, found: Option[String]): Option[String] \ IO = match found {
+    def noteIfMissing(s: ShaderSources, key: ShaderSourceKey, found: Option[String]): Option[String] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        match found {
         case Some(text) => Some(text)
         case None       =>
             let name = Render3d.ShaderSourceKey.toKeyString(key);
@@ -111,6 +113,7 @@ pub mod Render3d.ShaderLibrary {
                 Log.fellBackThen("shader", name, fallbackOf(key),
                                  "web/shader-variants.json に無い。PC で fge run してその場面を一度通してから書き出し直す", None)
             }
+    }
     }
 
     /// 鍵 key の字が無い時に代わりに描く物の名前（知らせの字）。
@@ -380,13 +383,14 @@ pub mod Render3d.ShaderLibrary {
     /// 記録のファイルがあるのに読めない（壊れた・この engine より新しい版）時は記録しない。
     // WhyNot: 読めない時に空から書き始めない — 競合の印の入った記録や新しい版の記録を、そのセッションで見た鍵だけのファイルに置き換えて消す。
     // WhyNot: 書く時に控えだけを書かない — 同じプロセスの GL と WebGPU の描き手（と別のプロセス）がそれぞれ控えを持ち、片方の書き足しを消す。
-    pub def recordingTo(path: String, provider: ShaderSourceProvider): ShaderSources \ IO = match loadCollection(path) {
+    pub def recordingTo(path: String, provider: ShaderSourceProvider): ShaderSources \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        match loadCollection(path) {
         case Err(e) =>
             let quiet = withoutRecording(provider);
             Log.fellBackThen("shader", path, "記録しない", e, quiet)
         case Ok(start) =>
             let held = Ref.fresh(Static, start);
-            { provider = provider, missed = Ref.fresh(Static, Set.empty()), record = keys ->
+            { provider = provider, missed = Ref.fresh(Static, Set.empty()), record = keys -> unsafe { Read[Global], Write[Global] } as IO {
                 if (coversCollection(Ref.get(held), keys)) ()
                 else {
                     // WhyNot: 書けなかった鍵を控えに入れずにおかない — 毎コマ通る経路で、新しい鍵のたびに同じ知らせを出し直す。
@@ -395,7 +399,8 @@ pub mod Render3d.ShaderLibrary {
                         case Ok(_)  => ()
                         case Err(e) => Log.fellBack("shader", path, "書かない", e)
                     }
-                } }
+                } } }
+    }
     }
 
     /// path の記録に keys を足して書く（ファイルを読み直して合わせる。無いファイルは keys だけで作る）。読めない記録は書き換えずに Err。

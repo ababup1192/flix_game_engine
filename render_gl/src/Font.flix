@@ -83,7 +83,7 @@ mod RenderFont {
     ///
     /// 1 字も拾えなければ None を返す（＝フォントの字を全部用意する）。走査に失敗しても
     /// 用意し直しが遅いだけで、字が消えることはない。
-    pub def loadUsedGlyphs(rootDir: String): Option[Set[Int32]] \ IO =
+    pub def loadUsedGlyphs(rootDir: String): Option[Set[Int32]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         try {
             let found = Ref.fresh(Static, Set.empty());
             walkText(new File(rootDir), 0, found);
@@ -93,6 +93,7 @@ mod RenderFont {
         } catch {
             case _: Exception => None
         }
+    }
 
     /// 中身を読む相手。実行ファイルや画像を読んでも字は出てこない。
     /// 説明書（.md）は読まない — 人に読ませる文で、ゲームが画面に出す物ではない。
@@ -114,7 +115,7 @@ mod RenderFont {
     /// 深追いしすぎないための上限。ゲームの木はこれより浅い。
     def maxDepth(): Int32 = 8
 
-    def walkText(dir: File, depth: Int32, found: Ref[Set[Int32], Static]): Unit \ IO =
+    def walkText(dir: File, depth: Int32, found: Ref[Set[Int32], Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (depth > maxDepth()) ()
         else {
             let entries = dir.listFiles();
@@ -131,8 +132,9 @@ mod RenderFont {
                 else ()
             }, entries)
         }
+    }
 
-    def collectFrom(file: File, found: Ref[Set[Int32], Static]): Unit \ IO =
+    def collectFrom(file: File, found: Ref[Set[Int32], Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         try {
             let raw = Files.readString(file.toPath());
             // まるごと注釈の行は読まない。画面に出す文が「// で始まる行そのもの」に
@@ -152,6 +154,7 @@ mod RenderFont {
         } catch {
             case _: Exception => ()
         }
+    }
 
     /// アトラス辺長の候補。R8 単チャンネルなので 8192² でも 64MB。
     /// それ以上は CPU 側の直接バッファが巨大になるため候補に入れない。
@@ -407,7 +410,7 @@ mod RenderFont {
     /// bakeFontCpu の辺の選び方を名指しする版。
     pub def bakeFontCpuSized(sizing: AtlasSizing, entry: RenderAsset.FontEntry, fontBytes: Array[Int8, Static],
                             wanted: Option[Set[Int32]],
-                            onGlyph: (Int32, Int32) -> Unit \ IO): BakedFont \ IO =
+                            onGlyph: (Int32, Int32) -> Unit \ IO): BakedFont \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let f32 = RenderUtil.f32;
         let startNanos = System.nanoTime();
 
@@ -560,6 +563,7 @@ mod RenderFont {
             glyphs = glyphs
         };
         { atlas = atlas, side = bitmapSize, pixels = bitmap }
+    }
 
     /// 全 FontEntry をベイクし、(名前→FontAtlas) と更新済み TextureRegistry を返す。
     /// onProgress には「フォント名・焼き終えた字数・全字数」を渡す。

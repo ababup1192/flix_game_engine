@@ -69,7 +69,7 @@ pub mod ShaderDoc.Internal.SpecKey {
 
     /// 「a の名前 → b の名前」と「b → a」の対応を rc の中に持つ名前の比べ（2 つの木を 1 回たどる間だけ使う）。
     /// どちらの名前も初めてなら対応を足し、どちらかが既にあれば対応が合うかを見る。
-    def namePairing(rc: Region[r]): ((String, String) -> Bool \ r) \ r =
+    def namePairing(rc: Region[r]): ((String, String) -> Bool \ Read[r] + Write[r]) \ Write[r] =
         let pairs: Ref[(Map[String, String], Map[String, String]), r] = Ref.fresh(rc, (Map.empty(), Map.empty()));
         (na, nb) -> {
             let (forward, backward) = Ref.get(pairs);

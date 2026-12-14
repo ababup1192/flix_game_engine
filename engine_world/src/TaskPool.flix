@@ -10,6 +10,6 @@ pub mod TaskPool {
     /// 約束: f が書くのは自分の区間の番号の所だけ・読むのは前のコマの値だけ。守れば答えは区間の数に依らず、順に流した時とビット単位で同じ。
     /// 区間をまたいで足す集計（当たりの数・点数の和）は、区間ごとの配列に書いて戻ってから番号の順に足す（浮動小数の足す順を固定する）。
     /// 区間の 1 つが例外を投げたら、そのまま呼んだ所へ出る（2 つ以上が投げた時はどれか 1 つ）。
-    pub def forEachChunk(rc: Region[r], n: Int32, f: (Int32, Int32) -> Unit \ r): Unit \ r =
+    pub def forEachChunk(rc: Region[r], n: Int32, f: (Int32, Int32) -> Unit \ { Read[r], Write[r] }): Unit \ { Read[r], Write[r] } =
         forEachChunkOf(rc, TaskPool.Internal.chunkCount(), n, f)
 }

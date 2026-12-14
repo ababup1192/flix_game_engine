@@ -13,9 +13,10 @@ pub mod Render3d.ScenePlan.StaticPlacement {
     type alias State = { misses = Int32, last = Int64, previous = Items, candidate = Option[Span], batches = List[Batch], serial = Int64 }
     pub type alias Cache = Ref[State, Static]
 
-    pub def fresh(): Cache \ IO =
+    pub def fresh(): Cache \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let enabled = Object.toOption(System.getenv("FLIX_GE_NO_AUTO_STATIC")) != Some("1");
         Ref.fresh(Static, { misses = 0, last = -1i64, previous = Nil, candidate = None, batches = Nil, serial = if (enabled) 0i64 else -1i64 })
+    }
 
     def same(x: a, y: a): Bool \ IO =
         new WeakReference(unchecked_cast(x as JObject)).refersTo(unchecked_cast(y as JObject))
@@ -182,16 +183,17 @@ pub mod Render3d.ScenePlan.StaticPlacement {
             }
     }
 
-    def makeBatch(s: Span, serial: Int64, gen: Int64): Batch \ IO =
+    def makeBatch(s: Span, serial: Int64, gen: Int64): Batch \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let located = selectSlots(s#source, s#count, s#more, true, Nil) |> List.filterMap(i -> Scene3d.worldBoundsOf(i) |> Option.map(b -> (i,b)));
         let parts = cells(located,2);
         let groups = parts |> List.mapWithIndex((n,p) ->
             Scene3d.staticGroup("fge.auto.${serial}.${n}", List.mapWithIndex((i,x) -> (Int32.toString(i),x),fst(p))));
         let names = groups |> List.map(g -> Scene3d.staticGroupFieldsOf(g)#name) |> List.toSet;
         { span = s, rest = selectSlots(s#source, s#count, s#more, false, Nil), groups = groups, names = names, boxes = List.map(snd,parts), touched = Ref.fresh(Static,Nil), used = gen }
+    }
 
     // A depth pass in the same frame is not additional evidence of stability.
-    def observe(cache: Cache, gen: Int64, items: Items): Option[Batch] \ IO =
+    def observe(cache: Cache, gen: Int64, items: Items): Option[Batch] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let st = Ref.get(cache);
         // Keep only the last few backgrounds warm across cuts. These are
         // the same last-used cells the preload path already maintains.
@@ -223,9 +225,10 @@ pub mod Render3d.ScenePlan.StaticPlacement {
                         None
                 }
         }
+    }
 
     pub def prepare(cache: Cache, gen: Int64, ready: (Scene3d.Scene3dCmd,Scene3d.StaticGroup) -> Option[Vector[Array[Int64, Static]]] \ IO,
-                    cmd: Scene3d.RenderCmd): Scene3d.RenderCmd \ IO =
+                    cmd: Scene3d.RenderCmd): Scene3d.RenderCmd \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let scene = cmd#scene;
         let items = scene#instances;
         let st = Ref.get(cache);
@@ -251,10 +254,11 @@ pub mod Render3d.ScenePlan.StaticPlacement {
                 { scene = { instances = loose, groups = groups | scene } | cmd }
             case _ => cmd
         }
+    }
 
     // WhyNot: off-camera casters can shadow visible geometry. Filter only
     // after shadow planning and encoding, retaining all cached shadow rows.
-    pub def visible(cache: Cache, scene: Scene3d.Scene3dCmd, carried: List[a]): List[a] \ IO =
+    pub def visible(cache: Cache, scene: Scene3d.Scene3dCmd, carried: List[a]): List[a] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (List.isEmpty(carried)) carried else
         let batches = Ref.get(cache)#batches;
         if (List.isEmpty(batches)) carried else
@@ -272,6 +276,7 @@ pub mod Render3d.ScenePlan.StaticPlacement {
                 let lit = visibleCells(b#boxes, cells, box -> Frustum.intersectsBox(f,box#min,box#max,id));
                 if (offset == 0) lit else List.append(List.take(offset, carried), lit)
         }
+    }
 
     def visibleCells(boxes: List[Mesh3d.Bounds], carried: List[a], inside: Mesh3d.Bounds -> Bool): List[a] =
         match (boxes, carried) {

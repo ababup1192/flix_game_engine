@@ -23,7 +23,7 @@ pub mod SphericalHarmonics.Internal {
     /// 立体角の和が 4π になるように割り直す（一様な景色で irradianceAt がちょうど 1）。
     // WhyNot: 画素ごとに 9 個の基底を足し込まない — 2048 × 1024 の絵で 1,800 万回の積になり、読み込みが 1 秒を超える。縮めてから足しても低い周波数の 9 個はほぼ変わらない。
     // WhyNot: 画素の色を組で返させない — 画素ごとに組の箱が作られる（Mip.build の WhyNot と同じ）。呼ぶ側の配列へ書かせる。
-    pub def fromLinear(rc: Region[r], width: Int32, height: Int32, linearAt: (Int32, Int32, Array[Float64, r]) -> Unit \ r): Option[SphericalHarmonics.SphericalHarmonics] \ r =
+    pub def fromLinear(rc: Region[r], width: Int32, height: Int32, linearAt: (Int32, Int32, Array[Float64, r]) -> Unit \ { Read[r], Write[r] }): Option[SphericalHarmonics.SphericalHarmonics] \ { Read[r], Write[r] } =
         let gw = Int32.max(1, Int32.min(gridWidth(), width));
         let gh = Int32.max(1, Int32.min(gridWidth() / 2, height));
         let sums = Array.repeat(rc, 3 * gw * gh, 0.0);
@@ -64,16 +64,16 @@ pub mod SphericalHarmonics.Internal {
 
     /// 行 y から下の画素をセルの和へ積む。
     // WhyNot: List.range の foreach で画素を回さない — 2048 × 1024 の絵で 200 万個の箱になる。数を数える輪で回す。
-    def accumulateRows(rc: Region[r], width: Int32, height: Int32, gw: Int32, gh: Int32, linearAt: (Int32, Int32, Array[Float64, r]) -> Unit \ r,
-                       sums: Array[Float64, r], counts: Array[Int32, r], rgb: Array[Float64, r], y: Int32): Unit \ r =
+    def accumulateRows(rc: Region[r], width: Int32, height: Int32, gw: Int32, gh: Int32, linearAt: (Int32, Int32, Array[Float64, r]) -> Unit \ { Read[r], Write[r] },
+                       sums: Array[Float64, r], counts: Array[Int32, r], rgb: Array[Float64, r], y: Int32): Unit \ { Read[r], Write[r] } =
         if (y >= height) ()
         else {
             accumulateRow(width, gw, (y * gh / height) * gw, y, linearAt, sums, counts, rgb, 0);
             accumulateRows(rc, width, height, gw, gh, linearAt, sums, counts, rgb, y + 1)
         }
 
-    def accumulateRow(width: Int32, gw: Int32, rowCell: Int32, y: Int32, linearAt: (Int32, Int32, Array[Float64, r]) -> Unit \ r,
-                      sums: Array[Float64, r], counts: Array[Int32, r], rgb: Array[Float64, r], x: Int32): Unit \ r =
+    def accumulateRow(width: Int32, gw: Int32, rowCell: Int32, y: Int32, linearAt: (Int32, Int32, Array[Float64, r]) -> Unit \ { Read[r], Write[r] },
+                      sums: Array[Float64, r], counts: Array[Int32, r], rgb: Array[Float64, r], x: Int32): Unit \ { Read[r], Write[r] } =
         if (x >= width) ()
         else {
             let cell = rowCell + x * gw / width;

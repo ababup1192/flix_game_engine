@@ -10,7 +10,7 @@ mod RenderSprite {
     /// 共有 quad の VAO/VBO を生成する。
     /// vertex layout: (x, y, u, v) の 4 floats。
     /// 戻り値: (vao, vbo)
-    pub def initSpriteRenderer(gl: GlContext): (Int32, Int32) \ IO =
+    pub def initSpriteRenderer(gl: GlContext): (Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let vao = gl.createVertexArray();
         let vbo = gl.createBuffer();
         let vertices = Array#{
@@ -29,6 +29,7 @@ mod RenderSprite {
         gl.bindBuffer(GlConst.ARRAY_BUFFER, 0);
         gl.bindVertexArray(0);
         (vao, vbo)
+    }
 
     /// blend に応じて GL のブレンド因子を切り替える。呼んだ後の描画から効く。
     /// Multiply は因子だけでは alpha 付きの正しい式にならないため、シェーダ側の
@@ -74,7 +75,7 @@ mod RenderSprite {
     /// grad = None は従来どおり耳切り＋単色 — 単色の絵を 1 バイトも変えないため経路を分けたまま、
     /// grad = Some だけ DrawCmd.gradTriangles（凸の扇割り）＋頂点色で展開する。
     /// 戻り値 = (頂点数, 逆順の配列列)。呼び側が末尾から詰め戻すと入力順に戻る。
-    pub def polyVertsRev(pc: DrawCmd.PolygonRenderCmd): (Int32, List[Array[Float32, Static]]) \ IO =
+    pub def polyVertsRev(pc: DrawCmd.PolygonRenderCmd): (Int32, List[Array[Float32, Static]]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let f32 = RenderUtil.f32;
         match pc#grad {
             case None =>
@@ -96,6 +97,7 @@ mod RenderSprite {
                     Nil, flat);
                 (n, vertsRev)
         }
+    }
 
     /// 多角形 1 個を三角形化し、頂点 6 floats (x, y, r, g, b, a) を入れ物の
     /// firstVert 番目の頂点から順に直に書く。書いた頂点数を返す。
@@ -172,13 +174,14 @@ mod RenderSprite {
 
     /// 多角形のシェーダーを使い、blend と view の uniform を差す（locs と values は drawPolygonRange と同じ）。
     def usePolyProgram(gl: GlContext, shader: Int32, locs: Array[Int32, Static], locAt: Int32, blend: DrawCmd.BlendMode,
-                       values: Array[Float32, Static], at: Int32): Unit \ IO =
+                       values: Array[Float32, Static], at: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         gl.useProgram(shader);
         applyBlend(gl, blend);
         gl.uniform1i(Array.get(locAt, locs), multiplyFlag(blend));
         gl.uniform2f(Array.get(locAt + 1, locs), Array.get(at, values), Array.get(at + 1, values));
         gl.uniform2f(Array.get(locAt + 2, locs), Array.get(at + 2, values), Array.get(at + 3, values));
         gl.uniform2f(Array.get(locAt + 3, locs), Array.get(at + 4, values), Array.get(at + 5, values))
+    }
 
     // ========================================================================
     // Textured Polygon — 絵つきの多角形 1 個を 1 draw call で
@@ -255,7 +258,7 @@ mod RenderSprite {
                               maskTexId: Int32, maskBoundsLoc: Int32, maskParamsLoc: Int32,
                               locs: Array[Int32, Static], locAt: Int32, blend: DrawCmd.BlendMode,
                               values: Array[Float32, Static], maskAt: Int32,
-                              data: FloatBuffer, firstSlot: Int32, count: Int32): Unit \ IO =
+                              data: FloatBuffer, firstSlot: Int32, count: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (count < 3) () else {
             usePolyProgram(gl, shader, locs, locAt, blend, values, 0);
             if (maskTexId != 0) {
@@ -288,6 +291,7 @@ mod RenderSprite {
                 gl.activeTexture(GlConst.TEXTURE0)
             } else ()
         }
+    }
 
     // ========================================================================
     // Static Polygon Retained Rendering — 三角形化済み頂点を 1 度だけ GPU に載せ使い回す
@@ -380,7 +384,7 @@ mod RenderSprite {
     /// locs の [locAt, locAt + 4) = tile シェーダーの uniform location（layerPos・tileSize・tileScale・layerColor の順・起動時に 1 回だけ引いた物）・
     /// values の [at, at + 8) = 層の値（RenderList の values のタイルの並び）。
     pub def drawTileMapInstanced(gl: GlContext, tileShader: Int32, texId: Int32, tileVao: Int32, locs: Array[Int32, Static], locAt: Int32,
-                                 values: Array[Float32, Static], at: Int32, tileCount: Int32): Unit \ IO =
+                                 values: Array[Float32, Static], at: Int32, tileCount: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         gl.useProgram(tileShader);
         gl.uniform2f(Array.get(locAt, locs), Array.get(at, values), Array.get(at + 1, values));
         gl.uniform1f(Array.get(locAt + 1, locs), Array.get(at + 2, values));
@@ -391,6 +395,7 @@ mod RenderSprite {
         gl.bindVertexArray(tileVao);
         gl.drawArraysInstanced(GlConst.TRIANGLES, 0, 6, tileCount);
         gl.bindVertexArray(0)
+    }
 
     // ========================================================================
     // 宣言シェーダー面（Platform.Draw2d.drawSurface）— 面 quad 1 枚を宣言シェーダーで塗る
@@ -426,7 +431,7 @@ mod RenderSprite {
     /// font が glActiveTexture を触らず共用するため、残すとフォント作り直しやアトラス
     /// 差し替えが別 unit へ上がる事故になる。
     pub def drawShaderSurface(gl: GlContext, program: Int32, vao: Int32, uniforms: SurfaceUniforms,
-                              texBinds: List[SurfaceTexBind], values: Array[Float32, Static], at: Int32, blend: DrawCmd.BlendMode): Unit \ IO =
+                              texBinds: List[SurfaceTexBind], values: Array[Float32, Static], at: Int32, blend: DrawCmd.BlendMode): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         gl.useProgram(program);
         applyBlend(gl, blend);
         gl.uniform2f(uniforms#rectPos, Array.get(at, values), Array.get(at + 1, values));
@@ -448,6 +453,7 @@ mod RenderSprite {
             List.forEach(tb -> gl.bindSampler(tb#texUnit, 0), texBinds);
             gl.activeTexture(GlConst.TEXTURE0)
         }
+    }
 
     // ========================================================================
     // Sprite Instanced Rendering — 連続する同テクスチャのスプライトを 1 draw call で

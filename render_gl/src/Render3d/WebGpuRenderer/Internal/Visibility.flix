@@ -19,26 +19,29 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
     }
     pub type alias Slot = { visible = Buffer, masks = Buffer, args = Buffer, capacity = Int32 }
 
-    pub def create(gpu: WebGpu): State \ IO =
+    pub def create(gpu: WebGpu): State \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { compute = Render3d.Internal.Compute.create(gpu), slots = Array.repeat(Static, 4, None),
           used = Array#{0} @ Static, header = directBytes(36), pyramids = Array.repeat(Static, 4, None),
           masked = depthKernel(), groups = Ref.fresh(Static, Nil),
           kernels = (kernel("mark", lazy mark(false)), kernel("prefix", lazy prefix()), kernel("scatter", lazy scatter())) }
+    }
 
-    pub def afterSubmit(state: State): Unit \ IO =
+    pub def afterSubmit(state: State): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.put(0, 0, state#used);
         Ref.get(state#groups) |> List.forEach(g -> g.release());
         Ref.put(Nil, state#groups)
+    }
 
     def destroy(slot: Slot): Unit \ IO =
         slot#visible.destroy();
         slot#masks.destroy();
         slot#args.destroy()
 
-    pub def release(state: State): Unit \ IO =
+    pub def release(state: State): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.forEach(s -> Option.forEach(destroy, s), state#slots);
         HiZ.release(state#pyramids);
         Render3d.Internal.Compute.release(state#compute)
+    }
 
     def allocate(gpu: WebGpu, n: Int32): Slot \ IO =
         let storage = BufferUsage.STORAGE;
@@ -53,7 +56,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
 
     pub def supportsCount(n: Int32): Bool = n >= 1024 and n <= maxInstances()
 
-    def take(state: State, input: Buffer, count: Int32): Slot \ IO =
+    def take(state: State, input: Buffer, count: Int32): Slot \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let i = Array.get(0, state#used);
         Array.put(i + 1, 0, state#used);
         match Array.get(i, state#slots) {
@@ -72,13 +75,14 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
                 Array.put(Some(made), i, state#slots);
                 made
         }
+    }
 
     /// 引数の先頭 5 語は drawIndexedIndirect。残りは元の先頭・体数・32 体ずつのブロック数・遠景用インデックスの数。
     /// firstInstance は常に 0。indirect-first-instance の無い device でも同じ道を通す。
     pub def compact(state: State, encoder: CommandEncoder, camera: Buffer, input: Buffer, first: Int32, n: Int32, indices: Int32): Slot \ IO =
         compactWith(state, encoder, camera, input, first, n, indices, 0, None)
 
-    pub def compactWith(state: State, encoder: CommandEncoder, camera: Buffer, input: Buffer, first: Int32, n: Int32, indices: Int32, lodCount: Int32, depth: Option[Buffer]): Slot \ IO =
+    pub def compactWith(state: State, encoder: CommandEncoder, camera: Buffer, input: Buffer, first: Int32, n: Int32, indices: Int32, lodCount: Int32, depth: Option[Buffer]): Slot \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let slot = take(state, input, n);
         let blocks = (n + 31) / 32;
         let data = state#header;
@@ -102,6 +106,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
         Render3d.Internal.Compute.dispatch(c, pass, d, group, blocks);
         pass.end();
         slot
+    }
 
     // WhyNot: 全体が見えている時はコピーの分だけ損をする。16 点の標本は経路の選択だけに使い、可視判定は GPU で全件行う。
     pub def worthCompacting(data: ByteBuffer, frustum: Frustum.Frustum, first: Int32, n: Int32, i: Int32, outside: Int32): Bool \ IO =
@@ -129,7 +134,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
         }
 
     // WhyNot: 前フレームの深度は、移動・カメラ切り替えで手前の物まで隠す。先に描く物がないときは分割しない。
-    pub def splitAt(r: Renderer, target: SceneTarget, staged: StagedPass, onto: Render3d.WebGpuRenderer.PassTarget): Int32 \ IO =
+    pub def splitAt(r: Renderer, target: SceneTarget, staged: StagedPass, onto: Render3d.WebGpuRenderer.PassTarget): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let frame = frameStateOf(r);
         let state = frame#visibility;
         let limits = state#compute#gpu.limits();
@@ -142,9 +147,10 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
             let row = firstCandidate(staged, 0, firstBillboardRowOf(staged#list), Ref.get(storesOf(r)#meshStore));
             if (row == 0 and List.isEmpty(staged#carried)) -1 else row
         }
+    }
 
     pub def prepare(r: Renderer, encoder: Unit -> CommandEncoder \ IO, target: SceneTarget, staged: StagedPass,
-                    split: Int32, onto: Render3d.WebGpuRenderer.PassTarget): Map[Int32, Slot] \ IO =
+                    split: Int32, onto: Render3d.WebGpuRenderer.PassTarget): Map[Int32, Slot] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let state = frameStateOf(r)#visibility;
         let input = Array.get(0, frameStateOf(r)#instances);
         let limits = state#compute#gpu.limits();
@@ -168,8 +174,9 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
                 }
             })
         }
+    }
 
-    pub def collect(state: State, row: Int32, end: Int32, jobs: Map[Int32, Slot], jobAt: Int32 -> Option[Slot] \ IO): Map[Int32, Slot] \ IO =
+    pub def collect(state: State, row: Int32, end: Int32, jobs: Map[Int32, Slot], jobAt: Int32 -> Option[Slot] \ IO): Map[Int32, Slot] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (row >= end or Array.get(0, state#used) >= Array.length(state#slots)) jobs
         else {
             let next = match jobAt(row) {
@@ -178,6 +185,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
             };
             collect(state, row + 1, end, next, jobAt)
         }
+    }
 
     pub def draw(pass: RenderPass, original: Buffer, jobs: Map[Int32, Slot], row: Int32): Bool \ IO =
         match Map.get(row, jobs) {

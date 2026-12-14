@@ -76,7 +76,7 @@ mod Render3d.StaticRows {
         cachedSplit(cache, splitOf, g)
 
     /// 集まり g の分け方を cache から引き、無ければ split で分けて控える（同じ値の集まりを分けるのは 1 回）。
-    pub def cachedSplit(cache: IdentityCache.IdentityCache, split: Scene3d.StaticGroup -> (Int32, Int32) \ IO, g: Scene3d.StaticGroup): (Int32, Int32) \ IO =
+    pub def cachedSplit(cache: IdentityCache.IdentityCache, split: Scene3d.StaticGroup -> (Int32, Int32) \ IO, g: Scene3d.StaticGroup): (Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = unchecked_cast(g as Object);
         match IdentityCache.lookup(cache, key) {
             case Some(found) =>
@@ -87,6 +87,7 @@ mod Render3d.StaticRows {
                 IdentityCache.put(cache, key, unchecked_cast((Array#{n, m} @ Static) as Object));
                 (n, m)
         }
+    }
 
     // WhyNot: 集まりの tint を掛けて分けない — 持ち越すかは tint に依らず（build は白で作る）、色を毎コマ替える集まりが毎コマ控えを外す。
     def splitOf(g: Scene3d.StaticGroup): (Int32, Int32) =
@@ -150,7 +151,7 @@ mod Render3d.StaticRows {
     /// 候補に分けた答え grouped（groupCarried の形）と材質の答え orders から行を作る。counts = 持ち越す物の数（placed）と、つないだ後の描く物の数（drawn）。
     /// 行は集まりの tint を掛けずに作り、tint は最後に色の列へ書く（perFrame は掛けない物のまま）。
     def rowsOf(planner: Planner, tables: Tables, orders: Vector[Int32], scene: Scene3d.Scene3dCmd, counts: { placed = Int32, drawn = Int32 }, perFrame: List[Scene3d.Instance3d],
-               tint: Color, grouped: (List[Render3d.ScenePlan.Group], List[Render3d.Batch.SpanBatch], Vector[MaterialRequest], MutList[Render3d.MeshDraw, Static])): CarriedRows \ IO =
+               tint: Color, grouped: (List[Render3d.ScenePlan.Group], List[Render3d.Batch.SpanBatch], Vector[MaterialRequest], MutList[Render3d.MeshDraw, Static])): CarriedRows \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (lit, shadow, requests, members) = grouped;
         let (plain, materials) = splitGroups(lit, orders);
         let opaque = inBindingOrder(planner, materialsInOrder(planner, materials));
@@ -178,6 +179,7 @@ mod Render3d.StaticRows {
                      litAt = litAt, baseTint = baseTint, tint = Array#{1.0, 1.0, 1.0} @ Static };
         discard setTint(rows, tint);
         rows
+    }
 
     /// 描く順に並んだ材質の batch（materialsInOrder の答え）を、付け直しの要らない組（Render3d.SceneList.isSameBinding）ごとに集めた並び。
     /// 組は頭の batch が来た順・組の中は来た順。描く物の無い batch は組の頭として比べず、来た所に 1 つで置く。DrawMode.OneByOne は並べない。
@@ -211,25 +213,26 @@ mod Render3d.StaticRows {
         MutList.toList(runs) |> List.flatMap(MutList.toList)
     }
 
-    def pushRun(rc: Region[r], runs: MutList[MutList[MaterialBatch[SpanBatch], r], r], d: MaterialBatch[SpanBatch]): Unit \ r =
+    def pushRun(rc: Region[r], runs: MutList[MutList[MaterialBatch[SpanBatch], r], r], d: MaterialBatch[SpanBatch]): Unit \ Read[r] + Write[r] =
         let group = MutList.empty(rc);
         MutList.push(d, group);
         MutList.push(group, runs)
 
-    def headOfRun(runs: MutList[MutList[MaterialBatch[SpanBatch], r], r], i: Int32): MaterialBatch[SpanBatch] \ r =
+    def headOfRun(runs: MutList[MutList[MaterialBatch[SpanBatch], r], r], i: Int32): MaterialBatch[SpanBatch] \ Read[r] =
         MutList.get(0, MutList.get(i, runs))
 
     /// 色の pass の物の並び 1 つ。first = instances の中の頭の番号・start = members の中の頭・count = 数。
     type alias LitSpan = { first = Int32, start = Int32, count = Int32 }
 
     /// spans の物の instances の中の番号と、その物の tint（members の draw の tint・sRGB の rgb を 3 つずつ）。
-    def litTintsOf(members: MutList[Render3d.MeshDraw, Static], spans: List[LitSpan]): (Array[Int32, Static], Array[Float64, Static]) \ IO =
+    def litTintsOf(members: MutList[Render3d.MeshDraw, Static], spans: List[LitSpan]): (Array[Int32, Static], Array[Float64, Static]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = List.sumWith(s -> s#count, spans);
         let litAt = Array.repeat(Static, n, 0);
         let base = Array.repeat(Static, 3 * n, 1.0);
         let at = Array#{0} @ Static;
         spans |> List.forEach(s -> fillLitFrom(members, litAt, base, at, s, 0));
         (litAt, base)
+    }
 
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る fillLitFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     def fillLitFrom(members: MutList[Render3d.MeshDraw, Static], litAt: Array[Int32, Static], base: Array[Float64, Static], at: Array[Int32, Static], s: LitSpan, k: Int32): Unit \ IO =
@@ -240,7 +243,7 @@ mod Render3d.StaticRows {
         }
 
     @DontInline
-    def fillLitOne(members: MutList[Render3d.MeshDraw, Static], litAt: Array[Int32, Static], base: Array[Float64, Static], at: Array[Int32, Static], s: LitSpan, k: Int32): Unit \ IO =
+    def fillLitOne(members: MutList[Render3d.MeshDraw, Static], litAt: Array[Int32, Static], base: Array[Float64, Static], at: Array[Int32, Static], s: LitSpan, k: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let j = Array.get(0, at);
         let tint = MutList.get(s#start + k, members)#fields#tint;
         Array.put(s#first + k, j, litAt);
@@ -248,13 +251,14 @@ mod Render3d.StaticRows {
         Array.put(tint#g, 3 * j + 1, base);
         Array.put(tint#b, 3 * j + 2, base);
         Array.put(j + 1, 0, at)
+    }
 
     /// 行の 1 体ごとの値の色の列を、集まりの tint を掛けた色にする（前と同じ色なら何もせず偽・書き直したら真）。
     /// 偽なら instances は前のまま（backend は上げ直さない）。
     // WhyNot: 影の地図の行の物の色は書かない — 影の行は色を読まない。
     // WhyNot: 同じ集まりを tint の違う 2 つの場面で描く時に場面ごとに色を分けない — 書いた色は submit の前に効くので、後の場面の tint で両方を描く（setTime と同じ）。
     //   場面ごとに違う色が要るなら、集まりを名前を変えて 2 つ作る。
-    pub def setTint(c: CarriedRows, tint: Color): Bool \ IO =
+    pub def setTint(c: CarriedRows, tint: Color): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let now = c#tint;
         if (Array.get(0, now) == tint#r and Array.get(1, now) == tint#g and Array.get(2, now) == tint#b) false
         else {
@@ -264,6 +268,7 @@ mod Render3d.StaticRows {
             writeTintFrom(c, tint, 0);
             true
         }
+    }
 
     // WhyNot: 末尾を呼び出しで終えない — fillLitFrom と同じ。
     def writeTintFrom(c: CarriedRows, tint: Color, k: Int32): Unit \ IO =
@@ -274,7 +279,7 @@ mod Render3d.StaticRows {
         }
 
     @DontInline
-    def writeTintOne(c: CarriedRows, tint: Color, k: Int32): Unit \ IO =
+    def writeTintOne(c: CarriedRows, tint: Color, k: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let base = c#baseTint;
         let mixed = Color.rgb(Array.get(3 * k, base) * tint#r, Array.get(3 * k + 1, base) * tint#g, Array.get(3 * k + 2, base) * tint#b);
         let linear = if (mixed#r == 1.0 and mixed#g == 1.0 and mixed#b == 1.0) mixed else Texture3d.srgbToLinearColor(mixed);
@@ -282,14 +287,16 @@ mod Render3d.StaticRows {
         discard c#instances.putFloat(at, RenderUtil.f32(linear#r));
         discard c#instances.putFloat(at + 4, RenderUtil.f32(linear#g));
         discard c#instances.putFloat(at + 8, RenderUtil.f32(linear#b))
+    }
 
     /// 前の材質の行と同じ付け方（flagSameBinding）の行の値の位置を前の行の値へ向け、残った値の区画の uTime の位置を返す。
     // WhyNot: 同じ付け方の行の値を別々に残さない — 1 棟ずつの都市では行が物の数だけあり、毎コマ時刻を書き直す区画が物の数だけになる。値は前の行と同じ中身。
-    def shareSameValues(list: SceneList): Vector[Int32] \ IO =
+    def shareSameValues(list: SceneList): Vector[Int32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let times = MutList.empty(Static);
         let previous = Array#{-1} @ Static;
         shareFrom(list, times, previous, 0, rowCountOf(list));
         MutList.toArray(Static, times) |> Array.toVector
+    }
 
     def shareFrom(list: SceneList, times: MutList[Int32, Static], previous: Array[Int32, Static], row: Int32, n: Int32): Unit \ IO =
         if (row >= n) ()
@@ -299,7 +306,7 @@ mod Render3d.StaticRows {
         }
 
     // WhyNot: 末尾を呼び出しで終えない — 行が物の数だけある集まりで shareFrom のループが JIT から外れる（docs/performance.md の 13 節）。
-    def shareOne(list: SceneList, times: MutList[Int32, Static], previous: Array[Int32, Static], row: Int32): Unit \ IO =
+    def shareOne(list: SceneList, times: MutList[Int32, Static], previous: Array[Int32, Static], row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let at = valuesAt(list, row);
         let before = Array.get(0, previous);
         if (at < 0) ()
@@ -309,6 +316,7 @@ mod Render3d.StaticRows {
             MutList.push(at + MaterialValues.drawValueFloats(), times)
         };
         ()
+    }
 
     /// 行の頭の物の形の控え（list の後に shadowList）。
     def slotsOf(tables: Tables, list: SceneList, shadowList: SceneList): Vector[MeshTable.Slot] \ IO =
@@ -318,7 +326,7 @@ mod Render3d.StaticRows {
         Vector.append(lit, shadow)
 
     /// 行の values の時刻を time にする（前と同じ時刻なら何もせず偽・書き直したら真）。
-    pub def setTime(c: CarriedRows, time: Float64): Bool \ IO =
+    pub def setTime(c: CarriedRows, time: Float64): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Array.get(0, c#time) == time) false
         else {
             let t = RenderUtil.f32(time);
@@ -326,6 +334,7 @@ mod Render3d.StaticRows {
             Array.put(time, 0, c#time);
             true
         }
+    }
 
     // ── 少しずつ作る ──
 
@@ -375,7 +384,9 @@ mod Render3d.StaticRows {
     def madeOf(b: Build[a]): Ref[Option[a], Static] = match b { case Build.Build(_, made) => made }
 
     /// b の今の段。
-    pub def buildPhaseOf(b: Build[a]): BuildPhase \ IO = Ref.get(phaseOf(b))
+    pub def buildPhaseOf(b: Build[a]): BuildPhase \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.get(phaseOf(b))
+    }
 
     enum SceneOf(Scene3d.Scene3dCmd)
 
@@ -406,12 +417,13 @@ mod Render3d.StaticRows {
     pub def startBuild(planner: Planner, coverage: Bool, scene: Scene3d.Scene3dCmd, g: Scene3d.StaticGroup): Build[a] \ IO =
         startBuildOf(planner, coverage, SceneOf.SceneOf(scene), g)
 
-    def startBuildOf(planner: Planner, coverage: Bool, boxed: SceneOf, g: Scene3d.StaticGroup): Build[a] \ IO =
+    def startBuildOf(planner: Planner, coverage: Bool, boxed: SceneOf, g: Scene3d.StaticGroup): Build[a] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Build.Build(startJobOf(planner, coverage, boxed, g), Ref.fresh(Static, None))
+    }
 
     def isAutoGroup(name: String): Bool = String.startsWith({ prefix = "fge.auto." }, name)
 
-    def startJobOf(planner: Planner, coverage: Bool, boxed: SceneOf, g: Scene3d.StaticGroup): Job \ IO =
+    def startJobOf(planner: Planner, coverage: Bool, boxed: SceneOf, g: Scene3d.StaticGroup): Job \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (items, perFrame) = Scene3d.groupInstancesOf(untintedOf(g)) |> List.partition(isCarriedItem);
         // WhyNot: 自動切り替え時に頂点へ変換を焼き込むと丸めと初回の負荷が変わる。
         let combining = isCombining(planner) and not isAutoGroup(Scene3d.staticGroupFieldsOf(g)#name);
@@ -421,10 +433,11 @@ mod Render3d.StaticRows {
           grouping = Ref.fresh(Static, startCarried(planner, coverage, sceneRec(boxed), drawn)), requests = Ref.fresh(Static, Vector.empty()),
           phase = Ref.fresh(Static, if (combining) BuildPhase.Keys else BuildPhase.Meshes), next = Array#{0} @ Static,
           tint = tintOf(g) })
+    }
 
     /// items の形（同じ値は 1 つ・来た順）。
     // WhyNot: 中身の鍵で重なりを除かない — 鍵を取るのは Keys と Meshes の段の仕事（SHA-256 を 1 つずつ）で、ここで取ると 1 コマにまとめて払う。
-    def distinctMeshesOf(items: List[Scene3d.Instance3d]): Vector[Mesh3d.Mesh3d] \ IO =
+    def distinctMeshesOf(items: List[Scene3d.Instance3d]): Vector[Mesh3d.Mesh3d] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let seen: IdentityHashMap[Object, Object] = new IdentityHashMap();
         let out = MutList.empty(Static);
         items |> List.forEach(i -> {
@@ -433,17 +446,19 @@ mod Render3d.StaticRows {
             if (seen.containsKey(key)) () else { discard seen.put(key, key); MutList.push(mesh, out) }
         });
         MutList.toArray(Static, out) |> Array.toVector
+    }
 
     /// b を、次の仕事に deadline（時計 clock の時刻）までの時間が残っている間（hasRoomFor）進める（残っていなくても 1 つは進める）。
     /// 全部の段が済んだら置いた物。
     pub def stepBuild(planner: Planner, steps: BuildSteps[a], b: Build[a], clock: Clock, deadline: Int64): Option[a] \ IO =
         stepBuildWith(planner, StepsOf.StepsOf(steps), b, clock, deadline)
 
-    def stepBuildWith(planner: Planner, steps: StepsOf[a], b: Build[a], clock: Clock, deadline: Int64): Option[a] \ IO =
+    def stepBuildWith(planner: Planner, steps: StepsOf[a], b: Build[a], clock: Clock, deadline: Int64): Option[a] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         stepOnce(planner, steps, b);
         if (Ref.get(phaseOf(b)) == BuildPhase.Done) Ref.get(madeOf(b))
         else if (not hasRoomFor(clock, b, deadline)) None
         else stepBuildWith(planner, steps, b, clock, deadline)
+    }
 
     /// b の次の仕事を deadline までに始めてよいか。重い仕事（Place と、頂点の多い形を作る仕事）は heavyRoomNs 以上残っている時だけ。
     def hasRoomFor(clock: Clock, b: Build[a], deadline: Int64): Bool \ IO =
@@ -451,7 +466,7 @@ mod Render3d.StaticRows {
         if (isHeavyNext(jobOf(b))) left >= heavyRoomNs() else left > 0i64
 
     /// job の次の仕事が重いか: Place（集まり 1 つの行を全部作る）か、heavyVertices 以上の頂点の形を作る仕事。
-    def isHeavyNext(job: Job): Bool \ IO =
+    def isHeavyNext(job: Job): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let Job.Job({ next = next, phase = phase, meshes = meshesRef | _ }) = job;
         let i = Array.get(0, next);
         match Ref.get(phase) {
@@ -461,6 +476,7 @@ mod Render3d.StaticRows {
                 i < Vector.length(meshes) and Mesh3d.vertexCount(Vector.get(i, meshes)) >= heavyVertices()
             case _                 => false
         }
+    }
 
     /// 重い仕事を始めるのに残っていてほしい時間（ns）。
     // WhyNot: 時計が少しでも残っていれば重い仕事を始める、としない — 形 1 つ・Place 1 回で数十 ms かかる物があり、予算の終わりの近くで始めると 1 コマが予算の何倍にもなる。
@@ -477,7 +493,7 @@ mod Render3d.StaticRows {
 
     // WhyNot: 枝を呼び出しで終えない — 1 回しか回らない stepBuild のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
-    def stepOnce(planner: Planner, steps: StepsOf[a], b: Build[a]): Unit \ IO =
+    def stepOnce(planner: Planner, steps: StepsOf[a], b: Build[a]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let Build.Build(job, made) = b;
         match Ref.get(jobPhaseOf(job)) {
             case BuildPhase.Place  => discard placeOf(planner, steps, b)
@@ -485,22 +501,23 @@ mod Render3d.StaticRows {
             case _                 => stepJob(planner, job, mesh -> prepareMeshOf(steps, mesh), request -> prepareMaterialOf(steps, request))
         };
         ()
+    }
 
     /// job の Place より前の段の次の仕事を 1 つ進める。prepareMesh と prepareMaterial = BuildSteps の同じ名前の仕事。
     // WhyNot: 枝を呼び出しで終えない — stepOnce と同じ。
     @DontInline
-    def stepJob(planner: Planner, job: Job, prepareMesh: Mesh3d.Mesh3d -> Unit \ IO, prepareMaterial: MaterialRequest -> Unit \ IO): Unit \ IO =
+    def stepJob(planner: Planner, job: Job, prepareMesh: Mesh3d.Mesh3d -> Unit \ IO, prepareMaterial: MaterialRequest -> Unit \ IO): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let Job.Job({ next = next, phase = phase, source = source, keys = keys, plan = planRef, combined = combined,
                       meshes = meshesRef, grouping = grouping, requests = requestsRef | _ }) = job;
         let i = Array.get(0, next);
         match Ref.get(phase) {
             case BuildPhase.Keys =>
                 if (i >= Vector.length(source)) enterCombine(planner, job)
-                else stepTo(job, i, () -> MutList.push(Scene3d.StaticBatch.keysWith(planner#combineMode, Vector.get(i, source)), keys))
+                else stepTo(job, i, () -> unsafe { Read[Global], Write[Global] } as IO { MutList.push(Scene3d.StaticBatch.keysWith(planner#combineMode, Vector.get(i, source)), keys) })
             case BuildPhase.Combine =>
                 let plan = Ref.get(planRef);
                 if (i >= Vector.length(plan)) finishCombine(planner, job)
-                else stepTo(job, i, () -> MutList.push(Scene3d.StaticBatch.instanceWith(planner#combineMode, Vector.get(i, plan)), combined))
+                else stepTo(job, i, () -> unsafe { Read[Global], Write[Global] } as IO { MutList.push(Scene3d.StaticBatch.instanceWith(planner#combineMode, Vector.get(i, plan)), combined) })
             case BuildPhase.Meshes =>
                 let meshes = Ref.get(meshesRef);
                 if (i >= Vector.length(meshes)) enter(job, BuildPhase.Group)
@@ -513,46 +530,51 @@ mod Render3d.StaticRows {
                 } else ()
             case BuildPhase.Materials =>
                 if (i >= Vector.length(Ref.get(requestsRef))) enter(job, BuildPhase.Place)
-                else stepTo(job, i, () -> prepareMaterial(Vector.get(i, Ref.get(requestsRef))))
+                else stepTo(job, i, () -> unsafe { Read[Global], Write[Global] } as IO { prepareMaterial(Vector.get(i, Ref.get(requestsRef))) })
             case BuildPhase.Place  => ()
             case BuildPhase.Upload => ()
             case BuildPhase.Done   => ()
         };
         ()
+    }
 
     /// 取り終えた鍵からつなぐ計画を作り、Combine の段へ（繋ぎ方は鍵を取った時と同じ planner の combineMode）。
-    def enterCombine(planner: Planner, job: Job): Unit \ IO =
+    def enterCombine(planner: Planner, job: Job): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let Job.Job({ keys = keys, source = source, plan = plan | _ }) = job;
         Ref.put(Scene3d.StaticBatch.planFromKeysWith(planner#combineMode, MutList.toVector(keys), source), plan);
         enter(job, BuildPhase.Combine)
+    }
 
     /// 計画の描く物を作り終えた job の、描く物・形・候補分けを入れて Meshes の段へ。
-    def finishCombine(planner: Planner, job: Job): Unit \ IO =
+    def finishCombine(planner: Planner, job: Job): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let Job.Job({ combined = combined, items = items, meshes = meshes, grouping = grouping, coverage = coverage, scene = scene | _ }) = job;
         let drawn = MutList.toList(combined);
         Ref.put(List.toVector(drawn), items);
         Ref.put(distinctMeshesOf(drawn), meshes);
         Ref.put(startCarried(planner, coverage, sceneRec(scene), drawn), grouping);
         enter(job, BuildPhase.Meshes)
+    }
 
     /// 分け終えた b の行を作って置き、置いた物を返す（Upload の段へ進む）。
-    def placeOf(planner: Planner, steps: StepsOf[a], b: Build[a]): a \ IO =
+    def placeOf(planner: Planner, steps: StepsOf[a], b: Build[a]): a \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let Build.Build(job, madeRef) = b;
         let rows = rowsOfJob(planner, tablesOf(steps), requests -> resolveOf(steps, requests), job);
         let made = placeWith(steps, rows);
         Ref.put(Some(made), madeRef);
         enter(job, BuildPhase.Upload);
         made
+    }
 
     /// 分け終えた job の行（resolve = 材質の問い合わせに順の番号で答える。BuildSteps の resolve）。
-    def rowsOfJob(planner: Planner, tables: Tables, resolve: Vector[MaterialRequest] -> Vector[Int32] \ IO, job: Job): CarriedRows \ IO =
+    def rowsOfJob(planner: Planner, tables: Tables, resolve: Vector[MaterialRequest] -> Vector[Int32] \ IO, job: Job): CarriedRows \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let Job.Job({ grouping = grouping, requests = requests, scene = scene, source = source, items = items, perFrame = perFrame, tint = tint | _ }) = job;
         let grouped = carriedResultOf(Ref.get(grouping));
         rowsOf(planner, tables, resolve(Ref.get(requests)), sceneRec(scene),
                { placed = Vector.length(source), drawn = Vector.length(Ref.get(items)) }, perFrame, tint, grouped)
+    }
 
     /// b を時計を見ずに全部の段まで進めて、置いた物を返す。
-    def buildAll(planner: Planner, steps: StepsOf[a], b: Build[a]): a \ IO =
+    def buildAll(planner: Planner, steps: StepsOf[a], b: Build[a]): a \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let made = match Ref.get(madeOf(b)) {
             case Some(placed) => placed
             case None         =>
@@ -561,30 +583,35 @@ mod Render3d.StaticRows {
         };
         stepUntil(planner, steps, b, BuildPhase.Done);
         made
+    }
 
-    def stepUntil(planner: Planner, steps: StepsOf[a], b: Build[a], phase: BuildPhase): Unit \ IO =
+    def stepUntil(planner: Planner, steps: StepsOf[a], b: Build[a], phase: BuildPhase): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Ref.get(phaseOf(b)) == phase) ()
         else {
             stepOnce(planner, steps, b);
             stepUntil(planner, steps, b, phase)
         }
+    }
 
     /// 置いた物 made の、job の次の番号の物を上げる（残りが無ければ Done へ）。
-    def uploadOne(steps: StepsOf[a], job: Job, made: a): Unit \ IO =
+    def uploadOne(steps: StepsOf[a], job: Job, made: a): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let i = Array.get(0, nextOf(job));
         if (i >= uploadCountOf(steps, made)) enter(job, BuildPhase.Done)
         else stepTo(job, i, () -> uploadAtOf(steps, made, i))
+    }
 
     def nextOf(job: Job): Array[Int32, Static] = match job { case Job.Job(r) => r#next }
 
-    def stepTo(job: Job, i: Int32, work: Unit -> Unit \ IO): Unit \ IO =
+    def stepTo(job: Job, i: Int32, work: Unit -> Unit \ IO): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         work();
         Array.put(i + 1, 0, nextOf(job))
+    }
 
-    def enter(job: Job, phase: BuildPhase): Unit \ IO =
+    def enter(job: Job, phase: BuildPhase): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let Job.Job({ phase = phaseRef, next = next | _ }) = job;
         Ref.put(phase, phaseRef);
         Array.put(0, 0, next)
+    }
 
     // ── 持ち越しの控え ──
 
@@ -611,10 +638,11 @@ mod Render3d.StaticRows {
                                 works = Ref[Map[String, List[Work[a]]], Static], remakes = Ref[Map[(String, String), Int32], Static], budget = Array[Int64, Static],
                                 clock = Clock }
 
-    pub def freshCache(): Cache[a] \ IO =
+    pub def freshCache(): Cache[a] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { entries = Ref.fresh(Static, Map.empty()), rebuilds = Ref.fresh(Static, Map.empty()), sameItemsRebuilds = Ref.fresh(Static, Map.empty()),
           works = Ref.fresh(Static, Map.empty()),
           remakes = Ref.fresh(Static, Map.empty()), budget = Array#{-1i64, 0i64, -1i64} @ Static, clock = Render3d.Counts.systemClock() }
+    }
 
     /// 1 コマに少しずつ作る仕事へ使う時間（ns）。コマの初めて集まりを引いた時から数える。
     // WhyNot: ゲームから渡さない — 渡す口は pub が増え、先に払う宣言（withPreload3d）の形と一緒に決める。
@@ -631,22 +659,26 @@ mod Render3d.StaticRows {
     def restartLimit(): Int32 = 2
 
     /// gen のコマに少しずつ作るのを止める時刻（そのコマで初めて呼んだ時に決める）。
-    def deadlineOf(cache: Cache[a], gen: Int64): Int64 \ IO =
+    def deadlineOf(cache: Cache[a], gen: Int64): Int64 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Array.get(0, cache#budget) == gen) ()
         else {
             Array.put(gen, 0, cache#budget);
             Array.put((cache#clock)() + frameBudgetNs(), 1, cache#budget)
         };
         Array.get(1, cache#budget)
+    }
 
     /// gen のコマの予算の締めを、今から budgetNs 後に開け直す（世代は進めない）。
     // WhyNot: 世代を進めて開け直さない — 世代は形の追い出し（MeshTable.trim）の古さにも使うので、ループの外で進めると先に上げた形を捨てる。
-    pub def reopenBudget(cache: Cache[a], gen: Int64, budgetNs: Int64): Unit \ IO =
+    pub def reopenBudget(cache: Cache[a], gen: Int64, budgetNs: Int64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.put(gen, 0, cache#budget);
         Array.put((cache#clock)() + budgetNs, 1, cache#budget)
+    }
 
     /// 開け直した予算の締めを、どの世代にも使わない状態へ戻す（同じ世代の次のコマが、切れた締めを引き継がず自分の予算を決める）。
-    pub def clearBudget(cache: Cache[a]): Unit \ IO = Array.put(-1i64, 0, cache#budget)
+    pub def clearBudget(cache: Cache[a]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.put(-1i64, 0, cache#budget)
+    }
 
     /// 集まり g の持ち越した物。名前・items の値・外した鍵・行の決め方の鍵 variant（carriedKeyOf）が同じ控えがあればその物（tint は見ない。呼ぶ側が setTint で合わせる）。
     /// 無ければ steps で作る: 同じ名前・同じ variant の控えがあって items の値だけが違う時（staticGroup を作り直した）は、その控えを描きながら
@@ -662,7 +694,7 @@ mod Render3d.StaticRows {
     // WhyNot: 下の段（stepOrShow・finishNow・workFor ほか）を展開させない — a ごとの本文がこの def へ写され、ensureWith の Simplifier が重い。
     //   どれも集まり 1 つにコマ 1 回なので、呼び出しの代金は見えない。
     def ensureWith(planner: Planner, cache: Cache[a], gen: Int64, g: Scene3d.StaticGroup, variant: String, coverage: Bool, scene: SceneOf,
-                   steps: StepsOf[a]): a \ IO =
+                   steps: StepsOf[a]): a \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let deadline = deadlineOf(cache, gen);
         let f = Scene3d.staticGroupFieldsOf(g);
         let items = unchecked_cast(f#items as Object);
@@ -683,13 +715,15 @@ mod Render3d.StaticRows {
                     case _ => finishNow(planner, cache, gen, g, variant, coverage, scene, steps)
                 }
         }
+    }
 
     /// 集まり g を variant で作った控えの lastUsed の入れ物（先に作った集まりを、控えを引き直さずに今のコマで使った物にするため）。
-    pub def lastUsedCellOf(cache: Cache[a], g: Scene3d.StaticGroup, variant: String): Option[Array[Int64, Static]] \ IO =
+    pub def lastUsedCellOf(cache: Cache[a], g: Scene3d.StaticGroup, variant: String): Option[Array[Int64, Static]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let f = Scene3d.staticGroupFieldsOf(g);
         let items = unchecked_cast(f#items as Object);
         let held = Map.getWithDefault(f#name, Nil, Ref.get(cache#entries));
         sameEntryOf(f, variant, items, held) |> Option.map(e -> e#lastUsed)
+    }
 
     /// held のうち、f と同じ集まり（items の値・外した鍵）を variant で作った控え。
     def sameEntryOf(f: Scene3d.StaticGroupFields, variant: String, items: Object, held: List[Entry[a]]): Option[Entry[a]] \ IO =
@@ -698,7 +732,7 @@ mod Render3d.StaticRows {
     /// 作りかけ w を今のコマの予算まで進め、作り終えたら控えに入れてその物、まだなら前の控え shown の物。
     @DontInline
     def stepOrShow(planner: Planner, cache: Cache[a], gen: Int64, f: Scene3d.StaticGroupFields, variant: String, steps: StepsOf[a], deadline: Int64,
-                   shown: Entry[a], w: Work[a]): a \ IO =
+                   shown: Entry[a], w: Work[a]): a \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.put(gen, 0, w#lastStep);
         match stepBuildWith(w#planner, steps, w#build, cache#clock, deadlineWithMinimum(cache, gen, deadline)) {
             case Some(made) =>
@@ -709,15 +743,17 @@ mod Render3d.StaticRows {
                 Array.put(gen, 0, shown#lastUsed);
                 shown#payload
         }
+    }
 
     /// 予算を使い切っていて、このコマにまだ最低の時間を渡していなければ、今から minimumStepNs 後（渡したと控える）。ほかは deadline。
-    def deadlineWithMinimum(cache: Cache[a], gen: Int64, deadline: Int64): Int64 \ IO =
+    def deadlineWithMinimum(cache: Cache[a], gen: Int64, deadline: Int64): Int64 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let now = (cache#clock)();
         if (now < deadline or Array.get(2, cache#budget) == gen) deadline
         else {
             Array.put(gen, 2, cache#budget);
             now + minimumStepNs()
         }
+    }
 
     /// g をこのコマで作り終えて控えに入れた物（先に上げる宣言の作りかけがあれば、その続きから）。
     @DontInline
@@ -735,10 +771,11 @@ mod Render3d.StaticRows {
         }
 
     /// f と同じ集まり（items の値・外した鍵）を variant で作っている作りかけ。
-    def sameWorkOf(cache: Cache[a], f: Scene3d.StaticGroupFields, variant: String): Option[Work[a]] \ IO =
+    def sameWorkOf(cache: Cache[a], f: Scene3d.StaticGroupFields, variant: String): Option[Work[a]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let items = unchecked_cast(f#items as Object);
         Map.getWithDefault(f#name, Nil, Ref.get(cache#works))
             |> List.find(w -> w#variant == variant and w#items.containsKey(items) and f#removed == w#removed)
+    }
 
     /// 先に上げる宣言の集まり g を、描かずに variant の行で作る。作り終えていればその物（控えを今のコマで使った物にする）、
     /// まだならこのコマの予算まで作りかけを進めて None（作り終えたコマはその物）。次の仕事に予算が残っていないコマは進めない（hasRoomFor）。
@@ -750,7 +787,7 @@ mod Render3d.StaticRows {
         prepareAheadWith(planner, cache, gen, g, variant, coverage, SceneOf.SceneOf(scene), StepsOf.StepsOf(steps))
 
     def prepareAheadWith(planner: Planner, cache: Cache[a], gen: Int64, g: Scene3d.StaticGroup, variant: String, coverage: Bool, scene: SceneOf,
-                         steps: StepsOf[a]): Option[a] \ IO =
+                         steps: StepsOf[a]): Option[a] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let deadline = deadlineOf(cache, gen);
         let f = Scene3d.staticGroupFieldsOf(g);
         let items = unchecked_cast(f#items as Object);
@@ -765,11 +802,12 @@ mod Render3d.StaticRows {
                 let limit = if (auto) deadline - frameBudgetNs() + 1000000i64 else deadline;
                 stepAhead(planner, cache, gen, g, variant, coverage, scene, steps, limit)
         }
+    }
 
     /// prepareAhead の、控えに無い集まり g の作りかけ（無ければ始める）を deadline まで進める形。
     @DontInline
     def stepAhead(planner: Planner, cache: Cache[a], gen: Int64, g: Scene3d.StaticGroup, variant: String, coverage: Bool, scene: SceneOf,
-                  steps: StepsOf[a], deadline: Int64): Option[a] \ IO =
+                  steps: StepsOf[a], deadline: Int64): Option[a] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let f = Scene3d.staticGroupFieldsOf(g);
         if ((cache#clock)() >= deadline) None
         else {
@@ -791,6 +829,7 @@ mod Render3d.StaticRows {
                 }
             }
         }
+    }
 
     /// g の作りかけを始めて控える（同じ名前・variant の別の作りかけは捨てる）。
     def startWork(planner: Planner, cache: Cache[a], gen: Int64, g: Scene3d.StaticGroup, variant: String, coverage: Bool, scene: SceneOf,
@@ -824,15 +863,16 @@ mod Render3d.StaticRows {
     /// 本当の繋ぎ方でも同じ計画になる（1 回しか使わない形の繋ぎ方は旗に依らない）ので仮にしない。
     // WhyNot: 2 回以上使う形が大きくて本当の繋ぎ方でも繋がない時まで見分けない — 繋ぐ上限は Scene3d.StaticBatch の中の数で、ここで写すと 2 か所で食い違う。
     //   見分けないと作り直しが 1 回増えるだけで、絵は同じ。
-    def isProvisionalBuild(provisional: Bool, b: Build[a]): Bool \ IO =
+    def isProvisionalBuild(provisional: Bool, b: Build[a]): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         provisional and {
             let Job.Job({ keys = keys | _ }) = jobOf(b);
             let shapes = MutList.toList(keys) |> List.filter(k -> Option.nonEmpty(k#unit)) |> List.map(k -> k#shape);
             Set.size(List.toSet(shapes)) < List.length(shapes)
         }
+    }
 
     def startWorkWith(planner: Planner, provisional: Bool, cache: Cache[a], gen: Int64, g: Scene3d.StaticGroup, variant: String, coverage: Bool, scene: SceneOf,
-                      retire: a -> Unit \ IO): Work[a] \ IO =
+                      retire: a -> Unit \ IO): Work[a] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let f = Scene3d.staticGroupFieldsOf(g);
         let items = unchecked_cast(f#items as Object);
         dropWork(cache, f#name, variant, retire);
@@ -842,6 +882,7 @@ mod Render3d.StaticRows {
                   planner = planner, provisional = provisional };
         Ref.put(Map.insert(f#name, w :: Map.getWithDefault(f#name, Nil, Ref.get(cache#works)), Ref.get(cache#works)), cache#works);
         w
+    }
 
     /// g をこのコマで全部作って控えに入れた物。
     def buildNow(planner: Planner, cache: Cache[a], gen: Int64, g: Scene3d.StaticGroup, variant: String, coverage: Bool, scene: SceneOf,
@@ -856,16 +897,17 @@ mod Render3d.StaticRows {
 
     /// 作り直しの間に描く控え: held のうち variant が同じで items の値が違う物（一番最近描いた物）。items の値が同じ控えがあれば None（外した鍵だけが違う）。
     @DontInline
-    def shownWhileBuilding(held: List[Entry[a]], variant: String, items: Object): Option[Entry[a]] \ IO =
+    def shownWhileBuilding(held: List[Entry[a]], variant: String, items: Object): Option[Entry[a]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let same = List.filter(e -> e#variant == variant, held);
         if (List.exists(e -> e#items.containsKey(items), same)) None
         else List.foldLeft((acc, e) -> if (Option.exists(best -> Array.get(0, best#lastUsed) >= Array.get(0, e#lastUsed), acc)) acc else Some(e), None, same)
+    }
 
     /// g の作りかけ（同じ集まりの作りかけがあればそれ、無ければ始める）。作り終えていない別の値の作りかけは捨てて始め直し、
     /// 始め直しが上限を超えた (名前, variant) は None（1 コマで作る。控えに当たるまで続ける）。
     @DontInline
     def workFor(planner: Planner, cache: Cache[a], gen: Int64, g: Scene3d.StaticGroup, variant: String, coverage: Bool, scene: SceneOf,
-                retire: a -> Unit \ IO): Option[Work[a]] \ IO =
+                retire: a -> Unit \ IO): Option[Work[a]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let f = Scene3d.staticGroupFieldsOf(g);
         let same = sameWorkOf(cache, f, variant);
         let building = Map.getWithDefault(f#name, Nil, Ref.get(cache#works)) |> List.exists(w -> w#variant == variant);
@@ -878,31 +920,37 @@ mod Render3d.StaticRows {
                 None
             } else Some(startWork(planner, cache, gen, g, variant, coverage, scene, retire))
         }
+    }
 
     /// (name, variant) の集まりが控えに当たった: 作りかけを捨て（前の値へ戻った）、始め直しの数を 0 に戻す。
     @DontInline
-    def settle(cache: Cache[a], name: String, variant: String, retire: a -> Unit \ IO): Unit \ IO =
+    def settle(cache: Cache[a], name: String, variant: String, retire: a -> Unit \ IO): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Map.memberOf(name, Ref.get(cache#works))) dropWork(cache, name, variant, retire) else ();
         if (Map.memberOf((name, variant), Ref.get(cache#remakes))) Ref.put(Map.remove((name, variant), Ref.get(cache#remakes)), cache#remakes) else ()
+    }
 
     /// 名前 name・variant の作りかけを外す（置いた物があれば retire へ）。
-    def dropWork(cache: Cache[a], name: String, variant: String, retire: a -> Unit \ IO): Unit \ IO =
+    def dropWork(cache: Cache[a], name: String, variant: String, retire: a -> Unit \ IO): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Map.getWithDefault(name, Nil, Ref.get(cache#works)) |> List.filter(w -> w#variant == variant) |> List.forEach(retireWork(retire));
         removeWork(cache, name, variant)
+    }
 
     /// 名前 name・variant の作りかけを外す（置いた物は控えへ移したので手放さない）。
-    def removeWork(cache: Cache[a], name: String, variant: String): Unit \ IO =
+    def removeWork(cache: Cache[a], name: String, variant: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let rest = Map.getWithDefault(name, Nil, Ref.get(cache#works)) |> List.filter(w -> w#variant != variant);
         Ref.put(if (List.isEmpty(rest)) Map.remove(name, Ref.get(cache#works)) else Map.insert(name, rest, Ref.get(cache#works)), cache#works)
+    }
 
-    def retireWork(retire: a -> Unit \ IO, w: Work[a]): Unit \ IO = Ref.get(madeOf(w#build)) |> Option.forEach(retire)
+    def retireWork(retire: a -> Unit \ IO, w: Work[a]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.get(madeOf(w#build)) |> Option.forEach(retire)
+    }
 
     /// 作った物 made を控えに入れて返す（provisional = 仮の控えか）。同じ名前・同じ variant の控えのうち今のコマで使っていない物を retire へ渡す。
     /// 仮の控えを本当の控えに替えた時は、作り直しに数えない。
     // WhyNot: ほかの variant の控えを手放さない — 同じ集まりの別の場面（奥行きの書き出し）が、まだ作りかけの間に描いている前の控えかもしれない。使わなくなれば sweep が手放す。
     @DontInline
     def insertEntry(planner: Planner, cache: Cache[a], gen: Int64, f: Scene3d.StaticGroupFields, variant: String, made: a, provisional: Bool,
-                    retire: a -> Unit \ IO): a \ IO =
+                    retire: a -> Unit \ IO): a \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let items = unchecked_cast(f#items as Object);
         let held = Map.getWithDefault(f#name, Nil, Ref.get(cache#entries));
         let removedOnly = isRemovedOnlyChange(f, variant, items, held);
@@ -915,13 +963,14 @@ mod Render3d.StaticRows {
         let entry = { items = key, removed = f#removed, variant = variant, payload = made, lastUsed = Array#{gen} @ Static, provisional = provisional };
         Ref.put(Map.insert(f#name, entry :: usedNow, Ref.get(cache#entries)), cache#entries);
         made
+    }
 
     /// 控え e の外した鍵が f と同じか（items の参照は呼ぶ側が比べる）。
     def isSameGroup(f: Scene3d.StaticGroupFields, e: Entry[a]): Bool = f#removed == e#removed
 
     /// name の集まりを gen に作り直したと控え、上限の数の作り直しが Render3d.Preload.rebuildWindow() の内に溜まったら 1 回知らせる。
     // WhyNot: 続いたコマで数えない — 跳ぶ間だけ外す物が替わるような、飛び飛びの作り直し（179 コマに 34 回）で鳴らない。
-    def noteRebuild(planner: Planner, cache: Cache[a], gen: Int64, name: String): Unit \ IO =
+    def noteRebuild(planner: Planner, cache: Cache[a], gen: Int64, name: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let held = Map.getWithDefault(name, Nil, Ref.get(cache#rebuilds));
         let next = if (List.head(held) == Some(gen)) held else List.take(Render3d.rebuildStreakLimit(), gen :: held);
         Ref.put(Map.insert(name, next, Ref.get(cache#rebuilds)), cache#rebuilds);
@@ -930,6 +979,7 @@ mod Render3d.StaticRows {
                 "scene3d: 動かない物の集まり '${name}' を ${Render3d.Preload.rebuildWindow()} コマの内に ${Render3d.rebuildStreakLimit()} 回作り直した — 集まりは読み込みの時に 1 回作って毎コマ同じ値を渡す"
                 + "（毎コマ staticGroup を呼ぶと items の値が毎コマ新しくなり持ち越せない。動く物・隠す物は withoutItems で外して instances に置く・名前が場面の中で重なっていないかも確かめる）")
         else ()
+    }
 
     /// held に items の値と variant が同じ控えがあり、f の外した鍵がその控えと違うか（items の値は同じまま、外す組だけが替わった作り直しか）。
     def isRemovedOnlyChange(f: Scene3d.StaticGroupFields, variant: String, items: Object, held: List[Entry[a]]): Bool \ IO =
@@ -939,7 +989,7 @@ mod Render3d.StaticRows {
     /// Render3d.rebuildStreakLimit() 回溜まったら 1 回知らせる（どの集まりでも 1 回だけ）。
     // WhyNot: noteRebuild の @staticGroup:名前 と 1 つにしない — あちらは items の値を毎コマ作る書き方（読み込みで 1 回作れば直る）で、
     //   こちらは型でも lint でも止められない withoutItems の渡し方。直し方が違う。
-    def noteSameItemsRebuild(planner: Planner, cache: Cache[a], gen: Int64, name: String): Unit \ IO =
+    def noteSameItemsRebuild(planner: Planner, cache: Cache[a], gen: Int64, name: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Render3d.ScenePlan.noteRemadeGroup(planner);
         let held = Map.getWithDefault(name, Nil, Ref.get(cache#sameItemsRebuilds));
         let next = if (List.head(held) == Some(gen)) held else List.take(Render3d.rebuildStreakLimit(), gen :: held);
@@ -949,6 +999,7 @@ mod Render3d.StaticRows {
                 "scene3d: 動かない物の集まり '${name}' を、items は同じまま ${Render3d.Preload.rebuildWindow()} コマの内に ${List.length(next)} 回作り直した（外す組が替わった）"
                 + " — withoutItems は外す組が替わった時だけ新しい値を作り、同じ組の間は同じ値を渡す。動く物は集まりに入れず instances に置く")
         else ()
+    }
 
     /// idle のコマより長く描かなかった集まりの物と、長く進めなかった作りかけを retire へ渡して控えから外す。
     // WhyNot: 呼ぶ所へ展開させない — retire と中の lambda ごと backend の endFrame へ写され、呼び手の Simplifier が重い（clear・clearWhere・forEachHeld も同じ）。
@@ -961,9 +1012,10 @@ mod Render3d.StaticRows {
     // WhyNot: sweep の本文に 2 つの foldを並べない — Map と List の fold と retire の閉包が 1 つの本文へ展開され、Simplifier が重い（下の @DontInline も同じ）。
     @DontInline
     def sweepEntries(entries: Ref[Map[String, List[Entry[a]]], Static], gen: Int64, idle: Int64, retire: a -> Unit \ ef): Unit \ ef + IO =
-        let all = Ref.get(entries);
+        let all = unsafe { Read[Global], Write[Global] } as IO { Ref.get(entries) };
         Map.forEach((_, es) -> retireStaleEntries(gen, idle, retire, es), all);
-        Ref.put(keepFreshEntries(gen, idle, all), entries)
+        let kept = keepFreshEntries(gen, idle, all);
+        unsafe { Read[Global], Write[Global] } as IO { Ref.put(kept, entries) }
 
     @DontInline
     def retireStaleEntries(gen: Int64, idle: Int64, retire: a -> Unit \ ef, es: List[Entry[a]]): Unit \ ef + IO =
@@ -975,9 +1027,10 @@ mod Render3d.StaticRows {
 
     @DontInline
     def sweepWorks(works: Ref[Map[String, List[Work[a]]], Static], gen: Int64, idle: Int64, retire: a -> Unit \ ef): Unit \ ef + IO =
-        let all = Ref.get(works);
+        let all = unsafe { Read[Global], Write[Global] } as IO { Ref.get(works) };
         Map.forEach((_, ws) -> retireStaleWorks(gen, idle, retire, ws), all);
-        Ref.put(keepFreshWorks(gen, idle, all), works)
+        let kept = keepFreshWorks(gen, idle, all);
+        unsafe { Read[Global], Write[Global] } as IO { Ref.put(kept, works) }
 
     @DontInline
     def retireStaleWorks(gen: Int64, idle: Int64, retire: a -> Unit \ ef, ws: List[Work[a]]): Unit \ ef + IO =
@@ -987,27 +1040,37 @@ mod Render3d.StaticRows {
     def keepFreshWorks(gen: Int64, idle: Int64, all: Map[String, List[Work[a]]]): Map[String, List[Work[a]]] \ IO =
         all |> Map.map(List.filter((w: Work[a]) -> not isStaleWork(gen, idle, w))) |> Map.filter(ws -> not List.isEmpty(ws))
 
-    def isStaleEntry(gen: Int64, idle: Int64, e: Entry[a]): Bool \ IO = Array.get(0, e#lastUsed) + idle < gen
+    def isStaleEntry(gen: Int64, idle: Int64, e: Entry[a]): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.get(0, e#lastUsed) + idle < gen
+    }
 
-    def isStaleWork(gen: Int64, idle: Int64, w: Work[a]): Bool \ IO = Array.get(0, w#lastStep) + idle < gen
+    def isStaleWork(gen: Int64, idle: Int64, w: Work[a]): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.get(0, w#lastStep) + idle < gen
+    }
 
     /// 作りかけ w が置いた物があれば retire へ渡す。
-    def retireMade(retire: a -> Unit \ ef, w: Work[a]): Unit \ ef + IO = Ref.get(madeOf(w#build)) |> Option.forEach(retire)
+    def retireMade(retire: a -> Unit \ ef, w: Work[a]): Unit \ ef + IO =
+        unsafe { Read[Global], Write[Global] } as IO { Ref.get(madeOf(w#build)) } |> Option.forEach(retire)
 
     /// 控えにも作りかけにも無い名前の始め直しの数を外す。
-    def dropDeadRemakes(cache: Cache[a]): Unit \ IO =
+    def dropDeadRemakes(cache: Cache[a]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let entries = Ref.get(cache#entries);
         let works = Ref.get(cache#works);
         Ref.put(Ref.get(cache#remakes) |> Map.filterWithKey((k, _) -> Map.memberOf(fst(k), entries) or Map.memberOf(fst(k), works)), cache#remakes)
+    }
 
     /// 控えの物と作りかけを全部 retire へ渡して外す（材質の番号が替わった時・描き手を手放す時）。
     @DontInline
     pub def clear(cache: Cache[a], retire: a -> Unit \ ef): Unit \ ef + IO =
-        Map.forEach((_, es) -> List.forEach(e -> retire(e#payload), es), Ref.get(cache#entries));
-        Ref.put(Map.empty(), cache#entries);
-        Map.forEach((_, ws) -> List.forEach(w -> Ref.get(madeOf(w#build)) |> Option.forEach(retire), ws), Ref.get(cache#works));
-        Ref.put(Map.empty(), cache#works);
-        Ref.put(Map.empty(), cache#remakes)
+        let esAll = unsafe { Read[Global], Write[Global] } as IO { Ref.get(cache#entries) };
+        Map.forEach((_, es) -> List.forEach(e -> retire(e#payload), es), esAll);
+        unsafe { Read[Global], Write[Global] } as IO { Ref.put(Map.empty(), cache#entries) };
+        let wsAll = unsafe { Read[Global], Write[Global] } as IO { Ref.get(cache#works) };
+        Map.forEach((_, ws) -> List.forEach(w -> unsafe { Read[Global], Write[Global] } as IO { Ref.get(madeOf(w#build)) } |> Option.forEach(retire), ws), wsAll);
+        unsafe { Read[Global], Write[Global] } as IO {
+            Ref.put(Map.empty(), cache#works);
+            Ref.put(Map.empty(), cache#remakes)
+        }
 
     /// 控えの物と、置いた後の作りかけ（上げる段）のうち、置いた物の isBroken が真の物を retire へ渡して外す（置き場が形か絵を捨てた時。isBroken = 捨てた番号を行が持つ）。
     /// 置く前の作りかけは残す（行と番号は Place で振るので、捨てた番号を持たない）。
@@ -1019,14 +1082,14 @@ mod Render3d.StaticRows {
         clearWorksWhere(cache#works, isBroken, retire)
 
     def clearEntriesWhere(entries: Ref[Map[String, List[Entry[a]]], Static], isBroken: a -> Bool \ ef, retire: a -> Unit \ ef): Unit \ ef + IO =
-        let split = partitionEntries(isBroken, Ref.get(entries));
+        let split = partitionEntries(isBroken, unsafe { Read[Global], Write[Global] } as IO { Ref.get(entries) });
         Map.forEach((_, parts) -> retireEntries(retire, fst(parts)), split);
-        Ref.put(keptOf(split), entries)
+        unsafe { Read[Global], Write[Global] } as IO { Ref.put(keptOf(split), entries) }
 
     def clearWorksWhere(works: Ref[Map[String, List[Work[a]]], Static], isBroken: a -> Bool \ ef, retire: a -> Unit \ ef): Unit \ ef + IO =
-        let split = partitionWorks(isBroken, Ref.get(works));
+        let split = partitionWorks(isBroken, unsafe { Read[Global], Write[Global] } as IO { Ref.get(works) });
         Map.forEach((_, parts) -> retireWorks(retire, fst(parts)), split);
-        Ref.put(keptOf(split), works)
+        unsafe { Read[Global], Write[Global] } as IO { Ref.put(keptOf(split), works) }
 
     // WhyNot: clearEntriesWhere・clearWorksWhere の本文で partition と foldを書かない — isBroken と retire の閉包ごと 1 つの本文へ展開され、Simplifier が重い（下の @DontInline も同じ）。
     @DontInline
@@ -1051,16 +1114,22 @@ mod Render3d.StaticRows {
         split |> Map.map(snd) |> Map.filter(xs -> not List.isEmpty(xs))
 
     /// 作りかけ w が置いた物を持ち、それが isBroken に当たるか。
-    def isMadeWhere(isBroken: a -> Bool \ ef, w: Work[a]): Bool \ ef + IO = Ref.get(madeOf(w#build)) |> Option.exists(isBroken)
+    def isMadeWhere(isBroken: a -> Bool \ ef, w: Work[a]): Bool \ ef + IO =
+        unsafe { Read[Global], Write[Global] } as IO { Ref.get(madeOf(w#build)) } |> Option.exists(isBroken)
 
     /// 控えにある集まりの物の数。
-    pub def sizeOf(cache: Cache[a]): Int32 \ IO = Map.foldLeft((n, es) -> n + List.length(es), 0, Ref.get(cache#entries))
+    pub def sizeOf(cache: Cache[a]): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Map.foldLeft((n, es) -> n + List.length(es), 0, Ref.get(cache#entries))
+    }
 
     /// 作りかけの集まりの数。
-    pub def buildingCountOf(cache: Cache[a]): Int32 \ IO = Map.foldLeft((n, ws) -> n + List.length(ws), 0, Ref.get(cache#works))
+    pub def buildingCountOf(cache: Cache[a]): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Map.foldLeft((n, ws) -> n + List.length(ws), 0, Ref.get(cache#works))
+    }
 
     /// 控えにある物を全部 f に渡す（コマの終わりに backend が中の物を締める）。
     @DontInline
     pub def forEachHeld(f: a -> Unit \ ef, cache: Cache[a]): Unit \ ef + IO =
-        Map.forEach((_, es) -> List.forEach(e -> f(e#payload), es), Ref.get(cache#entries))
+        let all = unsafe { Read[Global], Write[Global] } as IO { Ref.get(cache#entries) };
+        Map.forEach((_, es) -> List.forEach(e -> f(e#payload), es), all)
 }

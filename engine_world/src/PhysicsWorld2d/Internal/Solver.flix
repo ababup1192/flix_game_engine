@@ -40,12 +40,12 @@ pub mod PhysicsWorld2d.Internal.Solver {
         (omega / a1, a2 * a3, a3, 1.0 / h, h)
 
     /// 起きていて、この刻みに起こしたのでない Dynamic の体。
-    pub def moving(dyn: Array[Bool, r], asleep: Array[Bool, r], woken: Array[Bool, r], i: Int32): Bool \ r =
+    pub def moving(dyn: Array[Bool, r], asleep: Array[Bool, r], woken: Array[Bool, r], i: Int32): Bool \ Read[r] =
         Array.get(i, dyn) and not Array.get(i, asleep) and not Array.get(i, woken)
 
     /// 1 刻み解く（dt 秒・gravity・substeps 回）。返すのは点ごとの (法線, 接線) の衝撃の貯め（stride 2）。
     pub def solveStep(rc: Region[r], sv: Solve[r], pts: Points, warm: Warm,
-                  step: { dt = Float64, gx = Float64, gy = Float64, substeps = Int32 }): Array[Float64, r] \ r =
+                  step: { dt = Float64, gx = Float64, gy = Float64, substeps = Int32 }): Array[Float64, r] \ Read[r] + Write[r] =
         let bs = sv#bs;
         let pab = sv#pab;
         let (_, _, ptK) = pts;
@@ -60,7 +60,7 @@ pub mod PhysicsWorld2d.Internal.Solver {
         copyImpulses(ps, out, 0, m);
         out
 
-    def copyImpulses(ps: Array[Float64, r], out: Array[Float64, r], k: Int32, m: Int32): Unit \ r =
+    def copyImpulses(ps: Array[Float64, r], out: Array[Float64, r], k: Int32, m: Int32): Unit \ Read[r] + Write[r] =
         if (k >= m) ()
         else {
             Array.put(Array.get(k * sStride() + 10, ps), k * 2, out);
@@ -76,7 +76,7 @@ pub mod PhysicsWorld2d.Internal.Solver {
         else -1
 
     /// 点の鍵の組を小さい順に並べ、組ごとの 2 つの枠へ衝撃を置いた控え。manifolds は (組の鍵の列, (最初の点の番号, 点の数) の列)。
-    pub def warmOf(rc: Region[r], pts: Points, manifolds: (Vector[Int64], Vector[Int32]), impulses: Array[Float64, r]): Warm \ r =
+    pub def warmOf(rc: Region[r], pts: Points, manifolds: (Vector[Int64], Vector[Int32]), impulses: Array[Float64, r]): Warm \ Read[r] + Write[r] =
         let (mKeys, mSpans) = manifolds;
         let (_, ptI, _) = pts;
         let count = Vector.length(mKeys);
@@ -88,7 +88,7 @@ pub mod PhysicsWorld2d.Internal.Solver {
         (sorted, Array.toVector(features), Array.toVector(normal), Array.toVector(tangent))
 
     def fillWarm(src: (Vector[Int64], Vector[Int32], Vector[Int32], Vector[Int64]), dst: (Array[Int32, r], Array[Float64, r], Array[Float64, r]),
-                 impulses: Array[Float64, r], i: Int32, count: Int32): Unit \ r =
+                 impulses: Array[Float64, r], i: Int32, count: Int32): Unit \ Read[r] + Write[r] =
         if (i >= count) ()
         else {
             let (mKeys, mSpans, ptI, sorted) = src;
@@ -110,12 +110,12 @@ pub mod PhysicsWorld2d.Internal.Solver {
         }
 
     /// 鍵を小さい順に並べた Vector（鍵はただ 1 つずつなので、並べ方で結果が変わらない）。
-    pub def sortedKeys(rc: Region[r], keys: Vector[Int64]): Vector[Int64] \ r =
+    pub def sortedKeys(rc: Region[r], keys: Vector[Int64]): Vector[Int64] \ Read[r] + Write[r] =
         let arr = Vector.toArray(rc, keys);
-        unchecked_cast(Arrays.sort(arr) as _ \ r);
+        unchecked_cast(Arrays.sort(arr) as _ \ Read[r] + Write[r]);
         Array.toVector(arr)
 
-    def prepareAll(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], warm: Warm, pts: Points, k: Int32, m: Int32): Unit \ r =
+    def prepareAll(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], warm: Warm, pts: Points, k: Int32, m: Int32): Unit \ Read[r] + Write[r] =
         if (k >= m) ()
         else {
             prepare(bs, ps, pab, warm, pts, k);
@@ -123,7 +123,7 @@ pub mod PhysicsWorld2d.Internal.Solver {
         }
 
     /// 点 k の欄を詰める: 腕・法線と接線の重さ・刻みの頭の離れ・摩擦・前の刻みの衝撃・跳ね返り・近づく速さ。
-    def prepare(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], warm: Warm, pts: Points, k: Int32): Unit \ r =
+    def prepare(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], warm: Warm, pts: Points, k: Int32): Unit \ Read[r] + Write[r] =
         let (ptF, ptI, ptK) = pts;
         let ia = Vector.get(k * 3, ptI);
         let ib = Vector.get(k * 3 + 1, ptI);
@@ -172,7 +172,7 @@ pub mod PhysicsWorld2d.Internal.Solver {
     /// substep の中身: gx gy = 1 substep の重力の速さ。
     type alias Substep = { gx = Float64, gy = Float64, soft = Soft }
 
-    def substepLoop(sv: Solve[r], ps: Array[Float64, r], m: Int32, sub: Substep, left: Int32): Unit \ r =
+    def substepLoop(sv: Solve[r], ps: Array[Float64, r], m: Int32, sub: Substep, left: Int32): Unit \ Read[r] + Write[r] =
         if (left <= 0) ()
         else {
             let soft = sub#soft;
@@ -186,11 +186,11 @@ pub mod PhysicsWorld2d.Internal.Solver {
         }
 
     // WhyNot: 輪の中で sv#… を引かない — record の欄は名前で探すので、体の数 × substep の数だけ重さが乗る。配列は輪の外で 1 回だけ取り出す。
-    def applyGravity(sv: Solve[r], gx: Float64, gy: Float64, i: Int32): Unit \ r =
+    def applyGravity(sv: Solve[r], gx: Float64, gy: Float64, i: Int32): Unit \ Read[r] + Write[r] =
         gravityFrom(sv#bs, sv#dyn, sv#asleep, sv#woken, gx, gy, i, sv#n)
 
     def gravityFrom(bs: Array[Float64, r], dyn: Array[Bool, r], asleep: Array[Bool, r], woken: Array[Bool, r],
-                    gx: Float64, gy: Float64, i: Int32, n: Int32): Unit \ r =
+                    gx: Float64, gy: Float64, i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) ()
         else {
             if (moving(dyn, asleep, woken, i)) {
@@ -202,18 +202,18 @@ pub mod PhysicsWorld2d.Internal.Solver {
         }
 
     /// 位置と向きを進める（向きは cos・sin の組を回して長さ 1 に戻す。三角関数を使わない）。Kinematic の体も進める。
-    def integrate(sv: Solve[r], dt: Float64, i: Int32): Unit \ r =
+    def integrate(sv: Solve[r], dt: Float64, i: Int32): Unit \ Read[r] + Write[r] =
         integrateFrom(sv#bs, sv#dyn, sv#kin, sv#asleep, sv#woken, dt, i, sv#n)
 
     def integrateFrom(bs: Array[Float64, r], dyn: Array[Bool, r], kin: Array[Bool, r], asleep: Array[Bool, r], woken: Array[Bool, r],
-                      dt: Float64, i: Int32, n: Int32): Unit \ r =
+                      dt: Float64, i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) ()
         else {
             if (moving(dyn, asleep, woken, i) or Array.get(i, kin)) integrateOne(bs, dt, i * bStride()) else ();
             integrateFrom(bs, dyn, kin, asleep, woken, dt, i + 1, n)
         }
 
-    def integrateOne(bs: Array[Float64, r], dt: Float64, o: Int32): Unit \ r =
+    def integrateOne(bs: Array[Float64, r], dt: Float64, o: Int32): Unit \ Read[r] + Write[r] =
         let vx = Array.get(o + 4, bs);
         let vy = Array.get(o + 5, bs);
         let w = Array.get(o + 6, bs);
@@ -227,7 +227,7 @@ pub mod PhysicsWorld2d.Internal.Solver {
         Array.put(c1 / len, o + 2, bs);
         Array.put(s1 / len, o + 3, bs)
 
-    def warmAll(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], k: Int32, m: Int32): Unit \ r =
+    def warmAll(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], k: Int32, m: Int32): Unit \ Read[r] + Write[r] =
         if (k >= m) ()
         else {
             let o = k * sStride();
@@ -241,7 +241,7 @@ pub mod PhysicsWorld2d.Internal.Solver {
 
     /// count は「回数 × 2 + 向き」（向き 0 は前から・1 は後ろから。回ごとに入れ替える）。
     // WhyNot: いつも同じ順で解かない — 先に解いた側へ偏って、積んだ箱の塔が 3 秒で倒れた（soft step でも）。
-    def softRounds(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], soft: Soft, useBias: Bool, m: Int32, count: Int32): Unit \ r =
+    def softRounds(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], soft: Soft, useBias: Bool, m: Int32, count: Int32): Unit \ Read[r] + Write[r] =
         let left = count / 2;
         let backward = Int32.modulo(count, 2) == 1;
         if (left <= 0) ()
@@ -250,14 +250,14 @@ pub mod PhysicsWorld2d.Internal.Solver {
             softRounds(bs, ps, pab, soft, useBias, m, (left - 1) * 2 + (if (backward) 0 else 1))
         }
 
-    def solveBack(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], soft: Soft, useBias: Bool, k: Int32): Unit \ r =
+    def solveBack(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], soft: Soft, useBias: Bool, k: Int32): Unit \ Read[r] + Write[r] =
         if (k < 0) ()
         else {
             solvePoint(bs, ps, pab, soft, useBias, k);
             solveBack(bs, ps, pab, soft, useBias, k - 1)
         }
 
-    def solveAll(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], soft: Soft, useBias: Bool, k: Int32, m: Int32): Unit \ r =
+    def solveAll(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], soft: Soft, useBias: Bool, k: Int32, m: Int32): Unit \ Read[r] + Write[r] =
         if (k >= m) ()
         else {
             solvePoint(bs, ps, pab, soft, useBias, k);
@@ -268,7 +268,7 @@ pub mod PhysicsWorld2d.Internal.Solver {
     /// 今の離れ = 刻みの頭の離れ + (b の点の動き − a の点の動き)·n（体の点の動き = 刻みの頭の腕が刻みの頭から動いた量）。
     // WhyNot: 離れ・点の動き・相対の速さを小さな def に分けない — 値を返す def は呼ぶたびに戻り値の入れ物を、タプルを返す def はさらにタプルを作り、
     // 点の数 × 解く回数（1 刻み 2 万回あまり）の割り当てがブラウザ版でそのまま時間に出る。式の並びも組み替えない — 足す順が変わると指紋が変わる。
-    def solvePoint(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], soft: Soft, useBias: Bool, k: Int32): Unit \ r =
+    def solvePoint(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], soft: Soft, useBias: Bool, k: Int32): Unit \ Read[r] + Write[r] =
         let o = k * sStride();
         let oa = Array.get(k * 2, pab) * bStride();
         let ob = Array.get(k * 2 + 1, pab) * bStride();
@@ -328,7 +328,7 @@ pub mod PhysicsWorld2d.Internal.Solver {
         ()
 
     /// 跳ね返り（刻みの頭に bounceThreshold より速く近づいていて、押し返しが働いた点だけ）。
-    def restitutionAll(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], k: Int32, m: Int32): Unit \ r =
+    def restitutionAll(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], k: Int32, m: Int32): Unit \ Read[r] + Write[r] =
         if (k >= m) ()
         else {
             let o = k * sStride();
@@ -354,7 +354,7 @@ pub mod PhysicsWorld2d.Internal.Solver {
         }
 
     /// 点 k に衝撃 (jx, jy) を掛ける（a から引き、b へ足す）。
-    def impulseAt(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], k: Int32, jx: Float64, jy: Float64): Unit \ r =
+    def impulseAt(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], k: Int32, jx: Float64, jy: Float64): Unit \ Read[r] + Write[r] =
         let o = k * sStride();
         let oa = Array.get(k * 2, pab) * bStride();
         let ob = Array.get(k * 2 + 1, pab) * bStride();

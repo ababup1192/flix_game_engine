@@ -9,16 +9,19 @@ mod Render3d.ContentMatch {
     /// 同じ中身と確かめた組（聞いた値 → 控えの値。どちらも参照）と、pairs の今の世代の番号 gen（要素 1 つ）。
     pub type alias Checked = { pairs = IdentityCache.IdentityCache, gen = Array[Int64, Static] }
 
-    pub def fresh(): Checked \ IO = { pairs = IdentityCache.fresh(), gen = Array#{0i64} @ Static }
+    pub def fresh(): Checked \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        { pairs = IdentityCache.fresh(), gen = Array#{0i64} @ Static }
+    }
 
     /// 世代を 1 つ進める（描き手の画面のコマの終わりに 1 回）。
-    pub def advance(c: Checked): Unit \ IO =
+    pub def advance(c: Checked): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         IdentityCache.advance(c#pairs);
         Array.put(Array.get(0, c#gen) + 1i64, 0, c#gen)
+    }
 
     /// 世代を gen まで進める（gen が今の世代以下なら何もしない・2 つ以上進んだら両方の世代を捨てる）。
     // WhyNot: gen が今より小さい時に戻さない — Pass の場面は画面のコマの 1 つ前の世代で表を引く。
-    pub def advanceTo(c: Checked, gen: Int64): Unit \ IO =
+    pub def advanceTo(c: Checked, gen: Int64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let current = Array.get(0, c#gen);
         if (gen <= current) ()
         else if (gen == current + 1i64) advance(c)
@@ -27,6 +30,7 @@ mod Render3d.ContentMatch {
             IdentityCache.advance(c#pairs);
             Array.put(gen, 0, c#gen)
         }
+    }
 
     /// 控えの値 rep と聞いた値 asked が同じ中身か（sameContent(rep, asked) は参照が違い、控えにも無い時だけ呼ぶ）。
     pub def isSame(c: Checked, rep: Object, asked: Object, sameContent: (Object, Object) -> Bool \ IO): Bool \ IO =

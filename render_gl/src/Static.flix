@@ -43,7 +43,9 @@ mod RenderStatic {
     pub type alias Cache = Ref[Map[String, Entry], Static]
 
     /// 空のキャッシュ。
-    pub def freshCache(): Cache \ IO = Ref.fresh(Static, Map.empty())
+    pub def freshCache(): Cache \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.fresh(Static, Map.empty())
+    }
 
     /// 静的レイヤー依頼の並びを解決して、この 1 フレームで描くレンジ列を返す（並びの順に繋ぐ）。
     /// 依頼に無い id の buffer を先に捨て、次に依頼ごとに、その id の Entry のキーが一致すれば作り直さず、
@@ -84,7 +86,7 @@ mod RenderStatic {
         List.reverse(rev)
 
     /// live に無い id の buffer を捨てて表から消す。
-    def evictMissing(alloc: StaticAllocator, cache: Cache, live: Set[String]): Unit \ IO =
+    def evictMissing(alloc: StaticAllocator, cache: Cache, live: Set[String]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let all = Ref.get(cache);
         let kept = Map.filterWithKey((id, _) -> Set.memberOf(id, live), all);
         let gone = Map.filterWithKey((id, _) -> not Set.memberOf(id, live), all);
@@ -93,9 +95,10 @@ mod RenderStatic {
             Map.forEach((_, e) -> (alloc#destroy)(e#buffer), gone);
             Ref.put(kept, cache)
         }
+    }
 
     /// その id のキャッシュがキー一致ならそのまま、違えば作り直して返す（cache を更新する副作用つき）。
-    def ensureBaked(alloc: StaticAllocator, cache: Cache, cacheId: String, layer: DrawCmd.StaticLayerCmd): Entry \ IO =
+    def ensureBaked(alloc: StaticAllocator, cache: Cache, cacheId: String, layer: DrawCmd.StaticLayerCmd): Entry \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match Map.get(cacheId, Ref.get(cache)) {
             case Some(e) if e#key == layer#key => e
             case old =>
@@ -105,16 +108,18 @@ mod RenderStatic {
                 Ref.put(Map.insert(cacheId, fresh, Ref.get(cache)), cache);
                 fresh
         }
+    }
 
     /// キャッシュを空にする（あれば buffer を全部捨てる）。
-    pub def release(alloc: StaticAllocator, cache: Cache): Unit \ IO =
+    pub def release(alloc: StaticAllocator, cache: Cache): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Map.forEach((_, e) -> (alloc#destroy)(e#buffer), Ref.get(cache));
         Ref.put(Map.empty(), cache)
+    }
 
     /// 多角形列を z 昇順に並べ、blend / 切り抜き clip 矩形ごとにまとめて三角形化し、1 本の buffer へ
     /// 連続配置する。レンジ目次（z / blend / clip ごとの開始頂点・頂点数）も同時に作る。
     /// 同 z 内は入力順を保つ（動的側の stableByZ と同じ安定性）。
-    def bake(alloc: StaticAllocator, key: DrawCmd.StaticKey, polys: List[DrawCmd.PolygonRenderCmd]): Entry \ IO =
+    def bake(alloc: StaticAllocator, key: DrawCmd.StaticKey, polys: List[DrawCmd.PolygonRenderCmd]): Entry \ IO = unsafe { Read[Global], Write[Global] } as IO {
         // 絵つきは静的層に入れない。頂点が 6 floats（位置と色）で uv を持てず、入れると白い形で作られる。
         // WhyNot: static 用に uv つきの buffer と絵ごとのレンジを足さない — 静的層は 1 層 1 draw call の単色の道で、
         //   絵つきは動的な Poly（毎コマの TexPoly の行）で描く。
@@ -167,6 +172,7 @@ mod RenderStatic {
             endIdx - 1
         }, folded#total, folded#vertsRev);
         { key = key, buffer = (alloc#create)(data, folded#total), metas = metas }
+    }
 
     /// 2 つの切り抜き clip 矩形が同じか（Rect2 に Eq が無いので座標 4 つを直接比べる）。
     /// None どうしは同じ、片方だけ None は違う。

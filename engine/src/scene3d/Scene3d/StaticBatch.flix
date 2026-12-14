@@ -101,7 +101,7 @@ pub mod Scene3d.StaticBatch {
 
     /// i を、つなぐ単位 unit があればその形へ、無ければそのまま描く物として slots に置く。
     def placeOne(chunks: MutList[(List[Scene3d.Instance3d], Int32), r], open: MutMap[String, Int32, r], slots: MutList[Slot, r],
-                 unit: Option[String], i: Scene3d.Instance3d): Unit \ r = match unit {
+                 unit: Option[String], i: Scene3d.Instance3d): Unit \ Read[r] + Write[r] = match unit {
         case Some(u) => addToChunk(chunks, open, slots, u, i)
         case None    => MutList.push(Slot.Keep(i), slots)
     }
@@ -124,7 +124,7 @@ pub mod Scene3d.StaticBatch {
 
     /// i を単位 unit の開いている形へ足す（頂点の数が上限を超えるなら新しい形を開き、その頭として slots に置く）。
     def addToChunk(chunks: MutList[(List[Scene3d.Instance3d], Int32), r], open: MutMap[String, Int32, r], slots: MutList[Slot, r],
-                   unit: String, i: Scene3d.Instance3d): Unit \ r =
+                   unit: String, i: Scene3d.Instance3d): Unit \ Read[r] + Write[r] =
         let verts = Mesh3d.vertexCount(Scene3d.instanceFieldsOf(i)#mesh);
         let fits = (at: Int32) -> {
             let (_, n) = MutList.get(at, chunks);
@@ -141,7 +141,7 @@ pub mod Scene3d.StaticBatch {
                 MutList.push(Slot.Chunk(at), slots)
         }
 
-    def entryOf(chunks: MutList[(List[Scene3d.Instance3d], Int32), r], slot: Slot): PlanEntry \ r = match slot {
+    def entryOf(chunks: MutList[(List[Scene3d.Instance3d], Int32), r], slot: Slot): PlanEntry \ Read[r] = match slot {
         case Slot.Keep(i)   => PlanEntry.Single(i)
         case Slot.Chunk(at) => entryOfMembers(List.reverse(fst(MutList.get(at, chunks))))
     }
@@ -299,7 +299,7 @@ pub mod Scene3d.StaticBatch {
 
     /// f の頂点を world で写して out の cursor（頂点の頭, 番号の頭）から書き、次の cursor を返す。
     // WhyNot: Mat4.apply と Vec3 で頂点ごとに写さない — 頂点ごとに record を 2 つ作り、集まりの全部の頂点（十数万）で初めて描くコマが倍に延びる。
-    def writeOne(bakeTint: Bool, allUv: Bool, out: Out[r], cursor: (Int32, Int32), f: Scene3d.InstanceFields): (Int32, Int32) \ r =
+    def writeOne(bakeTint: Bool, allUv: Bool, out: Out[r], cursor: (Int32, Int32), f: Scene3d.InstanceFields): (Int32, Int32) \ Read[r] + Write[r] =
         let (vBase, iBase) = cursor;
         let p = Mesh3d.positions(f#mesh);
         let n = Mesh3d.normals(f#mesh);

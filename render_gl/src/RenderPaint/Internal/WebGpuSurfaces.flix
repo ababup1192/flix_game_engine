@@ -54,7 +54,7 @@ pub mod RenderPaint.Internal.WebGpuSurfaces {
     def fallbackProgram(): Int32 = 1
 
     /// 単色の代わりを組んだ表。frame = 射影の group の layout と group・samplers = 面の絵を読む sampler（Nearest と Linear。どちらも端に張り付く）。
-    pub def fresh(gpu: WebGpu, frame: { layout = BindGroupLayout, group = BindGroup }, samplers: { nearest = Sampler, linear = Sampler }): Surfaces \ IO =
+    pub def fresh(gpu: WebGpu, frame: { layout = BindGroupLayout, group = BindGroup }, samplers: { nearest = Sampler, linear = Sampler }): Surfaces \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let black = gpu.createTexture("fge surface black", 1, 1, TextureFormat.RGBA8_UNORM,
                                       Int32.bitwiseOr(TextureUsage.TEXTURE_BINDING, TextureUsage.COPY_DST), 1, 1);
         let opaque = ByteBuffer.allocateDirect(4);
@@ -66,12 +66,13 @@ pub mod RenderPaint.Internal.WebGpuSurfaces {
           programs = Ref.fresh(Static, Map#{fallbackProgram() => { module = module, slots = 6, reads = 0 }}),
           layouts = Ref.fresh(Static, Map.empty()), pipelines = Ref.fresh(Static, Map.empty()), nextId = Array#{fallbackProgram() + 1} @ Static,
           retired = Ref.fresh(Static, Nil), drawGroups = Ref.fresh(Static, Nil), warned = Ref.fresh(Static, Set.empty()) }
+    }
 
     // ── program ──
 
     /// Platform.GpuResources.buildProgram の中身。name で引き、中身が同じなら前の番号を返す（ShaderGen.compile と WGSL の組み立てを呼ばない）。
     /// 中身が違えば組み直して差し替え、前の番号はコマの終わりに手放す（同じコマの前の面がまだ描く）。WGSL を組めなければ単色の代わりの番号。
-    pub def buildProgram(surfaces: Surfaces, spec: ShaderDoc.Spec): Int32 \ IO =
+    pub def buildProgram(surfaces: Surfaces, spec: ShaderDoc.Spec): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let named = Ref.get(surfaces#byName);
         match Map.get(spec#name, named) {
             case Some((stored, id)) if ShaderGen.isSameSpec(stored, spec) => id
@@ -86,11 +87,12 @@ pub mod RenderPaint.Internal.WebGpuSurfaces {
                 Ref.put(Map.insert(spec#name, (spec, id), named), surfaces#byName);
                 id
         }
+    }
 
     /// Spec の WGSL を組んで表に足し、番号を返す。組めなければ単色の代わりの番号（名前ごとに 1 回知らせる）。
     // WhyNot: 組めない WGSL の誤りを device の誤りの数から外さない — createShaderModule の誤りは error scope で受けないと device の誤り（errorCount）に数えられ、
     //   scope を開く口は render_gl/java の WebGpu に無い（足すと GL の層の jar のハッシュとブラウザの実装が動く）。組めない Spec は単色で塗れるが、誤りは 1 つ数えられる。
-    def compileProgram(surfaces: Surfaces, spec: ShaderDoc.Spec): Int32 \ IO =
+    def compileProgram(surfaces: Surfaces, spec: ShaderDoc.Spec): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let out = ShaderGen.Wgsl.compile(spec);
         let module = surfaces#gpu.createShaderModule("fge surface ${spec#name}", out#module);
         let errors = TextSplit.lines(surfaces#gpu.getCompilationInfo(module)) |> List.filter(l -> String.startsWith({ prefix = "Error" }, l));
@@ -111,10 +113,11 @@ pub mod RenderPaint.Internal.WebGpuSurfaces {
                 Ref.put(Map.insert(id, program, Ref.get(surfaces#programs)), surfaces#programs);
                 id
         }
+    }
 
     /// group 0 の layout（面の値の uniform と、読む絵の数ぶんの texture と sampler。ShaderGen.Wgsl.compile の binding の並び）。
     /// floatMask = R32Float の絵を読む番号の bit（その絵は unfilterable-float と non-filtering の sampler）。読む絵の数と floatMask の組ごとに 1 つ作って控える。
-    def layoutOf(surfaces: Surfaces, reads: Int32, floatMask: Int32): BindGroupLayout \ IO =
+    def layoutOf(surfaces: Surfaces, reads: Int32, floatMask: Int32): BindGroupLayout \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = reads * floatMasks() + floatMask;
         match Map.get(key, Ref.get(surfaces#layouts)) {
             case Some(layout) => layout
@@ -133,6 +136,7 @@ pub mod RenderPaint.Internal.WebGpuSurfaces {
                 Ref.put(Map.insert(key, layout, Ref.get(surfaces#layouts)), surfaces#layouts);
                 layout
         }
+    }
 
     /// floatMask が取る値の数（読む絵は ShaderDoc の上限 8 枚まで）。
     def floatMasks(): Int32 = 256
@@ -141,15 +145,16 @@ pub mod RenderPaint.Internal.WebGpuSurfaces {
     def isFloatRead(floatMask: Int32, k: Int32): Bool = Int32.bitwiseAnd(floatMask, Int32.leftShift(1, k)) != 0
 
     /// reads の [first, first + count) の絵のうち R32Float の物の番号の bit。
-    def floatMaskOf(textureOf: Int32 -> Option[Texture] \ IO, reads: Array[Int32, Static], first: Int32, count: Int32): Int32 \ IO =
+    def floatMaskOf(textureOf: Int32 -> Option[Texture] \ IO, reads: Array[Int32, Static], first: Int32, count: Int32): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         List.range(0, Int32.min(count, 8)) |> List.foldLeft((acc, k) -> {
             let isFloat = textureOf(Array.get((first + k) * RenderList.readFields(), reads)) |> Option.exists(WebGpuPipelines.isR32Float);
             if (isFloat) Int32.bitwiseOr(acc, Int32.leftShift(1, k)) else acc
         }, 0)
+    }
 
     /// program id の pipeline（無ければ作る）。blendC = RenderFrame.blendCode・stencil = WebGpuRows.stencil*・floatMask = layoutOf の物。
     def pipelineOf(surfaces: Surfaces, id: Int32, program: Program, blendC: Int32, format: RenderTarget.Format, samples: Int32, stencil: Int32,
-                   floatMask: Int32): RenderPipeline \ IO =
+                   floatMask: Int32): RenderPipeline \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = (id * floatMasks() + floatMask) * WebGpuPipelines.targetKeys() + WebGpuPipelines.targetKeyOf(blendC, format, samples, stencil);
         match Map.get(key, Ref.get(surfaces#pipelines)) {
             case Some(pipeline) => pipeline
@@ -162,6 +167,7 @@ pub mod RenderPaint.Internal.WebGpuSurfaces {
                 Ref.put(Map.insert(key, pipeline, Ref.get(surfaces#pipelines)), surfaces#pipelines);
                 pipeline
         }
+    }
 
     // ── draw ──
 
@@ -173,7 +179,7 @@ pub mod RenderPaint.Internal.WebGpuSurfaces {
     //   （比べた結果は plans/engine-webgpu.md の 12.22）。
     pub def draw(surfaces: Surfaces, pass: RenderPass, target: (RenderTarget.Format, Int32), stencil: Int32, values: Buffer, bytes: Int32,
                  textureOf: Int32 -> Option[Texture] \ IO, skip: String -> Unit \ IO,
-                 rows: Array[Int32, Static], row: Int32, reads: Array[Int32, Static]): Unit \ IO =
+                 rows: Array[Int32, Static], row: Int32, reads: Array[Int32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let id = RenderList.surfaceProgramAt(rows, row);
         match Map.get(id, Ref.get(surfaces#programs)) {
             case None => skip("面（組んでいない program）")
@@ -192,6 +198,7 @@ pub mod RenderPaint.Internal.WebGpuSurfaces {
                     pass.setBindGroup(0, surfaces#frameGroup)
                 }
         }
+    }
 
     /// 欄 slots 個の面の値を uniform として読む大きさ（16 バイトの倍数）。
     def valueBytesOf(slots: Int32): Int32 = (4 * slots + 15) / 16 * 16
@@ -203,7 +210,7 @@ pub mod RenderPaint.Internal.WebGpuSurfaces {
     /// 面の値（values の bytes から size バイト）と、reads の [first, first + count) の絵を読む group 0。絵の数が program#reads に足りなければ、残りは不透明な黒
     /// （GL が絵の無い unit で読む値）。今の encoder の draw の物として控え、submit の後に手放す。
     def buildDrawGroup(surfaces: Surfaces, program: Program, values: Buffer, bytes: Int32, size: Int32, textureOf: Int32 -> Option[Texture] \ IO,
-                reads: Array[Int32, Static], first: Int32, count: Int32, floatMask: Int32): BindGroup \ IO =
+                reads: Array[Int32, Static], first: Int32, count: Int32, floatMask: Int32): BindGroup \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let desc = new BindGroupDesc("fge surface", layoutOf(surfaces, program#reads, floatMask)).buffer(0, values, Int32.toInt64(bytes), Int32.toInt64(size));
         List.forEach(k -> {
             let base = (first + k) * RenderList.readFields();
@@ -216,26 +223,29 @@ pub mod RenderPaint.Internal.WebGpuSurfaces {
         let group = surfaces#gpu.createBindGroup(desc);
         Ref.put(group :: Ref.get(surfaces#drawGroups), surfaces#drawGroups);
         group
+    }
 
     /// Linear で読む Spec が R32Float の Pass を読む時、最も近い画素で読むことを 1 回だけ知らせる。
-    def warnFloatLinearOnce(surfaces: Surfaces): Unit \ IO =
+    def warnFloatLinearOnce(surfaces: Surfaces): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let warned = Ref.get(surfaces#warned);
         if (Set.memberOf("@r32float-linear", warned)) ()
         else {
             Ref.put(Set.insert("@r32float-linear", warned), surfaces#warned);
             Log.fellBack("render-target", "R32Float", "Nearest", "R32Float の Pass は Linear で読めない（unfilterable-float）— 最も近い画素で読む")
         }
+    }
 
     // ── 手放す ──
 
     /// encoder を submit した後に呼ぶ: その encoder の draw の bind group を手放す。
-    pub def afterSubmit(surfaces: Surfaces): Unit \ IO =
+    pub def afterSubmit(surfaces: Surfaces): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         List.forEach(g -> g.release(), Ref.get(surfaces#drawGroups));
         Ref.put(Nil, surfaces#drawGroups)
+    }
 
     /// コマの終わり（submit の後）に呼ぶ: 作り直して表から外した program のうち、pinned（最後に画面へ描いたコマの面の program。大きさが変わると描き直す）に無い物と、
     /// その pipeline を手放す。pinned にある物は、そのコマが替わるまで残す。
-    pub def endFrame(surfaces: Surfaces, pinned: Set[Int32]): Unit \ IO =
+    pub def endFrame(surfaces: Surfaces, pinned: Set[Int32]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (kept, gone) = List.partition(id -> Set.memberOf(id, pinned), Ref.get(surfaces#retired));
         let retired = List.toSet(gone);
         if (Set.isEmpty(retired)) ()
@@ -248,9 +258,10 @@ pub mod RenderPaint.Internal.WebGpuSurfaces {
             Set.forEach(id -> Map.get(id, Ref.get(surfaces#programs)) |> Option.forEach(p -> p#module.release()), retired);
             Ref.put(Map.filterWithKey((id, _) -> not Set.memberOf(id, retired), Ref.get(surfaces#programs)), surfaces#programs)
         }
+    }
 
     /// 作った物（bind group・pipeline・layout・shader module・黒の絵）を全部手放す。この後 surfaces は使えない。
-    pub def release(surfaces: Surfaces): Unit \ IO =
+    pub def release(surfaces: Surfaces): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         afterSubmit(surfaces);
         Map.forEach((_, pipeline) -> pipeline.release(), Ref.get(surfaces#pipelines));
         Ref.put(Map.empty(), surfaces#pipelines);
@@ -259,4 +270,5 @@ pub mod RenderPaint.Internal.WebGpuSurfaces {
         Map.forEach((_, p) -> p#module.release(), Ref.get(surfaces#programs));
         Ref.put(Map.empty(), surfaces#programs);
         surfaces#black.destroy()
+    }
 }

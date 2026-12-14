@@ -6,7 +6,7 @@ pub mod SoftRaster3d.OpaqueCopy {
     /// projection = 射影の行列の [0][0]・[1][1]・[2][2]・[3][2]・[2][0]・[2][1]（GL の列の並び。後ろの 2 つはレンズシフト）の 6 つ・clampColor = 色を 0..1 に切るか（8bit の描き先は 1 で頭打ち）・eachRow = 行 0..lh−1 を並べて回す口（SoftRaster3d の forEachRow）。
     pub def build(lw: Int32, lh: Int32, color: Array[Float64, Static], depth: Array[Float64, Static],
                   projection: Vector[Float64], clampColor: Bool,
-                  eachRow: (Int32 -> Unit \ IO) -> Unit \ IO): ShaderEval.HdrTexture \ IO =
+                  eachRow: (Int32 -> Unit \ IO) -> Unit \ IO): ShaderEval.HdrTexture \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let halves: Array[Float32, Static] = Array.repeat(Static, lw * lh * 4, 0.0f32);
         let (p00, p11, p22, p32) = (Vector.get(0, projection), Vector.get(1, projection), Vector.get(2, projection), Vector.get(3, projection));
         let (p20, p21) = (Vector.get(4, projection), Vector.get(5, projection));
@@ -14,7 +14,7 @@ pub mod SoftRaster3d.OpaqueCopy {
         let fh = Int32.toFloat64(lh);
         let half = (v: Float64) -> Float64.truncateToFloat32(ShaderEval.roundToHalf(v));
         let keep = (v: Float64) -> if (clampColor) Num.clamp01(v) else v;
-        let rowOf = (y: Int32) -> {
+        let rowOf = (y: Int32) -> unsafe { Read[Global], Write[Global] } as IO {
             let ndcY = 1.0 - (Int32.toFloat64(y) + 0.5) / fh * 2.0;
             let out = (lh - 1 - y) * lw;
             List.range(0, lw) |> List.forEach(x -> {
@@ -29,4 +29,5 @@ pub mod SoftRaster3d.OpaqueCopy {
         };
         eachRow(rowOf);
         ShaderEval.hdrTextureOfHalves(lw, lh, Array.toVector(halves))
+    }
 }

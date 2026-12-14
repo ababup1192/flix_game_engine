@@ -245,7 +245,7 @@ pub mod Render3d.Uniforms {
     pub type alias UniformLocations = LocationState
 
     /// location の表 locations（handle → location）に、宣言順の slot（0 から詰めた番号）を付けて控えの並びを作る。
-    def locationsWith(locations: Map[R3dUniform, Int32]): UniformLocations \ IO =
+    def locationsWith(locations: Map[R3dUniform, Int32]): UniformLocations \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let size = Map.size(locations);
         let at = Map.toList(locations) |> List.zipWithIndex |> List.map(e -> { let (slot, (u, loc)) = e; (u, (loc, slot)) }) |> List.toMap;
         LocationState.LocationState({
@@ -254,6 +254,7 @@ pub mod Render3d.Uniforms {
             floats = Array.repeat(Static, size, Array.repeat(Static, 0, 0.0f32)),
             ints = Array.repeat(Static, size, 0)
         })
+    }
 
     /// 宣言の無いプログラムの location（何も差さない）。
     pub def noLocations(): UniformLocations \ IO = locationsWith(Map.empty())
@@ -275,9 +276,10 @@ pub mod Render3d.Uniforms {
     pub def has(u: R3dUniform, locs: UniformLocations): Bool = not Option.isEmpty(locationOf(u, locs))
 
     /// 控えを使わない口で差す前に、その slot の控えを捨てる（控えと GL の値をずらさない）。
-    def forget(locs: UniformLocations, slot: Int32): Unit \ IO =
+    def forget(locs: UniformLocations, slot: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let LocationState.LocationState(state) = locs;
         Array.put(false, slot, state#known)
+    }
 
     /// u を宣言していれば、その location の控えを捨てて f(location) を呼ぶ。
     def withLocation(u: R3dUniform, locs: UniformLocations, f: Int32 -> Unit \ IO): Unit \ IO = match locationOf(u, locs) {
@@ -299,18 +301,20 @@ pub mod Render3d.Uniforms {
     /// 実数 a と b が同じ値か（0 は符号まで・NaN は別の値として毎回差し直す）。
     def sameFloat(a: Float32, b: Float32): Bool = a == b and (a != 0.0f32 or 1.0f32 / a == 1.0f32 / b)
 
-    def sameFrom(i: Int32, a: Array[Float32, Static], b: Array[Float32, Static]): Bool \ IO =
+    def sameFrom(i: Int32, a: Array[Float32, Static], b: Array[Float32, Static]): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= Array.length(a)) true
         else if (sameFloat(Array.get(i, a), Array.get(i, b))) sameFrom(i + 1, a, b)
         else false
+    }
 
-    def copyFrom(i: Int32, src: Array[Float32, Static], dst: Array[Float32, Static]): Unit \ IO =
+    def copyFrom(i: Int32, src: Array[Float32, Static], dst: Array[Float32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= Array.length(src)) ()
         else { Array.put(Array.get(i, src), i, dst); copyFrom(i + 1, src, dst) }
+    }
 
     /// slot の控えが v と同じなら true。違えば（無ければ）控えを v にして false。
     // WhyNot: 控えを GL の State や World に持たない — プログラムを組み直す時（読み直し・context を失った時）に GL の値と一緒に捨てる必要があり、プログラムごとの UniformLocations なら取り違えない。
-    def sameAsRetainedFloats(locs: UniformLocations, slot: Int32, v: Array[Float32, Static]): Bool \ IO =
+    def sameAsRetainedFloats(locs: UniformLocations, slot: Int32, v: Array[Float32, Static]): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let LocationState.LocationState(state) = locs;
         let old = Array.get(slot, state#floats);
         let sameLength = Array.length(old) == Array.length(v);
@@ -321,9 +325,10 @@ pub mod Render3d.Uniforms {
             Array.put(true, slot, state#known);
             false
         }
+    }
 
     /// sameAsRetainedFloats の、要素 1 つの版（比べるだけの並びを作らない）。
-    def sameAsRetainedFloat(locs: UniformLocations, slot: Int32, v: Float32): Bool \ IO =
+    def sameAsRetainedFloat(locs: UniformLocations, slot: Int32, v: Float32): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let LocationState.LocationState(state) = locs;
         let old = Array.get(slot, state#floats);
         if (Array.length(old) == 1 and Array.get(slot, state#known) and sameFloat(Array.get(0, old), v)) true
@@ -333,11 +338,13 @@ pub mod Render3d.Uniforms {
             Array.put(true, slot, state#known);
             false
         }
+    }
 
-    def sameAsRetainedInt(locs: UniformLocations, slot: Int32, v: Int32): Bool \ IO =
+    def sameAsRetainedInt(locs: UniformLocations, slot: Int32, v: Int32): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let LocationState.LocationState(state) = locs;
         if (Array.get(slot, state#known) and Array.get(slot, state#ints) == v) true
         else { Array.put(v, slot, state#ints); Array.put(true, slot, state#known); false }
+    }
 
     /// u を宣言していれば f(location) を呼ぶ（控えは捨てない。差すかどうかは f が控えと比べて決める）。
     def withLocationKept(u: R3dUniform, locs: UniformLocations, f: (Int32, Int32) -> Unit \ IO): Unit \ IO = match locationOf(u, locs) {
@@ -363,7 +370,7 @@ pub mod Render3d.Uniforms {
 
     /// 4 要素の並び v を uniform4f で差す（前に差した値と同じなら呼ばない）。
     pub def putChanged4f(gl: GlContext, locs: UniformLocations, u: R3dUniform, v: Array[Float32, Static]): Unit \ IO =
-        withLocationKept(u, locs, (at, slot) -> if (sameAsRetainedFloats(locs, slot, v)) () else gl.uniform4f(at, Array.get(0, v), Array.get(1, v), Array.get(2, v), Array.get(3, v)))
+        withLocationKept(u, locs, (at, slot) -> unsafe { Read[Global], Write[Global] } as IO { if (sameAsRetainedFloats(locs, slot, v)) () else gl.uniform4f(at, Array.get(0, v), Array.get(1, v), Array.get(2, v), Array.get(3, v)) })
 
     // ── 木で読む ──
 

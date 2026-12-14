@@ -309,7 +309,7 @@ pub mod Render3d.WebGpuRenderer {
         Render3d.ProgramKey.group0Of(v) |> Set.foldLeft((acc, b) -> acc + Render3d.WebGpuRenderer.Group0.group0Bit(b), 0)
 
     /// 形の番号 code の group 0 の layout（変種の物は初めて要る時に作って控える）。
-    def sceneLayoutOf(r: Renderer, code: Int32): BindGroupLayout \ IO =
+    def sceneLayoutOf(r: Renderer, code: Int32): BindGroupLayout \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({gpu = gpu | _}) = r;
         let {sceneLayout = sceneLayout, variantLayouts = variantLayouts | _} = bindingsOf(r);
         if (code == 0) sceneLayout
@@ -322,6 +322,7 @@ pub mod Render3d.WebGpuRenderer {
                 Ref.put(Map.insert(code, layout, Ref.get(variantLayouts)), variantLayouts);
                 layout
         }
+    }
 
     /// 場面の描き先の深度の形式（描き先・pipeline・持ち越した集まりの bundle で同じ物）。
     def sceneDepthFormat(): TextureFormat = TextureFormat.DEPTH24_PLUS
@@ -348,7 +349,7 @@ pub mod Render3d.WebGpuRenderer {
     pub def readsTexture(isName: String -> Bool, scenes: List[Scene3d.RenderCmd]): Bool = Render3d.readsTexture(isName, scenes)
 
     /// 2D の描き手が encoder を submit した後に呼ぶ（1 体ごとの値の buffer と場面の値を頭から書き直せる）。
-    pub def afterSubmit(r: Renderer): Unit \ IO =
+    pub def afterSubmit(r: Renderer): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({materials = materials | _}) = r;
         let {epoch = epoch, instanceUsed = instanceUsed, poseGroups = poseGroups, posesUsed = posesUsed, written = written | _} = frameStateOf(r);
         let {screen = screen, shadows = shadows | _} = storesOf(r);
@@ -362,6 +363,7 @@ pub mod Render3d.WebGpuRenderer {
         WebGpuMaterials.afterSubmit(materials);
         Render3d.WebGpuScreenPasses.afterSubmit(screen);
         Ref.put(Set.empty(), written)
+    }
 
     /// 前に呼んでからの 3D の数（FrameDiagnostics.Scene3dCounts）を返して 0 に戻す。
     pub def takeCounts(r: Renderer): FrameDiagnostics.Scene3dCounts \ IO =
@@ -386,7 +388,7 @@ pub mod Render3d.WebGpuRenderer {
         endFrameWithin(r, { vertices = Render3d.vertexBudget(), textures = textureBudget })
 
     /// endFrame の、形の頂点の上限 vertices と材質の絵の置き場の上限 textures を受ける版。
-    def endFrameWithin(r: Renderer, limits: { vertices = Int32, textures = Render3d.Material.Budget }): Unit \ IO =
+    def endFrameWithin(r: Renderer, limits: { vertices = Int32, textures = Render3d.Material.Budget }): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({counts = counts, gen = genHolder, gpu = gpu, materials = materials, planner = planner | _}) = r;
         let {sceneGroups = sceneGroups | _} = frameStateOf(r);
         let {meshes = meshes, meshStore = meshStore, preloaded = preloadedRef, shadows = shadows, statics = statics, targets = targets | _} = storesOf(r);
@@ -410,6 +412,7 @@ pub mod Render3d.WebGpuRenderer {
         // WhyNot: 捨てる物が無いコマで知らせない — 今のコマで使う形だけで上限を超えていると、毎コマ同じ知らせが出る（GL の Render3d.Internal.Eviction.trimToBudget と同じ）。
         if (dropped == 0) ()
         else Log.warn("scene3d: メッシュの置き場が頂点 ${limits#vertices} を超えたので、古い形を ${dropped} 個捨てた")
+    }
 
     // ── 先に上げる物（withPreload3d）──
 
@@ -464,7 +467,7 @@ pub mod Render3d.WebGpuRenderer {
     /// cmds が全部、このコマに描いた色の場面と同じ物の奥行きの書き出し（Output.Depth・Native の解像度の指定・同じ縦横比）なら、計画を立てずに
     /// 色の場面の深度から灰色を作って貼る物を返す。1 つでも当たらなければ None（いつもの道で全部描く）。
     @DontInline
-    def depthFromColorAll(r: Renderer, host: Host, dest: Dest, cmds: List[Scene3d.RenderCmd]): Option[Prepared] \ IO =
+    def depthFromColorAll(r: Renderer, host: Host, dest: Dest, cmds: List[Scene3d.RenderCmd]): Option[Prepared] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (depthFromColorOff()) None
         else {
             let RendererData.RendererData({gen = genHolder | _}) = r;
@@ -495,6 +498,7 @@ pub mod Render3d.WebGpuRenderer {
                 Some({ group = target#pasteGroup, scissor = topLeftOf(dest#height, scissor), key = key })
             }) |> List.toVector)
         }
+    }
 
     def isNative(res: Scene3d.Resolution): Bool = match res {
         case Scene3d.Resolution.Native => true
@@ -508,7 +512,7 @@ pub mod Render3d.WebGpuRenderer {
     type alias SplitScenes = { plans = List[((ScenePlan[SpanBatch], List[ShadowMapUse]), List[Carried])], inputs = PrepareInputs }
 
     /// 場面 cmds の持ち越した集まりを引き、置いた物を分けて材質を解き、計画を立てて姿勢を詰める。
-    def splitScenes(r: Renderer, host: Host, dest: Dest, original: List[Scene3d.RenderCmd]): SplitScenes \ IO =
+    def splitScenes(r: Renderer, host: Host, dest: Dest, original: List[Scene3d.RenderCmd]): SplitScenes \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({planner = planner, gen = gen | _}) = r;
         let ready = (scene, g) -> WebGpuStatic.prepareAhead(storesOf(r)#statics, staticBuilderOf(r, host), scene, g);
         let cmds = if (planner#drawMode != Render3d.DrawMode.Instanced) original else
@@ -520,6 +524,7 @@ pub mod Render3d.WebGpuRenderer {
         let orders: Vector[Int32] = resolveOrders(r, grouped);
         noteAllSkips(host, grouped);
         planSplit(r, planner, caps, orders, grouped, carried)
+    }
 
     // WhyNot: splitScenes の本文に並べない — RendererData の大きな record と lambda の型が 1 つの本文に集まり、splitScenes の Typer が重い（下の 4 つも同じ）。
     @DontInline
@@ -541,12 +546,13 @@ pub mod Render3d.WebGpuRenderer {
 
     @DontInline
     def planSplit(r: Renderer, planner: Render3d.ScenePlan.Planner, caps: PlanCaps, orders: Vector[Int32],
-                  grouped: Render3d.ScenePlan.Grouped, carried: List[List[Carried]]): SplitScenes \ IO =
+                  grouped: Render3d.ScenePlan.Grouped, carried: List[List[Carried]]): SplitScenes \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (planned, rows) = planScenes(planner, caps, orders, grouped);
         let RendererData.RendererData({gen = genHolder | _}) = r;
         let {shadows = shadows | _} = storesOf(r);
         let shadowUses: List[List[ShadowMapUse]] = Render3d.ShadowMaps.assign(planner, shadows#table, Array.get(0, genHolder), List.map((plan: ScenePlan[SpanBatch]) -> plan#shadowPlans, planned));
         { plans = List.zip(List.zip(planned, shadowUses), carried), inputs = { members = grouped#members, poses = packPoses(r, rows) } }
+    }
 
     def drawScenes(r: Renderer, host: Host, dest: Dest, split: SplitScenes, original: List[Scene3d.RenderCmd]): Prepared \ IO =
         List.zip(split#plans,original) |> List.mapWithIndex((i, pair) -> prepareScene(r, host, dest, split#inputs, i, fst(pair), snd(pair)#scene)) |> List.toVector
@@ -559,11 +565,12 @@ pub mod Render3d.WebGpuRenderer {
           tables = tablesOf(r, host), sourceOf = scene -> sourceOf(host#textureOf, scene), registered = registeredOf(r, host) }
 
     /// 前半の行の番号を振る表（今のコマの世代）。
-    def tablesOf(r: Renderer, host: Host): Render3d.SceneList.Tables \ IO =
+    def tablesOf(r: Renderer, host: Host): Render3d.SceneList.Tables \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({gen = gen, materials = materials | _}) = r;
         let {layouts = layouts, meshes = meshes | _} = storesOf(r);
         { meshes = meshes, textures = WebGpuMaterials.texturesOf(materials), layouts = layouts, gen = Array.get(0, gen), gpuMip = false,
           textureOf = host#textureOf, flipsTargetV = false }
+    }
 
     /// 1 回の prepare の場面をまたいで変わらない物。members = batch の描く物（Render3d.ScenePlan.Grouped#members）・poses = その prepare の姿勢（無ければ None）。
     type alias PrepareInputs = { members = MutList[MeshDraw, Static], poses = Option[Poses] }
@@ -610,9 +617,10 @@ pub mod Render3d.WebGpuRenderer {
         }
 
     /// group の batch の members の i から end の前までの、描けない版の材質の物の数を acc に足して返す。
-    def tallyGroup(members: MutList[MeshDraw, Static], g: Group, i: Int32, end: Int32, acc: Int32): Int32 \ IO =
+    def tallyGroup(members: MutList[MeshDraw, Static], g: Group, i: Int32, end: Int32, acc: Int32): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= end) acc
         else tallyGroup(members, g, i + 1, end, acc + undrawableCountOf(g#surface, MutList.get(i, members)))
+    }
 
     /// 物 d が描けない版の材質の物なら 1（視錐台の外の物は数えない）。surface = d の group の材質（骨つきの物も同じ。描けない版の材質の骨つきの物は骨つきの頂点の色で描く）。
     def undrawableCountOf(surface: Option[MaterialRequest], d: MeshDraw): Int32 =
@@ -633,7 +641,7 @@ pub mod Render3d.WebGpuRenderer {
     // WhyNot: 列の頭の pass だけ消して残りを前の中身から描く形（GL は場面の頭で 1 回だけ消す）にしない — 場面の描き先へ書く pass は今は場面 1 つに 1 つ（影の地図は描き先が違い、列の外）。
     /// placed = 描き先の鍵（持ち越した集まりの bundle と SSAO の mask を描き先ごとに分ける）と、場面の矩形（GL の左下が原点・奥行きの Pass の中の同じ場所）。
     def drawInto(r: Renderer, host: Host, target: SceneTarget, inputs: PrepareInputs, plan: ScenePlan[SpanBatch], uses: List[ShadowMapUse],
-                 carried: List[Carried], placed: { key = (Int32, Int32), rect = PixelBox, source = Scene3d.Scene3dCmd }): Unit \ IO =
+                 carried: List[Carried], placed: { key = (Int32, Int32), rect = PixelBox, source = Scene3d.Scene3dCmd }): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({planner = planner | _}) = r;
         let {screen = screen | _} = storesOf(r);
         let (keyA, keyB) = placed#key;
@@ -657,10 +665,11 @@ pub mod Render3d.WebGpuRenderer {
             encodePasses(r, host, target, staged, { carried = visible, targetKey = "${keyA}:${keyB}", scene = scene, frustum = plan#frustum, variant = variant, sceneGroup = sceneGroup });
             noteDrawnColor(r, "${keyA}:${keyB}", target, placed#source)
         }
+    }
 
     /// 色の場面 scene を target へ描いたと控える（同じコマの奥行きの書き出しが深度を読む・depthFromColorAll）。
     /// proj はレンズシフトの [2][0]・[2][1] も持つ（距離を戻す式がシフトを入れないと、手前が暗く奥が明るい灰色になる）。
-    def noteDrawnColor(r: Renderer, slot: String, target: SceneTarget, scene: Scene3d.Scene3dCmd): Unit \ IO =
+    def noteDrawnColor(r: Renderer, slot: String, target: SceneTarget, scene: Scene3d.Scene3dCmd): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match scene#output {
             case Scene3d.Output.Depth(_) => ()
             case Scene3d.Output.Color =>
@@ -672,10 +681,11 @@ pub mod Render3d.WebGpuRenderer {
                     width = target#width, height = target#height, color = target#color, depth = target#depth, multisampled = target#samples > 1, proj = proj,
                     shape = Render3d.WebGpuScreenPasses.psxShapeOf(scene) })
         }
+    }
 
     /// staged の影の地図の pass を積む（場面の描き先へ描く前）。carried = 場面の持ち越した集まり（影の地図の pass ごとに影の行を流す）。
     /// boardsId = 動かない板を見分ける場面の識別（Render3d.WebGpuShadowBoards.idOf。見分けない場面は空の字）。
-    def encodeShadows(r: Renderer, host: Host, staged: Staged, carried: List[Carried], boardsOf: String): Unit \ IO =
+    def encodeShadows(r: Renderer, host: Host, staged: Staged, carried: List[Carried], boardsOf: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({counts = counts, gen = gen, gpu = gpu | _}) = r;
         let {skinnedModule = skinnedModule, vertexModule = vertexModule | _} = programsOf(r);
         let {emptyGroup = emptyGroup, emptyLayout = emptyLayout, poseLayout = poseLayout | _} = bindingsOf(r);
@@ -696,6 +706,7 @@ pub mod Render3d.WebGpuRenderer {
               boards = Render3d.WebGpuShadowBoards.drawHeld(shadows#boards, boardsOf, host#groupById,
                   () -> checked_cast(WebGpuBillboards.shadowPipelineOf(billboards, WebGpuShadows.layoutOf(shadows), WebGpuShadows.depthFormat(), false)), (p, list, row, values) -> drawShadowBillboardRowFrom(r, host, p, list, row, values, 0, false)) };
         staged#shadows |> List.forEach(WebGpuShadows.encode(shadows, Array.get(0, gen), shadowDraw))
+    }
 
     /// encodePasses が場面の pass ごとに渡す物。targetKey = 描き先の鍵の字・sceneGroup = 場面の group 0（sceneGroupOf）。
     type alias ScenePassInputs = { frustum = Frustum.Frustum, carried = List[Carried], targetKey = String, scene = Scene3d.Scene3dCmd, variant = ShaderVariant, sceneGroup = BindGroup }
@@ -720,7 +731,7 @@ pub mod Render3d.WebGpuRenderer {
     /// 場面 1 つを描く前の仕事を済ませる: 1 体ごとの値と姿勢を送り、影の地図の pass と計画の pass ごとの行の形を上げ、場面の値を target の buffer へ書く。
     /// 返すのは影の地図の pass と、pass ごとの行と形と、1 体ごとの値の位置と姿勢の group。uses = 場面の影の地図の描き先。
     def stageScene(r: Renderer, host: Host, target: SceneTarget, inputs: PrepareInputs, plan: ScenePlan[SpanBatch], uses: List[ShadowMapUse],
-                   carried: List[Carried], boardsId: String): Staged \ IO =
+                   carried: List[Carried], boardsId: String): Staged \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({gen = genHolder, materials = materials, planner = planner | _}) = r;
         let {shadows = shadowTable | _} = storesOf(r);
         let scene = plan#cmd#scene;
@@ -748,10 +759,11 @@ pub mod Render3d.WebGpuRenderer {
         let firstMulti = if (List.isEmpty(plan#multis) or not List.isEmpty(instances#reserved)) Int32.maxValue()
                          else Render3d.InstanceValues.countOf({ multis = Nil | plan });
         { shadows = stagedShadows, passes = staged, instanceBase = instanceBase, firstMulti = firstMulti, poseGroup = poseGroup, environment = environment, baked = baked, reserved = instances#reserved }
+    }
 
     /// 場面の pass と影の地図の pass と持ち越した集まりの行の形と絵を上げる。
     def uploadScene(r: Renderer, host: Host, source: TextureSource, scene: Scene3d.Scene3dCmd,
-                    rows: { passes = ScenePasses, shadows = List[ShadowPass], carried = List[Carried] }): Unit \ IO =
+                    rows: { passes = ScenePasses, shadows = List[ShadowPass], carried = List[Carried] }): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({gen = genHolder, gpu = gpu, materials = materials | _}) = r;
         let {meshes = meshes | _} = storesOf(r);
         let gen = Array.get(0, genHolder);
@@ -762,6 +774,7 @@ pub mod Render3d.WebGpuRenderer {
         });
         rows#shadows |> List.forEach(p -> uploadRows(meshes, allocator, gen, p#list));
         rows#carried |> List.forEach(WebGpuStatic.stage(gpu, materials, source, registeredOf(r, host), gen, scene#time))
+    }
 
     /// 場面の pass の行と、ビルボードのある影の地図の pass の行の材質の値のバイト数（そろえの余りを含む）。
     def valueBytesOf(passes: ScenePasses, shadows: List[ShadowPass]): Int32 =
@@ -812,12 +825,13 @@ pub mod Render3d.WebGpuRenderer {
         { create = (handle, mesh) -> { Render3d.Counts.count(counts, Render3d.Counts.Counter.MeshUploads, 1); inner#create(handle, mesh) }, destroy = inner#destroy, ensureTangents = inner#ensureTangents }
 
     /// 1 体ごとの値 instanceBytes・材質の値 valueBytes・姿勢 poseBytes（そろえの余りを含む）の、どれかが今の encoder の空きに入らないか。
-    def needsFlush(r: Renderer, instanceBytes: Int32, valueBytes: Int32, poseBytes: Int32): Bool \ IO =
+    def needsFlush(r: Renderer, instanceBytes: Int32, valueBytes: Int32, poseBytes: Int32): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({materials = materials | _}) = r;
         let {instanceUsed = instanceUsed, instances = instances, poses = poses, posesUsed = posesUsed | _} = frameStateOf(r);
         let capacity = sizeOf(Array.get(0, instances));
         Array.get(0, instanceUsed) + instanceBytes > capacity or not WebGpuMaterials.hasRoom(materials, valueBytes)
             or (poseBytes > 0 and Array.get(0, posesUsed) + poseBytes > sizeOf(Array.get(0, poses)))
+    }
 
     def sizeOf(b: Buffer): Int32 \ IO =Int64.tryToInt32(b.size()) |> Option.getWithDefault(Int32.maxValue())
 
@@ -879,20 +893,22 @@ pub mod Render3d.WebGpuRenderer {
     /// 鍵 key の描き先の値（場面の値（空の向きの材料を含む）・目・貼る矩形）を今の encoder で書いたと控える。
     // WhyNot: targetOf の頭で控えない — 値を書く途中で 1 体ごとの値の buffer があふれて submit すると控えが消え、
     //   同じ encoder で同じ鍵を 2 回目に書く時に、まだ submit していない 2D の pass の貼る矩形を上書きする。
-    def noteWritten(r: Renderer, key: (Int32, Int32)): Unit \ IO =
+    def noteWritten(r: Renderer, key: (Int32, Int32)): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let {written = written | _} = frameStateOf(r);
         Ref.put(Set.insert(key, Ref.get(written)), written)
+    }
 
     /// 鍵 key の描き先（今の encoder で既に値を書いた鍵なら先に submit する）。寿命の表 Render3d.SceneTargets が、大きさ・形式・標本が違えば作り直し、
     /// 最後に使った世代を今の世代にする。値を書き終えたら noteWritten で控える。
     // WhyNot: 作り直しを TargetRebuilds に数えない — GL は Native の場面を描き先なしで描くので、WebGPU の場面ごとの描き先を数えると GL と数がそろわない
     //   （Design の場面だけを数えても、WebGPU は描き先の番号ごと・GL は形式ごとに鍵を作るので、同じ場面で数が分かれる）。
-    def targetOf(r: Renderer, host: Host, key: (Int32, Int32), shape: Render3d.SceneTargets.Shape): SceneTarget \ IO =
+    def targetOf(r: Renderer, host: Host, key: (Int32, Int32), shape: Render3d.SceneTargets.Shape): SceneTarget \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({gen = gen | _}) = r;
         let {written = written | _} = frameStateOf(r);
         let {targets = targets | _} = storesOf(r);
         if (Set.memberOf(key, Ref.get(written))) flushHost(r, host) else ();
         fst(Render3d.SceneTargets.ensure(targets, targetAllocator(r), Array.get(0, gen), key, shape))
+    }
 
     def targetAllocator(r: Renderer): Render3d.SceneTargets.Allocator[SceneTarget] = { create = Render3d.WebGpuRenderer.Targets.createTarget(r), destroy = Render3d.WebGpuRenderer.Targets.destroyTarget }
 

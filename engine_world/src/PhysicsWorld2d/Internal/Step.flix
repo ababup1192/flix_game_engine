@@ -99,7 +99,7 @@ pub mod PhysicsWorld2d.Internal.Step {
 
     /// 体ごとの印（Dynamic・Kinematic・動く Kinematic・眠り・sensor）・当たり層・mask。
     def flagsOf(rc: Region[r], d: Data, kinds: (Array[Bool, r], Array[Bool, r], Array[Bool, r], Array[Bool, r]),
-                n: Int32): (Array[Int32, r], Array[Int32, r], Array[Int32, r]) \ r =
+                n: Int32): (Array[Int32, r], Array[Int32, r], Array[Int32, r]) \ Read[r] + Write[r] =
         let (dyn, kin, kinMoving, asleep) = kinds;
         let bits = Array.repeat(rc, n, 0);
         let layer = Array.repeat(rc, n, 0);
@@ -117,14 +117,14 @@ pub mod PhysicsWorld2d.Internal.Step {
     type alias Pack[r: Region] = (Array[Float64, r], Array[Bool, r], Array[Bool, r], Array[Bool, r], Array[Bool, r])
 
     // WhyNot: 体ごとに d#… を引かない — record の欄は名前で探すので、体の数 × 欄の数だけ重さが乗る。欄は輪の外で 1 回だけ取り出す。
-    def packAll(d: Data, pk: Pack[r], n: Int32): Unit \ r =
+    def packAll(d: Data, pk: Pack[r], n: Int32): Unit \ Read[r] + Write[r] =
         let friction = Vector.map(m -> m#friction, d#materials);
         let restitution = Vector.map(m -> m#restitution, d#materials);
         let src = (d#state, d#props, d#asleep, d#types, d#materialIndex, friction, restitution);
         List.range(0, n) |> List.forEach(i -> packOne(d, src, pk, i))
 
     def packOne(d: Data, src: (Vector[Float64], Vector[Float64], Vector[Bool], Vector[RigidBody2d.BodyType], Vector[Int32], Vector[Float64], Vector[Float64]),
-                pk: Pack[r], i: Int32): Unit \ r =
+                pk: Pack[r], i: Int32): Unit \ Write[r] =
         let (state, props, sleepingAll, types, materialIndex, friction, restitution) = src;
         let (bs, dyn, kin, kinMoving, asleep) = pk;
         let o = i * bStride();
@@ -168,7 +168,7 @@ pub mod PhysicsWorld2d.Internal.Step {
         }
 
     /// 目標へ動かした Kinematic の体を目標の姿勢ちょうどに置き、速さを 0 に戻す（次の刻みに目標が無ければ止まる）。
-    def snapKinematic(d: Data, bs: Array[Float64, r], kin: Array[Bool, r], i: Int32, n: Int32): Unit \ r =
+    def snapKinematic(d: Data, bs: Array[Float64, r], kin: Array[Bool, r], i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) ()
         else {
             if (Array.get(i, kin)) {
@@ -183,7 +183,7 @@ pub mod PhysicsWorld2d.Internal.Step {
             snapKinematic(d, bs, kin, i + 1, n)
         }
 
-    def isFinitePose(bs: Array[Float64, r], i: Int32): Bool \ r =
+    def isFinitePose(bs: Array[Float64, r], i: Int32): Bool \ Read[r] =
         let o = i * bStride();
         let sum = Array.get(o, bs) + Array.get(o + 1, bs) + Array.get(o + 2, bs) + Array.get(o + 3, bs)
                   + Array.get(o + 4, bs) + Array.get(o + 5, bs) + Array.get(o + 6, bs);
@@ -191,7 +191,7 @@ pub mod PhysicsWorld2d.Internal.Step {
 
     /// 両方とも止まっていて当たりを見なかった組（眠った島）の warm start の衝撃を、前の控えから持ち越す（起こした刻みに 0 から解き直して山が跳ねないように）。
     def keepRestingWarm(rc: Region[r], fresh: PhysicsWorld2d.Internal.Data.Warm, old: PhysicsWorld2d.Internal.Data.Warm,
-                        kept: Vector[Int64]): PhysicsWorld2d.Internal.Data.Warm \ r =
+                        kept: Vector[Int64]): PhysicsWorld2d.Internal.Data.Warm \ Read[r] + Write[r] =
         let (oldKeys, _, _, _) = old;
         let picked = MutList.empty(rc);
         collectKept(oldKeys, kept, picked, 0, 0);
@@ -206,7 +206,7 @@ pub mod PhysicsWorld2d.Internal.Step {
         }
 
     /// 前の控えのうち、触れたままと見た組（kept）の位置を前から順に picked へ（どちらも鍵の順に並んでいるので、前から 1 回なめる）。
-    def collectKept(oldKeys: Vector[Int64], kept: Vector[Int64], picked: MutList[Int32, r], i: Int32, j: Int32): Unit \ r =
+    def collectKept(oldKeys: Vector[Int64], kept: Vector[Int64], picked: MutList[Int32, r], i: Int32, j: Int32): Unit \ Read[r] + Write[r] =
         if (i >= Vector.length(oldKeys) or j >= Vector.length(kept)) ()
         else {
             let ko = Vector.get(i, oldKeys);
@@ -221,7 +221,7 @@ pub mod PhysicsWorld2d.Internal.Step {
     type alias WarmOut[r: Region] = (MutList[Int64, r], MutList[Int32, r], MutList[Float64, r], MutList[Float64, r])
 
     /// 2 つの並んだ控え（今の刻みの物と、持ち越す物）を鍵の順に 1 つへ（同じ鍵は今の刻みの物）。src は (今の刻みの控え, 前の控え, 持ち越す位置)。
-    def mergeWarm(src: (PhysicsWorld2d.Internal.Data.Warm, PhysicsWorld2d.Internal.Data.Warm, Vector[Int32]), out: WarmOut[r], i: Int32, j: Int32): Unit \ r =
+    def mergeWarm(src: (PhysicsWorld2d.Internal.Data.Warm, PhysicsWorld2d.Internal.Data.Warm, Vector[Int32]), out: WarmOut[r], i: Int32, j: Int32): Unit \ Read[r] + Write[r] =
         let (fresh, old, carried) = src;
         let (fk, _, _, _) = fresh;
         let (ok, _, _, _) = old;
@@ -241,7 +241,7 @@ pub mod PhysicsWorld2d.Internal.Step {
             }
         }
 
-    def pushWarm(out: WarmOut[r], src: PhysicsWorld2d.Internal.Data.Warm, at: Int32): Unit \ r =
+    def pushWarm(out: WarmOut[r], src: PhysicsWorld2d.Internal.Data.Warm, at: Int32): Unit \ Read[r] + Write[r] =
         let (keys, features, normal, tangent) = src;
         let (outKeys, outFeatures, outNormal, outTangent) = out;
         MutList.push(Vector.get(at, keys), outKeys);
@@ -249,7 +249,7 @@ pub mod PhysicsWorld2d.Internal.Step {
         MutList.push(Vector.get(at * 2, normal), outNormal); MutList.push(Vector.get(at * 2 + 1, normal), outNormal);
         MutList.push(Vector.get(at * 2, tangent), outTangent); MutList.push(Vector.get(at * 2 + 1, tangent), outTangent)
 
-    def unpackAll(bs: Array[Float64, r], next: Array[Float64, r], prev: Array[Float64, r], i: Int32, n: Int32): Unit \ r =
+    def unpackAll(bs: Array[Float64, r], next: Array[Float64, r], prev: Array[Float64, r], i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) ()
         else {
             let o = i * bStride();
@@ -264,12 +264,12 @@ pub mod PhysicsWorld2d.Internal.Step {
             unpackAll(bs, next, prev, i + 1, n)
         }
 
-    def fillIdentity(a: Array[Int32, r], i: Int32, n: Int32): Unit \ r =
+    def fillIdentity(a: Array[Int32, r], i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) () else { Array.put(i, i, a); fillIdentity(a, i + 1, n) }
 
     /// 体 i の AABB（box の stride 4: 左・右・上・下）。多角形は world の頂点の端・円は中心 ± 半径。
     // WhyNot: 体を囲む円で組を選ばない — 床と壁の箱は囲む円の半径が 12〜15 m になり、全部の体と組になって毎刻みナローフェーズを回す。
-    def fillBox(bs: Array[Float64, r], geo: Geometry[r], box: Array[Float64, r], i: Int32): Unit \ r =
+    def fillBox(bs: Array[Float64, r], geo: Geometry[r], box: Array[Float64, r], i: Int32): Unit \ Read[r] + Write[r] =
         let (wv, voff, _) = geo;
         let o = i * bStride();
         let b = i * 4;
@@ -287,7 +287,7 @@ pub mod PhysicsWorld2d.Internal.Step {
         }
 
     /// box の b からの 4 つ（左・右・上・下）を、頂点 v〜v1 の端まで広げる（前の頂点から順に Float64.min・max を掛ける）。
-    def growBox(wv: Array[Float64, r], box: Array[Float64, r], b: Int32, v: Int32, v1: Int32): Unit \ r =
+    def growBox(wv: Array[Float64, r], box: Array[Float64, r], b: Int32, v: Int32, v1: Int32): Unit \ Read[r] + Write[r] =
         if (v >= v1) ()
         else {
             let x = Array.get(v * 4, wv);
@@ -300,7 +300,7 @@ pub mod PhysicsWorld2d.Internal.Step {
         }
 
     /// 体ごとの頂点の始まり（voff[i]〜voff[i + 1]・円は 0 個）。
-    def fillOffsets(shapes: Vector[Shape], voff: Array[Int32, r], i: Int32, n: Int32): Unit \ r =
+    def fillOffsets(shapes: Vector[Shape], voff: Array[Int32, r], i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) ()
         else {
             Array.put(Array.get(i, voff) + PhysicsWorld2d.Internal.Narrowphase.vertexCount(Vector.get(i, shapes)), i + 1, voff);
@@ -308,7 +308,7 @@ pub mod PhysicsWorld2d.Internal.Step {
         }
 
     /// 体ごとに world の頂点と AABB を書く。
-    def fillGeometry(shapes: Vector[Shape], bs: Array[Float64, r], geo: Geometry[r], box: Array[Float64, r], i: Int32, n: Int32): Unit \ r =
+    def fillGeometry(shapes: Vector[Shape], bs: Array[Float64, r], geo: Geometry[r], box: Array[Float64, r], i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) ()
         else {
             let (wv, voff, _) = geo;
@@ -330,19 +330,19 @@ pub mod PhysicsWorld2d.Internal.Step {
 
     /// AABB の左端の刻みで並べた番号（同じ刻みは番号 = id の順）を order へ、並べた (刻み << 32 | 番号) を keys へ。
     // WhyNot: 比べる関数を渡す並べ替え（Sort.sortStableWith の List）にしない — 毎刻み List と閉包を作る定まった代金が、物 100 個の小さい山の 1 刻みの重さの多くを占めた。
-    def sortByLeft(box: Array[Float64, r], keys: Array[Int64, r], order: Array[Int32, r], n: Int32): Unit \ r =
+    def sortByLeft(box: Array[Float64, r], keys: Array[Int64, r], order: Array[Int32, r], n: Int32): Unit \ Read[r] + Write[r] =
         fillLeftKeys(box, keys, 0, n);
-        unchecked_cast(Arrays.sort(keys) as _ \ r);
+        unchecked_cast(Arrays.sort(keys) as _ \ Read[r] + Write[r]);
         fillOrder(keys, order, 0, n)
 
-    def fillLeftKeys(box: Array[Float64, r], keys: Array[Int64, r], i: Int32, n: Int32): Unit \ r =
+    def fillLeftKeys(box: Array[Float64, r], keys: Array[Int64, r], i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) ()
         else {
             Array.put(Int64.bitwiseOr(Int64.leftShift(leftStep(Array.get(i * 4, box)), 32), Int32.toInt64(i)), i, keys);
             fillLeftKeys(box, keys, i + 1, n)
         }
 
-    def fillOrder(keys: Array[Int64, r], order: Array[Int32, r], k: Int32, n: Int32): Unit \ r =
+    def fillOrder(keys: Array[Int64, r], order: Array[Int32, r], k: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (k >= n) ()
         else {
             Array.put(Int64.tryToInt32(Int64.bitwiseAnd(Array.get(k, keys), 4294967295i64)) |> Option.getWithDefault(0), k, order);
@@ -358,7 +358,7 @@ pub mod PhysicsWorld2d.Internal.Step {
                                    MutList[Int64, r], MutList[Int32, r], MutList[Float64, r],
                                    MutList[Int64, r], MutList[Int64, r], MutList[Int64, r])
 
-    def newFound(rc: Region[r]): Found[r] \ r =
+    def newFound(rc: Region[r]): Found[r] \ Write[r] =
         (MutList.empty(rc), MutList.empty(rc), MutList.empty(rc), MutList.empty(rc), MutList.empty(rc), MutList.empty(rc),
          MutList.empty(rc), MutList.empty(rc), MutList.empty(rc))
 
@@ -369,7 +369,7 @@ pub mod PhysicsWorld2d.Internal.Step {
     def bitAsleep(): Int32 = 8
     def bitSensor(): Int32 = 16
 
-    def has(bits: Array[Int32, r], i: Int32, bit: Int32): Bool \ r = Int32.bitwiseAnd(Array.get(i, bits), bit) != 0
+    def has(bits: Array[Int32, r], i: Int32, bit: Int32): Bool \ Read[r] = Int32.bitwiseAnd(Array.get(i, bits), bit) != 0
 
     /// 体ごとの world の頂点（stride 4）・頂点の始まり（体 i は voff[i]〜voff[i + 1]）・当たりの出し先。
     type alias Geometry[r: Region] = (Array[Float64, r], Array[Int32, r], PhysicsWorld2d.Internal.Narrowphase.Scratch[r])
@@ -386,7 +386,7 @@ pub mod PhysicsWorld2d.Internal.Step {
     def foundOf(st: Sweep[r]): Found[r] = let (_, _, _, _, _, _, _, _, _, x) = st; x
     def scratchOf(st: Sweep[r]): PhysicsWorld2d.Internal.Narrowphase.Scratch[r] = let (_, _, _, _, _, _, _, (_, _, x), _, _) = st; x
 
-    def sweepEach(st: Sweep[r], order: Array[Int32, r], keys: Array[Int64, r], box: Array[Float64, r], k: Int32, n: Int32): Unit \ r =
+    def sweepEach(st: Sweep[r], order: Array[Int32, r], keys: Array[Int64, r], box: Array[Float64, r], k: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (k >= n) ()
         else {
             let i = Array.get(k, order);
@@ -395,7 +395,7 @@ pub mod PhysicsWorld2d.Internal.Step {
             sweepEach(st, order, keys, box, k + 1, n)
         }
 
-    def sweepFrom(st: Sweep[r], order: Array[Int32, r], keys: Array[Int64, r], box: Array[Float64, r], i: Int32, right: Int64, k: Int32, n: Int32): Unit \ r =
+    def sweepFrom(st: Sweep[r], order: Array[Int32, r], keys: Array[Int64, r], box: Array[Float64, r], i: Int32, right: Int64, k: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (k >= n) ()
         // 並びは左端の刻みの順なので、刻み（keys の上の 32 bit）で比べて止める（刻みが right を超えた後の体は、本当の左端も i の右端 + 余白を超える）。
         else if (Int64.rightShift(Array.get(k, keys), 32) > right) ()
@@ -408,13 +408,13 @@ pub mod PhysicsWorld2d.Internal.Step {
             sweepFrom(st, order, keys, box, i, right, k + 1, n)
         }
 
-    def isActive(bits: Array[Int32, r], i: Int32): Bool \ r =
+    def isActive(bits: Array[Int32, r], i: Int32): Bool \ Read[r] =
         let v = Array.get(i, bits);
         (Int32.bitwiseAnd(v, bitDyn()) != 0 and Int32.bitwiseAnd(v, bitAsleep()) == 0) or Int32.bitwiseAnd(v, bitKinMoving()) != 0
 
     // WhyNot: 組ごとに通る def（ここから下と Narrowphase の当たり）を別の def の呼び出しで終えない — 末尾呼び出しは呼ぶたびに続きの入れ物を作る（後ろに () を置く）。
     /// 組 1 つ（a < b の番号）: 当たり層で絞り、sensor の組と押し合う組に分ける。
-    def pairOf(st: Sweep[r], a: Int32, b: Int32): Unit \ r =
+    def pairOf(st: Sweep[r], a: Int32, b: Int32): Unit \ Read[r] + Write[r] =
         let (bits, layer, mask, _, _, _, _, _, _, _) = st;
         let layered = Int32.bitwiseAnd(Array.get(a, layer), Array.get(b, mask)) != 0
                   and Int32.bitwiseAnd(Array.get(b, layer), Array.get(a, mask)) != 0;
@@ -427,7 +427,7 @@ pub mod PhysicsWorld2d.Internal.Step {
         ()
 
     /// sensor の組（other は sensor でない方）。動かない体は出来事を出さない。
-    def sensorPair(st: Sweep[r], a: Int32, b: Int32, other: Int32): Unit \ r =
+    def sensorPair(st: Sweep[r], a: Int32, b: Int32, other: Int32): Unit \ Read[r] + Write[r] =
         let bits = bitsOf(st);
         let (_, _, _, _, _, _, _, sensed, keptSensed) = foundOf(st);
         let movable = has(bits, other, bitDyn()) or has(bits, other, bitKin());
@@ -441,13 +441,13 @@ pub mod PhysicsWorld2d.Internal.Step {
         };
         ()
 
-    def anyTouching(sc: PhysicsWorld2d.Internal.Narrowphase.Scratch[r], k: Int32, count: Int32): Bool \ r =
+    def anyTouching(sc: PhysicsWorld2d.Internal.Narrowphase.Scratch[r], k: Int32, count: Int32): Bool \ Read[r] + Write[r] =
         if (k >= count) false
         else if (PhysicsWorld2d.Internal.Narrowphase.contactOf(sc, k, 4) <= 0.0) true
         else anyTouching(sc, k + 1, count)
 
     /// 体 a と b の当たりを出し先（scratchOf）へ書く。
-    def collide(st: Sweep[r], a: Int32, b: Int32): Unit \ r =
+    def collide(st: Sweep[r], a: Int32, b: Int32): Unit \ Read[r] + Write[r] =
         let (_, _, _, bs, _, _, shapes, (wv, voff, sc), _, _) = st;
         let va = Array.get(a, voff);
         let vb = Array.get(b, voff);
@@ -457,7 +457,7 @@ pub mod PhysicsWorld2d.Internal.Step {
         ()
 
     /// 押し合う組: どちらも Dynamic でなければ捨て、どちらも止まっている（眠りか止まった Kinematic・Fixed）なら島だけつないで触れたままと見る。
-    def contactPair(st: Sweep[r], a: Int32, b: Int32): Unit \ r =
+    def contactPair(st: Sweep[r], a: Int32, b: Int32): Unit \ Read[r] + Write[r] =
         let bits = bitsOf(st);
         let da = has(bits, a, bitDyn());
         let db = has(bits, b, bitDyn());
@@ -473,7 +473,7 @@ pub mod PhysicsWorld2d.Internal.Step {
         };
         ()
 
-    def narrowPair(st: Sweep[r], a: Int32, b: Int32, key: Int64): Unit \ r =
+    def narrowPair(st: Sweep[r], a: Int32, b: Int32, key: Int64): Unit \ Read[r] + Write[r] =
         collide(st, a, b);
         let sc = scratchOf(st);
         let count = PhysicsWorld2d.Internal.Narrowphase.countOf(sc);
@@ -495,7 +495,7 @@ pub mod PhysicsWorld2d.Internal.Step {
         };
         ()
 
-    def pushPoints(found: Found[r], sc: PhysicsWorld2d.Internal.Narrowphase.Scratch[r], a: Int32, b: Int32, key: Int64, k: Int32, count: Int32): Unit \ r =
+    def pushPoints(found: Found[r], sc: PhysicsWorld2d.Internal.Narrowphase.Scratch[r], a: Int32, b: Int32, key: Int64, k: Int32, count: Int32): Unit \ Read[r] + Write[r] =
         if (k >= count) ()
         else {
             let (ptF, ptI, ptK, _, _, _, _, _, _) = found;
@@ -512,14 +512,14 @@ pub mod PhysicsWorld2d.Internal.Step {
         }
 
     /// 点の離れの一番小さい値（前の点から順に Float64.min を掛ける）。
-    def nearestOf(sc: PhysicsWorld2d.Internal.Narrowphase.Scratch[r], k: Int32, count: Int32, acc: Float64): Float64 \ r =
+    def nearestOf(sc: PhysicsWorld2d.Internal.Narrowphase.Scratch[r], k: Int32, count: Int32, acc: Float64): Float64 \ Read[r] + Write[r] =
         if (k >= count) acc
         else nearestOf(sc, k + 1, count, Float64.min(acc, PhysicsWorld2d.Internal.Narrowphase.contactOf(sc, k, 4)))
 
     // ── 島と眠り ──
 
     /// union-find の根（途中を半分ずつ縮める）。
-    def find(parent: Array[Int32, r], i: Int32): Int32 \ r =
+    def find(parent: Array[Int32, r], i: Int32): Int32 \ Read[r] + Write[r] =
         let p = Array.get(i, parent);
         if (p == i) i
         else {
@@ -529,7 +529,7 @@ pub mod PhysicsWorld2d.Internal.Step {
         }
 
     /// 小さい番号の根の下へつなぐ（つなぐ順に結果がよらない）。
-    def union(parent: Array[Int32, r], i: Int32, j: Int32): Unit \ r =
+    def union(parent: Array[Int32, r], i: Int32, j: Int32): Unit \ Read[r] + Write[r] =
         let ri = find(parent, i);
         let rj = find(parent, j);
         if (ri == rj) () else if (ri < rj) Array.put(ri, rj, parent) else Array.put(rj, ri, parent)
@@ -539,7 +539,7 @@ pub mod PhysicsWorld2d.Internal.Step {
 
     // WhyNot: 体ごとの輪で record の欄を引かない — 名前で探すので、体の数 × 欄の数だけ重さが乗る。配列は輪の外で 1 回だけ取り出す。
     /// 起きた体が 1 つでもある島（と動く Kinematic が触れた体の島）の、眠っていた体を次の刻みから起こす。
-    def wakeIslands(rc: Region[r], il: Islands[r], n: Int32): Unit \ r =
+    def wakeIslands(rc: Region[r], il: Islands[r], n: Int32): Unit \ Read[r] + Write[r] =
         let (dyn, asleep, woken, touchWake, bs, parent) = il;
         let islandAwake = Array.repeat(rc, n, false);
         List.range(0, n) |> List.forEach(i -> {
@@ -554,7 +554,7 @@ pub mod PhysicsWorld2d.Internal.Step {
     type alias SleepLimits = { dt = Float64, linear = Float64, angular = Float64 }
 
     /// 眠りの時計を足す（解いた後の速さで見る。食い込みを戻す速さが残った値で見ると、積んだ物がいつまでも眠らない）。
-    def updateTimers(sv: Solve[r], limits: SleepLimits): Unit \ r =
+    def updateTimers(sv: Solve[r], limits: SleepLimits): Unit \ Read[r] + Write[r] =
         let (bs, dyn, asleep, woken) = (sv#bs, sv#dyn, sv#asleep, sv#woken);
         let dt = limits#dt;
         let linear = limits#linear;
@@ -571,7 +571,7 @@ pub mod PhysicsWorld2d.Internal.Step {
             } else ())
 
     /// 島ごとに、全部の体が sleepAfter 秒続けて遅ければ眠らせる。
-    def sleepIslands(rc: Region[r], sv: Solve[r], parent: Array[Int32, r]): Unit \ r =
+    def sleepIslands(rc: Region[r], sv: Solve[r], parent: Array[Int32, r]): Unit \ Read[r] + Write[r] =
         let (bs, dyn, asleep, woken, n) = (sv#bs, sv#dyn, sv#asleep, sv#woken, sv#n);
         let islandMin = Array.repeat(rc, n, Float64.maxValue());
         List.range(0, n) |> List.forEach(i ->
@@ -591,7 +591,7 @@ pub mod PhysicsWorld2d.Internal.Step {
     /// 前に触れていた組 prev（並んだ鍵）と、この刻みの組から、今触れている組（並んだ鍵）と出来事（鍵の順）。
     /// active は今の刻みの組の鍵（並べた物。warm start の控えの鍵と同じ）。
     def diffTouching(rc: Region[r], prev: Vector[Int64], active: Vector[Int64], seps: (Vector[Int64], Vector[Float64]),
-                     kept: Vector[Int64]): (Vector[Int64], List[CollisionEvent2d.CollisionEvent2d]) \ r =
+                     kept: Vector[Int64]): (Vector[Int64], List[CollisionEvent2d.CollisionEvent2d]) \ Read[r] + Write[r] =
         let sepAt = Array.repeat(rc, Vector.length(active), 0.0);
         let (sepKeys, sepValues) = seps;
         Vector.forEachWithIndex((k, key) -> Array.put(Vector.get(k, sepValues), Physics.Internal.Keys.searchKey(key, active, 0, Vector.length(active) - 1), sepAt), sepKeys);
@@ -603,7 +603,7 @@ pub mod PhysicsWorld2d.Internal.Step {
     // WhyNot: 読む元と書く先を record にしない — 組 1 つごとに欄を名前で探す重さが、組の数だけ乗る。
     /// src は (前に触れていた組, 今の刻みの組, 今の刻みの組の離れ, 触れたままと見た組)・out は (今触れている組, 出来事)。
     def mergeTouching(src: (Vector[Int64], Vector[Int64], Array[Float64, r], Vector[Int64]),
-                      out: (MutList[Int64, r], MutList[CollisionEvent2d.CollisionEvent2d, r]), i: Int32, j: Int32): Unit \ r =
+                      out: (MutList[Int64, r], MutList[CollisionEvent2d.CollisionEvent2d, r]), i: Int32, j: Int32): Unit \ Read[r] + Write[r] =
         let (prev, active, sepAt, kept) = src;
         let (now, events) = out;
         let np = Vector.length(prev);
@@ -633,7 +633,7 @@ pub mod PhysicsWorld2d.Internal.Step {
         Physics.Internal.Keys.searchKey(key, kept, 0, Vector.length(kept) - 1) >= 0
 
     /// sensor の組: 今重なっている組 = 重なった組 ∪（前に重なっていて、眠っているので見なかった組）。
-    def diffSensing(rc: Region[r], d: Data, sensed: Vector[Int64], keptSensed: Vector[Int64]): (Vector[Int64], List[SensorEvent2d.SensorEvent2d]) \ r =
+    def diffSensing(rc: Region[r], d: Data, sensed: Vector[Int64], keptSensed: Vector[Int64]): (Vector[Int64], List[SensorEvent2d.SensorEvent2d]) \ Read[r] + Write[r] =
         let keptSorted = PhysicsWorld2d.Internal.Solver.sortedKeys(rc, keptSensed);
         let stillKept = d#sensing |> Vector.filter(k -> isKept(k, keptSorted));
         let now = PhysicsWorld2d.Internal.Solver.sortedKeys(rc, Vector.append(sensed, stillKept));

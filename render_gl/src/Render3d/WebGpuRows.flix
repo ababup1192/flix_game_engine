@@ -37,20 +37,22 @@ mod Render3d.WebGpuRows {
         unbound = Int32 -> Unit \ IO
     }
 
-    pub def freshStore(): MeshStore \ IO = Ref.fresh(Static, Map.empty())
+    pub def freshStore(): MeshStore \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.fresh(Static, Map.empty())
+    }
 
     /// 形の表（Render3d.MeshTable）へ渡す、WebGPU の形を作る・捨てる関数の組。
     pub def meshAllocator(gpu: WebGpu, store: MeshStore): MeshTable.MeshAllocator =
-        { create = (handle, mesh) -> {
+        { create = (handle, mesh) -> unsafe { Read[Global], Write[Global] } as IO {
               let made = uploadMesh(gpu, mesh);
               Ref.put(Map.insert(handle, made, Ref.get(store)), store);
               made#vertexCount
           },
-          destroy = handle -> {
+          destroy = handle -> unsafe { Read[Global], Write[Global] } as IO {
               Map.get(handle, Ref.get(store)) |> Option.forEach(destroyMesh);
               Ref.put(Map.remove(handle, Ref.get(store)), store)
           },
-          ensureTangents = (handle, mesh) -> Map.get(handle, Ref.get(store)) |> Option.forEach(buffers -> writeTangents(gpu, buffers, mesh)) }
+          ensureTangents = (handle, mesh) -> unsafe { Read[Global], Write[Global] } as IO { Map.get(handle, Ref.get(store)) |> Option.forEach(buffers -> writeTangents(gpu, buffers, mesh)) } }
 
     /// 形 mesh の頂点 1 つの float の数（並びはこのファイルの頭）。
     pub def floatsPerVertex(mesh: Mesh3d.Mesh3d): Int32 =
@@ -68,7 +70,7 @@ mod Render3d.WebGpuRows {
 
     /// interleaveVersion の、タンジェントの欄を詰めるかを選ぶ版（偽なら 0 のまま）。
     // WhyNot: 偽の時に Mesh3d.tangents を呼ばない — 初めて呼ぶ時に全頂点のタンジェントを計算するので、法線マップを使わない形の上げが重くなる。
-    def interleaveWith(mesh: Mesh3d.Mesh3d, withTangents: Bool): Array[Float32, Static] \ IO =
+    def interleaveWith(mesh: Mesh3d.Mesh3d, withTangents: Bool): Array[Float32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = Mesh3d.vertexCount(mesh);
         let width = floatsPerVertex(mesh);
         let out = Array.repeat(Static, Int32.max(1, n * width), 0.0f32);
@@ -87,10 +89,11 @@ mod Render3d.WebGpuRows {
             joints |> Vector.forEachWithIndex((i, j) -> Array.put(Int32.toFloat32(j), (i / 4) * width + skinAt + Int32.remainder(i, 4), out)));
         Mesh3d.skinWeights(mesh) |> Option.forEach(put(skinAt + 4, 4));
         out
+    }
 
     /// 形を GPU へ上げる。
     // WhyNot: 添え字を 1 つずつ詰めない — Flix の Vector は JVM の int[] のままで、1 回で写せる（WebGpuPaint.argbBytes と同じ）。
-    def uploadMesh(gpu: WebGpu, mesh: Mesh3d.Mesh3d): MeshBuffers \ IO =
+    def uploadMesh(gpu: WebGpu, mesh: Mesh3d.Mesh3d): MeshBuffers \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = Mesh3d.vertexCount(mesh);
         let vertices = interleaveWith(mesh, false);
         let indices = Mesh3d.indices(mesh);
@@ -111,10 +114,11 @@ mod Render3d.WebGpuRows {
         gpu.writeBuffer(indexBuffer, 0i64, indexData, 0, indexBytes);
         { vertices = vertexBuffer, indices = indexBuffer, indexCount = indexCount, lodCount = lodCount, vertexCount = n, stride = 4 * floatsPerVertex(mesh),
           hasUv = Option.nonEmpty(Mesh3d.uvs(mesh)), tangented = Ref.fresh(Static, false), uv2At = Mesh3d.uvs2(mesh) |> Option.map(_ -> 4 * uv2FloatAt(mesh)), skinAt = Mesh3d.skinJoints(mesh) |> Option.map(_ -> 4 * skinFloatAt(mesh)) }
+    }
 
     /// 形のタンジェントの欄を、上げてある頂点の buffer へ書く（書いてある・uv の無い形は何もしない）。法線マップの材質で描く前に呼ぶ。
     // WhyNot: 法線マップの有無で頂点の並び（stride）を変えない — stride ごとに pipeline が要り、同じ形を後から法線マップの材質で描く時に buffer と形の番号の付け替えが要る。
-    def writeTangents(gpu: WebGpu, buffers: MeshBuffers, mesh: Mesh3d.Mesh3d): Unit \ IO =
+    def writeTangents(gpu: WebGpu, buffers: MeshBuffers, mesh: Mesh3d.Mesh3d): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Ref.get(buffers#tangented) or not buffers#hasUv) ()
         else {
             Ref.put(true, buffers#tangented);
@@ -124,6 +128,7 @@ mod Render3d.WebGpuRows {
             discard vertexData.asFloatBuffer().put(vertices);
             gpu.writeBuffer(buffers#vertices, 0i64, vertexData, 0, vertexBytes)
         }
+    }
 
     def destroyMesh(e: MeshBuffers): Unit \ IO =
         e#vertices.destroy();
@@ -157,13 +162,15 @@ mod Render3d.WebGpuRows {
 
     /// 行を順に描く。group 0・頂点の buffer の 1 番（1 体ごとの値）は呼ぶ側が積んでおく。pipeline と材質の group は drawer が付ける。
     /// 形は行の形の番号で store から引く・instanceBase = この場面の 1 体ごとの値を送った位置（体の番号）。描く物の無い行は飛ばす。
-    pub def drawRows(pass: RenderCommands, store: MeshStore, drawer: RowDrawer, list: SceneList, instanceBase: Int32): Unit \ IO =
+    pub def drawRows(pass: RenderCommands, store: MeshStore, drawer: RowDrawer, list: SceneList, instanceBase: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         drawRowsFrom(pass, { meshes = Ref.get(store), drawer = drawer, list = list, instanceBase = instanceBase, indirect = None }, 0, rowCountOf(list))
+    }
 
     /// drawRows の、行 first から end の前までだけを描く版（写しを作る前と後で不透明の行を分ける）。
     pub def drawRowsSpan(pass: RenderCommands, store: MeshStore, drawer: RowDrawer, list: SceneList, instanceBase: Int32, first: Int32, end: Int32,
-                         indirect: Option[Int32 -> Bool \ IO]): Unit \ IO =
+                         indirect: Option[Int32 -> Bool \ IO]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         drawRowsFrom(pass, { meshes = Ref.get(store), drawer = drawer, list = list, instanceBase = instanceBase, indirect = indirect }, first, end)
+    }
 
     /// drawRows の 1 回で行をまたいで変わらない物。
     type alias Draws = { meshes = Map[Int32, MeshBuffers], drawer = RowDrawer, list = SceneList, instanceBase = Int32, indirect = Option[Int32 -> Bool \ IO] }

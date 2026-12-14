@@ -25,7 +25,7 @@ pub mod WorldHash {
     /// 大きな World（描く元の Doc や画素の配列を抱える物）では数十 ms〜数百 ms かかるので、コマごとには呼ばない。
     // WhyNot: IO を型に出さない — 辿るのは変えられない値だけで、同じ値には同じ字を返す（JVM の反射を使うだけ）。
     //   IO を出すと、flow の expect（純粋）から引けない。
-    pub def sha256Of(x: a): String = unsafe IO {
+    pub def sha256Of(x: a): String = unsafe { IO, Read[Global] } {
         let memo: IdentityHashMap[JObject, JObject] = new IdentityHashMap();
         let d = digestOf(memo, unchecked_cast(x as JObject));
         String.take(16, Util.Codec.encodeHex(Array.toVector(d)))
@@ -36,17 +36,18 @@ pub mod WorldHash {
     pub def partsOf(x: a, depth: Int32): List[String] = snd(summaryOf(x, depth))
 
     /// sha256Of と partsOf を、x を 1 回だけ辿って両方返す（大きな World を閉じる時に 2 回辿らない）。
-    pub def summaryOf(x: a, depth: Int32): (String, List[String]) = unsafe IO {
+    pub def summaryOf(x: a, depth: Int32): (String, List[String]) = unsafe { IO, Read[Global] } {
         let memo: IdentityHashMap[JObject, JObject] = new IdentityHashMap();
         let root = unchecked_cast(x as JObject);
         let whole = String.take(16, Util.Codec.encodeHex(Array.toVector(digestOf(memo, root))));
         (whole, partLines(memo, "", root, depth))
     }
 
-    def partLines(memo: IdentityHashMap[JObject, JObject], path: String, o: JObject, depth: Int32): List[String] \ IO =
+    def partLines(memo: IdentityHashMap[JObject, JObject], path: String, o: JObject, depth: Int32): List[String] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let here = "${if (path == "") "." else path} ${String.take(16, Util.Codec.encodeHex(Array.toVector(digestOf(memo, o))))}";
         if (depth <= 0 or Object.isNull(o)) here :: Nil
         else here :: (childrenOf(o) |> List.flatMap(match (label, child) -> partLines(memo, "${path}.${label}", child, depth - 1)))
+    }
 
     /// 開ける物の中身（record は欄の名前の順・Flix の物は欄の名前の順）。値・配列・JDK の物・Lazy は開かない。
     def childrenOf(o: JObject): List[(String, JObject)] \ IO =
@@ -177,7 +178,7 @@ pub mod WorldHash {
             shaOfText(key) :: digestOf(memo, f.get(o)) :: Nil
         }))
 
-    def instanceFields(c: Class[JObject], acc: List[(String, Field)]): List[(String, Field)] \ IO =
+    def instanceFields(c: Class[JObject], acc: List[(String, Field)]): List[(String, Field)] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Object.isNull(c) or c.getName() == "java.lang.Object") acc
         else {
             let owner = stableName(c.getName());
@@ -185,4 +186,5 @@ pub mod WorldHash {
                 |> List.map(f -> ("${owner}.${f.getName()}", f));
             instanceFields(unchecked_cast(c.getSuperclass() as Class[JObject]), List.append(mine, acc))
         }
+    }
 }

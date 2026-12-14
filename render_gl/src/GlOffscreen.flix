@@ -167,7 +167,7 @@ pub mod GlOffscreen {
         }
 
     /// 用意した物と作った FBO から session を組む。background = design の中の地の色。
-    def sessionOf(prepared: Prepared, fb: { fbo = Int32, colorTex = Int32, depthStencil = Int32, width = Int32, height = Int32 }, background: Color): Session \ IO =
+    def sessionOf(prepared: Prepared, fb: { fbo = Int32, colorTex = Int32, depthStencil = Int32, width = Int32, height = Int32 }, background: Color): Session \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let PreparedData.PreparedData({config = config, context = context, fonts = fonts, glLog = glLog, paint = paint0, stamps = stamps | _}) = prepared;
         let {colorTex = colorTex, depthStencil = depthStencil, fbo = fbo, height = height, width = width} = fb;
         SessionData.SessionData({
@@ -176,6 +176,7 @@ pub mod GlOffscreen {
             design = { x = Int32.toFloat64(config#designWidth), y = Int32.toFloat64(config#designHeight) },
             stamps = Ref.fresh(Static, stamps)
         })
+    }
 
     /// paint0 の描き先を fbo に、地の色を background にした塗りのコア。
     /// history は毎回透明（App.Internal.Paint.paintOnce は字が欠けると描き直すので、写すと 2 回目以降が 1 回目の結果を読んで描き出しと割れる）。
@@ -193,13 +194,13 @@ pub mod GlOffscreen {
 
     /// prepare を別の糸で始める（シミュレーションなど GL と無関係な仕事と重ねる）。用意し終えたら文脈をその糸から離す。
     /// 受け取るのは await（受け取った糸で finish する）。
-    pub def prepareInBackground(config: GameEngine.EngineConfig): Pending \ IO =
+    pub def prepareInBackground(config: GameEngine.EngineConfig): Pending \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let cell: Ref[Option[Result[String, Prepared]], Static] = Ref.fresh(Static, None);
         let done = new CountDownLatch(1);
         // WhyNot: Runnable を匿名クラスで書かない — 手続き名の run が Flix の予約語。FutureTask は Callable から
         // Runnable を作る（App.Headless の糸と同じ回り道）。
         let job = new FutureTask(new Callable[String] {
-            def call(_this: Callable[String]): String \ IO = {
+            def call(_this: Callable[String]): String \ IO = unsafe { Read[Global], Write[Global] } as IO {
                 let result = try { prepare(config) } catch { case e: Throwable => Err("GL の用意に失敗: ${e.toString()}") };
                 Result.forEach(prepared -> { let PreparedData.PreparedData(p) = prepared; releaseCurrent(p#context) }, result);
                 Ref.put(Some(result), cell);
@@ -211,25 +212,28 @@ pub mod GlOffscreen {
         thread.setDaemon(true);
         thread.start();
         PendingData.PendingData(cell, done, Ref.fresh(Static, false))
+    }
 
     /// 別の糸の用意を待ち、今の糸で FBO を作って塗れる形にする。受け取れるのは 1 回だけ（2 回目からは None —— 文脈は
     /// 1 本の動画の終わりに閉じるので、次の動画は open で作り直す）。
-    pub def await(pending: Pending, cfg: { scale = Int32, background = Color }): Option[Result[String, Session]] \ IO =
+    pub def await(pending: Pending, cfg: { scale = Int32, background = Color }): Option[Result[String, Session]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let PendingData.PendingData(cell, done, taken) = pending;
         if (Ref.get(taken)) None
         else {
             Ref.put(true, taken);
             Some(awaitOnce(cell, done, cfg))
         }
+    }
 
     def awaitOnce(cell: Ref[Option[Result[String, Prepared]], Static], done: CountDownLatch,
-                  cfg: { scale = Int32, background = Color }): Result[String, Session] \ IO =
+                  cfg: { scale = Int32, background = Color }): Result[String, Session] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         done.await();
         match Ref.get(cell) {
             case Some(Ok(prepared)) => finish(prepared, cfg)
             case Some(Err(why))     => Err(why)
             case None               => Err("GL の用意の糸が何も返さなかった")
         }
+    }
 
     /// 文脈を今の糸に付ける。
     def makeCurrent(context: Context): Unit \ IO = match context {
@@ -361,7 +365,7 @@ pub mod GlOffscreen {
     /// 戻り値は読み直した枚数。描き直した PNG が次の 1 枚にすぐ出るように、撮る前に毎回呼ぶ。
     /// WhyNot: 中身の SHA を毎回取らない — プレビュー 1 枚の予算（0.1 秒）に、全部の絵を読む時間が入らない。
     ///   大きさと更新時刻が両方同じまま中身だけ変わる書き方（同じ秒・同じ大きさの上書き）は見逃す。
-    pub def refreshTextures(session: Session, manifest: List[RenderAsset.TextureEntry]): Int32 \ IO =
+    pub def refreshTextures(session: Session, manifest: List[RenderAsset.TextureEntry]): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let SessionData.SessionData({glLog = glLog, paint = paint, stamps = stamps | _}) = session;
         manifest |> List.foldLeft((count, entry) -> {
             let now = stampOf(entry#path);
@@ -377,13 +381,15 @@ pub mod GlOffscreen {
                 }
             }
         }, 0)
+    }
 
     // ── 字と絵（動画の口が、App を通さずに場面を組む時に使う）──
 
     /// 今のフォントのアトラス（名前 → アトラス。字が育つと中身が変わるので、コマごとに引き直す）。
-    pub def fontTable(session: Session): Map[String, FontAtlas] \ IO =
+    pub def fontTable(session: Session): Map[String, FontAtlas] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let SessionData.SessionData(s) = session;
         Ref.get(s#fonts#atlases)
+    }
 
     /// textureName のフォントに字を足す（Platform.GpuResources.ensureGlyphs と同じ）。
     pub def ensureGlyphs(session: Session, textureName: String, codepoints: Set[Int32]): Unit \ IO =
@@ -647,10 +653,11 @@ pub mod GlOffscreen {
         case RowUniform.Matrix(m)           => GL20.glUniformMatrix4fv(loc, false, floatArrayOf(Mat4.toColumns(m)))
     }
 
-    def floatArrayOf(values: Vector[Float64]): Array[Float32, Static] \ IO =
+    def floatArrayOf(values: Vector[Float64]): Array[Float32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let out = Array.repeat(Static, Int32.max(1, Vector.length(values)), 0.0f32);
         Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), i, out), values);
         out
+    }
 
     /// 今の糸の GL の文脈で、三角形（positions = 頂点の xyz・indices = 3 つで 1 枚）を行列 matrix（world → clip）で size × size の描き先へ
     /// 深度つきで塗り、画素の深度（gl_FragCoord.z = NDC の z × 0.5 + 0.5。何も無い画素は 1）を size × size 個の Float32 で返す。

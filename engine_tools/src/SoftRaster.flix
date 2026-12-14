@@ -200,12 +200,14 @@ pub mod SoftRaster {
     pub type alias TexWarnLog = Ref[Set[String], Static]
 
     /// 欠け名の控えを新しく作る（コマ列の描き出しの前に 1 本作って持ち回る）。
-    pub def freshTexWarnLog(): TexWarnLog \ IO = Ref.fresh(Static, Set.empty())
+    pub def freshTexWarnLog(): TexWarnLog \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.fresh(Static, Set.empty())
+    }
 
     /// テクスチャが登録されていない Drawable を飛ばしたことを、名前ごとに 1 度だけ知らせる。
     /// 文面は GL 経路（render_gl の Frame.flix）と 1 字も変えない — 同じ壊れ方が別の字で
     /// 出ると、実機と描き出しのどちらで起きたのかを grep で束ねられなくなる。
-    def warnMissingTexture(warnLog: TexWarnLog, name: String): Unit \ IO =
+    def warnMissingTexture(warnLog: TexWarnLog, name: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let warned = Ref.get(warnLog);
         if (Set.memberOf(name, warned)) ()
         else {
@@ -213,6 +215,7 @@ pub mod SoftRaster {
             Log.warn("texture '${name}' が見つからない — 描かない"
                 + "（project.json の textures に同名の宣言があるか・コードで作った絵（PxSpriteAtlas など）なら、描く App に App.withSpriteAtlases か App.withGeneratedTextures を繋いだか確認）")
         }
+    }
 
     /// texturePath の画像を 1 回だけ読むためのキャッシュ（ファイルのパス → ARGB にそろえた画像）。
     /// コマ列（動画 1 本・全場面の描き出し 1 周）の前に 1 本作って持ち回ると、2 コマ目からは
@@ -359,19 +362,20 @@ pub mod SoftRaster {
         }
 
     /// hdr を w × h へ最近傍で写した値（1 画素に 4 つ）。同じ寸法なら None。
-    def resampleHdr(hdr: ShaderEval.HdrTexture, w: Int32, h: Int32): Option[Array[Float64, Static]] \ IO =
+    def resampleHdr(hdr: ShaderEval.HdrTexture, w: Int32, h: Int32): Option[Array[Float64, Static]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let sw = ShaderEval.hdrWidthOf(hdr);
         let sh = ShaderEval.hdrHeightOf(hdr);
         if (sw == w and sh == h) None
         else {
             let out: Array[Float64, Static] = Array.repeat(Static, Int32.max(1, w * h) * 4, 0.0);
-            forEachPixel(w * h * 4, k -> {
+            forEachPixel(w * h * 4, k -> unsafe { Read[Global], Write[Global] } as IO {
                 let i = k / 4;
                 let picked = (nearestPick(i / w, h, sh, true) * sw + nearestPick(Int32.remainder(i, w), w, sw, false)) * 4;
                 Array.put(ShaderEval.hdrChannelOf(hdr, picked + Int32.remainder(k, 4)), k, out)
             });
             Some(out)
         }
+    }
 
     // ════════════════════════════════════════════════════════
     // Rgba16Float の Pass（1 を超える値を持つ描き先）
@@ -394,20 +398,21 @@ pub mod SoftRaster {
             case PassImage.R32Float(hdr)    => hdrToArgb(hdr)
         }
 
-    def hdrToArgb(hdr: ShaderEval.HdrTexture): BufferedImage \ IO =
+    def hdrToArgb(hdr: ShaderEval.HdrTexture): BufferedImage \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let w = ShaderEval.hdrWidthOf(hdr);
         let h = ShaderEval.hdrHeightOf(hdr);
         let out: Array[Int32, Static] = Array.repeat(Static, w * h, 0);
-        forEachPixel(w * h, i -> {
+        forEachPixel(w * h, i -> unsafe { Read[Global], Write[Global] } as IO {
             let at = c -> ShaderEval.hdrChannelOf(hdr, i * 4 + c);
             Array.put(argbOfRgba(at(0), at(1), at(2), at(3)), i, out)
         });
         let image = new BufferedImage(w, h, 2i32);
         image.setRGB(0i32, 0i32, w, h, out, 0i32, w);
         image
+    }
 
     /// 画素 i の 4 つを書く。
-    def putHdr(rgba: Array[Float64, r], i: Int32, px: (Float64, Float64, Float64, Float64)): Unit \ r =
+    def putHdr(rgba: Array[Float64, r], i: Int32, px: (Float64, Float64, Float64, Float64)): Unit \ Write[r] =
         let (pr, pg, pb, pa) = px;
         let k = i * 4;
         Array.put(pr, k, rgba);
@@ -423,7 +428,7 @@ pub mod SoftRaster {
     /// 8bit の blendPixel と違い dst の α を残さない（Add は α を溜めるが、読む所で 0..1 に切る）。
     /// 混ぜた後は切らないので、Add を重ねて 65504 を超えた rgb は half の無限大になる（GPU の Rgba16Float の描き先と同じ）。
     pub def blendPixelF(blend: DrawCmd.BlendMode, sr: Float64, sg: Float64, sb: Float64, sa: Float64,
-                        rgba: Array[Float64, r], i: Int32): Unit \ r =
+                        rgba: Array[Float64, r], i: Int32): Unit \ Read[r] + Write[r] =
         let k = i * 4;
         let (dr, dg, db, da) = (Array.get(k, rgba), Array.get(k + 1, rgba), Array.get(k + 2, rgba), Array.get(k + 3, rgba));
         let out = match blend {
@@ -448,18 +453,20 @@ pub mod SoftRaster {
         })
 
     /// width × height の描き先の値（1 画素に r, g, b, α の 4 つ）を float32 に丸めて凍らせる（R32Float の Pass。half に丸めない）。
-    def frozenFloats(width: Int32, height: Int32, rgba: Array[Float64, Static]): ShaderEval.HdrTexture \ IO =
+    def frozenFloats(width: Int32, height: Int32, rgba: Array[Float64, Static]): ShaderEval.HdrTexture \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = Int32.max(1, width) * Int32.max(1, height) * 4;
         let values: Array[Float32, Static] = Array.repeat(Static, n, 0.0f32);
-        forEachPixel(Int32.min(n, Array.length(rgba)), i -> Array.put(Float64.truncateToFloat32(Array.get(i, rgba)), i, values));
+        forEachPixel(Int32.min(n, Array.length(rgba)), i -> unsafe { Read[Global], Write[Global] } as IO { Array.put(Float64.truncateToFloat32(Array.get(i, rgba)), i, values) });
         ShaderEval.hdrTextureOfHalves(width, height, Array.toVector(values))
+    }
 
     /// width × height の描き先の値（1 画素に r, g, b, α の 4 つ）を half に丸めて凍らせる（ShaderEval.hdrTextureOf と同じ値）。
-    def frozenHdr(width: Int32, height: Int32, rgba: Array[Float64, Static]): ShaderEval.HdrTexture \ IO =
+    def frozenHdr(width: Int32, height: Int32, rgba: Array[Float64, Static]): ShaderEval.HdrTexture \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = Int32.max(1, width) * Int32.max(1, height) * 4;
         let halves: Array[Float32, Static] = Array.repeat(Static, n, 0.0f32);
-        forEachPixel(Int32.min(n, Array.length(rgba)), i -> Array.put(Float64.truncateToFloat32(ShaderEval.roundToHalf(Array.get(i, rgba))), i, halves));
+        forEachPixel(Int32.min(n, Array.length(rgba)), i -> unsafe { Read[Global], Write[Global] } as IO { Array.put(Float64.truncateToFloat32(ShaderEval.roundToHalf(Array.get(i, rgba))), i, halves) });
         ShaderEval.hdrTextureOfHalves(width, height, Array.toVector(halves))
+    }
 
     // ════════════════════════════════════════════════════════
     // 画素の道具（SoftRaster.Internal.* の描き手も使う）
@@ -470,7 +477,7 @@ pub mod SoftRaster {
     /// ラムダの中で 1 回だけ使われると、その式をラムダの中へ書き写す（@DontInline でも止まらない）。
     /// すると Spec の組み直しや record の読み出しが画素ごとに走る。Ref を通した値は純粋でないので
     /// 動かされない。
-    def onceOutsideLoop(rc: Region[r], x: a): a \ r = Ref.get(Ref.fresh(rc, x))
+    def onceOutsideLoop(rc: Region[r], x: a): a \ Read[r] + Write[r] = Ref.get(Ref.fresh(rc, x))
 
     /// 画素 0..n−1 を pixelOf で塗った ARGB の列。Java の並列ストリームでコアの数だけ並べて
     /// 評価する（区間の割り方とスレッドは JDK の共有プールに任せる・どれかの画素が例外を投げれば

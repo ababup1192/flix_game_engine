@@ -73,7 +73,7 @@ pub mod Simulation3d.Internal.Cpu {
 
     /// 近所の和（10 個: 寄る 3・そろう 3・離れる 3・数 1）へ j 個目の寄与を足す。i 個目の位置は (px, py, pz)。
     // WhyNot: 近所を見る数に上限を置かない — 「最初の K 個だけ」はセルの中の並び（GPU では atomic の順）に答えが左右される。
-    def addTerm(p: FlockParams, acc: Array[Int64, r], px: Float32, py: Float32, pz: Float32, state: Vector[Float32], j: Int32): Unit \ r =
+    def addTerm(p: FlockParams, acc: Array[Int64, r], px: Float32, py: Float32, pz: Float32, state: Vector[Float32], j: Int32): Unit \ Read[r] + Write[r] =
         let o = j * floatsPerElement();
         let dx = Vector.get(o, state) - px;
         let dy = Vector.get(o + 1, state) - py;
@@ -114,7 +114,7 @@ pub mod Simulation3d.Internal.Cpu {
         (clampF(lo, hi, np), v2)
 
     /// i 個目を近所の和 acc から 1 刻み進めて out へ書く。
-    def integrate(p: FlockParams, acc: Array[Int64, r], state: Vector[Float32], i: Int32, out: Array[Float32, r]): Unit \ r =
+    def integrate(p: FlockParams, acc: Array[Int64, r], state: Vector[Float32], i: Int32, out: Array[Float32, r]): Unit \ Read[r] + Write[r] =
         let o = i * floatsPerElement();
         let px = Vector.get(o, state); let py = Vector.get(o + 1, state); let pz = Vector.get(o + 2, state);
         let vx = Vector.get(o + 4, state); let vy = Vector.get(o + 5, state); let vz = Vector.get(o + 6, state);
@@ -148,7 +148,7 @@ pub mod Simulation3d.Internal.Cpu {
         Array.put(qx, o, out); Array.put(qy, o + 1, out); Array.put(qz, o + 2, out); Array.put(1.0f32, o + 3, out);
         Array.put(wx, o + 4, out); Array.put(wy, o + 5, out); Array.put(wz, o + 6, out); Array.put(0.0f32, o + 7, out)
 
-    def clearAcc(acc: Array[Int64, r]): Unit \ r = forRange(0, 10, k -> Array.put(0i64, k, acc))
+    def clearAcc(acc: Array[Int64, r]): Unit \ Read[r] + Write[r] = forRange(0, 10, k -> Array.put(0i64, k, acc))
 
     /// 1 軸のセルの番号（箱の外は端のセル）。
     def cellAlong(lo: Float32, size: Float32, cells: Int32, x: Float32): Int32 =

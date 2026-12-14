@@ -81,7 +81,7 @@ mod Render3d.WebGpuShadows {
     // WhyNot: DEPTH24_PLUS にしない — 機種ごとに中身の形式が決まらず、比べる値（ndc.z × 0.5 + 0.5 − bias）との丸めが機種で変わる。GL の 24 bit との違いは比べの最後の bit だけ。
     pub def depthFormat(): TextureFormat = TextureFormat.DEPTH32_FLOAT
 
-    pub def create(gpu: WebGpu): Shadows \ IO =
+    pub def create(gpu: WebGpu): Shadows \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let layoutDesc = new BindGroupLayoutDesc("fge scene3d shadow camera");
         discard layoutDesc.buffer(5, ShaderStage.VERTEX, BufferBindingType.UNIFORM);
         { gpu = gpu, table = Render3d.ShadowMaps.fresh(), targets = Ref.fresh(Static, Map.empty()), layout = gpu.createBindGroupLayout(layoutDesc),
@@ -89,9 +89,10 @@ mod Render3d.WebGpuShadows {
           cpuCamera = ByteBuffer.allocateDirect(Render3dWgsl.cameraBytes()).order(ByteOrder.LITTLE_ENDIAN),
           visibility = Render3d.WebGpuRenderer.Internal.Visibility.create(gpu),
           cache = Render3d.WebGpuShadowCache.create(gpu), boards = Render3d.WebGpuShadowBoards.fresh(gpu, depthFormat()) }
+    }
 
     /// device の上に作った物を全部手放す。この後 sh は使えない。
-    pub def release(sh: Shadows): Unit \ IO =
+    pub def release(sh: Shadows): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Render3d.ShadowMaps.release(sh#table, allocatorOf(sh, () -> checked_ecast(())));
         Map.forEach((_, p) -> p.release(), Ref.get(sh#pipelines));
         Ref.put(Map.empty(), sh#pipelines);
@@ -99,22 +100,25 @@ mod Render3d.WebGpuShadows {
         Render3d.WebGpuShadowBoards.release(sh#boards);
         Render3d.WebGpuRenderer.Internal.Visibility.release(sh#visibility);
         sh#layout.release()
+    }
 
     /// group 0（光の目）の layout（ビルボードの影の地図の pipeline も同じ layout で作る）。
     pub def layoutOf(sh: Shadows): BindGroupLayout = sh#layout
 
     /// encoder を submit した後に呼ぶ（どの描き先の光の目の値も書き直せる）。
-    pub def afterSubmit(sh: Shadows): Unit \ IO =
+    pub def afterSubmit(sh: Shadows): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Render3d.WebGpuRenderer.Internal.Visibility.afterSubmit(sh#visibility);
         Ref.put(Set.empty(), sh#written);
         Render3d.WebGpuShadowCache.afterSubmit(sh#cache)
+    }
 
     /// passes のどれかの描き先を今の encoder で描いてあるか（描き直す前に submit が要る）。
     // WhyNot: 同じ encoder の 2 回目の prepare の地図を、前の地図を読む色の pass の後に積んで済ませない — 地図の中身は pass の順に描き替わるが、
     //   光の目の値（writeBuffer）は encoder の全部の pass より先に効き、前の prepare の影の pass が後の prepare の目で描く。
-    pub def needsFlush(sh: Shadows, passes: List[ShadowPass]): Bool \ IO =
+    pub def needsFlush(sh: Shadows, passes: List[ShadowPass]): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let written = Ref.get(sh#written);
         List.exists(p -> Set.memberOf(p#map#key, written), passes)
+    }
 
     /// 使わなくなった描き先を捨て、捨てた数を返す（画面のコマを submit した後に 1 回）。
     pub def endFrame(sh: Shadows, gen: Int64): Int32 \ IO =
@@ -123,19 +127,21 @@ mod Render3d.WebGpuShadows {
         Render3d.ShadowMaps.sweep(sh#table, allocatorOf(sh, () -> checked_ecast(())), gen)
 
     /// 鍵 key の描き先の深度の view（作っていなければ None）。
-    pub def viewOf(sh: Shadows, key: Key): Option[TextureView] \ IO = Map.get(key, Ref.get(sh#targets)) |> Option.map(t -> t#depth.defaultView())
+    pub def viewOf(sh: Shadows, key: Key): Option[TextureView] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Map.get(key, Ref.get(sh#targets)) |> Option.map(t -> t#depth.defaultView())
+    }
 
     def allocatorOf(sh: Shadows, created: Unit -> Unit \ IO): Render3d.ShadowMaps.Allocator =
-        { create = key -> {
+        { create = key -> unsafe { Read[Global], Write[Global] } as IO {
               created();
               Ref.put(Map.insert(key, createTarget(sh, key), Ref.get(sh#targets)), sh#targets)
           },
-          destroy = key -> {
+          destroy = key -> unsafe { Read[Global], Write[Global] } as IO {
               Map.get(key, Ref.get(sh#targets)) |> Option.forEach(destroyTarget);
               Ref.put(Map.remove(key, Ref.get(sh#targets)), sh#targets)
           } }
 
-    def createTarget(sh: Shadows, key: Key): ShadowTarget \ IO =
+    def createTarget(sh: Shadows, key: Key): ShadowTarget \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (width, height) = Render3d.ShadowMaps.extentOf(key);
         let layers = Render3d.ShadowMaps.layerCountOf(key);
         let usage = Int32.bitwiseOr(TextureUsage.RENDER_ATTACHMENT, TextureUsage.TEXTURE_BINDING);
@@ -143,6 +149,7 @@ mod Render3d.WebGpuShadows {
                     else sh#gpu.createTexture("fge scene3d shadow map", width, height, depthFormat(), usage, 1, 1);
         let (camera, group) = createCamera(sh);
         { depth = depth, width = width, height = height, camera = camera, group = group, layers = Ref.fresh(Static, Map.empty()) }
+    }
 
     /// 光の目の buffer と、それを付けた group 0。
     def createCamera(sh: Shadows): (Buffer, BindGroup) \ IO =
@@ -152,7 +159,7 @@ mod Render3d.WebGpuShadows {
         (camera, sh#gpu.createBindGroup(desc))
 
     /// target の面 t の layer の描き先（無ければ作る）。
-    def layerOf(sh: Shadows, target: ShadowTarget, t: Render3d.ShadowMaps.Tile): LayerTarget \ IO =
+    def layerOf(sh: Shadows, target: ShadowTarget, t: Render3d.ShadowMaps.Tile): LayerTarget \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match Map.get(t#layer, Ref.get(target#layers)) {
             case Some(found) => found
             case None =>
@@ -161,27 +168,30 @@ mod Render3d.WebGpuShadows {
                 Ref.put(Map.insert(t#layer, made, Ref.get(target#layers)), target#layers);
                 made
         }
+    }
 
-    def destroyTarget(t: ShadowTarget): Unit \ IO =
+    def destroyTarget(t: ShadowTarget): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         t#group.release();
         t#camera.destroy();
         Map.forEach((_, l) -> { l#view.release(); l#group.release(); l#camera.destroy() }, Ref.get(t#layers));
         t#depth.destroy()
+    }
 
     /// 点光源の影の面（pass#map#tile が Some）は、その layer に最後に描いた中身の鍵と同じなら pass を積まない（Render3d.ShadowMaps.withLayerCarry）。
     /// 影の地図の pass 1 つを積む: 描き先を（無ければ作って）光の目の値を書き、深度を 1 で消して行を形だけで描く。呼ぶ前に needsFlush で submit を済ませておく。
     /// 点光源の影の atlas の面（pass#map#tile が Some）は、その layer の view を描き先にして消してから描く（viewport は layer の全体）。
     /// 骨つきの行は姿勢の group 2 がある時だけ描く。裏の面も描く（GL の Render3d.Shadow と同じ）。ビルボードの行は draw#billboard が描く（values は staged#valuesBase から）。
-    pub def encode(sh: Shadows, gen: Int64, draw: ShadowDraw, staged: StagedShadow): Unit \ IO =
+    pub def encode(sh: Shadows, gen: Int64, draw: ShadowDraw, staged: StagedShadow): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let pass = staged#pass;
         let key = pass#map#key;
         discard Render3d.ShadowMaps.ensure(sh#table, allocatorOf(sh, draw#created), gen, key);
         Map.get(key, Ref.get(sh#targets)) |> Option.forEach(target ->
             Render3d.ShadowMaps.withLayerCarry(sh#table, pass, draw#carriedKey, draw#noteShadow, () -> Render3d.ShadowCacheTable.noteUsed(sh#cache#table),
                 () -> encodeInto(sh, gen, draw, staged, target)))
+    }
 
     // WhyNot: 色の可視リストは流用しない。画面外の物も影を落とす。点光源の面が色の描画枠を使い切らないよう出力も分ける。
-    def prepareShadows(sh: Shadows, draw: ShadowDraw, pass: ShadowPass, camera: Buffer): Map[Int32, Render3d.WebGpuRenderer.Internal.Visibility.Slot] \ IO =
+    def prepareShadows(sh: Shadows, draw: ShadowDraw, pass: ShadowPass, camera: Buffer): Map[Int32, Render3d.WebGpuRenderer.Internal.Visibility.Slot] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let limits = sh#gpu.limits();
         if (draw#instances.size() > limits.maxStorageBufferBindingSize() or limits.maxStorageBuffersPerShaderStage() < 4) Map.empty()
         else {
@@ -201,9 +211,10 @@ mod Render3d.WebGpuShadows {
                 }
             })
         }
+    }
 
     /// 影の地図の pass を積む。全部の行を描けたら真（絵の group が無い板・draw を積まない旗で描けなかった行があれば偽。Render3d.ShadowMaps.withLayerCarry は偽の面の鍵を控えない）。
-    def encodeInto(sh: Shadows, gen: Int64, draw: ShadowDraw, staged: StagedShadow, target: ShadowTarget): Bool \ IO =
+    def encodeInto(sh: Shadows, gen: Int64, draw: ShadowDraw, staged: StagedShadow, target: ShadowTarget): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let pass = staged#pass;
         let key = pass#map#key;
         let missed = Array#{0} @ Static;
@@ -244,6 +255,7 @@ mod Render3d.WebGpuShadows {
             rp.end();
             not skipped and Array.get(0, missed) == 0
         }
+    }
 
     /// 場面に持ち越した集まりがあれば、pass の地図（atlas は面）の動かない物だけの控え（中身は描き終えてある）と、地図へ写す時に奥行きに足す量。
     /// 集まりが無い場面と、試しの旗 FLIX_GE_SHADOW_CACHE=off の時は None（毎コマ集まりも描く）。
@@ -380,7 +392,7 @@ mod Render3d.WebGpuShadows {
     /// 場面の 1 / unitsPerMeter²・PS1 風の値・景色の拡散の光（GL の Render3d.Shadow.putPointShadow と Render3d.Light.putLights が渡す値と同じ）。
     /// o = R3dLight の欄の位置（Render3d.UniformLayout.lightOffsets を renderer を作る時に 1 回求めた物）。
     pub def packLightValues(buf: ByteBuffer, o: Map[Render3d.UniformLayout.LightField, Int32], scene: Scene3d.Scene3dCmd,
-                            samplings: List[Render3d.ShadowMaps.ShadowSampling]): Unit \ IO =
+                            samplings: List[Render3d.ShadowMaps.ShadowSampling]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let values = samplings |> List.findMap(pointAtlasOf) |> Option.map(found -> Render3d.Shadow.pointShadowUseOf(0, fst(found), snd(found)));
         let at = f -> Render3d.UniformLayout.offsetOf(o, f);
         let shadowsAt = at(Render3d.UniformLayout.LightField.PointShadow);
@@ -407,6 +419,7 @@ mod Render3d.WebGpuShadows {
         sh |> Vector.forEachWithIndex((i, c) -> discard buf.putFloat(shAt + 16 * (i / 3) + 4 * Int32.remainder(i, 3), RenderUtil.f32(c)));
         discard buf.putFloat(at(Render3d.UniformLayout.LightField.SkyContribution), RenderUtil.f32(skyContribution));
         packBakedValues(buf, at(Render3d.UniformLayout.LightField.Baked), values |> Option.map(v -> v#baked) |> Option.getWithDefault(Vector.empty()))
+    }
 
     /// 点光源の番号 i ごとの (ベイクした絵の channel（−1 はベイクしていない）, 灯りの範囲に動く物があるか, 0, 0) を uBaked へ詰める（slots が空なら全部の枠が −1）。
     def packBakedValues(buf: ByteBuffer, at: Int32, slots: Vector[Scene3d.Internal.Baked.Slot]): Unit \ IO =
@@ -430,9 +443,9 @@ mod Render3d.WebGpuShadows {
     /// 影の地図の行を形だけで描く時に pipeline を付ける関数の組（付けた pipeline の控えは組ごと・bundle は付けた物を持たずに始まる）。
     /// valuesBase = 行の values を送った位置（ビルボードの行の無い列は -1）。ビルボードの行は draw#billboard が付けて描き、次の形の行が pipeline を付け直す。
     /// rightPerBillboard = 板ごとの横の向きを行の値から読むか（Render3d.ShadowMaps.ShadowPass の欄）。
-    def drawerOf(sh: Shadows, draw: ShadowDraw, missed: Array[Int32, Static], valuesBase: Int32, rightPerBillboard: Bool): Render3d.WebGpuRows.RowDrawer \ IO =
+    def drawerOf(sh: Shadows, draw: ShadowDraw, missed: Array[Int32, Static], valuesBase: Int32, rightPerBillboard: Bool): Render3d.WebGpuRows.RowDrawer \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let bound = Ref.fresh(Static, (-1, (None: Option[Int32])));
-        let bindShape = (p: RenderCommands, mesh: MeshBuffers, skin: Option[Int32]) -> {
+        let bindShape = (p: RenderCommands, mesh: MeshBuffers, skin: Option[Int32]) -> unsafe { Read[Global], Write[Global] } as IO {
             let k = (mesh#stride, skin);
             if (Ref.get(bound) == k) () else {
                 p.setPipeline(pipelineOf(sh, draw, mesh#stride, skin));
@@ -444,25 +457,27 @@ mod Render3d.WebGpuShadows {
         { shape = (p, mesh) -> bindShape(p, mesh, None),
           skinned = (p, mesh) -> Option.nonEmpty(draw#poseGroup) and Option.nonEmpty(mesh#skinAt) and bindShape(p, mesh, mesh#skinAt),
           material = (_, _, _, _) -> checked_ecast(false),
-          billboard = (p, list, row) -> {
+          billboard = (p, list, row) -> unsafe { Read[Global], Write[Global] } as IO {
               Ref.put((-1, None), bound);
               valuesBase >= 0 and (draw#billboard)(p, list, row, valuesBase, rightPerBillboard)
           },
-          unbound = n -> { Array.put(Array.get(0, missed) + 1, 0, missed); draw#unbound(n) } }
+          unbound = n -> unsafe { Read[Global], Write[Global] } as IO { Array.put(Array.get(0, missed) + 1, 0, missed); draw#unbound(n) } }
+    }
 
     /// 光の目（world → 光の clip）と単位行列の射影と、ビルボードの板の横（pass#billboardRight）と縦（world の上）を、R3dCamera の並び（uView・uProj・uRight・uUp）で
     /// camera の buffer へ書く（uFacing は読まない）。
     def writeCamera(sh: Shadows, camera: Buffer, pass: ShadowPass): Unit \ IO = writeCameraMatrix(sh, camera, pass, matrixArray(pass#map#view))
 
     /// writeCamera の、光の行列の x・y の平行移動（列優先の 12・13 番）に clip の sx・sy を足し、z の平行移動（14 番）を z にした版（ずらす控えの光の目）。
-    def writeCameraAt(sh: Shadows, camera: Buffer, pass: ShadowPass, z: Float32, sx: Float64, sy: Float64): Unit \ IO =
+    def writeCameraAt(sh: Shadows, camera: Buffer, pass: ShadowPass, z: Float32, sx: Float64, sy: Float64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let m = matrixArray(pass#map#view);
         Array.put(RenderUtil.f32(Float32.toFloat64(Array.get(12, m)) + sx), 12, m);
         Array.put(RenderUtil.f32(Float32.toFloat64(Array.get(13, m)) + sy), 13, m);
         Array.put(z, 14, m);
         writeCameraMatrix(sh, camera, pass, m)
+    }
 
-    def writeCameraMatrix(sh: Shadows, camera: Buffer, pass: ShadowPass, m: Array[Float32, Static]): Unit \ IO =
+    def writeCameraMatrix(sh: Shadows, camera: Buffer, pass: ShadowPass, m: Array[Float32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let floats = sh#cpuCamera.asFloatBuffer();
         let r = pass#billboardRight;
         discard floats.put(m);
@@ -470,10 +485,11 @@ mod Render3d.WebGpuShadows {
         discard floats.put(Array#{RenderUtil.f32(r#x), RenderUtil.f32(r#y), RenderUtil.f32(r#z), 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32,
                                   0.0f32, 0.0f32, 0.0f32, 0.0f32} @ Static);
         sh#gpu.writeBuffer(camera, 0i64, sh#cpuCamera, 0, Render3dWgsl.cameraBytes())
+    }
 
     /// 頂点のバイト数 stride（Render3d.WebGpuRows の形の版）・ジョイントの番号の位置 skin の、深度だけを書く pipeline（無ければ作る）。
     // WhyNot: frag を付けない — 描き先は深度だけで、色を書く段は捨てられる（GL は色の描き先の無い FBO で同じ事をする）。
-    def pipelineOf(sh: Shadows, draw: ShadowDraw, stride: Int32, skin: Option[Int32]): RenderPipeline \ IO =
+    def pipelineOf(sh: Shadows, draw: ShadowDraw, stride: Int32, skin: Option[Int32]): RenderPipeline \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = (stride, skin);
         match Map.get(key, Ref.get(sh#pipelines)) {
             case Some(p) => p
@@ -496,4 +512,5 @@ mod Render3d.WebGpuShadows {
                 Ref.put(Map.insert(key, made, Ref.get(sh#pipelines)), sh#pipelines);
                 made
         }
+    }
 }

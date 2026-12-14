@@ -35,7 +35,7 @@ mod Render3d.PoseRows {
 
     /// d が描かれる骨つきの物なら、rows に姿勢の行を割り当てた d を返す。
     // WhyNot: 間引いた物に行を配らない — 今の骨つきの物は間引かれないが、形の境界で間引くようになると、画面の外の姿勢の数だけ上げる量が増える。影に映る物は影の道が自分で行をもらう。
-    pub def withPoseRow(rows: Ref[PoseRows, Static], d: MeshDraw): MeshDraw \ IO =
+    pub def withPoseRow(rows: Ref[PoseRows, Static], d: MeshDraw): MeshDraw \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match d#pose {
             case Some(pose) if not d#culled =>
                 let (row, next) = assignRow(pose, Ref.get(rows));
@@ -43,6 +43,7 @@ mod Render3d.PoseRows {
                 { poseRow = row | d }
             case _ => d
         }
+    }
 
     /// a と b が同じ姿勢か。同じ 1 つの値なら中身を比べない。
     // WhyNot: 鍵だけで決めない — 違う並びが同じ鍵になりうる。

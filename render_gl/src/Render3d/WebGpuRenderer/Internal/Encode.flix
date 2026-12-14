@@ -21,7 +21,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
     /// 写しを読む不透明の行と残りの半透明の行を色と深度を残した次の pass で描く（写しを読む行があっても今のコマに写す必要が無い・写せない描き先は、何も無い写しを束ねて 1 つの pass のまま描く）。
     /// 標本つきの描き先は、前の pass が色を resolve の先へ書き（標本は残す）、写しの pass がそれと標本つきの深度の標本 0 を読む。
     // WhyNot: 写しを読む行が無い pass を 2 つに割らない — 割ると色と深度の書き出しと読み戻しがコマごとに増える（標本つきの描き先ではタイルの往復になる）。
-    pub def encodeScene(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, onto: PassTarget): Unit \ IO =
+    pub def encodeScene(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, onto: PassTarget): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let list = staged#list;
         let carriedLists = staged#carried |> List.map(c -> c#rows#list);
         let readsCopy = Render3d.WebGpuRenderer.LitPipelines.isColorPass(staged#spec) and Render3d.SceneList.hasCopyRowsWith(list, carriedLists);
@@ -31,6 +31,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         if (not readsCopy) encodePart(r, host, target, staged, onto, ScenePart.Whole)
         else if (not possible) encodePart(r, host, target, staged, onto, ScenePart.Single)
         else encodeSplit(r, host, target, staged, onto, wantedEarly, wantedLate)
+    }
 
     /// 写しの前の pass・写しの pass・写しの後の pass を積む。映り込みだけの行を描く時（early）は、写し 1 の pass と、その行とデカールの板の pass を間に挟む。
     /// 奥が透ける行と半透明の行を描く時（late）は、その前に写し 2 を作り直す。
@@ -75,7 +76,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
 
     /// part の範囲の行を onto へ描く pass を積む。Late の pass は色と深度を残して始め、空と持ち越した集まりは描かない（Early の pass が描いた）。
     @DontInline
-    def encodePart(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, onto: PassTarget, part: ScenePart): Unit \ IO =
+    def encodePart(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, onto: PassTarget, part: ScenePart): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({counts = counts, materials = materials | _}) = r;
         let {instances = instancesHolder | _} = frameStateOf(r);
         let {meshStore = meshStore, sky = sky | _} = storesOf(r);
@@ -154,6 +155,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
             }
         };
         pass.end()
+    }
 
     /// spec の pass を onto へ開く（地の色か前の中身・深度は 1 で消す（keepDepth なら前の中身を残す）・viewport と scissor を付ける）。
     pub def beginScenePass(host: Host, spec: ScenePassSpec, onto: PassTarget, keepDepth: Bool): RenderPass \ IO =
@@ -183,7 +185,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
     /// 場面の持ち越した集まりの範囲 part を、描き先と pass の形ごとの bundle で pass へ流す（場面の行の前）。copy = 写しの後の範囲が読む写し（None は何も無い写し）。
     // WhyNot: 持ち越した物を場面の行の後に描かない — 半透明の行は場面の行の末尾にあり、持ち越した不透明の物より後に重ねる。同じ深さで重なる面の勝ち方は GL（集まりを instances の後ろに並べる）と逆になりうる。
     pub def runCarried(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, pass: RenderPass, part: CarriedPart,
-                       copy: Option[WebGpuMaterials.CopyBinding]): Unit \ IO =
+                       copy: Option[WebGpuMaterials.CopyBinding]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({gen = gen, gpu = gpu, materials = materials | _}) = r;
         let {meshStore = meshStore, statics = statics | _} = storesOf(r);
         let {carried = carried, sceneGroup = sceneGroup, spec = spec, targetKey = targetKey, variant = variant | _} = staged;
@@ -202,21 +204,23 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
             let (first, end) = carriedSpanOf(part, rows);
             drawRowsSpan(commands, meshStore, rowDrawerOf(r, host, target, staged, mp), rows, 0, first, end, None)
         }, pass))
+    }
 
     /// 材質の行を描く時の値と program（base = 行の values を送った位置・groups = 作った group の控え・cacheable = group を控えて使い回すか）。
     pub def materialPassOf(r: Renderer, target: SceneTarget, staged: StagedPass,
                        src: { base = Int32, values = Buffer, programs = Vector[Option[WebGpuMaterials.Program]], groups = Ref[List[BindGroup], Static], cacheable = Bool,
-                              copy = Option[WebGpuMaterials.CopyBinding] }): WebGpuMaterials.MaterialPass \ IO =
+                              copy = Option[WebGpuMaterials.CopyBinding] }): WebGpuMaterials.MaterialPass \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let {poseLayout = poseLayout | _} = bindingsOf(r);
         { base = src#base, values = src#values, programs = src#programs, format = target#format, samples = target#samples, sceneLayout = sceneLayoutOf(r, layoutCodeOf(staged#variant)), sceneLayoutCode = layoutCodeOf(staged#variant),
           poseLayout = poseLayout, hasPoses = Option.nonEmpty(staged#poseGroup), bound = Ref.fresh(Static, BoundPipeline.Unbound), groupRow = Array#{-1} @ Static,
           groups = src#groups, cacheable = src#cacheable, copy = src#copy }
+    }
 
     /// 場面の pass の行を描く時に pipeline と group を付ける関数の組（材質の行は mp の値と program で付ける）。
     pub def rowDrawerOf(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, mp: WebGpuMaterials.MaterialPass): RowDrawer =
         let RendererData.RendererData({materials = materials | _}) = r;
         let {emptyGroup = emptyGroup | _} = bindingsOf(r);
-        let bindShape = (p: RenderCommands, mesh: MeshBuffers, skin: Option[Int32]) -> {
+        let bindShape = (p: RenderCommands, mesh: MeshBuffers, skin: Option[Int32]) -> unsafe { Read[Global], Write[Global] } as IO {
             let key = BoundPipeline.Shape(Render3d.WebGpuRenderer.LitPipelines.passCodeOf(staged#spec), mesh#stride, Option.nonEmpty(skin));
             if (Ref.get(mp#bound) == key) true
             else match Render3d.WebGpuRenderer.LitPipelines.pipelineOf(r, target#format, target#samples, staged#spec, mesh#stride, skin, staged#variant) {
@@ -239,7 +243,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
     /// ビルボードの行 row（同じ絵の板の並び）を 1 回の instanced draw で描く（貼る絵の group が無ければ偽）。絵が見つからなかった行（値の無い行・知らせは stageScene）は描かずに真。
     /// 値は行の values を送った位置（mp#base）から頂点の buffer 0（instance ごと）として読む。
     /// 付けた pipeline と group 1 は材質の行と共用の控え（mp）に書き、次の材質の行が付け直すようにする。
-    pub def drawBillboardRow(r: Renderer, host: Host, mp: WebGpuMaterials.MaterialPass, variant: ShaderVariant, p: RenderCommands, list: SceneList, row: Int32): Bool \ IO =
+    pub def drawBillboardRow(r: Renderer, host: Host, mp: WebGpuMaterials.MaterialPass, variant: ShaderVariant, p: RenderCommands, list: SceneList, row: Int32): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({materials = materials | _}) = r;
         let {billboards = billboards | _} = storesOf(r);
         let values = valuesAt(list, row);
@@ -262,6 +266,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
                     true
                 }
         }
+    }
 
     /// 影の地図のビルボードの行 row（同じ絵の板の並び）を描く（貼る絵の group が無ければ偽）。値は行の values を送った位置 valuesBase から頂点の buffer 0 として読む（場面の行の drawBillboardRow と同じ）。
     /// group 0（光の目と板の向き）は pass の頭で付けてある。rightPerBillboard なら板の横の向きを行の値から読む pipeline（点光源の面）。

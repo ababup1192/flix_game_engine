@@ -317,13 +317,13 @@ pub mod Texture3d {
     }
 
     def keyHashOf(width: Int32, height: Int32, key: String): String =
-        unsafe IO {
+        unsafe { IO, Read[Global] } {
             let digest = MessageDigest.getInstance("SHA-256").digest(unchecked_cast(String.toBytes("platform|${width}x${height}|${key}") as Array[Int8, Static]));
             Util.Codec.encodeHex(Array.toVector(digest))
         }
 
     def halvesHashOf(width: Int32, height: Int32, halves: Vector[Int16]): String =
-        unsafe IO {
+        unsafe { IO, Read[Global] } {
             let buffer = ByteBuffer.allocate(9 + Vector.length(halves) * 2);
             discard buffer.putInt(width);
             discard buffer.putInt(height);
@@ -335,7 +335,7 @@ pub mod Texture3d {
 
     // WhyNot: 画素を文字列につないでから SHA を取らない — 1024² の絵で数十 MB の字を作ることになる。
     def hashOf(width: Int32, height: Int32, argb: Vector[Int32]): String =
-        unsafe IO {
+        unsafe { IO, Read[Global] } {
             let buffer = ByteBuffer.allocate(8 + Vector.length(argb) * 4);
             discard buffer.putInt(width);
             discard buffer.putInt(height);

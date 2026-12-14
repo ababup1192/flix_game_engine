@@ -78,7 +78,7 @@ pub mod GifEncoder {
 
     /// ApplicationExtension（NETSCAPE2.0）で無限ループを設定する。
     /// userObject は {sub-block id=1, loop count=0（無限・LE 16bit）} の 3 バイト。
-    def configureLoop(root: IIOMetadataNode): Unit \ IO =
+    def configureLoop(root: IIOMetadataNode): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let appExts = getOrCreateChild(root, "ApplicationExtensions");
         let child = new IIOMetadataNode("ApplicationExtension");
         child.setAttribute("applicationID", "NETSCAPE");
@@ -86,6 +86,7 @@ pub mod GifEncoder {
         let bytes = Array#{1i8, 0i8, 0i8} @ Static;
         child.setUserObject(unchecked_cast(bytes as JObject));
         discard appExts.appendChild(unchecked_cast(child as Node))
+    }
 
     /// root 直下の name 子を返す。無ければ作って足す。
     def getOrCreateChild(root: IIOMetadataNode, name: String): IIOMetadataNode \ IO =

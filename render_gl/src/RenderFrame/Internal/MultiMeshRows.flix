@@ -39,7 +39,7 @@ pub mod RenderFrame.Internal.MultiMeshRows {
     /// 絵が決まった群れを、run の鍵を 1 回だけ決めて instance へ書く。texW・texH = registry の寸法（空の絵は 1.0）・flipped = 上下逆の描き先の絵。
     def emitResolved(st: Array[Int32, Static], list: RenderList, scaleX: Float64, scaleY: Float64,
                      texId: Int32, texW: Float64, texH: Float64, useTex: Bool, flipped: Bool, sdf: Bool,
-                     cmd: DrawCmd.MultiMesh2dRenderCmd): Unit \ IO =
+                     cmd: DrawCmd.MultiMesh2dRenderCmd): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { mesh = mesh, uvOffset = uvOffset, uvScale = uvScale, regionSize = regionSize, textureSize = textureSize, tint = tint,
               alpha = alpha, blend = blend, position = position, scale = s, rotation = r, clip = clip | _ } = cmd;
         let { xs = xs, ys = ys, rotations = rots, scales = scs, colors = colors | _ } = MultiMesh2d.fieldsOf(mesh);
@@ -89,6 +89,7 @@ pub mod RenderFrame.Internal.MultiMeshRows {
                          useTint, tr, tg, tb, texW, texH, hasRegion, regW, regH, tW, tH, useTex,
                          uvOffset#x, uoy, uvScale#x, usy, useTex, sdf);
         Array.put(Array.get(7, st) + n, 7, st)
+    }
 
     /// i 匹目から n 匹目の手前までを instance の slot + i 番目から順に書く。1 匹の式は Extract.pushMember（群れを Drawable へ広げる道）と同じ順で計算する。
     // WhyNot: 1 匹ごとの包みの def・record の束を挟まない — 1 匹ごとに呼び出しが 1 段増えて sprite の submit が 12〜15% 遅くなった（段 0 の測り）。

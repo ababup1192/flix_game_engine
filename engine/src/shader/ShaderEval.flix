@@ -244,7 +244,7 @@ pub mod ShaderEval {
     /// bindings を前から組み直す（acc = 逆順の節・名前 → 置き場・次の置き場）。前から順の場が blurGroupOf に当たれば
     /// TexBlurGroup 1 つと Ref に組む。
     def compileBindings(sampling: Sampling, ids: Ref[Int32, r], texEnv: Map[String, TexImage], bindings: List[(String, ShaderDoc.Field)],
-                        acc: (List[Node], Map[String, Int32], Int32)): (List[Node], Map[String, Int32], Int32) \ r =
+                        acc: (List[Node], Map[String, Int32], Int32)): (List[Node], Map[String, Int32], Int32) \ Read[r] + Write[r] =
         match (blurGroupOf(sampling#linear, texEnv, bindings), bindings) {
             case (Some((td, first, members)), _) =>
                 compileBindings(sampling, ids, texEnv, List.drop(List.length(members), bindings), compileBlurGroup(sampling, ids, texEnv, td, first, members, acc))
@@ -295,7 +295,7 @@ pub mod ShaderEval {
 
     /// members を TexBlurGroup（先頭の置き場）と、後ろの置き場を読む Ref に組む。amount は仲間ごとに、前の仲間までの名前で組む。
     def compileBlurGroup(sampling: Sampling, ids: Ref[Int32, r], texEnv: Map[String, TexImage], td: TexData, first: BlurRead,
-                         members: List[(String, BlurRead)], acc: (List[Node], Map[String, Int32], Int32)): (List[Node], Map[String, Int32], Int32) \ r =
+                         members: List[(String, BlurRead)], acc: (List[Node], Map[String, Int32], Int32)): (List[Node], Map[String, Int32], Int32) \ Read[r] + Write[r] =
         let (nodes, sc, slot) = acc;
         let (revAmounts, scope, next) = List.foldLeft((a, nb) -> {
             let (amounts, s, j) = a;
@@ -439,7 +439,7 @@ pub mod ShaderEval {
         }
 
     def sampleMaterial(shade: CShade, alpha: Node, emission: Option[CShade], metal: Option[(CShade, Bool)], cycleRate: Float64, point: SurfacePoint, t: Float64,
-                       env: Array[Float64, r]): MaterialSample \ r =
+                       env: Array[Float64, r]): MaterialSample \ Read[r] + Write[r] =
         let (u, v) = (point#uv#x, point#uv#y);
         let (cr, cg, cb) = evalAlbedo(shade, cycleRate, u, v, t, env);
         // emission は 1 を超えて持つ（Rgba16Float の描き先で炎が 1 を超えて残る。8bit の描き先は書く所で 0..1 に切る）。負だけ 0 に切る。
@@ -470,13 +470,13 @@ pub mod ShaderEval {
 
     /// 3D の画素の値の置き場（World / Normal / 頂点の色を先頭に置き、bindings を point の uv で評価して後ろに積む）。
     def env3(bindings: List[Node], size: Int32, withInputs: Bool, point: SurfacePoint, t: Float64,
-             rc: Region[r]): Array[Float64, r] \ r =
+             rc: Region[r]): Array[Float64, r] \ Read[r] + Write[r] =
         let env: Array[Float64, r] = Array.repeat(rc, size, 0.0);
         if (withInputs) putInputs(point, env) else ();
         fillEnv(bindings, if (withInputs) inputSlots() else 0, point#uv#x, point#uv#y, t, env);
         env
 
-    def putCopyInputs(fragX: Float64, fragY: Float64, bendX: Float64, bendY: Float64, viewDistance: Float64, viewY: Float64, env: Array[Float64, r]): Unit \ r =
+    def putCopyInputs(fragX: Float64, fragY: Float64, bendX: Float64, bendY: Float64, viewDistance: Float64, viewY: Float64, env: Array[Float64, r]): Unit \ Write[r] =
         let slot = copySlot();
         Array.put(fragX, slot, env);
         Array.put(fragY, slot + 1, env);
@@ -485,7 +485,7 @@ pub mod ShaderEval {
         Array.put(viewDistance, slot + 4, env);
         Array.put(viewY, slot + 5, env)
 
-    def putInputs(point: SurfacePoint, env: Array[Float64, r]): Unit \ r =
+    def putInputs(point: SurfacePoint, env: Array[Float64, r]): Unit \ Read[r] + Write[r] =
         let (world, normal, color) = (point#world, point#normal, point#color);
         let len = Num.sqrt(normal#x * normal#x + normal#y * normal#y + normal#z * normal#z);
         let unit = c -> if (len == 0.0) 0.0 else c / len;
@@ -502,7 +502,7 @@ pub mod ShaderEval {
         Array.put(point#offset#y, offsetIndex(ShaderDoc.Axis3.Y), env);
         Array.put(point#offset#z, offsetIndex(ShaderDoc.Axis3.Z), env)
 
-    def fillEnv(bindings: List[Node], i: Int32, u: Float64, v: Float64, t: Float64, env: Array[Float64, r]): Unit \ r =
+    def fillEnv(bindings: List[Node], i: Int32, u: Float64, v: Float64, t: Float64, env: Array[Float64, r]): Unit \ Read[r] + Write[r] =
         match bindings {
             case Nil => ()
             case node :: rest =>
@@ -510,7 +510,7 @@ pub mod ShaderEval {
                 fillEnv(rest, i + 1, u, v, t, env)
         }
 
-    def compileShade(sampling: Sampling, ids: Ref[Int32, r], scope: Map[String, Int32], texEnv: Map[String, TexImage], shade: ShaderDoc.Shade): CShade \ r =
+    def compileShade(sampling: Sampling, ids: Ref[Int32, r], scope: Map[String, Int32], texEnv: Map[String, TexImage], shade: ShaderDoc.Shade): CShade \ Read[r] + Write[r] =
         let rgb = (c: Color) -> (c#r, c#g, c#b);
         match shade {
             case ShaderDoc.Shade.Solid(c)    => CShade.Solid(c#r, c#g, c#b)
@@ -530,7 +530,7 @@ pub mod ShaderEval {
     /// sampling = この節の tex / blur の読み方（Sampler の内側なら linear が真）。
     /// ids = 段つきの絵を読む節に振る次の番号。
     def compileField(sampling: Sampling, ids: Ref[Int32, r], scope: Map[String, Int32], texEnv: Map[String, TexImage],
-                     field: ShaderDoc.Field): Node \ r =
+                     field: ShaderDoc.Field): Node \ Read[r] + Write[r] =
         let sub = f -> compileField(sampling, ids, scope, texEnv, f);
         match field {
             case ShaderDoc.Field.Const(v)       => Node.Const(v)
@@ -660,7 +660,7 @@ pub mod ShaderEval {
     // ── 画素ごと ──
 
     def evalShade(shade: CShade, cycleRate: Float64, x: Float64, y: Float64, t: Float64,
-                  env: Array[Float64, r]): (Float64, Float64, Float64) \ r =
+                  env: Array[Float64, r]): (Float64, Float64, Float64) \ Read[r] + Write[r] =
         match shade {
             case CShade.Solid(r, g, b) => (r, g, b)
             case CShade.Ramp(lo, hi, field) =>
@@ -690,7 +690,7 @@ pub mod ShaderEval {
 
     /// 3D の材質の光を当てる前の色（albedo）。Rgb の 3 本は 0..1 に切る（evalShade は切らない）。
     def evalAlbedo(shade: CShade, cycleRate: Float64, x: Float64, y: Float64, t: Float64,
-                   env: Array[Float64, r]): (Float64, Float64, Float64) \ r =
+                   env: Array[Float64, r]): (Float64, Float64, Float64) \ Read[r] + Write[r] =
         match shade {
             case CShade.Rgb(fr, fg, fb) =>
                 (colorF32(evalNode(fr, x, y, t, env)), colorF32(evalNode(fg, x, y, t, env)), colorF32(evalNode(fb, x, y, t, env)))
@@ -728,7 +728,7 @@ pub mod ShaderEval {
             case (pos, col) :: rest => gradientFrom(f, mixColor(cur, col, smoothstep(prevPos, pos, f)), pos, rest)
         }
 
-    def evalNode(node: Node, x: Float64, y: Float64, t: Float64, env: Array[Float64, r]): Float64 \ r =
+    def evalNode(node: Node, x: Float64, y: Float64, t: Float64, env: Array[Float64, r]): Float64 \ Read[r] + Write[r] =
         match node {
             case Node.Const(v) => v
             case Node.UvU => x
@@ -887,7 +887,7 @@ pub mod ShaderEval {
     /// SceneColor: 写しを、画素の位置から bend × refraction + (dx, dy) だけずらした点で読む（色は Linear・距離は最も近い画素）。
     /// ずらした先の距離がこの画素より手前なら、ずらさない点で読み直す（手前の物を写り込ませない）。範囲の外は端。GL の sg_copyRead と同じ式。
     // WhyNot: 距離を Linear で読まない — 物の縁で前後の距離が混ざり、手前かどうかの判定が縁で揺れる。
-    def sceneColorAt(w: Int32, h: Int32, values: Vector[Float32], chan: Int32, refraction: Float64, dx: Float64, dy: Float64, env: Array[Float64, r]): Float64 \ r =
+    def sceneColorAt(w: Int32, h: Int32, values: Vector[Float32], chan: Int32, refraction: Float64, dx: Float64, dy: Float64, env: Array[Float64, r]): Float64 \ Read[r] =
         let slot = copySlot();
         let fw = Int32.toFloat64(w);
         let fh = Int32.toFloat64(h);
@@ -902,7 +902,7 @@ pub mod ShaderEval {
         else sampleTexFLinear(w, h, values, chan, thereU, thereV, clampTexel)
 
     /// SceneDepthDifference: この画素の奥の不透明な面までの距離の差（vertical なら目の向きの y を掛けた縦の深さ）。奥に何も無い画素は 1000。GL の sg_copyDepthDifference と同じ式。
-    def sceneDepthDifferenceAt(w: Int32, h: Int32, values: Vector[Float32], vertical: Bool, env: Array[Float64, r]): Float64 \ r =
+    def sceneDepthDifferenceAt(w: Int32, h: Int32, values: Vector[Float32], vertical: Bool, env: Array[Float64, r]): Float64 \ Read[r] =
         let slot = copySlot();
         let tx = clampTexel(Float64.floor(Array.get(slot, env)), w);
         let ty = clampTexel(Float64.floor(Array.get(slot + 1, env)), h);
@@ -913,7 +913,7 @@ pub mod ShaderEval {
 
     /// 段つきの絵の節 id を座標 (x, y) で読む（値の置き場の最後の番号で、段 0 を読むか・隣の座標を控えるか・lod を求めて読むか）。
     def evalMipTex(id: Int32, chain: Vector[TexData], shift: Int32, sampling: { linear = Bool, repeat = Bool },
-                   x: Float64, y: Float64, env: Array[Float64, r]): Float64 \ r =
+                   x: Float64, y: Float64, env: Array[Float64, r]): Float64 \ Read[r] + Write[r] =
         let size = Array.length(env);
         let mode = Array.get(size - 1, env);
         let slot = size - 1 - (id + 1) * 4;
@@ -974,7 +974,7 @@ pub mod ShaderEval {
 
     // ── TexBlurGroup（値の置き場 env[slot + j] が j 番目の shift の値）──
 
-    def putAmounts(amounts: Vector[Node], x: Float64, y: Float64, t: Float64, slot: Int32, j: Int32, env: Array[Float64, r]): Unit \ r =
+    def putAmounts(amounts: Vector[Node], x: Float64, y: Float64, t: Float64, slot: Int32, j: Int32, env: Array[Float64, r]): Unit \ Read[r] + Write[r] =
         if (j >= Vector.length(amounts)) ()
         else {
             Array.put(evalNode(Vector.get(j, amounts), x, y, t, env), slot + j, env);

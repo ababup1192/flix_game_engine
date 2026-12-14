@@ -111,7 +111,7 @@ pub mod PhysicsWorld3d {
         }
 
     def fillBodies(ids: Vector[Int32], isDyn: Vector[Bool], asleep: Vector[Bool], st: Vector[Float64],
-                   stride: Int32, out: Array[BodyState, r], i: Int32, n: Int32): Unit \ r =
+                   stride: Int32, out: Array[BodyState, r], i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) ()
         else {
             let o = i * stride;

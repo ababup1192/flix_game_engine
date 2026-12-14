@@ -551,7 +551,7 @@ pub mod RenderCache {
         }
 
     /// fpkg の中の塗る道のソースの指紋。fpkg が JVM の起動より新しい・読めない時は空。
-    def paintDigestOfFpkg(fpkg: File): String \ IO =
+    def paintDigestOfFpkg(fpkg: File): String \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let started = ManagementFactory.getRuntimeMXBean().getStartTime();
         if (fpkg.lastModified() > started) {
             warnOnce("fpkg", "${fpkg.getPath()} が JVM の起動より新しい（動いているコードと違う）— 鍵を作らず塗る");
@@ -571,6 +571,7 @@ pub mod RenderCache {
         } catch {
             case ex: IOException => warnOnce("fpkg", "エンジンの fpkg を読めない（${ex.getMessage()}）— 鍵を作らず塗る"); ""
         }
+    }
 
     /// packages.lock の字から、エンジンの版の fpkg の SHA-256（`fpkg = "sha256:…"`）を取り出す（純粋）。無ければ None。
     pub def lockedEngineDigestOf(version: String, lock: String): Option[String] =
@@ -589,13 +590,14 @@ pub mod RenderCache {
             })
 
     /// JVM と OS と起動旗（Java2D の文字と縁の塗りは JDK・OS・旗で変わりうる）。
-    def runtimeId(): String \ IO =
+    def runtimeId(): String \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let props = ("java.vendor" :: "java.runtime.version" :: "java.vm.version" :: "os.name" :: "os.version"
                      :: "os.arch" :: "java.awt.headless" :: "sun.java2d.uiScale" :: Nil)
             |> List.map(k -> { let v = System.getProperty(k); "${k}=${if (Object.isNull(v)) "" else v}" });
         let flags = ManagementFactory.getRuntimeMXBean().getInputArguments().toArray()
             |> Array.toList |> List.map(a -> a.toString());
         String.intercalate(";", props) + ";args=" + String.intercalate(" ", paintFlagsOf(flags))
+    }
 
     /// JVM の起動旗のうち、塗った絵を変えうる物だけ（純粋）。Java2D・AWT・Swing・字の設定（`-Dsun.java2d.*`・`-Dawt.*`・
     /// `-Djava.awt.*`・`-Dswing.*`・`-Dsun.font.*`）を残し、並びは起動の順のまま。

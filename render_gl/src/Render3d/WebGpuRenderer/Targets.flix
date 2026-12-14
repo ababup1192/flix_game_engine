@@ -8,7 +8,7 @@ pub mod Render3d.WebGpuRenderer.Targets {
     use Render3d.WebGpuRenderer.{Renderer, RendererData, SceneTarget, bindingsOf, sceneDepthFormat}
     use RenderPaint.Internal.WebGpuPipelines
 
-    pub def createTarget(r: Renderer, shape: Render3d.SceneTargets.Shape): SceneTarget \ IO =
+    pub def createTarget(r: Renderer, shape: Render3d.SceneTargets.Shape): SceneTarget \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({gpu = gpu | _}) = r;
         let {blankDepth = blankDepth, blankImage = blankImage, environmentSampler = environmentSampler, floatPasteLayout = floatPasteLayout, pasteLayout = pasteLayout, sceneLayout = sceneLayout | _} = bindingsOf(r);
         let format = WebGpuPipelines.textureFormatOf(shape#format);
@@ -33,6 +33,7 @@ pub mod Render3d.WebGpuRenderer.Targets {
         { width = shape#width, height = shape#height, format = shape#format, samples = shape#samples, color = color, msaa = msaa, depth = depth,
           sceneValues = sceneValues, camera = camera, sceneGroup = gpu.createBindGroup(sceneDesc),
           paste = paste, pasteGroup = gpu.createBindGroup(pasteDesc), lightValues = lightValues, aoValues = aoValues, copy = Ref.fresh(Static, None) }
+    }
 
     pub def destroyTarget(t: SceneTarget): Unit \ IO =
         t#sceneGroup.release();

@@ -117,7 +117,7 @@ pub mod Noise {
     /// xs・ys は呼ぶ側が自分の式で 1 回作る（昇順でなくてよい。同じ格子の中に並ぶほど hash を引き直さずに済み速い）。
     /// 画素ごとに value / fbm を呼ぶと画素ごとに格子の角の hash を引き直す。画面いっぱいの場はこの口で 1 回作って Array.get で引く。
     /// WhyNot: 表の大きさを格子の数で取らない — cell が細かい時や fbm の上の枚で格子の数が画素より増え、メモリが先に尽きる。列の数（width）までに収める。
-    pub def buildField[r: Eff](rc: Region[r], kind: FieldKind, xs: Array[Float64, r], ys: Array[Float64, r], seed: Int32): Array[Float64, r] \ r =
+    pub def buildField[r: Region](rc: Region[r], kind: FieldKind, xs: Array[Float64, r], ys: Array[Float64, r], seed: Int32): Array[Float64, r] \ Read[r] + Write[r] =
         let w = Array.length(xs);
         let h = Array.length(ys);
         if (Int32.toInt64(w) * Int32.toInt64(h) > 2147483647i64) bug!("Noise.buildField: width * height が Int32 を超えた")
@@ -137,15 +137,15 @@ pub mod Noise {
 
     /// fbm の場。枚ごとに座標を scale 倍・強さを 1 / scale・seed を 1 ずつずらして足し込み（1 点版の fbmLoop と足す順が同じ）、最後に強さの合計で割る。
     /// wrap の時は枚ごとに周期も 2 倍にする（1 点版の fbmTile の px * cells と同じ。Int32 のあふれ方も同じ）。
-    def fbmInto[r: Eff](rc: Region[r], out: Array[Float64, r], xs: Array[Float64, r], ys: Array[Float64, r], w: Int32, h: Int32, seed: Int32, octaves: Int32,
-                        wrap: Bool, px: Int32, py: Int32): Unit \ r =
+    def fbmInto[r: Region](rc: Region[r], out: Array[Float64, r], xs: Array[Float64, r], ys: Array[Float64, r], w: Int32, h: Int32, seed: Int32, octaves: Int32,
+                        wrap: Bool, px: Int32, py: Int32): Unit \ Read[r] + Write[r] =
         let sx = Array.repeat(rc, w, 0.0);
         let sy = Array.repeat(rc, h, 0.0);
         let norm = octavesLoop(rc, out, xs, ys, sx, sy, w, h, seed, octaves, wrap, px, py, 0, 1.0, 1, 0.0);
         divideAll(out, norm, 0, w * h)
 
-    def octavesLoop[r: Eff](rc: Region[r], out: Array[Float64, r], xs: Array[Float64, r], ys: Array[Float64, r], sx: Array[Float64, r], sy: Array[Float64, r],
-                            w: Int32, h: Int32, seed: Int32, octaves: Int32, wrap: Bool, px: Int32, py: Int32, i: Int32, scale: Float64, cells: Int32, norm: Float64): Float64 \ r =
+    def octavesLoop[r: Region](rc: Region[r], out: Array[Float64, r], xs: Array[Float64, r], ys: Array[Float64, r], sx: Array[Float64, r], sy: Array[Float64, r],
+                            w: Int32, h: Int32, seed: Int32, octaves: Int32, wrap: Bool, px: Int32, py: Int32, i: Int32, scale: Float64, cells: Int32, norm: Float64): Float64 \ Read[r] + Write[r] =
         if (i >= octaves) norm
         else {
             let amp = 1.0 / scale;
@@ -155,14 +155,14 @@ pub mod Noise {
             octavesLoop(rc, out, xs, ys, sx, sy, w, h, seed, octaves, wrap, px, py, i + 1, scale * 2.0, cells * 2, norm + amp)
         }
 
-    def scaleInto[r: Eff](src: Array[Float64, r], dst: Array[Float64, r], scale: Float64, i: Int32): Unit \ r =
+    def scaleInto[r: Region](src: Array[Float64, r], dst: Array[Float64, r], scale: Float64, i: Int32): Unit \ Read[r] + Write[r] =
         if (i >= Array.length(src)) ()
         else {
             Array.put(Array.get(i, src) * scale, i, dst);
             scaleInto(src, dst, scale, i + 1)
         }
 
-    def divideAll[r: Eff](out: Array[Float64, r], norm: Float64, i: Int32, n: Int32): Unit \ r =
+    def divideAll[r: Region](out: Array[Float64, r], norm: Float64, i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) ()
         else {
             Array.put(Array.get(i, out) / norm, i, out);
@@ -172,8 +172,8 @@ pub mod Noise {
     /// value 1 枚ぶんの場を out へ書く（accumulate なら out[k] + amp * v を足す・でなければ v を置く）。
     /// 1 点版の value を、x だけ・y だけで決まる部分（floor・fade・pcg(ix + s)）を列・行ごとに 1 回、角の値を hash に渡す番号が同じ間は使い回して並べ替えた物（式と演算の順は同じ）。
     /// wrap なら格子の番号を周期（px・py は 1 以上）で折り返す（1 点版の valueWrapped）。
-    def planeInto[r: Eff](rc: Region[r], out: Array[Float64, r], sx: Array[Float64, r], sy: Array[Float64, r], w: Int32, h: Int32, seed: Int32, amp: Float64, accumulate: Bool,
-                          wrap: Bool, px: Int32, py: Int32): Unit \ r =
+    def planeInto[r: Region](rc: Region[r], out: Array[Float64, r], sx: Array[Float64, r], sy: Array[Float64, r], w: Int32, h: Int32, seed: Int32, amp: Float64, accumulate: Bool,
+                          wrap: Bool, px: Int32, py: Int32): Unit \ Read[r] + Write[r] =
         let s = pcg(seed);
         let colLeft = Array.repeat(rc, w, 0);
         let colRight = Array.repeat(rc, w, 0);
@@ -186,7 +186,7 @@ pub mod Noise {
         rowsLoop(out, sy, colLeft, colRight, colT, topL, topR, botL, botR, w, h, amp, accumulate, wrap, py, 0, 0, 0, false)
 
     /// 列 i の hash の元（pcg(ix + s)・pcg(ix + 1 + s)）と、横の重み tx。
-    def columnsLoop[r: Eff](sx: Array[Float64, r], colLeft: Array[Int32, r], colRight: Array[Int32, r], colT: Array[Float64, r], s: Int32, wrap: Bool, px: Int32, w: Int32, i: Int32): Unit \ r =
+    def columnsLoop[r: Region](sx: Array[Float64, r], colLeft: Array[Int32, r], colRight: Array[Int32, r], colT: Array[Float64, r], s: Int32, wrap: Bool, px: Int32, w: Int32, i: Int32): Unit \ Read[r] + Write[r] =
         if (i >= w) ()
         else {
             let x = Array.get(i, sx);
@@ -200,9 +200,9 @@ pub mod Noise {
         }
 
     /// 行 j。上の角の番号 iy が前の行と同じなら角をそのまま使い、前の行の下の番号（iy1。折り返す時は iy + 1 とは限らない）と同じなら下の角を上へ移して新しい下の角だけ作る（配列を入れ替えて渡す）。
-    def rowsLoop[r: Eff](out: Array[Float64, r], sy: Array[Float64, r], colLeft: Array[Int32, r], colRight: Array[Int32, r], colT: Array[Float64, r],
+    def rowsLoop[r: Region](out: Array[Float64, r], sy: Array[Float64, r], colLeft: Array[Int32, r], colRight: Array[Int32, r], colT: Array[Float64, r],
                          topL: Array[Float64, r], topR: Array[Float64, r], botL: Array[Float64, r], botR: Array[Float64, r],
-                         w: Int32, h: Int32, amp: Float64, accumulate: Bool, wrap: Bool, py: Int32, j: Int32, prevIy: Int32, prevIy1: Int32, started: Bool): Unit \ r =
+                         w: Int32, h: Int32, amp: Float64, accumulate: Bool, wrap: Bool, py: Int32, j: Int32, prevIy: Int32, prevIy1: Int32, started: Bool): Unit \ Read[r] + Write[r] =
         if (j >= h) ()
         else {
             let y = Array.get(j, sy);
@@ -226,7 +226,7 @@ pub mod Noise {
         }
 
     /// 行番号 row の左右の角の値（toUnit(pcg(row + 列の hash の元))）。隣の列と hash の元が同じなら、前の列の角を写して pcg を引かない。
-    def cornersInto[r: Eff](dstL: Array[Float64, r], dstR: Array[Float64, r], colLeft: Array[Int32, r], colRight: Array[Int32, r], row: Int32, w: Int32, i: Int32): Unit \ r =
+    def cornersInto[r: Region](dstL: Array[Float64, r], dstR: Array[Float64, r], colLeft: Array[Int32, r], colRight: Array[Int32, r], row: Int32, w: Int32, i: Int32): Unit \ Read[r] + Write[r] =
         if (i >= w) ()
         else {
             let left = Array.get(i, colLeft);
@@ -241,8 +241,8 @@ pub mod Noise {
         }
 
     /// 1 行ぶんの画素（上の角 tl・tr と下の角 bl・br を tx で混ぜ、ty で混ぜる）。
-    def rowPixels[r: Eff](out: Array[Float64, r], colT: Array[Float64, r], tl: Array[Float64, r], tr: Array[Float64, r], bl: Array[Float64, r], br: Array[Float64, r],
-                          w: Int32, ty: Float64, amp: Float64, accumulate: Bool, base: Int32, i: Int32): Unit \ r =
+    def rowPixels[r: Region](out: Array[Float64, r], colT: Array[Float64, r], tl: Array[Float64, r], tr: Array[Float64, r], bl: Array[Float64, r], br: Array[Float64, r],
+                          w: Int32, ty: Float64, amp: Float64, accumulate: Bool, base: Int32, i: Int32): Unit \ Read[r] + Write[r] =
         if (i >= w) ()
         else {
             let tx = Array.get(i, colT);
@@ -256,7 +256,7 @@ pub mod Noise {
 
     /// worley の場。1 点版の worleyLoop を、セルの点（格子の番号と seed だけで決まる）を列ごとに 3 × 3 セルぶん、3 行の帯で持って使い回す形に並べた物（9 近傍の順・式は同じ）。
     /// 表の大きさは width の定数倍で、格子の数に依らない。
-    def worleyInto[r: Eff](rc: Region[r], out: Array[Float64, r], xs: Array[Float64, r], ys: Array[Float64, r], w: Int32, h: Int32, seed: Int32): Unit \ r =
+    def worleyInto[r: Region](rc: Region[r], out: Array[Float64, r], xs: Array[Float64, r], ys: Array[Float64, r], w: Int32, h: Int32, seed: Int32): Unit \ Read[r] + Write[r] =
         let cells = Array.repeat(rc, w, 0);
         cellsLoop(xs, cells, w, 0);
         let aX = Array.repeat(rc, 3 * w, 0.0);
@@ -268,7 +268,7 @@ pub mod Noise {
         worleyRows(out, xs, ys, cells, aX, aY, bX, bY, cX, cY, w, h, seed, 0, 0, false)
 
     /// 列 i の中心のセルの番号（toCell(x)）。
-    def cellsLoop[r: Eff](xs: Array[Float64, r], cells: Array[Int32, r], w: Int32, i: Int32): Unit \ r =
+    def cellsLoop[r: Region](xs: Array[Float64, r], cells: Array[Int32, r], w: Int32, i: Int32): Unit \ Read[r] + Write[r] =
         if (i >= w) ()
         else {
             Array.put(toCell(Array.get(i, xs)), i, cells);
@@ -276,9 +276,9 @@ pub mod Noise {
         }
 
     /// 行 j。中心のセル行 cy が前の行と同じなら帯をそのまま使い、1 進んだら 3 行を 1 つずらして新しい 1 行だけ作る（配列を入れ替えて渡す）。
-    def worleyRows[r: Eff](out: Array[Float64, r], xs: Array[Float64, r], ys: Array[Float64, r], cells: Array[Int32, r],
+    def worleyRows[r: Region](out: Array[Float64, r], xs: Array[Float64, r], ys: Array[Float64, r], cells: Array[Int32, r],
                            aX: Array[Float64, r], aY: Array[Float64, r], bX: Array[Float64, r], bY: Array[Float64, r], cX: Array[Float64, r], cY: Array[Float64, r],
-                           w: Int32, h: Int32, seed: Int32, j: Int32, prevCy: Int32, started: Bool): Unit \ r =
+                           w: Int32, h: Int32, seed: Int32, j: Int32, prevCy: Int32, started: Bool): Unit \ Read[r] + Write[r] =
         if (j >= h) ()
         else {
             let y = Array.get(j, ys);
@@ -301,7 +301,7 @@ pub mod Noise {
 
     /// セル行 gy の点（x・y を、格子の番号に足した値）を列ごとに 3 セル（cx − 1・cx・cx + 1）ぶん置く（添字 i * 3 + c）。
     /// 隣の列と中心のセルが同じなら 3 セルを写し、1 進んだなら 2 セルを写して右の 1 セルだけ作る。
-    def pointsInto[r: Eff](dstX: Array[Float64, r], dstY: Array[Float64, r], cells: Array[Int32, r], gy: Int32, seed: Int32, w: Int32, i: Int32): Unit \ r =
+    def pointsInto[r: Region](dstX: Array[Float64, r], dstY: Array[Float64, r], cells: Array[Int32, r], gy: Int32, seed: Int32, w: Int32, i: Int32): Unit \ Read[r] + Write[r] =
         if (i >= w) ()
         else {
             let cx = Array.get(i, cells);
@@ -324,19 +324,19 @@ pub mod Noise {
             pointsInto(dstX, dstY, cells, gy, seed, w, i + 1)
         }
 
-    def copyCell[r: Eff](dstX: Array[Float64, r], dstY: Array[Float64, r], src: Int32, dst: Int32): Unit \ r =
+    def copyCell[r: Region](dstX: Array[Float64, r], dstY: Array[Float64, r], src: Int32, dst: Int32): Unit \ Read[r] + Write[r] =
         Array.put(Array.get(src, dstX), dst, dstX);
         Array.put(Array.get(src, dstY), dst, dstY)
 
     /// セル (gx, gy) の点。1 点版の worleyLoop の dx・dy の「toFloat64(gx) + hash2Unit(...)」までと同じ式。
-    def cellPoint[r: Eff](dstX: Array[Float64, r], dstY: Array[Float64, r], gx: Int32, gy: Int32, seed: Int32, at: Int32): Unit \ r =
+    def cellPoint[r: Region](dstX: Array[Float64, r], dstY: Array[Float64, r], gx: Int32, gy: Int32, seed: Int32, at: Int32): Unit \ Write[r] =
         Array.put(Int32.toFloat64(gx) + hash2Unit(gx, gy, seed), at, dstX);
         Array.put(Int32.toFloat64(gy) + hash2Unit(gx, gy, Int32.bitwiseXor(seed, 0x5bd1e995)), at, dstY)
 
     /// 1 行ぶんの画素。帯の 3 行（上・中・下）を 1 点版の順（i = 0〜8）で走査して一番近い点までの距離（1 を超えたら 1）を置く。
-    def worleyPixels[r: Eff](out: Array[Float64, r], xs: Array[Float64, r], y: Float64,
+    def worleyPixels[r: Region](out: Array[Float64, r], xs: Array[Float64, r], y: Float64,
                              aX: Array[Float64, r], aY: Array[Float64, r], bX: Array[Float64, r], bY: Array[Float64, r], cX: Array[Float64, r], cY: Array[Float64, r],
-                             base: Int32, w: Int32, i: Int32): Unit \ r =
+                             base: Int32, w: Int32, i: Int32): Unit \ Read[r] + Write[r] =
         if (i >= w) ()
         else {
             let x = Array.get(i, xs);
@@ -347,7 +347,7 @@ pub mod Noise {
         }
 
     /// 点 b・b + 1・b + 2（左・中・右のセル）への距離の 2 乗の最小（best は前の行までの最小）。
-    def nearestInRow[r: Eff](px: Array[Float64, r], py: Array[Float64, r], b: Int32, x: Float64, y: Float64, best: Float64): Float64 \ r =
+    def nearestInRow[r: Region](px: Array[Float64, r], py: Array[Float64, r], b: Int32, x: Float64, y: Float64, best: Float64): Float64 \ Read[r] =
         let dx0 = Array.get(b, px) - x;
         let dy0 = Array.get(b, py) - y;
         let dx1 = Array.get(b + 1, px) - x;

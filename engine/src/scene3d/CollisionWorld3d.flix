@@ -104,25 +104,25 @@ pub mod CollisionWorld3d {
     }
 
     /// List の列の番号を a[len..] へ、大きい順を保って 1 つずつ差し込む。入れた後の数を返す。
-    def fillDescending(lists: List[List[Int32]], a: Array[Int32, r], len: Int32): Int32 \ r = match lists {
+    def fillDescending(lists: List[List[Int32]], a: Array[Int32, r], len: Int32): Int32 \ Read[r] + Write[r] = match lists {
         case Nil      => len
         case xs :: tl => fillDescending(tl, a, fillList(xs, a, len))
     }
 
-    def fillList(xs: List[Int32], a: Array[Int32, r], len: Int32): Int32 \ r = match xs {
+    def fillList(xs: List[Int32], a: Array[Int32, r], len: Int32): Int32 \ Read[r] + Write[r] = match xs {
         case Nil     => len
         case v :: tl => { insertDescending(a, len, v); fillList(tl, a, len + 1) }
     }
 
     /// a[0..j) は大きい順。v より小さい物を 1 つずつ後ろへずらし、空いた所に v を置く。
     /// a には先に入れた別のマスの番号も並ぶので、同じマスの List の 2 つ目以降でも、それより小さい番号の分はずらす。
-    def insertDescending(a: Array[Int32, r], j: Int32, v: Int32): Unit \ r =
+    def insertDescending(a: Array[Int32, r], j: Int32, v: Int32): Unit \ Read[r] + Write[r] =
         if (j > 0 and Array.get(j - 1, a) < v) { Array.put(Array.get(j - 1, a), j, a); insertDescending(a, j - 1, v) }
         else Array.put(v, j, a)
 
     /// a[i..n)（大きい順）を歩き、前と同じ番号は落とし、範囲に掛かる箱を acc の頭へ積む。大きい番号から積むので、出来上がりは build の並び（小さい順）。
     def collectNear(a: Array[Int32, r], n: Int32, i: Int32, prev: Int32, area: Footprint, footprints: Vector[Footprint],
-                    boxes: Vector[CollisionShape3d.Box3d], acc: List[CollisionShape3d.Box3d]): List[CollisionShape3d.Box3d] \ r =
+                    boxes: Vector[CollisionShape3d.Box3d], acc: List[CollisionShape3d.Box3d]): List[CollisionShape3d.Box3d] \ Read[r] + Write[r] =
         if (i >= n) acc
         else {
             let v = Array.get(i, a);
@@ -134,23 +134,23 @@ pub mod CollisionWorld3d {
     /// 候補が多い時: 箱の数の長さの印の配列に候補の番号を付け、大きい番号から範囲に掛かる箱を積む（手間は箱の数 + 候補の数）。
     // WhyNot: 印の配列を使い回さない — 呼ぶたびに箱の総数の長さを作るが、候補が 256 を超える時だけの道で、今の測る場面（vl の歩き）では通らない。
     def markedNear(rc: Region[r], lists: List[List[Int32]], area: Footprint, footprints: Vector[Footprint],
-                   boxes: Vector[CollisionShape3d.Box3d]): List[CollisionShape3d.Box3d] \ r =
+                   boxes: Vector[CollisionShape3d.Box3d]): List[CollisionShape3d.Box3d] \ Read[r] + Write[r] =
         let marks = Array.repeat(rc, Vector.length(boxes), false);
         markAll(lists, marks);
         collectMarked(marks, Vector.length(boxes) - 1, area, footprints, boxes, Nil)
 
-    def markAll(lists: List[List[Int32]], marks: Array[Bool, r]): Unit \ r = match lists {
+    def markAll(lists: List[List[Int32]], marks: Array[Bool, r]): Unit \ Read[r] + Write[r] = match lists {
         case Nil      => ()
         case xs :: tl => { markList(xs, marks); markAll(tl, marks) }
     }
 
-    def markList(xs: List[Int32], marks: Array[Bool, r]): Unit \ r = match xs {
+    def markList(xs: List[Int32], marks: Array[Bool, r]): Unit \ Read[r] + Write[r] = match xs {
         case Nil     => ()
         case v :: tl => { Array.put(true, v, marks); markList(tl, marks) }
     }
 
     def collectMarked(marks: Array[Bool, r], i: Int32, area: Footprint, footprints: Vector[Footprint],
-                      boxes: Vector[CollisionShape3d.Box3d], acc: List[CollisionShape3d.Box3d]): List[CollisionShape3d.Box3d] \ r =
+                      boxes: Vector[CollisionShape3d.Box3d], acc: List[CollisionShape3d.Box3d]): List[CollisionShape3d.Box3d] \ Read[r] + Write[r] =
         if (i < 0) acc
         else if (Array.get(i, marks) and overlaps(area, Vector.get(i, footprints))) collectMarked(marks, i - 1, area, footprints, boxes, Vector.get(i, boxes) :: acc)
         else collectMarked(marks, i - 1, area, footprints, boxes, acc)

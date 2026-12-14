@@ -21,7 +21,9 @@ mod Render3d.MaterialValues {
     /// 材質の木の鍵（MaterialFields#shaderHash）→ 並びの元と、それを数えた材質の木（Render3d.MaterialCacheCheck）。
     pub type alias Layouts = Ref[Map[Int64, (Layout, Render3d.MaterialCacheCheck.Built)], Static]
 
-    pub def freshLayouts(): Layouts \ IO = Ref.fresh(Static, Map.empty())
+    pub def freshLayouts(): Layouts \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.fresh(Static, Map.empty())
+    }
 
     /// 絵の名前を表の番号へ引く元。source = 場面の textures と全体の登録・gpuMip = 段を GPU に作らせる backend か（鍵の作り方）・
     /// textures = 絵の表・gen = 番号を振る時の世代。
@@ -38,7 +40,7 @@ mod Render3d.MaterialValues {
 
     /// 材質 m の並びの元（木の鍵ごとに 1 回だけ求める。鍵で引き当てた後は、数えた材質と同じ木かを確かめ、違えば数え直して置き換える）。
     // WhyNot: 毎コマ木から uParamN の並びを数え直さない — 材質の行は物の数だけあり、木を回すのが行の数だけ増える。
-    pub def layoutOf(layouts: Layouts, m: Scene3d.MaterialFields): Layout \ IO =
+    pub def layoutOf(layouts: Layouts, m: Scene3d.MaterialFields): Layout \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = force m#shaderHash;
         let (layout, built) = match Map.get(key, Ref.get(layouts)) {
             case Some((found, built)) => match Render3d.MaterialCacheCheck.verifyHit(built, m) {
@@ -49,6 +51,7 @@ mod Render3d.MaterialValues {
         };
         Ref.put(Map.insert(key, (layout, built), Ref.get(layouts)), layouts);
         layout
+    }
 
     def countLayout(m: Scene3d.MaterialFields): Layout =
         let (spec, emission, metallicRoughness) = ShaderDoc.limitMaterialTexReads(Scene3d.Backend.maxMaterialTextures(), m#spec, m#emission, m#metallicRoughnessShade);
@@ -72,7 +75,7 @@ mod Render3d.MaterialValues {
 
     /// 材質の batch d（並びの元 layout）の値を values の at から、絵の組を reads の readAt から書く。time = 場面の時刻（uTime）。
     pub def put(naming: Naming, layout: Layout, d: MaterialBatch[MeshBatch], time: Float64, values: Array[Float32, Static], at: Int32,
-                reads: Array[Int32, Static], readAt: Int32): Unit \ IO =
+                reads: Array[Int32, Static], readAt: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let m = d#material;
         let wrap = if (m#wrap == Scene3d.Wrap.Clamp) 1 else 0;
         let names = Scene3d.Backend.materialTexReadsOf(m) |> List.take(layout#readCount);
@@ -110,13 +113,14 @@ mod Render3d.MaterialValues {
             Array.put(RenderUtil.f32(lm#uvRect#size#x), at + 10, values);
             Array.put(RenderUtil.f32(lm#uvRect#size#y), at + 11, values)
         }) else ()
+    }
 
     /// lightmap lm の絵を sRGB から線形へ戻して読むか（half の絵は colorSpace を見ず戻さない。GL の uniform と WebGPU の values が同じ判定を使う）。
     pub def lightmapSrgbOf(source: TextureSource, lm: Scene3d.Lightmap): Bool \ IO =
         lm#colorSpace == Texture3d.ColorSpace.Srgb and not TextureTable3d.isHalfTexture(source, lm#texture)
 
     /// 絵 name の組を reads の at へ書き、段の数を返す（無い絵は番号 -1・段 1）。how = (補間, 読み方)。
-    def putRead(naming: Naming, name: String, textureUse: Texture3d.TextureUse, how: (Int32, Int32), reads: Array[Int32, Static], at: Int32): Int32 \ IO =
+    def putRead(naming: Naming, name: String, textureUse: Texture3d.TextureUse, how: (Int32, Int32), reads: Array[Int32, Static], at: Int32): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (filter, wrap) = how;
         // WhyNot: half の絵を材質の色と法線マップの読みに貼らない — 環境マップと lightmap の絵の約束で、GL と CPU の描き手は 0 で読む。
         let hdrInMaterial = textureUse != Texture3d.TextureUse.Lightmap(Texture3d.ColorSpace.Srgb) and textureUse != Texture3d.TextureUse.Lightmap(Texture3d.ColorSpace.Linear)
@@ -127,6 +131,7 @@ mod Render3d.MaterialValues {
         Array.put(filter, at + 1, reads);
         Array.put(wrap, at + 2, reads);
         found |> Option.map(snd) |> Option.getWithDefault(1)
+    }
 
     def filterCodeOf(f: ShaderDoc.FilterMode): Int32 = match f {
         case ShaderDoc.FilterMode.Nearest => 0

@@ -54,7 +54,7 @@ pub mod Render3d.WebGpuScreenPasses {
     pub def psxShapeOf(scene: Scene3d.Scene3dCmd): (Float64, Float64) = (scene#psx#vertexSnap, scene#psx#affineTextureMapping)
 
     /// device の上に layout と vertex を作った空の表。
-    pub def create(gpu: WebGpu, shaders: Render3d.ShaderLibrary.ShaderSources): ScreenPasses \ IO =
+    pub def create(gpu: WebGpu, shaders: Render3d.ShaderLibrary.ShaderSources): ScreenPasses \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let desc = new BindGroupLayoutDesc("fge scene3d screen passes");
         discard desc.buffer(0, ShaderStage.FRAGMENT, BufferBindingType.UNIFORM);
         discard desc.texture(1, ShaderStage.FRAGMENT, TextureSampleType.UNFILTERABLE_FLOAT).texture(2, ShaderStage.FRAGMENT, TextureSampleType.FLOAT);
@@ -74,9 +74,10 @@ pub mod Render3d.WebGpuScreenPasses {
           modules = Ref.fresh(Static, Map.empty()), pipelines = Ref.fresh(Static, Map.empty()), masks = Ref.fresh(Static, Map.empty()),
           cpu = ByteBuffer.allocateDirect(Render3d.ScreenPasses.valueBytes()).order(ByteOrder.LITTLE_ENDIAN), blankMask = blank,
           groups = Ref.fresh(Static, Nil), drawnColor = Ref.fresh(Static, Nil), depthValues = Ref.fresh(Static, Map.empty()) }
+    }
 
     /// 描き先の鍵 key・場面の描き先の大きさ width × height の mask の絵（大きさが違えば作り直す）。
-    def masksOf(sp: ScreenPasses, key: (Int32, Int32), width: Int32, height: Int32): Masks \ IO =
+    def masksOf(sp: ScreenPasses, key: (Int32, Int32), width: Int32, height: Int32): Masks \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match Map.get(key, Ref.get(sp#masks)) {
             case Some(m) if m#width == width and m#height == height => m
             case old =>
@@ -90,6 +91,7 @@ pub mod Render3d.WebGpuScreenPasses {
                 Ref.put(Map.insert(key, made, Ref.get(sp#masks)), sp#masks);
                 made
         }
+    }
 
     /// 内側の絵の形式の WebGPU の形式。
     def targetFormatOf(f: Render3d.ScreenPasses.ScreenTargetFormat): TextureFormat = match f {
@@ -102,8 +104,9 @@ pub mod Render3d.WebGpuScreenPasses {
         m#values |> Vector.forEach(b -> b.destroy())
 
     /// mask の仕上がりの絵の view（描き先の鍵 key の物が無ければ代わりの絵）。
-    pub def maskViewOf(sp: ScreenPasses, key: (Int32, Int32)): TextureView \ IO =
+    pub def maskViewOf(sp: ScreenPasses, key: (Int32, Int32)): TextureView \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Map.get(key, Ref.get(sp#masks)) |> Option.map(m -> m#a.defaultView()) |> Option.getWithDefault(sp#blankMask.defaultView())
+    }
 
     /// 場面 scene の mask の pass を encoder に積む（技が無い・奥行きの Pass が無い場面は何もしない）。key = 描き先の鍵・rect = 場面の矩形（GL の左下が原点・奥行きの Pass の中）・
     /// size = 場面の描き先の大きさ・depth = 奥行きの Pass の texture。
@@ -138,7 +141,7 @@ pub mod Render3d.WebGpuScreenPasses {
 
     /// DebugView.AmbientOcclusion: 場面の色の代わりに mask を灰色で onto（場面の描き先・format）へ描く pass を積む。
     pub def encodeShow(sp: ScreenPasses, host: Render3d.WebGpuRenderer.Host, key: (Int32, Int32), rect: (Int32, Int32, Int32, Int32), size: (Int32, Int32),
-                       onto: TextureView, format: RenderTarget.Format, scene: Scene3d.Scene3dCmd): Unit \ IO =
+                       onto: TextureView, format: RenderTarget.Format, scene: Scene3d.Scene3dCmd): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match (Render3d.ScreenPasses.ambientOcclusionOf(scene), Map.get(key, Ref.get(sp#masks))) {
             case (Some((inputs, ao)), Some(masks)) =>
                 let (sw, sh) = size;
@@ -148,11 +151,12 @@ pub mod Render3d.WebGpuScreenPasses {
                            sp#blankMask.defaultView(), masks#a.defaultView(), onto, RenderPaint.Internal.WebGpuPipelines.textureFormatOf(format), (0, 0, sw, sh))
             case _ => ()
         }
+    }
 
     /// pass p を onto（形式 format・viewport = 左上が原点の矩形）へ全部の画面の三角形で描く render pass を積む。buffer = この pass の SsaoValues。
     def encodePass(sp: ScreenPasses, host: Render3d.WebGpuRenderer.Host, p: ScreenPass, values: Render3d.ScreenPasses.Values,
                    target: (Float32, Float32, Float32, Float32), buffer: Buffer, depth: TextureView, mask: TextureView, onto: TextureView,
-                   format: TextureFormat, viewport: (Int32, Int32, Int32, Int32)): Unit \ IO =
+                   format: TextureFormat, viewport: (Int32, Int32, Int32, Int32)): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         writeValues(sp, buffer, values, target, p#dir);
         let desc = new BindGroupDesc("fge scene3d screen pass", sp#layout);
         discard desc.buffer(0, buffer, 0i64, Int32.toInt64(Render3d.ScreenPasses.valueBytes())).textureView(1, depth).textureView(2, mask);
@@ -172,6 +176,7 @@ pub mod Render3d.WebGpuScreenPasses {
             rp.draw(3, 1, 0, 0)
         });
         rp.end()
+    }
 
     /// SsaoValues（Render3d.ScreenPasses の頭の並び）を buffer へ書く。
     def writeValues(sp: ScreenPasses, buffer: Buffer, values: Render3d.ScreenPasses.Values, target: (Float32, Float32, Float32, Float32),
@@ -186,7 +191,7 @@ pub mod Render3d.WebGpuScreenPasses {
         sp#gpu.writeBuffer(buffer, 0i64, data, 0, Render3d.ScreenPasses.valueBytes())
 
     /// 種類 kind・描き先の形式 format の pipeline（無ければ作る。ぼかしの 2 つは同じ module。frag の字が無ければ None）。
-    def pipelineOf(sp: ScreenPasses, kind: ScreenPassKind, format: TextureFormat): Option[RenderPipeline] \ IO =
+    def pipelineOf(sp: ScreenPasses, kind: ScreenPassKind, format: TextureFormat): Option[RenderPipeline] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let shared = sharedKindOf(kind);
         let key = ToString.toString(shared) + ":" + format.name();
         match Map.get(key, Ref.get(sp#pipelines)) {
@@ -201,6 +206,7 @@ pub mod Render3d.WebGpuScreenPasses {
                 made
             })
         }
+    }
 
     /// ぼかしの縦は横と同じ frag（向きは uniform）。
     def sharedKindOf(kind: ScreenPassKind): ScreenPassKind = match kind {
@@ -214,7 +220,7 @@ pub mod Render3d.WebGpuScreenPasses {
         case ScreenPassKind.DepthFromBufferMs => ScreenPassKind.DepthFromBufferMs
     }
 
-    def moduleOf(sp: ScreenPasses, kind: ScreenPassKind): Option[ShaderModule] \ IO =
+    def moduleOf(sp: ScreenPasses, kind: ScreenPassKind): Option[ShaderModule] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = ToString.toString(kind);
         match Map.get(key, Ref.get(sp#modules)) {
             case Some(m) => m
@@ -224,14 +230,16 @@ pub mod Render3d.WebGpuScreenPasses {
                 Ref.put(Map.insert(key, made, Ref.get(sp#modules)), sp#modules);
                 made
         }
+    }
 
     /// encoder を submit した後に呼ぶ: その encoder の pass の bind group を手放す。
-    pub def afterSubmit(sp: ScreenPasses): Unit \ IO =
+    pub def afterSubmit(sp: ScreenPasses): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.get(sp#groups) |> List.forEach(g -> g.release());
         Ref.put(Nil, sp#groups)
+    }
 
     /// 作った物を全部手放す。
-    pub def release(sp: ScreenPasses): Unit \ IO =
+    pub def release(sp: ScreenPasses): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         afterSubmit(sp);
         Map.forEach((_, m) -> destroyMasks(m), Ref.get(sp#masks));
         Map.forEach((_, b) -> b.destroy(), Ref.get(sp#depthValues));
@@ -243,6 +251,7 @@ pub mod Render3d.WebGpuScreenPasses {
         sp#copyLayout.release();
         sp#copyLayoutMs.release();
         sp#blankMask.destroy()
+    }
 
     // ── 不透明の写し ──
 
@@ -259,7 +268,7 @@ pub mod Render3d.WebGpuScreenPasses {
     def uniformUsage(): Int32 = Int32.bitwiseOr(BufferUsage.UNIFORM, BufferUsage.COPY_DST)
 
     /// target の写しの作業の絵（無ければ作る）。
-    def copyTargetsOf(sp: ScreenPasses, holder: Ref[Option[OpaqueCopyTargets], Static], target: CopySource): OpaqueCopyTargets \ IO =
+    def copyTargetsOf(sp: ScreenPasses, holder: Ref[Option[OpaqueCopyTargets], Static], target: CopySource): OpaqueCopyTargets \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match Ref.get(holder) {
             case Some(made) => made
             case None =>
@@ -276,11 +285,12 @@ pub mod Render3d.WebGpuScreenPasses {
                 Ref.put(Some(made), holder);
                 made
         }
+    }
 
     def copyLayoutOf(sp: ScreenPasses, multisampled: Bool): BindGroupLayout = if (multisampled) sp#copyLayoutMs else sp#copyLayout
 
     /// 描き先の写しの作業の絵を手放す（描き先を捨てる時）。
-    pub def destroyCopy(holder: Ref[Option[OpaqueCopyTargets], Static]): Unit \ IO =
+    pub def destroyCopy(holder: Ref[Option[OpaqueCopyTargets], Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.get(holder) |> Option.forEach(c -> {
             c#group.release();
             c#texture.destroy();
@@ -288,10 +298,11 @@ pub mod Render3d.WebGpuScreenPasses {
             c#values.destroy()
         });
         Ref.put(None, holder)
+    }
 
     /// 場面の描き先 target の色と深度から写し（RGBA16F・rgb = 色・a = 目からの直線の距離）を作る pass を積み、写しの束ね先を返す（frag の字が無ければ None）。
     /// proj = 場面の射影の行列（列優先 16 個。[2][0]・[2][1] のレンズシフトも距離を戻す式に入れる）。標本つきの描き先は、呼ぶ前の pass が色を resolve の先へ書き終えている前提（Render3d.WebGpuRenderer.Internal.Encode）。写しの行は上が 0・矩形は描き先の全面。
-    pub def encodeOpaqueCopy(sp: ScreenPasses, host: Render3d.WebGpuRenderer.Host, holder: Ref[Option[OpaqueCopyTargets], Static], target: CopySource, proj: Array[Float32, Static]): Option[Render3d.WebGpuMaterials.CopyBinding] \ IO =
+    pub def encodeOpaqueCopy(sp: ScreenPasses, host: Render3d.WebGpuRenderer.Host, holder: Ref[Option[OpaqueCopyTargets], Static], target: CopySource, proj: Array[Float32, Static]): Option[Render3d.WebGpuMaterials.CopyBinding] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         copyPipelineOf(sp, target#multisampled) |> Option.map(pipeline -> {
             let copy = copyTargetsOf(sp, holder, target);
             let data = sp#cpu;
@@ -313,9 +324,10 @@ pub mod Render3d.WebGpuScreenPasses {
             rp.end();
             { view = view, frame = copy#frame }
         })
+    }
 
     /// 写しの pass の pipeline（標本つきの奥行きを読む版か・無ければ作る。frag の字が無ければ None）。
-    def copyPipelineOf(sp: ScreenPasses, multisampled: Bool): Option[RenderPipeline] \ IO =
+    def copyPipelineOf(sp: ScreenPasses, multisampled: Bool): Option[RenderPipeline] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = if (multisampled) "opaque-copy-ms" else "opaque-copy";
         let kind = if (multisampled) ScreenPassKind.OpaqueCopyMs else ScreenPassKind.OpaqueCopy;
         match Map.get(key, Ref.get(sp#pipelines)) {
@@ -330,6 +342,7 @@ pub mod Render3d.WebGpuScreenPasses {
                 made
             })
         }
+    }
 
     // ── 色の場面の深度から奥行きの書き出し（Render3d.WebGpuRenderer.depthFromColorAll） ──
 
@@ -344,20 +357,22 @@ pub mod Render3d.WebGpuScreenPasses {
     /// 世代 gen の色の場面 d を控える（同じ世代の物だけ残す）。
     /// 同じ描き先の鍵か、同じ色・深度の絵を持つ前の控えは消す（同じコマで描き先を別の色の場面が使い直すと、
     /// 前の控えが残って当たり、上書きされた絵や作り直しで捨てた絵を bind してしまう）。
-    pub def noteDrawnColor(sp: ScreenPasses, d: DrawnColor): Unit \ IO =
+    pub def noteDrawnColor(sp: ScreenPasses, d: DrawnColor): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let kept = Ref.get(sp#drawnColor) |> List.filter(x -> x#gen == d#gen and x#slot != d#slot and not sameObject(x#color, d#color) and not sameObject(x#depth, d#depth));
         Ref.put(d :: kept, sp#drawnColor)
+    }
 
     def sameObject(a: Texture, b: Texture): Bool \ IO =
         new WeakReference(unchecked_cast(a as Object)).refersTo(unchecked_cast(b as Object))
 
     /// 世代 gen に描いた色の場面のうち、scene（奥行きの書き出し・描き先 width × height・形式 format）と同じ物を描いた物。
     /// 色の場面の描き先は同じ大きさか大きく、縦横比が同じ（丸めの 1 画素の差まで）。format の pipeline が作れない時（frag の字が無い）も None。
-    pub def drawnColorFor(sp: ScreenPasses, gen: Int64, scene: Scene3d.Scene3dCmd, width: Int32, height: Int32, format: TextureFormat): Option[DrawnColor] \ IO =
+    pub def drawnColorFor(sp: ScreenPasses, gen: Int64, scene: Scene3d.Scene3dCmd, width: Int32, height: Int32, format: TextureFormat): Option[DrawnColor] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let keys = sceneKeysOf(scene);
         let all = Ref.get(sp#drawnColor);
         all |> List.find(d -> d#gen == gen and d#width >= width and d#height >= height and sameAspect(d#width, d#height, width, height) and d#shape == psxShapeOf(scene) and sameKeys(d#keys, keys))
             |> Option.filter(d -> Option.nonEmpty(depthPipelineOf(sp, if (d#multisampled) ScreenPassKind.DepthFromBufferMs else ScreenPassKind.DepthFromBuffer, d#multisampled, format)))
+    }
 
     /// 大きい絵 bw × bh と小さい絵 w × h の縦横比が同じか（小さい絵を大きい絵へ拡げた時の差が 1 画素まで）。
     def sameAspect(bw: Int32, bh: Int32, w: Int32, h: Int32): Bool =
@@ -365,7 +380,7 @@ pub mod Render3d.WebGpuScreenPasses {
 
     /// d の深度から、奥行きの書き出しの灰色（near・range）を onto（形式 format・大きさ d と同じ）へ描く pass を積む（frag の字が無ければ偽）。
     pub def encodeDepthFromBuffer(sp: ScreenPasses, host: Render3d.WebGpuRenderer.Host, key: (Int32, Int32), d: DrawnColor, near: Float64, range: Float64,
-                                  onto: TextureView, format: TextureFormat, size: (Int32, Int32)): Bool \ IO =
+                                  onto: TextureView, format: TextureFormat, size: (Int32, Int32)): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (ow, oh) = size;
         let kind = if (d#multisampled) ScreenPassKind.DepthFromBufferMs else ScreenPassKind.DepthFromBuffer;
         match depthPipelineOf(sp, kind, d#multisampled, format) {
@@ -403,8 +418,9 @@ pub mod Render3d.WebGpuScreenPasses {
                 rp.end();
                 true
         }
+    }
 
-    def depthPipelineOf(sp: ScreenPasses, kind: ScreenPassKind, multisampled: Bool, format: TextureFormat): Option[RenderPipeline] \ IO =
+    def depthPipelineOf(sp: ScreenPasses, kind: ScreenPassKind, multisampled: Bool, format: TextureFormat): Option[RenderPipeline] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = ToString.toString(kind) + ":" + format.name();
         match Map.get(key, Ref.get(sp#pipelines)) {
             case Some(p) => Some(p)
@@ -418,4 +434,5 @@ pub mod Render3d.WebGpuScreenPasses {
                 made
             })
         }
+    }
 }

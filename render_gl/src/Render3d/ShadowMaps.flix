@@ -81,18 +81,21 @@ mod Render3d.ShadowMaps {
         lastUsed = Ref[Map[Key, Int64], Static], blocks = Ref[Map[Key, Map[(Int64, Int64), (Int32, Int64)]], Static], layerKeys = Ref[Map[(Key, Int32), (Int64, Int64)], Static]
     }
 
-    pub def fresh(): Table \ IO =
+    pub def fresh(): Table \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { lastUsed = Ref.fresh(Static, Map.empty()), blocks = Ref.fresh(Static, Map.empty()), layerKeys = Ref.fresh(Static, Map.empty()) }
+    }
 
     /// 作ってある描き先の鍵 → 最後に使った世代。
-    pub def createdOf(table: Table): Map[Key, Int64] \ IO = Ref.get(table#lastUsed)
+    pub def createdOf(table: Table): Map[Key, Int64] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.get(table#lastUsed)
+    }
 
     /// prepare 1 回の場面ごとの影の材料（場面の並び・場面の中はスポットの次に太陽、その次に点光源の面）に、描き先と引く値を決める（同じ並び）。
     /// 一辺が上限を超えた地図は上限で描き、スポットの pcfRadius は上限で頭打ちにする（どちらも種類ごとに 1 回知らせる）。
     /// 点光源の面は、場面ごとに 1 枚の atlas（Atlas の鍵）の、その面の layer（tile）へ描く。
     // WhyNot: 同じ一辺の地図を場面をまたいで使い回さない — GL は全部の場面の地図を描き終えてから塗るので、同じ一辺の場面が 2 つ（1 つの場面のスポットと太陽でも）あれば地図を分ける。
     /// 点光源の灯りが 2d-array のどの layer の塊に描くかは、灯りの中身（位置・range・near・far）で控え（table#blocks）、灯りの並びが入れ替わっても同じ灯りは同じ塊へ描く。
-    pub def assign(planner: Planner, table: Table, gen: Int64, plans: List[List[ShadowPlan[b]]]): List[List[ShadowMapUse]] \ IO =
+    pub def assign(planner: Planner, table: Table, gen: Int64, plans: List[List[ShadowPlan[b]]]): List[List[ShadowMapUse]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let used = Ref.fresh(Static, (Map.empty(): Map[Int32, Int32]));
         let usedAtlases = Ref.fresh(Static, (Map.empty(): Map[(Int32, Int32), Int32]));
         plans |> List.map(scenePlans -> {
@@ -102,16 +105,18 @@ mod Render3d.ShadowMaps {
                 case _                    => squareUseOf(planner, used, plan)
             })
         })
+    }
 
-    def squareUseOf(planner: Planner, used: Ref[Map[Int32, Int32], Static], plan: ShadowPlan[b]): ShadowMapUse \ IO =
+    def squareUseOf(planner: Planner, used: Ref[Map[Int32, Int32], Static], plan: ShadowPlan[b]): ShadowMapUse \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let size = mapSizeOf(planner, plan#caster#settings);
         let ordinal = Map.getWithDefault(size, 0, Ref.get(used));
         Ref.put(Map.insert(size, ordinal + 1, Ref.get(used)), used);
         { key = keyOf(size, ordinal), view = plan#caster#matrix, sampling = samplingOf(planner, plan), tile = None }
+    }
 
     /// 点光源の面 1 つの描き先。場面の atlas の鍵は場面で初めての面が決め（sceneAtlas）、同じ大きさの atlas の何枚目かは prepare の中で数える（usedAtlases）。
     def atlasUseOf(table: Table, gen: Int64, usedAtlases: Ref[Map[(Int32, Int32), Int32], Static], sceneAtlas: Ref[Option[(Key, Scene3d.PointShadows.Atlas)], Static], view: Mat4.Mat4,
-                   p: { atlas = Scene3d.PointShadows.Atlas, light = Scene3d.PointShadows.ShadowedPointLight, face = Int32, unread = Bool, slots = Vector[Scene3d.Internal.Baked.Slot] }): ShadowMapUse \ IO =
+                   p: { atlas = Scene3d.PointShadows.Atlas, light = Scene3d.PointShadows.ShadowedPointLight, face = Int32, unread = Bool, slots = Vector[Scene3d.Internal.Baked.Slot] }): ShadowMapUse \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (key, placed) = match Ref.get(sceneAtlas) {
             case Some(found) => found
             case None        =>
@@ -122,12 +127,13 @@ mod Render3d.ShadowMaps {
         };
         let block = List.findMap(l -> if (l#pointIndex == p#light#pointIndex) Some(l#slot) else None, placed#lights) |> Option.getWithDefault(p#light#slot);
         { key = key, view = view, sampling = ShadowSampling.Point(placed, p#slots), tile = Some({ layer = block * facesPerLight() + p#face, size = placed#tileSize }) }
+    }
 
     /// atlas の灯りを、鍵 key の 2d-array の layer の塊へ置く。置いた塊の番号を slot に入れた atlas を返す（塗りのシェーダーは slot で引く）。
     /// 前のコマに置いた灯り（中身が同じ）は同じ塊に残し、新しい灯りは今のコマで使っていない塊のうち、一番前に使った塊へ置く。今のコマで置いた塊は誰にも奪わせない。
     // WhyNot: 灯りの並び（slot）をそのまま塊の番号にしない — 画面の真ん中に近い順なので、灯りが 1 本入れ替わるだけで全部の灯りの面の中身の鍵が変わり、持ち越せない。
     /// （テスト用に pub。）
-    pub def placeLights(table: Table, gen: Int64, key: Key, atlas: Scene3d.PointShadows.Atlas): Scene3d.PointShadows.Atlas \ IO =
+    pub def placeLights(table: Table, gen: Int64, key: Key, atlas: Scene3d.PointShadows.Atlas): Scene3d.PointShadows.Atlas \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let capacity = layerCountOfAtlas(atlas) / facesPerLight();
         let held = Map.getWithDefault(key, Map.empty(), Ref.get(table#blocks));
         let keyed = atlas#lights |> List.map(l -> (l, lightKeyOf(l)));
@@ -148,6 +154,7 @@ mod Render3d.ShadowMaps {
         let now = keyed |> List.foldLeft((acc, lk) -> Map.insert(snd(lk), (Map.getWithDefault(snd(lk), 0, blockOf), gen), acc), survivors);
         Ref.put(Map.insert(key, now, Ref.get(table#blocks)), table#blocks);
         { lights = keyed |> List.map(lk -> { slot = Map.getWithDefault(snd(lk), 0, blockOf) | fst(lk) }) | atlas }
+    }
 
     /// 灯りの中身の鍵（位置・range・near・far。面の行列と影に効く範囲の元）。
     // WhyNot: 同じ位置・同じ range の灯りを別の灯りとして数えない — 中身が同じなら面の行列も影も同じで、同じ塊を指してよい（2 本とも同じ塊へ置かれ、片方の塊が空く）。
@@ -172,11 +179,12 @@ mod Render3d.ShadowMaps {
             maxShadowMapSize()
         } else m#mapSize
 
-    def nextAtlasKey(usedAtlases: Ref[Map[(Int32, Int32), Int32], Static], atlas: Scene3d.PointShadows.Atlas): Key \ IO =
+    def nextAtlasKey(usedAtlases: Ref[Map[(Int32, Int32), Int32], Static], atlas: Scene3d.PointShadows.Atlas): Key \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let shape = (atlas#tileSize, layerCountOfAtlas(atlas));
         let ordinal = Map.getWithDefault(shape, 0, Ref.get(usedAtlases));
         Ref.put(Map.insert(shape, ordinal + 1, Ref.get(usedAtlases)), usedAtlases);
         atlasKeyOf(atlas#tileSize, layerCountOfAtlas(atlas), ordinal)
+    }
 
     def samplingOf(planner: Planner, plan: ShadowPlan[b]): ShadowSampling \ IO =
         let caster = plan#caster;
@@ -233,23 +241,26 @@ mod Render3d.ShadowMaps {
 
     /// 動かない物だけを描いた深度の控え（Render3d.WebGpuShadowCache・Render3d.GlShadowCache）の鍵: 控えの一辺 size・光の行列 pass#map#view・
     /// 持ち越した集まりの識別 carriedKey（作り直すと替わる）が同じなら、控えの中身は同じ。tint は影に効かないので入れない。
-    pub def cacheKeyOf(size: Int32, pass: ShadowPass, carriedKey: String): String \ IO =
+    pub def cacheKeyOf(size: Int32, pass: ShadowPass, carriedKey: String): String \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let cells = Render3d.matrixArray(pass#map#view) |> Array.toList |> List.map(Float32.toString) |> String.intercalate(",");
         "${Int32.toString(size)}|${cells}|${carriedKey}"
+    }
 
     // ── ずらす控え（太陽の地図の控えを、光の行列の平行移動の分だけずらして使い回す。WebGPU だけ） ──
 
     /// ずらす控えの鍵: cacheKeyOf から光の行列の平行移動（列優先の 12・13・14 番）を抜いた物。回転・縮み・奥行きの幅・一辺・持ち越した集まりが同じなら、
     /// 中身は平行移動の違いだけ（太陽の箱は中心だけが動く: Scene3d.Internal.SunShadow.setupOf）。頭の "shift|" で cacheKeyOf の鍵と分ける。
-    pub def shiftKeyOf(size: Int32, pass: ShadowPass, carriedKey: String): String \ IO =
+    pub def shiftKeyOf(size: Int32, pass: ShadowPass, carriedKey: String): String \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let m = Render3d.matrixArray(pass#map#view);
         let cells = List.range(0, 16) |> List.filter(i -> i < 12 or i > 14) |> List.map(i -> Float32.toString(Array.get(i, m))) |> String.intercalate(",");
         "shift|${Int32.toString(size)}|${cells}|${carriedKey}"
+    }
 
     /// 光の行列の平行移動（clip の x・y・z。列優先の 12・13・14 番を float にした物）。
-    pub def translationOf(pass: ShadowPass): (Float32, Float32, Float32) \ IO =
+    pub def translationOf(pass: ShadowPass): (Float32, Float32, Float32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let m = Render3d.matrixArray(pass#map#view);
         (Array.get(12, m), Array.get(13, m), Array.get(14, m))
+    }
 
     /// ずらす控えの次の一手。Reuse = 平行移動が前と同じ（写すだけ）・Redraw = 全部を描き直す・Shift(dx, dy) = 前の中身を dx・dy 画素ずらして写し、出てきた帯だけ描く。
     pub enum ShiftStep with Eq, ToString {
@@ -338,7 +349,7 @@ mod Render3d.ShadowMaps {
 
     /// 控えを描き直したコマが続いた数 streak を進め（redrawn が偽なら 0 に戻す）、cacheMissHintFrames() に届いたら warned を立てて 1 回だけ知らせる（GL と WebGPU の控えがコマの終わりに呼ぶ）。
     // WhyNot: 1 回描き直しただけで知らせない — 歩いて太陽の範囲の格子を越えた・灯りが入れ替わったコマは描き直すのが正しい。
-    pub def noteCacheMisses(streak: Ref[Int32, Static], warned: Ref[Bool, Static], redrawn: Bool): Unit \ IO =
+    pub def noteCacheMisses(streak: Ref[Int32, Static], warned: Ref[Bool, Static], redrawn: Bool): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = if (redrawn) Ref.get(streak) + 1 else 0;
         Ref.put(n, streak);
         if (n < cacheMissHintFrames() or Ref.get(warned)) ()
@@ -347,6 +358,7 @@ mod Render3d.ShadowMaps {
             Log.warn("scene3d: 影の地図の staticGroup の控えを ${Int32.toString(n)} コマ続けて描き直している（@shadow-cache-miss-hint）— 点光源の位置を毎コマ変えたり、カメラの動きで光の行列が毎コマ替わったりすると"
                 + "影の地図を持ち越せない。太陽の向きはそのまま毎コマ渡してよい（engine が 0.25° ごとにしか描き直さない）。点光源は動かさない・カメラは snapCells で格子に載せる（engine の docs/scene3d.md の「動かない物をまとめる（staticGroup）」）")
         }
+    }
 
     /// noteCacheMisses が知らせるまでに続くコマの数（60 fps で約 2 秒）。
     pub def cacheMissHintFrames(): Int32 = 120
@@ -358,15 +370,16 @@ mod Render3d.ShadowMaps {
     }
 
     /// 鍵 key の描き先を（無ければ allocator で作って）今の世代 gen で使ったと控える。作ったら真。
-    pub def ensure(table: Table, allocator: Allocator, gen: Int64, key: Key): Bool \ IO =
+    pub def ensure(table: Table, allocator: Allocator, gen: Int64, key: Key): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let held = Ref.get(table#lastUsed);
         let made = not Map.memberOf(key, held);
         if (made) { allocator#create(key); forgetLayers(table, key) } else ();
         Ref.put(Map.insert(key, gen, held), table#lastUsed);
         made
+    }
 
     /// Render3d.idleTargetFrames() の数の画面のコマ使わなかった描き先を allocator で捨て、捨てた数を返す（画面のコマの終わりに 1 回）。
-    pub def sweep(table: Table, allocator: Allocator, gen: Int64): Int32 \ IO =
+    pub def sweep(table: Table, allocator: Allocator, gen: Int64): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let held = Ref.get(table#lastUsed);
         let idle = Map.filter(lastUsed -> gen - lastUsed > Render3d.idleTargetFrames(), held);
         if (Map.isEmpty(idle)) 0
@@ -375,17 +388,20 @@ mod Render3d.ShadowMaps {
             Ref.put(Map.difference(held, idle), table#lastUsed);
             Map.size(idle)
         }
+    }
 
     /// 作ってある描き先を全部 allocator で捨てる。
-    pub def release(table: Table, allocator: Allocator): Unit \ IO =
+    pub def release(table: Table, allocator: Allocator): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Map.forEach((key, _) -> allocator#destroy(key), Ref.get(table#lastUsed));
         Ref.put(Map.empty(), table#lastUsed);
         Ref.put(Map.empty(), table#blocks);
         Ref.put(Map.empty(), table#layerKeys)
+    }
 
     /// 鍵 key の描き先の layer に最後に描いた中身の鍵を全部忘れる（描き先を作った・捨てた時。作り直した texture の中身は前の鍵の物ではない）。
-    def forgetLayers(table: Table, key: Key): Unit \ IO =
+    def forgetLayers(table: Table, key: Key): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.put(Map.filterWithKey(k -> _ -> fst(k) != key, Ref.get(table#layerKeys)), table#layerKeys)
+    }
 
     // ── 面ごとの中身の鍵（点光源の面を、前のコマと中身が同じなら描き直さない） ──
 
@@ -398,12 +414,13 @@ mod Render3d.ShadowMaps {
     /// passes の点光源の面に、描く中身の鍵を入れる。out = 1 体ごとの値（Render3d.InstanceValues が番号を振って詰めた float。1 体 floatsPerInstance 個）・
     /// textureOf = 板の絵の名前 → 全体の登録の絵（版と、レンダーターゲットの絵か）。試しの旗で切っている時は何も入れない（鍵を作る手間も払わない）。
     /// 1 体の値の hash は、この呼び出し（prepare の場面 1 つ）で 1 回だけ求めて、その体が入る全部の面で使い回す。
-    pub def withContentKeys(out: FloatBuffer, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO, passes: List[ShadowPass]): List[ShadowPass] \ IO =
+    pub def withContentKeys(out: FloatBuffer, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO, passes: List[ShadowPass]): List[ShadowPass] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Render3d.GpuSpans.isShadowCacheOff()) passes
         else {
             let bodies = Array.repeat(Static, bodyCountOf(passes), 0i64);
             passes |> List.map(p -> { contents = contentKeyOf(out, textureOf, bodies, p) | p })
         }
+    }
 
     /// passes の行が指す 1 体ごとの値の番号の上限（hash の入れ物の長さ）。
     def bodyCountOf(passes: List[ShadowPass]): Int32 \ IO =
@@ -421,7 +438,7 @@ mod Render3d.ShadowMaps {
     /// 板の行の絵の番号と版と板の値。持ち越した集まり（staticGroup）の中身は控えの鍵（withLayerCarry が足す carriedKey）が受け持ち、ここには入らない。
     // WhyNot: 1 体ごとの値の float 32 個を全部は入れない — 影の深度の詰め方（InstanceValues.PackMode.ShadowDepth）は法線と tint の所へ前の物の値を残すので、同じ中身でも値が揺れる。world の 16 個と姿勢の行の 1 個だけ。
     // WhyNot: 影の頂点シェーダーが時刻（風）を読むようになったら、鍵に時刻が要る — 今は読まないので入れない（読み始めたら入れ忘れて影が止まる）。
-    def contentKeyOf(out: FloatBuffer, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO, bodies: Array[Int64, Static], pass: ShadowPass): Option[LayerKey] \ IO =
+    def contentKeyOf(out: FloatBuffer, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO, bodies: Array[Int64, Static], pass: ShadowPass): Option[LayerKey] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let list = pass#list;
         let n = rowCountOf(list);
         match pass#map#tile {
@@ -436,6 +453,7 @@ mod Render3d.ShadowMaps {
                     Some((finalize(Array.get(0, acc)), finalize(Array.get(1, acc))))
                 }
         }
+    }
 
     /// 行 [row, end) の動く物と板の数の合計（板の行は板の数）。
     def keyedCountOf(list: SceneList, row: Int32, end: Int32, acc: Int32): Int32 \ IO =
@@ -455,16 +473,18 @@ mod Render3d.ShadowMaps {
         }
 
     /// acc の 2 本へ x を混ぜる。
-    def mixBoth(acc: Array[Int64, Static], x: Int64): Unit \ IO =
+    def mixBoth(acc: Array[Int64, Static], x: Int64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.put(fnv1aStep(Array.get(0, acc), x), 0, acc);
         Array.put(mixLaneB(Array.get(1, acc), x), 1, acc)
+    }
 
-    def mixView(view: Array[Float32, Static], i: Int32, acc: Array[Int64, Static]): Unit \ IO =
+    def mixView(view: Array[Float32, Static], i: Int32, acc: Array[Int64, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= Array.length(view)) ()
         else {
             mixBoth(acc, floatBits(Array.get(i, view)));
             mixView(view, i + 1, acc)
         }
+    }
 
     def mixRows(out: FloatBuffer, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO, bodies: Array[Int64, Static], list: SceneList,
                 row: Int32, end: Int32, acc: Array[Int64, Static]): Unit \ IO =
@@ -494,7 +514,7 @@ mod Render3d.ShadowMaps {
         }
 
     /// 動く物の番号 [i, end) の hash を混ぜる（求めていない物は 1 回だけ求めて bodies に入れる。0 は未計算の印）。
-    def mixBodies(out: FloatBuffer, bodies: Array[Int64, Static], i: Int32, end: Int32, acc: Array[Int64, Static]): Unit \ IO =
+    def mixBodies(out: FloatBuffer, bodies: Array[Int64, Static], i: Int32, end: Int32, acc: Array[Int64, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= end) ()
         else {
             let held = Array.get(i, bodies);
@@ -502,13 +522,15 @@ mod Render3d.ShadowMaps {
             mixBoth(acc, h);
             mixBodies(out, bodies, i + 1, end, acc)
         }
+    }
 
-    def mixBoards(values: Array[Float32, Static], at: Int32, end: Int32, acc: Array[Int64, Static]): Unit \ IO =
+    def mixBoards(values: Array[Float32, Static], at: Int32, end: Int32, acc: Array[Int64, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (at >= end) ()
         else {
             mixBoth(acc, floatBits(Array.get(at, values)));
             mixBoards(values, at + 1, end, acc)
         }
+    }
 
     /// 動く物 1 体の hash（world の 16 個と姿勢の行）。
     def bodyHashOf(out: FloatBuffer, i: Int32): Int64 \ IO =
@@ -545,7 +567,7 @@ mod Render3d.ShadowMaps {
     /// 違えば draw で描いて、描き切れた（draw が真）時だけ鍵を控える。点光源の面でない pass は毎コマ draw する。
     /// carriedKey = 持ち越した集まりの識別（集まりを作り直すと替わる）・noteShadow = 省いたか（真）積んだか（偽）の数え。
     // WhyNot: 一部の行を描けなかった（絵の group が無い・プログラムが無い・draw を積まない旗）面の鍵を控えない — 次のコマに同じ鍵で省くと、欠けた影が絵が揃うまで残る。
-    pub def withLayerCarry(table: Table, pass: ShadowPass, carriedKey: String, noteShadow: Bool -> Unit \ IO, touch: Unit -> Unit \ IO, draw: Unit -> Bool \ IO): Unit \ IO =
+    pub def withLayerCarry(table: Table, pass: ShadowPass, carriedKey: String, noteShadow: Bool -> Unit \ IO, touch: Unit -> Unit \ IO, draw: Unit -> Bool \ IO): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match pass#map#tile {
             case None    => discard draw()
             case Some(t) =>
@@ -566,4 +588,5 @@ mod Render3d.ShadowMaps {
                     }, table#layerKeys)
                 }
         }
+    }
 }

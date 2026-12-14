@@ -21,18 +21,20 @@ mod Render3d.WebGpuSky {
     }
 
     /// device の上に shader module を作る。sceneLayout = 場面の group 0 の layout（持ち主が手放す）・shaders = 字を引く API。
-    pub def create(gpu: WebGpu, sceneLayout: BindGroupLayout, shaders: Render3d.ShaderLibrary.ShaderSources): Sky \ IO =
+    pub def create(gpu: WebGpu, sceneLayout: BindGroupLayout, shaders: Render3d.ShaderLibrary.ShaderSources): Sky \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { gpu = gpu, sceneLayout = sceneLayout,
           vertexModule = gpu.createShaderModule("fge scene3d sky vs", Render3d.ShaderLibrary.wgslOrBug(shaders, Render3d.ShaderSourceKey.SkyVertex)),
           fragmentModule = gpu.createShaderModule("fge scene3d sky fs", Render3d.ShaderLibrary.wgslOrBug(shaders, Render3d.ShaderSourceKey.SkyFragment)),
           pipelines = Ref.fresh(Static, Map.empty()) }
+    }
 
     /// device の上に作った物を全部手放す（sceneLayout は持ち主が）。この後 sky は使えない。
-    pub def release(sky: Sky): Unit \ IO =
+    pub def release(sky: Sky): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Map.forEach((_, p) -> p.release(), Ref.get(sky#pipelines));
         Ref.put(Map.empty(), sky#pipelines);
         sky#vertexModule.release();
         sky#fragmentModule.release()
+    }
 
     /// 場面 scene の空の向きの材料（Scene3d.Backend.skyBasisOf）と描き先の大きさ width・height を、R3dScene の末尾の uSkyForward・uSkyRight・uSkyUp の並び
     /// （xyz に forward・right・up、w に幅・高さ・景色を背景に描くかのフラグ（Scene3d.Backend.backgroundEnvironmentOf が Some なら 1））で buf へ詰める（位置は Render3d.UniformLayout の表）。
@@ -77,7 +79,7 @@ mod Render3d.WebGpuSky {
     /// 形式 format・標本 samples・場面の group 0 の空の pipeline（無ければ作る）。
     /// 深度は読まず書かない（GL の drawSky が深度の判定を切って描く）。描き先の pass は深度を持つので、形式だけ合わせる。
     // WhyNot: 変種の場面でも既定の layout で作らない — pass の頭で付けた group 0 は変種の layout で、layout の違う pipeline へは付けられない。
-    def pipelineOf(sky: Sky, format: RenderTarget.Format, samples: Int32, group0: (Int32, BindGroupLayout)): RenderPipeline \ IO =
+    def pipelineOf(sky: Sky, format: RenderTarget.Format, samples: Int32, group0: (Int32, BindGroupLayout)): RenderPipeline \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (code, layout) = group0;
         let key = skyPipelineSlotOf({ format = RenderPaint.Internal.WebGpuPipelines.formatCode(format), samples = samples, sceneLayout = code });
         match Map.get(key, Ref.get(sky#pipelines)) {
@@ -93,4 +95,5 @@ mod Render3d.WebGpuSky {
                 Ref.put(Map.insert(key, made, Ref.get(sky#pipelines)), sky#pipelines);
                 made
         }
+    }
 }

@@ -22,15 +22,18 @@ mod Render3d.SceneTargets {
         case Table(Ref[Map[k, Entry[v]], Static])
     }
 
-    pub def fresh(): Table[k, v] \ IO = Table.Table(Ref.fresh(Static, Map.empty()))
+    pub def fresh(): Table[k, v] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Table.Table(Ref.fresh(Static, Map.empty()))
+    }
 
     /// 作ってある描き先の鍵 → 最後に使った世代。
-    pub def createdOf(table: Table[k, v]): Map[k, Int64] \ IO with Order[k] =
+    pub def createdOf(table: Table[k, v]): Map[k, Int64] \ IO with Order[k] = unsafe { Read[Global], Write[Global] } as IO {
         let Table.Table(entries) = table;
         Map.map(e -> e#lastUsed, Ref.get(entries))
+    }
 
     /// 鍵 key の形 shape の描き先（無いか形が違えば、前の物を allocator で捨ててから作る）と、作ったかの組。最後に使った世代を gen にする。
-    pub def ensure(table: Table[k, v], allocator: Allocator[v], gen: Int64, key: k, shape: Shape): (v, Bool) \ IO with Order[k] =
+    pub def ensure(table: Table[k, v], allocator: Allocator[v], gen: Int64, key: k, shape: Shape): (v, Bool) \ IO with Order[k] = unsafe { Read[Global], Write[Global] } as IO {
         let Table.Table(entries) = table;
         let held = Ref.get(entries);
         match Map.get(key, held) {
@@ -43,12 +46,13 @@ mod Render3d.SceneTargets {
                 Ref.put(Map.insert(key, { shape = shape, lastUsed = gen, target = made }, held), entries);
                 (made, true)
         }
+    }
 
     def isSameShape(a: Shape, b: Shape): Bool =
         a#width == b#width and a#height == b#height and a#format == b#format and a#samples == b#samples
 
     /// Render3d.idleTargetFrames() の数の画面のコマ使わなかった描き先を allocator で捨て、捨てた数を返す（画面のコマの終わりに 1 回）。
-    pub def sweep(table: Table[k, v], allocator: Allocator[v], gen: Int64): Int32 \ IO with Order[k] =
+    pub def sweep(table: Table[k, v], allocator: Allocator[v], gen: Int64): Int32 \ IO with Order[k] = unsafe { Read[Global], Write[Global] } as IO {
         let Table.Table(entries) = table;
         let held = Ref.get(entries);
         let idle = Map.filter(e -> gen - e#lastUsed > Render3d.idleTargetFrames(), held);
@@ -58,10 +62,12 @@ mod Render3d.SceneTargets {
             Ref.put(Map.difference(held, idle), entries);
             Map.size(idle)
         }
+    }
 
     /// 作ってある描き先を全部 allocator で捨てる。
-    pub def release(table: Table[k, v], allocator: Allocator[v]): Unit \ IO =
+    pub def release(table: Table[k, v], allocator: Allocator[v]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let Table.Table(entries) = table;
         Map.forEach((_, e) -> allocator#destroy(e#target), Ref.get(entries));
         Ref.put(Map.empty(), entries)
+    }
 }

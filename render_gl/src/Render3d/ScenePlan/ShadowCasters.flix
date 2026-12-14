@@ -13,7 +13,7 @@ mod Render3d.ScenePlan.ShadowCasters {
     }
 
     /// solid（影を落とす物）を 1 回分け、casters の読む面のある点光源ごとに届く球に掛かる物を選ぶ。
-    pub def sharedOf(planner: Planner, tables: Tables, solid: List[Scene3d.Instance3d], casters: List[(ShadowLight, ShadowCaster)]): Shared \ IO =
+    pub def sharedOf(planner: Planner, tables: Tables, solid: List[Scene3d.Instance3d], casters: List[(ShadowLight, ShadowCaster)]): Shared \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let g = Render3d.ScenePlan.grouping(planner, tables, _ -> false, _ -> false, false, Render3d.ProgramKey.defaultShaderVariant(), false);
         let w = Render3d.ScenePlan.frameBatches(g, solid, true);
         let fields = Array.map(Static, d -> d#fields, w#draws);
@@ -24,6 +24,7 @@ mod Render3d.ScenePlan.ShadowCasters {
         let spheres = if (List.isEmpty(lights)) Array.empty(Static, 0) else boundingSpheresOf(fields);
         { work = w, fields = fields,
           reached = lights |> List.map(light -> (light#slot, reachedBy(light, spheres))) |> List.toMap, culled = Array.repeat(Static, Array.length(fields), true) }
+    }
 
     /// 光 light（視錐台 frustum）の影の地図の候補（分け方は sc のまま・間引く物だけが光ごと）。点光源は届く球に掛かる物だけを視錐台で見る。
     pub def groupsOf(planner: Planner, tables: Tables, sc: Shared, light: ShadowLight, frustum: Frustum.Frustum): List[SpanBatch] \ IO =
@@ -49,32 +50,37 @@ mod Render3d.ScenePlan.ShadowCasters {
 
     /// i 番の物を間引くか（Scene3d.isOutsideFrustum の本体をそのまま呼ぶ）。
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る cullFrom のループが JIT から外れる（docs/performance.md の 13 節）。
-    def cullOne(sc: Shared, frustum: Frustum.Frustum, i: Int32): Unit \ IO =
+    def cullOne(sc: Shared, frustum: Frustum.Frustum, i: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.put(Scene3d.Internal.Instances.isOutsideFrustumFields(frustum, Array.get(i, sc#fields)), i, sc#culled);
         ()
+    }
 
-    def restoreFrom(sc: Shared, candidates: Option[Array[Int32, Static]], j: Int32, n: Int32): Unit \ IO =
+    def restoreFrom(sc: Shared, candidates: Option[Array[Int32, Static]], j: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (j >= n) ()
         else {
             Array.put(true, Render3d.ScenePlan.candidateAt(candidates, j), sc#culled);
             restoreFrom(sc, candidates, j + 1, n)
         }
+    }
 
     /// 物ごとの world の箱を囲む球（4 つずつ: 中心 x・y・z と半径）。視錐台で間引かない物（world の箱の無い物）は半径を無限大にする（どの灯りの届く球にも掛かる）。
-    def boundingSpheresOf(fields: Array[Scene3d.InstanceFields, Static]): Array[Float64, Static] \ IO =
+    def boundingSpheresOf(fields: Array[Scene3d.InstanceFields, Static]): Array[Float64, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let out = Array.repeat(Static, 4 * Array.length(fields), 0.0);
         spheresFrom(fields, out, 0, Array.length(fields));
         out
+    }
 
-    def spheresFrom(fields: Array[Scene3d.InstanceFields, Static], out: Array[Float64, Static], i: Int32, n: Int32): Unit \ IO =
+    def spheresFrom(fields: Array[Scene3d.InstanceFields, Static], out: Array[Float64, Static], i: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= n) ()
         else {
             putSphere(out, i, Scene3d.Internal.Instances.worldBoundsOfFields(Array.get(i, fields)));
             spheresFrom(fields, out, i + 1, n)
         }
+    }
 
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る spheresFrom のループが JIT から外れる（docs/performance.md の 13 節）。
-    def putSphere(out: Array[Float64, Static], i: Int32, bounds: Option[Mesh3d.Bounds]): Unit \ IO = match bounds {
+    def putSphere(out: Array[Float64, Static], i: Int32, bounds: Option[Mesh3d.Bounds]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        match bounds {
         case None    => Array.put(Float64.positiveInfinity(), 4 * i + 3, out); ()
         case Some(b) =>
             let (hx, hy, hz) = ((b#max#x - b#min#x) * 0.5, (b#max#y - b#min#y) * 0.5, (b#max#z - b#min#z) * 0.5);
@@ -84,14 +90,16 @@ mod Render3d.ScenePlan.ShadowCasters {
             Array.put(Num.sqrt(hx * hx + hy * hy + hz * hz), 4 * i + 3, out);
             ()
     }
+    }
 
     /// 境界球が点光源 light の届く球（中心は灯り・半径は面の far = max(2, range)）に掛かる物の番号（小さい順）。
     // WhyNot: 届く球の外の物を 6 面の視錐台で 1 つずつ見ない — 灯りは far より先を照らさず、その物の奥行きは届く球の中の受ける点より遠いので影を落とさない
     //   （影を落とすビルボードも、灯りの range の球に板の大きさぶんを足した球に掛かる物だけを選ぶ・Scene3d.PointShadows.castingBillboardsOf）。
-    def reachedBy(light: Scene3d.PointShadows.ShadowedPointLight, spheres: Array[Float64, Static]): Array[Int32, Static] \ IO =
+    def reachedBy(light: Scene3d.PointShadows.ShadowedPointLight, spheres: Array[Float64, Static]): Array[Int32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let out = MutList.empty(Static);
         reachedFrom(light#position#x, light#position#y, light#position#z, light#far, spheres, out, 0, Array.length(spheres) / 4);
         MutList.toArray(Static, out)
+    }
 
     def reachedFrom(lx: Float64, ly: Float64, lz: Float64, far: Float64, spheres: Array[Float64, Static], out: MutList[Int32, Static], i: Int32, n: Int32): Unit \ IO =
         if (i >= n) ()
@@ -101,12 +109,13 @@ mod Render3d.ScenePlan.ShadowCasters {
         }
 
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る reachedFrom のループが JIT から外れる（docs/performance.md の 13 節）。
-    def pushIfReached(lx: Float64, ly: Float64, lz: Float64, far: Float64, spheres: Array[Float64, Static], out: MutList[Int32, Static], i: Int32): Unit \ IO =
+    def pushIfReached(lx: Float64, ly: Float64, lz: Float64, far: Float64, spheres: Array[Float64, Static], out: MutList[Int32, Static], i: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let dx = Array.get(4 * i, spheres) - lx;
         let dy = Array.get(4 * i + 1, spheres) - ly;
         let dz = Array.get(4 * i + 2, spheres) - lz;
         let reach = far + Array.get(4 * i + 3, spheres);
         if (dx * dx + dy * dy + dz * dz > reach * reach) () else MutList.push(i, out);
         ()
+    }
 
 }

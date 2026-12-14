@@ -204,10 +204,14 @@ mod Render3d.SceneList {
         List.range(list#firstBillboard, list#firstBlended) |> List.map(row -> textureIdAt(list, row)) |> List.filter(t -> t >= 0)
 
     /// ビルボードの行 row の中身。
-    pub def billboardAt(list: SceneList, row: Int32): Scene3d.BillboardFields \ IO = Array.get(row - list#firstBillboard, list#billboards)
+    pub def billboardAt(list: SceneList, row: Int32): Scene3d.BillboardFields \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.get(row - list#firstBillboard, list#billboards)
+    }
 
     /// 行 row の欄 col（並びはこのファイルの頭のコメント）。外からは名前の読み出し口で読む。
-    def rowAt(list: SceneList, row: Int32, col: Int32): Int32 \ IO = Array.get(row * rowStride() + col, list#rows)
+    def rowAt(list: SceneList, row: Int32, col: Int32): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.get(row * rowStride() + col, list#rows)
+    }
 
     /// 材質の行 row の材質の表の番号（MaterialBatch#handle。頂点の色と骨つきの行は 0）。
     pub def materialHandleAt(list: SceneList, row: Int32): Int32 \ IO = rowAt(list, row, colHandle())
@@ -230,24 +234,30 @@ mod Render3d.SceneList {
     /// 材質の行 row の絵の組の数。
     pub def readCountAt(list: SceneList, row: Int32): Int32 \ IO = rowAt(list, row, colReadCount())
 
-    pub def headAt(list: SceneList, row: Int32): MeshDraw \ IO = Array.get(row, list#heads)
+    pub def headAt(list: SceneList, row: Int32): MeshDraw \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.get(row, list#heads)
+    }
 
     /// 行 row の形の番号（Render3d.MeshTable）。
     pub def meshAt(list: SceneList, row: Int32): Int32 \ IO = rowAt(list, row, colMesh())
 
     /// 材質の行 row の材質（頂点の色と骨つきとビルボードの行は None）。
-    pub def materialAt(list: SceneList, row: Int32): Option[Scene3d.MaterialFields] \ IO =
+    pub def materialAt(list: SceneList, row: Int32): Option[Scene3d.MaterialFields] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (row < list#firstMaterial or (row >= list#firstBillboard and row < list#firstBlended)) None else Some(Array.get(row - list#firstMaterial, list#materials))
+    }
 
     /// 行 row の材質の値の先頭（values の位置。値の無い行は -1）。
     pub def valuesAt(list: SceneList, row: Int32): Int32 \ IO = rowAt(list, row, colValues())
 
     /// 材質の行 row の値の位置を at にする（同じ中身の値を前の行と分け合う時・Render3d.StaticRows）。
-    pub def setValuesAt(list: SceneList, row: Int32, at: Int32): Unit \ IO = Array.put(at, row * rowStride() + colValues(), list#rows)
+    pub def setValuesAt(list: SceneList, row: Int32, at: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.put(at, row * rowStride() + colValues(), list#rows)
+    }
 
     /// 行 row の絵の組の k 番目の欄 col（並びは Render3d.MaterialValues の頭）。
-    pub def readAt(list: SceneList, row: Int32, k: Int32, col: Int32): Int32 \ IO =
+    pub def readAt(list: SceneList, row: Int32, k: Int32, col: Int32): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.get((rowAt(list, row, colFirstRead()) + k) * MaterialValues.readStride() + col, list#reads)
+    }
 
     /// 行 row のフラグに flag が立っているか。
     pub def hasFlag(list: SceneList, row: Int32, flag: Int32): Bool \ IO = Int32.bitwiseAnd(rowAt(list, row, colFlags()), flag) != 0
@@ -255,7 +265,7 @@ mod Render3d.SceneList {
     /// 場面の batch とビルボードを描く順の行にする（ビルボードは不透明の行の後に来た順・半透明の blended は計画が並べた順のまま末尾へ）。形と材質の絵の番号は ctx の表で振る。
     // WhyNot: 半透明の頭の行の「前の材質の行と同じ付け方」を不透明の最後の行から続けて見ない — 間にビルボードの行が来て、GL の drawBlendedRows は
     //   付けた物の控えを新しく作って始めるので、頭の行に同じ付け方のフラグがあるとプログラムを付けずに描く。
-    pub def buildSceneList(ctx: Context, draws: SceneDraws[MeshBatch]): SceneList \ IO =
+    pub def buildSceneList(ctx: Context, draws: SceneDraws[MeshBatch]): SceneList \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let shapes = List.length(draws#plain) + List.length(draws#skinned);
         let firstBillboard = shapes + List.length(draws#opaque);
         let runs = draws#billboards |> List.map(b -> (b, textureOfBillboard(ctx, b#fields))) |> billboardRunsOf;
@@ -292,6 +302,7 @@ mod Render3d.SceneList {
         discard List.foldLeft(putMaterialRow(list, next, ctx), None, decalPairs);
         discard List.foldLeft(putMaterialRow(list, next, ctx), None, laterPairs);
         list
+    }
 
     /// ビルボードの行 1 つ（板の並び）。texture = 貼る絵（None なら絵が見つからない板 1 枚の、描かない行）・
     /// boards = 来た順の板と、影の地図の点光源の面で板ごとに替わる横の向き（無ければ None）。
@@ -317,8 +328,9 @@ mod Render3d.SceneList {
         Option.exists(o -> o#texId == t#texId, other)
 
     /// 行ごとの頭の板（billboards の欄）。
-    def runHeadsOf(runs: List[BillboardRun]): Array[Scene3d.BillboardFields, Static] \ IO =
+    def runHeadsOf(runs: List[BillboardRun]): Array[Scene3d.BillboardFields, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         runs |> List.filterMap(r -> List.head(r#boards) |> Option.map(fst)) |> List.toArray(Static)
+    }
 
     /// 行の並び runs の描く板の値の float の数。
     def billboardFloatsOf(runs: List[BillboardRun]): Int32 =
@@ -329,7 +341,7 @@ mod Render3d.SceneList {
 
     /// ビルボードの行を足す（分かれた理由 why）。絵のある行は values の at[0] から板の値を続けて書いて at[0] を進め、欄 4 に板の数を入れる。
     /// flipsV = レンダーターゲットの絵の v を上下に返すか（Context#flipsTargetV）。
-    def putBillboardRow(list: SceneList, next: Array[Int32, Static], at: Array[Int32, Static], flipsV: Bool, why: BatchBreak, boardRun: BillboardRun): Unit \ IO =
+    def putBillboardRow(list: SceneList, next: Array[Int32, Static], at: Array[Int32, Static], flipsV: Bool, why: BatchBreak, boardRun: BillboardRun): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let row = Array.get(0, next);
         let base = row * rowStride();
         let rows = list#rows;
@@ -347,11 +359,12 @@ mod Render3d.SceneList {
             Array.put(v + n * billboardValueFloats(), 0, at)
         });
         Array.put(row + 1, 0, next)
+    }
 
     /// ビルボード board（板と横の向き）の値を values の at から書く（並びは billboardValueFloats）。t = 貼る絵（uv を絵の大きさで割る）。
     /// flipsV かつ t がレンダーターゲットの絵なら v を上下に返す（1 − v0・0 − dv）。横の向きがあれば tint の rgb の欄に入れる。
     def putBillboardValues(values: Array[Float32, Static], at: Int32, board: (Scene3d.BillboardFields, Option[Vec3.Vec3]), t: Scene3dRenderer.RegisteredTexture,
-                           flipsV: Bool): Unit \ IO =
+                           flipsV: Bool): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (f, right) = board;
         let w = Float64.max(1.0, t#width);
         let h = Float64.max(1.0, t#height);
@@ -388,6 +401,7 @@ mod Render3d.SceneList {
                 Array.put(RenderUtil.f32(Texture3d.srgbToLinear(c#b)), at + 14, values)
         };
         Array.put(RenderUtil.f32(if (receives) Scene3d.Backend.billboardShadowOffsetOf(f) else 0.0), at + 15, values)
+    }
 
     /// 材質の batch ごとの値の並びの元（描く物の無い batch は None で、値を書かない）。
     def layoutPairsOf(ctx: Context, ds: List[MaterialBatch[MeshBatch]]): List[(MaterialBatch[MeshBatch], Option[MaterialValues.Layout])] \ IO =
@@ -399,7 +413,7 @@ mod Render3d.SceneList {
     /// ビルボードの行の値（values）は場面の行と同じ並び（billboardValueFloats）。
     // WhyNot: 場面の行と同じく来た順のまままとめない — 影の地図は深度だけを LESS で書くので、各画素は描いた物の一番近い深度になり、描く順で地図は変わらない。
     // WhyNot: 板ごとの横の向きのために値の並びを伸ばさない — 影の地図へ描く時は tint を読まず、場面の行と同じ並びのまま WebGPU の頂点の buffer 0 から読める。
-    pub def buildShadowList(ctx: Context, plain: List[MeshBatch], skinned: List[MeshBatch], boards: List[(Scene3d.BillboardFields, Option[Vec3.Vec3])]): SceneList \ IO =
+    pub def buildShadowList(ctx: Context, plain: List[MeshBatch], skinned: List[MeshBatch], boards: List[(Scene3d.BillboardFields, Option[Vec3.Vec3])]): SceneList \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let shapes = List.length(plain) + List.length(skinned);
         let runs = boards |> List.map(fr -> (fst(fr)#texture, fr)) |> Sort.sortStableBy(fst) |> List.map(snd)
             |> List.map(fr -> ({ fields = fst(fr), culled = false }, textureOfBillboard(ctx, fst(fr)), snd(fr)))
@@ -416,6 +430,7 @@ mod Render3d.SceneList {
         let valueCursor = Array#{0} @ Static;
         runs |> List.forEach(putBillboardRow(list, next, valueCursor, ctx#flipsTargetV, BatchBreak.ShadowPass));
         list
+    }
 
     /// 影の地図の板（並べ替えた後・横の向きつき）を行の並びにする（billboardRunsOf の、向きを板に持たせる版）。
     def shadowRunsOf(boards: List[(BillboardDraw, Option[Scene3dRenderer.RegisteredTexture], Option[Vec3.Vec3])]): List[BillboardRun] =
@@ -437,7 +452,7 @@ mod Render3d.SceneList {
     /// d の行を足し、前に描いた材質の batch を返す（描く物の無い batch は前の物を替えない）。layout = d の値の並びの元（描く物の無い batch は None で、値を書かない）。
     /// next = [次の行, 次の値の位置, 次の絵の組]。
     def putMaterialRow(list: SceneList, next: Array[Int32, Static], ctx: Context, previous: Option[MaterialBatch[MeshBatch]],
-                       dl: (MaterialBatch[MeshBatch], Option[MaterialValues.Layout])): Option[MaterialBatch[MeshBatch]] \ IO =
+                       dl: (MaterialBatch[MeshBatch], Option[MaterialValues.Layout])): Option[MaterialBatch[MeshBatch]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (d, layout) = dl;
         let drawn = d#batch#count > 0;
         let why = if (drawn) batchBreakOf(previous, d) else BatchBreak.Material;
@@ -447,9 +462,10 @@ mod Render3d.SceneList {
         putRow(list, next, ctx, SceneRowKind.Material, (d#handle, d#order), d#batch, breakSlotOf(why), flagsOf(d) + same);
         layout |> Option.forEach(l -> putMaterialValues(list, next, ctx, row, d, l));
         if (drawn) Some(d) else previous
+    }
 
     /// 材質の行 row の値と絵の組を書き、欄 8〜10 に位置を入れる。
-    def putMaterialValues(list: SceneList, next: Array[Int32, Static], ctx: Context, row: Int32, d: MaterialBatch[MeshBatch], layout: MaterialValues.Layout): Unit \ IO =
+    def putMaterialValues(list: SceneList, next: Array[Int32, Static], ctx: Context, row: Int32, d: MaterialBatch[MeshBatch], layout: MaterialValues.Layout): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let at = Array.get(1, next);
         let readAt = Array.get(2, next);
         let readCount = MaterialValues.readCountOf(layout, d#kind);
@@ -460,6 +476,7 @@ mod Render3d.SceneList {
         Array.put(readCount, base + colReadCount(), list#rows);
         Array.put(at + MaterialValues.valueSizeOf(layout), 1, next);
         Array.put(readAt + readCount, 2, next)
+    }
 
     /// b を a の後に、プログラムと値と絵を付け直さずに描けるか（lightmap は物ごとに絵が違うので付け直す）。
     /// 持ち越す行を付け直しの要らない組に集める所（Render3d.StaticRows.inBindingOrder）も同じ判定を使う。
@@ -477,7 +494,7 @@ mod Render3d.SceneList {
         Scene3d.Backend.materialTexReadsOf(m)
 
     def putRow(list: SceneList, next: Array[Int32, Static], ctx: Context, kind: SceneRowKind, material: (Int32, Int32), b: MeshBatch, why: Int32,
-               flags: Int32): Unit \ IO =
+               flags: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let row = Array.get(0, next);
         let rows = list#rows;
         let at = row * rowStride();
@@ -493,6 +510,7 @@ mod Render3d.SceneList {
         Array.put(-1, at + colValues(), rows);
         Array.put(b#head, row, list#heads);
         Array.put(row + 1, 0, next)
+    }
 
     def flagsOf(d: MaterialBatch[MeshBatch]): Int32 =
         let bit = (on, value) -> if (on) value else 0;

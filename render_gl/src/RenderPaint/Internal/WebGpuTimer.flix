@@ -62,10 +62,11 @@ pub mod RenderPaint.Internal.WebGpuTimer {
             }))
         }
 
-    def fresh(gear: Option[Gear]): Timer \ IO =
+    def fresh(gear: Option[Gear]): Timer \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let every = GpuTimer.sampleIntervalOf(Object.toOption(System.getenv("FLIX_GE_GPU_TIMER_EVERY")));
         Timer.Timer({ gear = gear, every = every, on = Ref.fresh(Static, false), frame = Ref.fresh(Static, 0), spans = Ref.fresh(Static, Nil), used = Ref.fresh(Static, 0),
                       waiting = Ref.fresh(Static, Nil), samples = Ref.fresh(Static, Nil), latest = Ref.fresh(Static, None), lastEnd = Ref.fresh(Static, None) })
+    }
 
     /// device の上の物を手放す。
     pub def release(t: Timer): Unit \ IO =
@@ -77,12 +78,13 @@ pub mod RenderPaint.Internal.WebGpuTimer {
         })
 
     /// 診断を集め始める・やめる（やめている間は番号を振らない）。
-    pub def setOn(t: Timer, on: Bool): Unit \ IO =
+    pub def setOn(t: Timer, on: Bool): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let Timer.Timer(s) = t;
         Ref.put(on, s#on)
+    }
 
     /// 測るコマと、その前のコマ（数え始める時刻を取る）なら、これから開く pass の desc に始めと終わりの番号を振り、区間 name として控える。
-    pub def stamp(t: Timer, desc: RenderPassDesc, name: String): Unit \ IO =
+    pub def stamp(t: Timer, desc: RenderPassDesc, name: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let Timer.Timer(s) = t;
         let used = Ref.get(s#used);
         let frame = Ref.get(s#frame);
@@ -93,9 +95,10 @@ pub mod RenderPaint.Internal.WebGpuTimer {
             Ref.put((name, used * 2) :: Ref.get(s#spans), s#spans);
             Ref.put(used + 1, s#used)
         })
+    }
 
     /// コマの最後の submit の前: 番号を振った pass があれば、encoder に resolve と読み戻しの写しを積む（空いた読み戻しの buffer が無ければ、一番古いコマを待って読む）。
-    pub def beforeSubmit(t: Timer, gpu: WebGpu, encoder: Unit -> CommandEncoder \ IO): Unit \ IO =
+    pub def beforeSubmit(t: Timer, gpu: WebGpu, encoder: Unit -> CommandEncoder \ IO): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let Timer.Timer(s) = t;
         let spans = List.reverse(Ref.get(s#spans));
         Ref.put(Nil, s#spans);
@@ -110,23 +113,26 @@ pub mod RenderPaint.Internal.WebGpuTimer {
             e.copyBufferToBuffer(g#resolve, 0i64, Vector.get(slot, g#readbacks), 0i64, Int32.toInt64(count * 8));
             Ref.put(List.append(Ref.get(s#waiting), { slot = slot, frame = Ref.get(s#frame), spans = spans } :: Nil), s#waiting)
         })
+    }
 
     /// コマの最後の submit の後: readDelay() コマ経ったコマを読み、コマの通し番号を進めて、最後に読めたコマの時間を返す（まだ無ければ None）。
-    pub def afterSubmit(t: Timer, gpu: WebGpu): Option[GpuTimer.FrameTime] \ IO =
+    pub def afterSubmit(t: Timer, gpu: WebGpu): Option[GpuTimer.FrameTime] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let Timer.Timer(s) = t;
         let now = Ref.get(s#frame);
         s#gear |> Option.forEach(g -> readDue(t, gpu, g, now));
         Ref.put(now + 1, s#frame);
         Ref.get(s#latest)
+    }
 
     /// 前に呼んでから読めたコマの時間（古い順）を返して空にする。
-    pub def takeSamples(t: Timer): List[GpuTimer.FrameTime] \ IO =
+    pub def takeSamples(t: Timer): List[GpuTimer.FrameTime] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let Timer.Timer(s) = t;
         let taken = List.reverse(Ref.get(s#samples));
         Ref.put(Nil, s#samples);
         taken
+    }
 
-    def readDue(t: Timer, gpu: WebGpu, g: Gear, now: Int32): Unit \ IO =
+    def readDue(t: Timer, gpu: WebGpu, g: Gear, now: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let Timer.Timer(s) = t;
         match Ref.get(s#waiting) {
             case w :: _ if now - w#frame >= readDelay() =>
@@ -134,9 +140,10 @@ pub mod RenderPaint.Internal.WebGpuTimer {
                 readDue(t, gpu, g, now)
             case _ => ()
         }
+    }
 
     /// 一番古い待ちのコマを読み（GPU が終えていなければ待つ）、読めた時間を控える。
-    def readOldest(t: Timer, gpu: WebGpu, g: Gear): Unit \ IO =
+    def readOldest(t: Timer, gpu: WebGpu, g: Gear): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let Timer.Timer(s) = t;
         match Ref.get(s#waiting) {
             case Nil       => ()
@@ -151,11 +158,13 @@ pub mod RenderPaint.Internal.WebGpuTimer {
                 Ref.put(Some((w#frame, stamps |> List.foldLeft((acc, st) -> { let (_, _, end) = st; Int64.max(acc, end) }, Int64.minValue()))), s#lastEnd);
                 if (GpuTimer.isSampledFrame(s#every, w#frame)) noteSample(t, GpuTimer.exclusiveTimesFrom(start, stamps)) else ()
         }
+    }
 
     /// 読めたコマの pass ごとの時間を控える。
-    def noteSample(t: Timer, passes: List[(String, Int64)]): Unit \ IO =
+    def noteSample(t: Timer, passes: List[(String, Int64)]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let Timer.Timer(s) = t;
         let time = { gpuNs = passes |> List.foldLeft((acc, p) -> acc + snd(p), 0i64), passes = GpuTimer.mergeByName(passes) };
         Ref.put(Some(time), s#latest);
         Ref.put(List.take(256, time :: Ref.get(s#samples)), s#samples)
+    }
 }

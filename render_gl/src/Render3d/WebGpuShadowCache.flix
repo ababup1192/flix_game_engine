@@ -54,13 +54,14 @@ mod Render3d.WebGpuShadowCache {
         cpuOrigin = ByteBuffer, touched = Ref[Map[String, (Float32, Float32, Float32)], Static]
     }
 
-    pub def create(gpu: WebGpu): Cache \ IO =
+    pub def create(gpu: WebGpu): Cache \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let layoutDesc = new BindGroupLayoutDesc("fge scene3d shadow cache");
         discard layoutDesc.texture(0, ShaderStage.FRAGMENT, TextureSampleType.DEPTH).buffer(1, ShaderStage.FRAGMENT, BufferBindingType.UNIFORM);
         { gpu = gpu, table = ShadowCacheTable.fresh(), retired = Ref.fresh(Static, Nil),
           layout = gpu.createBindGroupLayout(layoutDesc), module = gpu.createShaderModule("fge scene3d shadow cache", copyWgsl()),
           pipeline = Ref.fresh(Static, None), far = Ref.fresh(Static, None), cpuOrigin = ByteBuffer.allocateDirect(16).order(ByteOrder.LITTLE_ENDIAN),
           touched = Ref.fresh(Static, Map.empty()) }
+    }
 
     /// 写す三角形と、帯を 1 で塗る三角形（vs_far・frag 無し）の WGSL。写す側は描き先の画素の位置にずれ（origin.at.xy・0 以上一辺未満）を足して一辺を超えたら引いた所の控えの深度に
     /// origin.at.z を足して frag_depth に書く。消したままの所（1）は 1 のまま・足して 1 を超えた所は 1（地図の奥の面より奥は何も無い）・0 より手前は 0。
@@ -100,57 +101,74 @@ mod Render3d.WebGpuShadowCache {
     pub def cameraAt(e: Entry, i: Int32): Option[(Buffer, BindGroup)] = Vector.nth(i, e#cameras)
 
     /// ずらす控えの中身を描いた平行移動（まだ描いていなければ None）。
-    pub def placedOf(e: Entry): Option[(Float32, Float32, Float32)] \ IO = Ref.get(e#placed)
+    pub def placedOf(e: Entry): Option[(Float32, Float32, Float32)] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.get(e#placed)
+    }
 
     /// ずらす控えの中身を描いた平行移動を控える。
-    pub def place(e: Entry, t: (Float32, Float32, Float32)): Unit \ IO = Ref.put(Some(t), e#placed)
+    pub def place(e: Entry, t: (Float32, Float32, Float32)): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.put(Some(t), e#placed)
+    }
 
     /// ずらす控えを全部描き直した時の動かない板の集まりの鍵（boards の欄）。
-    pub def boardsOf(e: Entry): String \ IO = Ref.get(e#boards)
+    pub def boardsOf(e: Entry): String \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.get(e#boards)
+    }
 
     /// ずらす控えを全部描き直した時の動かない板の集まりの鍵を控える。
-    pub def setBoards(e: Entry, key: String): Unit \ IO = Ref.put(key, e#boards)
+    pub def setBoards(e: Entry, key: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.put(key, e#boards)
+    }
 
     /// 地図の画素から控えの画素へのずれ（offset の欄）。
-    pub def offsetOf(e: Entry): (Int32, Int32) \ IO = Ref.get(e#offset)
+    pub def offsetOf(e: Entry): (Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.get(e#offset)
+    }
 
     /// ずれを替える。
-    pub def setOffset(e: Entry, o: (Int32, Int32)): Unit \ IO = Ref.put(o, e#offset)
+    pub def setOffset(e: Entry, o: (Int32, Int32)): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.put(o, e#offset)
+    }
 
     /// 作らずに全部を描き直したずらす控えを、描き直しの数えに入れる（Render3d.ShadowCacheTable.noteRedrawn）。
     pub def noteRedrawn(c: Cache): Unit \ IO = ShadowCacheTable.noteRedrawn(c#table)
 
     /// 鍵 key のずらす控えを今の encoder で平行移動 t に使ってよいか（まだ使っていないか、同じ t で使った）。よければ使ったと控える。
     // WhyNot: 1 つの encoder で同じ控えを別の平行移動に 2 回使わない — ずれと光の目の値（writeBuffer）は encoder の全部の pass より先に効き、前の pass が後の値で写す・描く。
-    pub def claim(c: Cache, key: String, t: (Float32, Float32, Float32)): Bool \ IO =
+    pub def claim(c: Cache, key: String, t: (Float32, Float32, Float32)): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let held = Ref.get(c#touched);
         match Map.get(key, held) {
             case Some(used) => used == t
             case None       => { Ref.put(Map.insert(key, t, held), c#touched); true }
         }
+    }
 
     /// encoder を submit した後に呼ぶ（どの控えもまたずらせる）。
-    pub def afterSubmit(c: Cache): Unit \ IO = Ref.put(Map.empty(), c#touched)
+    pub def afterSubmit(c: Cache): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.put(Map.empty(), c#touched)
+    }
 
-    def createEntry(c: Cache, size: Int32, depthFormat: TextureFormat, cameras: Vector[(Buffer, BindGroup)]): Entry \ IO =
+    def createEntry(c: Cache, size: Int32, depthFormat: TextureFormat, cameras: Vector[(Buffer, BindGroup)]): Entry \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let depth = c#gpu.createTexture("fge scene3d shadow cache", size, size, depthFormat, Int32.bitwiseOr(TextureUsage.RENDER_ATTACHMENT, TextureUsage.TEXTURE_BINDING), 1, 1);
         let origin = c#gpu.createBuffer("fge scene3d shadow cache origin", 16i64, Int32.bitwiseOr(BufferUsage.UNIFORM, BufferUsage.COPY_DST));
         let desc = new BindGroupDesc("fge scene3d shadow cache", c#layout);
         discard desc.textureView(0, depth.defaultView()).buffer(1, origin, 0i64, 16i64);
         { depth = depth, size = size, origin = origin, group = c#gpu.createBindGroup(desc), cameras = cameras,
           placed = Ref.fresh(Static, None), offset = Ref.fresh(Static, (0, 0)), boards = Ref.fresh(Static, "") }
+    }
 
     /// 開いている影の地図の pass rp（viewport は控えと同じ一辺）へ控え e を、ずれを足して読み、奥行きに z を足して写す。pass の group 0 と pipeline は付け直す事。
-    pub def copyInto(c: Cache, e: Entry, rp: RenderPass, z: Float32, depthFormat: TextureFormat): Unit \ IO =
+    pub def copyInto(c: Cache, e: Entry, rp: RenderPass, z: Float32, depthFormat: TextureFormat): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (x, y) = Ref.get(e#offset);
         discard c#cpuOrigin.putFloat(0, Int32.toFloat32(x)).putFloat(4, Int32.toFloat32(y)).putFloat(8, z).putFloat(12, 0.0f32);
         c#gpu.writeBuffer(e#origin, 0i64, c#cpuOrigin, 0, 16);
         rp.setPipeline(pipelineOf(c, depthFormat));
         rp.setBindGroup(0, e#group);
         rp.draw(3, 1, 0, 0)
+    }
 
     /// 開いている控えの pass rp の今の scissor の中を深度 1 で塗る（ずらして出てきた帯を消す。pipeline は付け直す事）。
-    pub def fillFar(c: Cache, rp: RenderPass, depthFormat: TextureFormat): Unit \ IO =
+    pub def fillFar(c: Cache, rp: RenderPass, depthFormat: TextureFormat): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let pipeline = match Ref.get(c#far) {
             case Some(p) => p
             case None    =>
@@ -165,8 +183,9 @@ mod Render3d.WebGpuShadowCache {
         };
         rp.setPipeline(pipeline);
         rp.draw(3, 1, 0, 0)
+    }
 
-    def pipelineOf(c: Cache, depthFormat: TextureFormat): RenderPipeline \ IO =
+    def pipelineOf(c: Cache, depthFormat: TextureFormat): RenderPipeline \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match Ref.get(c#pipeline) {
             case Some(p) => p
             case None =>
@@ -178,12 +197,14 @@ mod Render3d.WebGpuShadowCache {
                 Ref.put(Some(made), c#pipeline);
                 made
         }
+    }
 
     /// 画面のコマを submit した後に 1 回: 前のコマで手放すと決めた控えを手放し、残す数（Render3d.ShadowCacheTable.endFrame）を超える控えを、古く使った物から手放す物に回す。
     // WhyNot: 超えた控えをその場で手放さない — 同じコマの後の場面の pass がまだ submit されずに読んでいる事がある（Render3d.WebGpuStatic と同じ）。
-    pub def endFrame(c: Cache): Unit \ IO =
+    pub def endFrame(c: Cache): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.get(c#retired) |> List.forEach(destroyEntry);
         Ref.put(ShadowCacheTable.endFrame(c#table), c#retired)
+    }
 
     def destroyEntry(e: Entry): Unit \ IO =
         e#group.release();
@@ -192,7 +213,7 @@ mod Render3d.WebGpuShadowCache {
         e#cameras |> Vector.forEach(match (buffer, group) -> { group.release(); buffer.destroy() })
 
     /// 全部を手放す（描き手を手放す時。encoder は submit 済み）。
-    pub def release(c: Cache): Unit \ IO =
+    pub def release(c: Cache): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.get(c#retired) |> List.forEach(destroyEntry);
         Ref.put(Nil, c#retired);
         ShadowCacheTable.takeAll(c#table) |> List.forEach(destroyEntry);
@@ -200,4 +221,5 @@ mod Render3d.WebGpuShadowCache {
         Ref.get(c#far) |> Option.forEach(p -> p.release());
         c#module.release();
         c#layout.release()
+    }
 }

@@ -57,9 +57,11 @@ pub mod GpuOffscreen {
     }
 
     /// 今のフォントのアトラス（名前 → アトラス。GL は字が育つと中身が変わるので、コマごとに引き直す）。
-    pub def fontTable(session: Session): Map[String, FontAtlas] \ IO = match session {
+    pub def fontTable(session: Session): Map[String, FontAtlas] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        match session {
         case SessionData.Gl(s)     => GlOffscreen.fontTable(s)
         case SessionData.WebGpu(w) => Ref.get(w#fonts#atlases)
+    }
     }
 
     /// WebGPU の誤りの数と最後の誤りの文（GL は (0, "")）。誤りの出た命令は描かれないので、0 でなければ絵は欠けている。
@@ -83,7 +85,7 @@ pub mod GpuOffscreen {
             case Ok(gpu)  => prepareWebGpu(gpu, cfg)
         }
 
-    def prepareWebGpu(gpu: WebGpu, cfg: { config = GameEngine.EngineConfig, scale = Int32 }): Result[String, WebGpuData] \ IO =
+    def prepareWebGpu(gpu: WebGpu, cfg: { config = GameEngine.EngineConfig, scale = Int32 }): Result[String, WebGpuData] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (not gpu.hasCoreFeaturesAndLimits()) {
             gpu.destroy();
             Err("device に core-features-and-limits が無い")
@@ -107,6 +109,7 @@ pub mod GpuOffscreen {
                 gpu.destroy();
                 Err("WebGPU の用意に失敗: ${e.toString()}")
         }
+    }
 
     /// 画面のコマの画素の大きさ。
     pub def sizeOf(session: Session): (Int32, Int32) = match session {
@@ -128,7 +131,7 @@ pub mod GpuOffscreen {
         case SessionData.WebGpu(w) => List.foldLeft((count, entry) -> count + refreshOne(w, entry), 0, manifest)
     }
 
-    def refreshOne(w: WebGpuData, entry: RenderAsset.TextureEntry): Int32 \ IO =
+    def refreshOne(w: WebGpuData, entry: RenderAsset.TextureEntry): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let now = GlOffscreen.stampOf(entry#path);
         let (_, size, _) = now;
         if (Map.get(entry#name, Ref.get(w#stamps)) == Some(now)) 0
@@ -142,6 +145,7 @@ pub mod GpuOffscreen {
                 1
             }
         }
+    }
 
     def textureInfoOf(w: WebGpuData, name: String): Option[RenderAsset.TextureInfo] \ IO =
         WebGpuPaint.handleGpuResources(w#paint, w#fonts, () -> Platform.GpuResources.getTextureInfo(name))

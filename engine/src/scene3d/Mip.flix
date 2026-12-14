@@ -36,7 +36,7 @@ pub mod Mip {
 
     def isLastLevel(w: Int32, h: Int32): Bool = w <= 0 or h <= 0 or (w == 1 and h == 1)
 
-    def halveAll(rc: Region[r], tables: Tables[r], w: Int32, h: Int32, src: Array[Int32, r]): List[TexData] \ r =
+    def halveAll(rc: Region[r], tables: Tables[r], w: Int32, h: Int32, src: Array[Int32, r]): List[TexData] \ Read[r] + Write[r] =
         let (nw, nh) = halfSize(w, h);
         let out = halveArray(rc, tables, w, h, src);
         let level = { width = nw, height = nh, pixels = Array.toVector(out) };
@@ -55,7 +55,7 @@ pub mod Mip {
     def fitsIn(maxSide: Int32, w: Int32, h: Int32): Bool =
         Int32.max(w, h) <= Int32.max(1, maxSide) or (w <= 1 and h <= 1)
 
-    def shrinkArray(rc: Region[r], tables: Tables[r], maxSide: Int32, w: Int32, h: Int32, src: Array[Int32, r]): (Int32, Int32, Array[Int32, r]) \ r =
+    def shrinkArray(rc: Region[r], tables: Tables[r], maxSide: Int32, w: Int32, h: Int32, src: Array[Int32, r]): (Int32, Int32, Array[Int32, r]) \ Read[r] + Write[r] =
         if (fitsIn(maxSide, w, h)) (w, h, src)
         else {
             let (nw, nh) = halfSize(w, h);
@@ -67,7 +67,7 @@ pub mod Mip {
     /// starts = 線形の量の 0〜1 を bucketCount() 等分した区間 b の左の端 b / bucketCount() 以下のしきい値の数（数え始める位置）。
     type alias Tables[r: Region] = { srgb = Bool, toLinear = Array[Float64, r], edges = Array[Float64, r], starts = Array[Int32, r] }
 
-    def tablesOf(rc: Region[r], average: Average): Tables[r] \ r = match average {
+    def tablesOf(rc: Region[r], average: Average): Tables[r] \ Read[r] + Write[r] = match average {
         case Average.Raw       => { srgb = false, toLinear = Array.empty(rc, 0), edges = Array.empty(rc, 0), starts = Array.empty(rc, 0) }
         case Average.SrgbCurve =>
             let edges = Vector.range(1, 256) |> Vector.map(k -> Texture3d.srgbToLinear((Int32.toFloat64(k) - 0.5) / 255.0)) |> Vector.toArray(rc);
@@ -84,13 +84,13 @@ pub mod Mip {
     def halfSize(w: Int32, h: Int32): (Int32, Int32) = (Int32.max(1, w / 2), Int32.max(1, h / 2))
 
     /// w × h の src の 1 段上（halfSize の大きさ）。
-    def halveArray(rc: Region[r], tables: Tables[r], w: Int32, h: Int32, src: Array[Int32, r]): Array[Int32, r] \ r =
+    def halveArray(rc: Region[r], tables: Tables[r], w: Int32, h: Int32, src: Array[Int32, r]): Array[Int32, r] \ Read[r] + Write[r] =
         let (nw, nh) = halfSize(w, h);
         let out = Array.empty(rc, nw * nh);
         halveRows(tables, { w = w, h = h, nw = nw, nh = nh }, src, out, 0);
         out
 
-    def halveRows(tables: Tables[r], size: { w = Int32, h = Int32, nw = Int32, nh = Int32 }, src: Array[Int32, r], out: Array[Int32, r], j: Int32): Unit \ r =
+    def halveRows(tables: Tables[r], size: { w = Int32, h = Int32, nw = Int32, nh = Int32 }, src: Array[Int32, r], out: Array[Int32, r], j: Int32): Unit \ Read[r] + Write[r] =
         if (j >= size#nh) ()
         else {
             let row0 = Int32.min(2 * j, size#h - 1) * size#w;
@@ -103,11 +103,11 @@ pub mod Mip {
     // WhyNot: 画素ごとにレコードのフィールドを引かず、平均の仕方を関数で渡さない — フィールドは名前で探し、関数の値は呼ぶたびに
     //   作り直すので、内側のループでは毎回の手間になる。行ごとに 1 回だけ取り出して素の引数で回す。
     def halveCols(srgb: Bool, t: { toLinear = Array[Float64, r], edges = Array[Float64, r], starts = Array[Int32, r] },
-                  cols: { w = Int32, row0 = Int32, row1 = Int32, nw = Int32, outRow = Int32 }, src: Array[Int32, r], out: Array[Int32, r], i: Int32): Unit \ r =
+                  cols: { w = Int32, row0 = Int32, row1 = Int32, nw = Int32, outRow = Int32 }, src: Array[Int32, r], out: Array[Int32, r], i: Int32): Unit \ Read[r] + Write[r] =
         halveColsFrom(srgb, t#toLinear, t#edges, t#starts, cols#w, cols#row0, cols#row1, cols#nw, cols#outRow, src, out, i)
 
     def halveColsFrom(srgb: Bool, toLinear: Array[Float64, r], edges: Array[Float64, r], starts: Array[Int32, r], w: Int32, row0: Int32, row1: Int32,
-                      nw: Int32, outRow: Int32, src: Array[Int32, r], out: Array[Int32, r], i: Int32): Unit \ r =
+                      nw: Int32, outRow: Int32, src: Array[Int32, r], out: Array[Int32, r], i: Int32): Unit \ Read[r] + Write[r] =
         if (i >= nw) ()
         else {
             let x0 = Int32.min(2 * i, w - 1);
@@ -127,12 +127,12 @@ pub mod Mip {
                         Int32.bitwiseOr(rawMeanOf(8, a, b, c, d), rawMeanOf(0, a, b, c, d)))
 
     /// 4 つの ARGB の平均（α は 8bit の値のまま・rgb は線形の量の平均を 8bit の sRGB の値へ）。
-    def srgbPixel(toLinear: Array[Float64, r], edges: Array[Float64, r], starts: Array[Int32, r], a: Int32, b: Int32, c: Int32, d: Int32): Int32 \ r =
+    def srgbPixel(toLinear: Array[Float64, r], edges: Array[Float64, r], starts: Array[Int32, r], a: Int32, b: Int32, c: Int32, d: Int32): Int32 \ Read[r] + Write[r] =
         Int32.bitwiseOr(Int32.bitwiseOr(rawMeanOf(24, a, b, c, d), srgbMeanOf(toLinear, edges, starts, 16, a, b, c, d)),
                         Int32.bitwiseOr(srgbMeanOf(toLinear, edges, starts, 8, a, b, c, d), srgbMeanOf(toLinear, edges, starts, 0, a, b, c, d)))
 
     /// 4 つの ARGB の、shift ビット目から 8 ビットの色の成分の、線形の量の平均を 8bit の sRGB の値へ戻して同じ位置に置いた値。
-    def srgbMeanOf(toLinear: Array[Float64, r], edges: Array[Float64, r], starts: Array[Int32, r], shift: Int32, a: Int32, b: Int32, c: Int32, d: Int32): Int32 \ r =
+    def srgbMeanOf(toLinear: Array[Float64, r], edges: Array[Float64, r], starts: Array[Int32, r], shift: Int32, a: Int32, b: Int32, c: Int32, d: Int32): Int32 \ Read[r] + Write[r] =
         let m = (Array.get(channelOf(shift, a), toLinear) + Array.get(channelOf(shift, b), toLinear)
                  + Array.get(channelOf(shift, c), toLinear) + Array.get(channelOf(shift, d), toLinear)) / 4.0;
         let bucket = Int32.min(bucketCount(), Int32.max(0, Float64.truncateToInt32(m * Int32.toFloat64(bucketCount()))));
@@ -141,7 +141,7 @@ pub mod Mip {
     /// 並び edges（小さい順）の k 番から先で x 以下の物を数え足した数（k 番より前は x 以下と分かっている時に呼ぶ）。
     // WhyNot: 255 本のしきい値を毎回二分探索しない — 平均は画素ごとにばらつき、分かれ道の読みが外れ続けて 1024² の絵 1 枚に 30 ms かかる。
     //   区間の左の端までの数から数え始めれば、ほとんどの画素は 1〜2 本比べて済む（同じ比べで決めるので、答えは二分探索と同じ）。
-    def countFrom(x: Float64, edges: Array[Float64, r], k: Int32): Int32 \ r =
+    def countFrom(x: Float64, edges: Array[Float64, r], k: Int32): Int32 \ Read[r] + Write[r] =
         if (k < Array.length(edges) and Array.get(k, edges) <= x) countFrom(x, edges, k + 1) else k
 
     // WhyNot: Int32.logicalRightShift で取り出さない — 呼ぶたびに引数のレコードを作る。下の 8 ビットだけを残すので、符号を引きずる rightShift で同じ値になる。
@@ -160,14 +160,14 @@ pub mod Mip {
         else (width, height, halves) :: halveHalfAll(rc, width, height, Vector.toArray(rc, halves))
     }
 
-    def halveHalfAll(rc: Region[r], w: Int32, h: Int32, src: Array[Int16, r]): List[(Int32, Int32, Vector[Int16])] \ r =
+    def halveHalfAll(rc: Region[r], w: Int32, h: Int32, src: Array[Int16, r]): List[(Int32, Int32, Vector[Int16])] \ Read[r] + Write[r] =
         let (nw, nh) = halfSize(w, h);
         let out = Array.empty(rc, nw * nh * 4);
         halveHalfRows(w, h, nw, nh, src, out, 0);
         let level = (nw, nh, Array.toVector(out));
         if (isLastLevel(nw, nh)) level :: Nil else level :: halveHalfAll(rc, nw, nh, out)
 
-    def halveHalfRows(w: Int32, h: Int32, nw: Int32, nh: Int32, src: Array[Int16, r], out: Array[Int16, r], j: Int32): Unit \ r =
+    def halveHalfRows(w: Int32, h: Int32, nw: Int32, nh: Int32, src: Array[Int16, r], out: Array[Int16, r], j: Int32): Unit \ Read[r] + Write[r] =
         if (j >= nh) ()
         else {
             let row0 = Int32.min(2 * j, h - 1) * w;
@@ -176,7 +176,7 @@ pub mod Mip {
             halveHalfRows(w, h, nw, nh, src, out, j + 1)
         }
 
-    def halveHalfCols(w: Int32, row0: Int32, row1: Int32, nw: Int32, outRow: Int32, src: Array[Int16, r], out: Array[Int16, r], i: Int32): Unit \ r =
+    def halveHalfCols(w: Int32, row0: Int32, row1: Int32, nw: Int32, outRow: Int32, src: Array[Int16, r], out: Array[Int16, r], i: Int32): Unit \ Read[r] + Write[r] =
         if (i >= nw) ()
         else {
             let x0 = Int32.min(2 * i, w - 1);
@@ -189,7 +189,7 @@ pub mod Mip {
         }
 
     /// 4 つのテクセル（a〜d は頭の位置）の成分 c の線形の量の平均を half に丸めて out の at + c へ。
-    def halfMean(src: Array[Int16, r], out: Array[Int16, r], at: Int32, a: Int32, b: Int32, e: Int32, d: Int32, c: Int32): Unit \ r =
+    def halfMean(src: Array[Int16, r], out: Array[Int16, r], at: Int32, a: Int32, b: Int32, e: Int32, d: Int32, c: Int32): Unit \ Read[r] + Write[r] =
         let value = (i: Int32) -> Float32.toFloat64(JFloat.float16ToFloat(Array.get(i + c, src)));
         Array.put(JFloat.floatToFloat16(RenderUtil.f32((value(a) + value(b) + value(e) + value(d)) / 4.0)), at + c, out)
 

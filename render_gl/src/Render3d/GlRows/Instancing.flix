@@ -36,7 +36,7 @@ pub mod Render3d.GlRows.Instancing {
     }
 
     /// plans の描く物 total 体（0 より多い）に番号を振り、1 体ごとの値をテクスチャへ上げる。
-    def uploadInto(gl: GlContext, held: UploadInputs, total: Int32, plans: List[ScenePlan[SpanBatch]], members: MutList[MeshDraw, Static]): (List[ScenePlan[MeshBatch]], Option[Int32], Option[FloatBuffer]) \ IO =
+    def uploadInto(gl: GlContext, held: UploadInputs, total: Int32, plans: List[ScenePlan[SpanBatch]], members: MutList[MeshDraw, Static]): (List[ScenePlan[MeshBatch]], Option[Int32], Option[FloatBuffer]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { textures = textures, multiCarry = multiCarry, planner = planner, gen = gen | _ } = held;
         let limit = rowLimit(gl, textures);
         let capacity = limit * instancesPerRow();
@@ -72,6 +72,7 @@ pub mod Render3d.GlRows.Instancing {
         };
         gl.activeTexture(GlConst.TEXTURE0);
         (numbered, Some(texture#texId), Some(out))
+    }
 
     /// 先頭と末尾の端数の行だけ分け、中間の完全な行は一緒に送る。
     def sendRange(gl: GlContext, out: FloatBuffer, first: Int32, end: Int32): Unit \ IO =

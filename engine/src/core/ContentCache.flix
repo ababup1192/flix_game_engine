@@ -60,12 +60,13 @@ pub mod ContentCache {
     pub type alias Cache[a] = CacheData[a]
 
     /// 空の置き場を作る。
-    pub def fresh(): Cache[a] \ IO =
+    pub def fresh(): Cache[a] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         CacheData.CacheData({
             entries = Ref.fresh(Static, Nil),
             tableLock = ReentrantLock.newLock(false),
             buildLocks = Ref.fresh(Static, Map.empty())
         })
+    }
 
     /// params ごとに、前回 build がファイルから受け取った物と今のディスクが同じなら前の値を返し、違えば build で作り直す。
     /// build の中の Fs.FileRead は記録するハンドラで受け、外の Fs.FileRead へ投げ直しながら記録する。
@@ -95,15 +96,15 @@ pub mod ContentCache {
         let CacheData.CacheData(c) = cache;
         let buildLock = holding(c#tableLock, () -> buildLockOf(params, c#buildLocks));
         holding(buildLock, () -> {
-            let found = holding(c#tableLock, () -> findEntry(params, Ref.get(c#entries)));
+            let found = holding(c#tableLock, () -> unsafe { Read[Global], Write[Global] } as IO { findEntry(params, Ref.get(c#entries)) });
             match reusable(replay, extra, found) {
                 case Some(v) =>
-                    holding(c#tableLock, () -> Ref.put(touch(params, Ref.get(c#entries)), c#entries));
+                    holding(c#tableLock, () -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(touch(params, Ref.get(c#entries)), c#entries) });
                     v
                 case None =>
                     let (v, steps) = recorded();
                     let entry = { params = params, extra = extra, steps = steps, value = v };
-                    holding(c#tableLock, () -> Ref.put(remember(capacity(), entry, Ref.get(c#entries)), c#entries));
+                    holding(c#tableLock, () -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(remember(capacity(), entry, Ref.get(c#entries)), c#entries) });
                     v
             }
         })
@@ -121,7 +122,7 @@ pub mod ContentCache {
 
     // WhyNot: 追い出した params のロックを表から消さない — 消した直後に別のスレッドがまだそのロックで待っていると、
     // 次の呼び出しが新しいロックを作り、同じ params を 2 本が同時に作る。ロックは params の種類の数しか増えない。
-    def buildLockOf(params: String, locks: Ref[Map[String, ReentrantLock], Static]): ReentrantLock \ IO =
+    def buildLockOf(params: String, locks: Ref[Map[String, ReentrantLock], Static]): ReentrantLock \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match Map.get(params, Ref.get(locks)) {
             case Some(lock) => lock
             case None =>
@@ -129,6 +130,7 @@ pub mod ContentCache {
                 Ref.put(Map.insert(params, lock, Ref.get(locks)), locks);
                 lock
         }
+    }
 
     // ── 比べ方と捨てる順（純粋） ──
 

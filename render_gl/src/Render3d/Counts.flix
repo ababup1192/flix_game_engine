@@ -20,16 +20,21 @@ mod Render3d.Counts {
     pub def systemClock(): Clock = () -> System.nanoTime()
 
     /// 0 の数と空の控えの入れ物（時計は systemClock）。
-    pub def freshHolders(): Holders \ IO =
+    pub def freshHolders(): Holders \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { countsHolder = Array.repeat(Static, counterSlots(), 0), phaseNsHolder = Array.repeat(Static, phaseSlots(), 0i64),
           materialBuildsRef = Ref.fresh(Static, Nil), clock = systemClock(), enabledRef = Ref.fresh(Static, false), kindsCache = IdentityCache.fresh() }
+    }
 
     /// 診断を集めている間だけ数える物（置いた物の内訳の looseBatchable）の旗を入れる。
     // WhyNot: 旗を場面ごとの引数で渡さない — 先に上げる道（preload）は描き先を受けず、渡す形だと漏れる。
-    pub def setEnabled(state: Holders, on: Bool): Unit \ IO = Ref.put(on, state#enabledRef)
+    pub def setEnabled(state: Holders, on: Bool): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.put(on, state#enabledRef)
+    }
 
     /// 診断を集めているか。
-    pub def isEnabled(state: Holders): Bool \ IO = Ref.get(state#enabledRef)
+    pub def isEnabled(state: Holders): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.get(state#enabledRef)
+    }
 
     /// 数える物。並びは countsHolder の添え字（slotOf）。
     pub enum Counter {
@@ -116,26 +121,29 @@ mod Render3d.Counts {
     pub def phaseSlots(): Int32 = 6
 
     /// c を n 足す。
-    pub def count(state: Holders, c: Counter, n: Int32): Unit \ IO =
+    pub def count(state: Holders, c: Counter, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let h = state#countsHolder;
         let i = slotOf(c);
         Array.put(Array.get(i, h) + n, i, h)
+    }
 
     /// f を走らせ、かかった時間（時計 clock で測る）から中で測った別の区間の時間を引いた残りを p に足す。
     pub def timed(state: Holders, p: Phase, f: Unit -> a \ ef): a \ ef + IO =
         let h = state#phaseNsHolder;
-        let nestedBefore = Array.foldLeft((acc, ns) -> acc + ns, 0i64, h);
+        let nestedBefore = unsafe { Read[Global], Write[Global] } as IO { Array.foldLeft((acc, ns) -> acc + ns, 0i64, h) };
         let start = (state#clock)();
         let result = f();
         let elapsed = (state#clock)() - start;
-        let nested = Array.foldLeft((acc, ns) -> acc + ns, 0i64, h) - nestedBefore;
-        let i = phaseSlotOf(p);
-        Array.put(Array.get(i, h) + elapsed - nested, i, h);
+        unsafe { Read[Global], Write[Global] } as IO {
+            let nested = Array.foldLeft((acc, ns) -> acc + ns, 0i64, h) - nestedBefore;
+            let i = phaseSlotOf(p);
+            Array.put(Array.get(i, h) + elapsed - nested, i, h)
+        };
         result
 
     /// 前に呼んでからの数と区間の時間を返し、0 に戻す。区間は一度も測らなかった物を除く。
     /// remadeMaterials・remadeGroups は 0（数えるのは計画の側・Render3d.ScenePlan.withRemadeCounts で入れる）。
-    pub def takeCounts(state: Holders): FrameDiagnostics.Scene3dCounts \ IO =
+    pub def takeCounts(state: Holders): FrameDiagnostics.Scene3dCounts \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let h = state#countsHolder;
         let at = (c: Counter) -> Array.get(slotOf(c), h);
         let breakAt = (b: BatchBreak) -> Array.get(breakSlotOf(b), h);
@@ -163,6 +171,7 @@ mod Render3d.Counts {
         List.range(0, Array.length(h)) |> List.forEach(i -> Array.put(0, i, h));
         List.range(0, Array.length(ns)) |> List.forEach(i -> Array.put(0i64, i, ns));
         counts
+    }
 
     /// 点光源の影の面 1 つの pass を積んだか（skipped が偽）、前のコマと中身が同じなので積まなかったか（真）を 1 つ数える。
     pub def noteShadowPass(state: Holders, skipped: Bool): Unit \ IO =
@@ -177,7 +186,9 @@ mod Render3d.Counts {
     pub def noteShadowShift(state: Holders): Unit \ IO = count(state, Counter.ShadowMapsShifted, 1)
 
     /// takeCounts で 0 に戻るまでに、太陽の地図の控えをずらして使った数。
-    pub def shadowMapsShiftedOf(state: Holders): Int32 \ IO = Array.get(slotOf(Counter.ShadowMapsShifted), state#countsHolder)
+    pub def shadowMapsShiftedOf(state: Holders): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.get(slotOf(Counter.ShadowMapsShifted), state#countsHolder)
+    }
 
     /// 場面の置いた物 placed 個と、そのうち視錐台の外で間引かずに描いた drawn 個を数える。
     pub def countInstances(state: Holders, placed: Int32, drawn: Int32): Unit \ IO =
@@ -203,19 +214,22 @@ mod Render3d.Counts {
 
     /// 組んだ材質のプログラムを 1 つ控える（name = プログラムの名前）。
     pub def noteMaterialBuild(state: Holders, name: String,
-                              reason: FrameDiagnostics.BuildReason): Unit \ IO =
+                              reason: FrameDiagnostics.BuildReason): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.put({ name = name, reason = reason } :: Ref.get(state#materialBuildsRef), state#materialBuildsRef)
+    }
 
     /// 今までに数えた draw call の数と、そのうち形の違い（BatchBreak.Mesh）で分かれた数（takeCounts で 0 に戻るまでの合計。場面の前後の差で場面 1 つの数にする）。
-    pub def drawCallsSoFar(state: Holders): (Int32, Int32) \ IO =
+    pub def drawCallsSoFar(state: Holders): (Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         (Array.get(slotOf(Counter.DrawCalls), state#countsHolder), Array.get(breakSlotOf(BatchBreak.Mesh), state#countsHolder))
+    }
 
     /// 3D の draw call を 1 つ数え、それが 1 つの draw call に分かれた理由 why も 1 つ数える。
     pub def countDrawCall(state: Holders, why: BatchBreak): Unit \ IO = countDrawCallAt(state, breakSlotOf(why))
 
     /// countDrawCall の、理由を breakSlotOf の番号で受ける形。
-    pub def countDrawCallAt(state: Holders, slot: Int32): Unit \ IO =
+    pub def countDrawCallAt(state: Holders, slot: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         count(state, Counter.DrawCalls, 1);
         let h = state#countsHolder;
         Array.put(Array.get(slot, h) + 1, slot, h)
+    }
 }
