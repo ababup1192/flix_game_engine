@@ -97,8 +97,8 @@ pub mod LwjglNet {
         };
         loop(0)
 
-    def readFully(inStream: BufferedInputStream, buf: Array[Int8, r], n: Int32): Bool \ IO + r =
-        def loop(off: Int32): Bool \ IO + r = {
+    def readFully(inStream: BufferedInputStream, buf: Array[Int8, r], n: Int32): Bool \ IO + Read[r] + Write[r] =
+        def loop(off: Int32): Bool \ IO + Read[r] + Write[r] = {
             if (off >= n) true
             else {
                 let r = inStream.read(buf, off, n - off);
@@ -166,7 +166,7 @@ pub mod LwjglNet {
                 let m3 = Int32.bitwiseAnd(Int8.toInt32(Array.get(3, maskArr)), 255);
                 if (len > 0) {
                     let buf = Array.repeat(rc, len, 0i8);
-                    def fill(i: Int32): Unit \ rc = {
+                    def fill(i: Int32): Unit \ Read[rc] + Write[rc] = {
                         if (i >= len) ()
                         else {
                             let raw = Int32.bitwiseAnd(Int8.toInt32(Vector.get(i, data)), 255);
@@ -237,7 +237,7 @@ pub mod LwjglNet {
                         if (not readFully(inStream, payload, payloadLen)) None
                         else {
                             if (masked) {
-                                def unmask(i: Int32): Unit \ rc = {
+                                def unmask(i: Int32): Unit \ Read[rc] + Write[rc] = {
                                     if (i >= payloadLen) ()
                                     else {
                                         let v = Int32.bitwiseAnd(Int8.toInt32(Array.get(i, payload)), 255);
@@ -296,7 +296,7 @@ pub mod LwjglNet {
             discard c#inbox.offer(obj)
         } else ()
 
-    def openAndReadLoop(c: Conn, url: String): Unit \ IO =
+    def openAndReadLoop(c: Conn, url: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match parseWsUrl(url) {
             case None => c#state.set(2)
             case Some(u) =>
@@ -380,7 +380,7 @@ pub mod LwjglNet {
                                                 fragBuf.write(arr, 0, Array.length(arr))
                                             };
                                             if (fin) {
-                                                let full = Array.toVector(fragBuf.toByteArray());
+                                                let full = unsafe { Read[Global], Write[Global] } as IO { Array.toVector(fragBuf.toByteArray()) };
                                                 fragBuf.reset();
                                                 pushInbox(c, full);
                                                 readLoop(false)
@@ -400,6 +400,7 @@ pub mod LwjglNet {
                     case _: Throwable => closeConn(c)
                 }
         }
+    }
 
     def lookupConn(conns: ConcurrentHashMap[String, Object], id: Int32): Option[Conn] \ IO =
         let raw = conns.get("${id}");
@@ -472,7 +473,7 @@ pub mod LwjglNet {
         def cleanup(i: Int32): Unit \ IO = {
             if (i >= n) ()
             else {
-                let raw = Array.get(i, vals);
+                let raw = unsafe { Read[Global], Write[Global] } as IO { Array.get(i, vals) };
                 if (not Objects.isNull(raw)) closeConn(unchecked_cast(raw as Conn)) else ();
                 cleanup(i + 1)
             }

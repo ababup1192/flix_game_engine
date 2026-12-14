@@ -22,21 +22,23 @@ mod TestAppBackgroundLoad {
     }
 
     /// 道ごとの状態（表に無い道は Loaded）と missing を Ref から引く偽の downloads。
-    def fakeOf(states: List[(String, LoadProgress.LoadState)], missing: Set[String]): Fake \ IO =
+    def fakeOf(states: List[(String, LoadProgress.LoadState)], missing: Set[String]): Fake \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let table = Ref.fresh(Static, List.toMap(states));
         let missingNow = Ref.fresh(Static, missing);
         let budgets = Ref.fresh(Static, Nil);
         let released = Ref.fresh(Static, Nil);
-        { downloads = { stateOf = path -> Map.getWithDefault(path, LoadProgress.LoadState.Loaded, Ref.get(table)),
-                        missing = () -> Ref.get(missingNow),
+        { downloads = { stateOf = path -> unsafe { Read[Global], Write[Global] } as IO { Map.getWithDefault(path, LoadProgress.LoadState.Loaded, Ref.get(table)) },
+                        missing = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.get(missingNow) },
                         request = _ -> checked_ecast(()),
-                        release = paths -> Ref.put(List.append(Ref.get(released), paths), released),
-                        setBudget = budget -> Ref.put(List.append(Ref.get(budgets), budget :: Nil), budgets),
+                        release = paths -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(List.append(Ref.get(released), paths), released) },
+                        setBudget = budget -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(List.append(Ref.get(budgets), budget :: Nil), budgets) },
                         spentMs = () -> checked_ecast(0.0) | LoadProgress.localDownloads() },
           states = table, missing = missingNow, budgets = budgets, released = released }
+    }
 
-    def setState(path: String, state: LoadProgress.LoadState, fake: Fake): Unit \ IO =
+    def setState(path: String, state: LoadProgress.LoadState, fake: Fake): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.put(Map.insert(path, state, Ref.get(fake#states)), fake#states)
+    }
 
     /// 鍵 a・b（道は <鍵>.glb）。decode は字を大文字にする。見込みは 10 ms。
     def group(): BackgroundLoad.Group[String, String] =
@@ -44,7 +46,7 @@ mod TestAppBackgroundLoad {
           read = key -> checked_ecast(key), decode = raw -> checked_ecast(Ok(String.toUpperCase(raw))), costMs = 10.0 }
 
     /// fake の downloads で起動の読み込みを流し、待ちの表を持つ World を作る。
-    def worldOf(fake: Fake): World \ {Fs.FileRead, IO} =
+    def worldOf(fake: Fake): World \ {Fs.FileRead, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let pending = run snd(BackgroundLoad.start(group())) with handler LoadProgress {
             def report(_phase, _done, _total, k) = k(())
             def runTasks(phase, tasks, k) = { LoadProgress.runTasksInOrder((_, _, _) -> (), phase, tasks); k(()) }
@@ -52,6 +54,7 @@ mod TestAppBackgroundLoad {
             def downloads(k) = k(fake#downloads)
         };
         { pending = pending, missing = Ref.get(fake#missing), covered = true, stored = Nil, writes = 0 }
+    }
 
     /// 部屋のグループを読む App（予算は World の covered で Covered(50) か Paused）。
     def roomsApp(fake: Fake): App.App[World, {}] =
@@ -75,11 +78,12 @@ mod TestAppBackgroundLoad {
 
     /// 後回しの無い機種（全部の道が Loaded）では、3 コマ回しても withPending を 1 度も呼ばない
     @Test
-    def testAllLoadedKeepsTheSameWorld(): Unit \ {Assert, Fs.FileRead, IO} =
+    def testAllLoadedKeepsTheSameWorld(): Unit \ {Assert, Fs.FileRead, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let fake = fakeOf(Nil, Set.empty());
         let app = roomsApp(fake);
         let w = worldOf(fake) |> App.stepBackgroundLoad(app) |> App.stepBackgroundLoad(app) |> App.stepBackgroundLoad(app);
         Assert.assertEq(expected = (0, Nil), (w#writes, w#stored))
+    }
 
     /// missing が空なら withMissingAssets も withMissing を呼ばない
     @Test
@@ -138,13 +142,14 @@ mod TestAppBackgroundLoad {
 
     /// 届いていない名前の書き替え（withMissingAssets）は記録を返さない
     @Test
-    def testMissingStepLeavesNoMark(): Unit \ {Assert, Fs.FileRead, IO} =
+    def testMissingStepLeavesNoMark(): Unit \ {Assert, Fs.FileRead, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let fake = fakeOf(Nil, Set#{"bg"});
         let app = missingApp(fake);
         let w0 = worldOf(fake);
         Ref.put(Set.empty(), fake#missing);
         let (written, marks) = App.Internal.BackgroundLoad.stepAll(App.rec(app), w0);
         Assert.assertEq(expected = (1, 0), (written#writes, List.length(marks)))
+    }
 
     /// 取れなかった鍵は store に Err を 1 回だけ渡す
     @Test
@@ -162,25 +167,27 @@ mod TestAppBackgroundLoad {
 
     /// bg・bgm が missing の World へ、bg が届いた（missing が bgm だけ）知らせを 2 コマ流すと、書くのは 1 回目だけ
     @Test
-    def testMissingIsWrittenOnlyWhenItChanges(): Unit \ {Assert, Fs.FileRead, IO} =
+    def testMissingIsWrittenOnlyWhenItChanges(): Unit \ {Assert, Fs.FileRead, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let fake = fakeOf(Nil, Set#{"bg", "bgm"});
         let app = missingApp(fake);
         let w0 = worldOf(fake);
         Ref.put(Set#{"bgm"}, fake#missing);
         let w = w0 |> App.stepBackgroundLoad(app) |> App.stepBackgroundLoad(app);
         Assert.assertEq(expected = (Set#{"bgm"}, 1), (w#missing, w#writes))
+    }
 
     /// withMissingAssets だけの App でも、毎コマ予算（既定の Idle(4)。ブラウザの登録の初めの予算と同じ）をブラウザへ届ける（missing が空でも）
     @Test
-    def testMissingOnlyAppStillSendsTheBudget(): Unit \ {Assert, Fs.FileRead, IO} =
+    def testMissingOnlyAppStillSendsTheBudget(): Unit \ {Assert, Fs.FileRead, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let fake = fakeOf(Nil, Set.empty());
         let app = missingApp(fake);
         discard worldOf(fake) |> App.stepBackgroundLoad(app) |> App.stepBackgroundLoad(app);
         Assert.assertEq(expected = LoadProgress.DecodeBudget.Idle(4.0) :: LoadProgress.DecodeBudget.Idle(4.0) :: Nil, Ref.get(fake#budgets))
+    }
 
     /// 解いて置いた鍵の道の生のバイトを捨てる（b を置いたコマで b.glb だけ）
     @Test
-    def testStoredKeyReleasesItsPaths(): Unit \ {Assert, Fs.FileRead, IO} =
+    def testStoredKeyReleasesItsPaths(): Unit \ {Assert, Fs.FileRead, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let fake = fakeOf(("b.glb", LoadProgress.LoadState.Queued) :: Nil, Set.empty());
         let app = roomsApp(fake);
         let w0 = worldOf(fake);
@@ -188,4 +195,5 @@ mod TestAppBackgroundLoad {
         setState("b.glb", LoadProgress.LoadState.Downloaded, fake);
         discard App.stepBackgroundLoad(app, w0);
         Assert.assertEq(expected = ("a.glb" :: Nil, "a.glb" :: "b.glb" :: Nil), (before, Ref.get(fake#released)))
+    }
 }

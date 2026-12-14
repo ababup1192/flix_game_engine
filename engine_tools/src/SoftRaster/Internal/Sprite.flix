@@ -245,7 +245,7 @@ pub mod SoftRaster.Internal.Sprite {
 
     /// 画像 Drawable。元テクスチャの uv 部分矩形を切り出し、color で tint・alpha を乗算して
     /// design px の表示矩形へ拡大転写する。font_ アトラス（白グリフ）もこの経路で色が付く。
-    def drawTextured(g: Graphics2D, sf: Float64, img: BufferedImage, d: DrawCmd.DrawableSpec): Unit \ IO =
+    def drawTextured(g: Graphics2D, sf: Float64, img: BufferedImage, d: DrawCmd.DrawableSpec): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let texW = Int32.toFloat64(img.getWidth());
         let texH = Int32.toFloat64(img.getHeight());
         let displayW = texW * d#scale#x;
@@ -269,9 +269,10 @@ pub mod SoftRaster.Internal.Sprite {
         let dy2 = ri((posY + displayH) * sf);
         discard g.drawImage(tinted, dx1, dy1, dx2, dy2, 0i32, 0i32, sw, sh,
                             unchecked_cast(null as ImageObserver))
+    }
 
     /// 多角形塗り。頂点は design px。
-    pub def drawPolygon(rc: Region[r], g: Graphics2D, sf: Float64, p: GameEngine.PolygonRenderCmd): Unit \ IO + r =
+    pub def drawPolygon(rc: Region[r], g: Graphics2D, sf: Float64, p: GameEngine.PolygonRenderCmd): Unit \ IO + Read[r] + Write[r] =
         let xs = List.toArray(rc, List.map(v -> ri(v#x * sf), p#vertices));
         let ys = List.toArray(rc, List.map(v -> ri(v#y * sf), p#vertices));
         let n = List.length(p#vertices);

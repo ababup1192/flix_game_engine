@@ -1182,7 +1182,7 @@
 - 毎フレーム、ゲームの状態を渡して現在の群れを得る。
   `pub type alias Animation[f] = f -> MultiMesh3d`
 - 影を落とさない群れを作る。初期値とフレームの値を選び、動きの種類ごとに式を返す。種類が 1 つなら () を使う。
-  `pub def animated(rc: Region[r], setup: { mesh = Mesh3d.Mesh3d, count = Int32, seed = Int32 -> s, color = Int32 -> Color, material = Scene3d.Material3d }, describe: (Input[s, r], Input[f, r]) -> (k -> Motion) \ r): (k -> Animation[f]) \ r`
+  `pub def animated(rc: Region[r], setup: { mesh = Mesh3d.Mesh3d, count = Int32, seed = Int32 -> s, color = Int32 -> Color, material = Scene3d.Material3d }, describe: (Input[s, Read[r] + Write[r]], Input[f, Read[r] + Write[r]]) -> (k -> Motion) \ Read[r] + Write[r]): (k -> Animation[f]) \ Read[r] + Write[r]`
 - mesh を n 体、i 体目を worldOf(i) の行列で置く（行列の下の行は読まない）。群れ全体の境界もここで出す。
   `pub def build(mesh: Mesh3d.Mesh3d, n: Int32, worldOf: Int32 -> Mat4.Mat4): MultiMesh3d`
 - 全体の行列だけを更新する。色・材質・影の設定は元の群れから引き継ぐ。
@@ -1232,7 +1232,7 @@
 - buildField で作る場の種類。それぞれ、同じ名前の 1 点版（value・fbm・worley・valueTile・fbmTile）と同じ値を返す。
   `pub enum FieldKind { case Value case Fbm(Int32) case Worley case ValueTile({x = Int32, y = Int32}) case FbmTile(Int32, {x = Int32, y = Int32}) }`
 - 座標 (xs[i], ys[j]) の値を、種類に対応する 1 点版（Noise.value・fbm・worley・valueTile・fbmTile）に同じ座標と seed を渡した値と 1 ビットも違わずに並べた配列（行優先・添字 j * width + i）。
-  `pub def buildField[r: Eff](rc: Region[r], kind: FieldKind, xs: Array[Float64, r], ys: Array[Float64, r], seed: Int32): Array[Float64, r] \ r`
+  `pub def buildField[r: Region](rc: Region[r], kind: FieldKind, xs: Array[Float64, r], ys: Array[Float64, r], seed: Int32): Array[Float64, r] \ Read[r] + Write[r]`
 
 ## Num — `engine/src/core/Num.flix`
 - 0 以上 1 以下に収める。濃さ・進み具合・混ぜ具合など「0〜1 のはずの値」を
@@ -1272,7 +1272,7 @@
 
 ## PixelBuffer — `engine/src/core/PixelBuffer.flix`
 - width × height の画素。範囲の外への書き込みは捨て、読むと 0 を返す（はみ出す線や円をそのまま描けるように）。
-  `pub type alias PixelBuffer[r: Eff] = { width = Int32, height = Int32, pixels = Array[Int32, r] }`
+  `pub type alias PixelBuffer[r: Region] = { width = Int32, height = Int32, pixels = Array[Int32, r] }`
 - 整数の座標。
   `pub type alias Point = { x = Int32, y = Int32 }`
 - 左上 (x, y) から幅 width・高さ height の長方形。
@@ -1280,19 +1280,19 @@
 - 中心 center・半径 radius（画素の数）の円。
   `pub type alias Disk = { center = Point, radius = Int32 }`
 - 全画素が 0（透明な黒）の w × h の描き先。w か h が 0 以下なら空。
-  `pub def empty[r: Eff](rc: Region[r], w: Int32, h: Int32): PixelBuffer[r] \ r`
+  `pub def empty[r: Region](rc: Region[r], w: Int32, h: Int32): PixelBuffer[r] \ Write[r]`
 - 画素 at を argb にする。範囲の外は何もしない。
-  `pub def set[r: Eff](at: Point, argb: Int32, buffer: PixelBuffer[r]): Unit \ r`
+  `pub def set[r: Region](at: Point, argb: Int32, buffer: PixelBuffer[r]): Unit \ Write[r]`
 - 画素 at の ARGB。範囲の外は 0。
-  `pub def get[r: Eff](at: Point, buffer: PixelBuffer[r]): Int32 \ r`
+  `pub def get[r: Region](at: Point, buffer: PixelBuffer[r]): Int32 \ Read[r]`
 - rect を argb で塗る。範囲の外にはみ出した分は捨てる。
-  `pub def fillRect[r: Eff](rect: Rect, argb: Int32, buffer: PixelBuffer[r]): Unit \ r`
+  `pub def fillRect[r: Region](rect: Rect, argb: Int32, buffer: PixelBuffer[r]): Unit \ Write[r]`
 - 中心からの距離が radius 以下の画素を argb で塗る（radius が 0 なら中心の 1 画素・負なら何もしない）。
-  `pub def disk[r: Eff](shape: Disk, argb: Int32, buffer: PixelBuffer[r]): Unit \ r`
+  `pub def disk[r: Region](shape: Disk, argb: Int32, buffer: PixelBuffer[r]): Unit \ Write[r]`
 - startAt から endAt までの 1 画素幅の線を argb で引く（両端を含む・範囲の外の画素は捨てる）。
-  `pub def line[r: Eff](startAt: Point, endAt: Point, argb: Int32, buffer: PixelBuffer[r]): Unit \ r`
+  `pub def line[r: Region](startAt: Point, endAt: Point, argb: Int32, buffer: PixelBuffer[r]): Unit \ Write[r]`
 - いまの画素を ImageData に写す（以後 buffer を書き換えても出した絵は変わらない）。
-  `pub def toImage[r: Eff](buffer: PixelBuffer[r]): ImageData.ImageData \ r`
+  `pub def toImage[r: Region](buffer: PixelBuffer[r]): ImageData.ImageData \ Read[r]`
 
 ## Platform — `engine/src/platform/Platform.flix`
 - キー・マウス・ゲームパッドの今の状態を読む。

@@ -10,29 +10,31 @@ mod TestTextureTable {
 
     /// 呼ばれた順を控える Uploads。作る絵の番号は 100 から。
     def recordingUploads(log: Ref[List[String], Static]): Uploads =
-        { createArgb = (width, height, _) -> {
+        { createArgb = (width, height, _) -> unsafe { Read[Global], Write[Global] } as IO {
               Ref.put("create ${Int32.toString(width)}x${Int32.toString(height)}" :: Ref.get(log), log);
               { id = GpuHandle.wrapTextureId(100), width = Int32.toFloat64(width), height = Int32.toFloat64(height) }
           },
-          createImage = (width, height, _, _) -> {
+          createImage = (width, height, _, _) -> unsafe { Read[Global], Write[Global] } as IO {
               Ref.put("image ${Int32.toString(width)}x${Int32.toString(height)}" :: Ref.get(log), log);
               { id = GpuHandle.wrapTextureId(100), width = Int32.toFloat64(width), height = Int32.toFloat64(height) }
           },
-          writeArgb = (info, _, _, _) -> Ref.put("write ${Int32.toString(GpuHandle.textureIdInt(info#id))}" :: Ref.get(log), log),
-          drop = info -> Ref.put("drop ${Int32.toString(GpuHandle.textureIdInt(info#id))}" :: Ref.get(log), log) }
+          writeArgb = (info, _, _, _) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put("write ${Int32.toString(GpuHandle.textureIdInt(info#id))}" :: Ref.get(log), log) },
+          drop = info -> unsafe { Read[Global], Write[Global] } as IO { Ref.put("drop ${Int32.toString(GpuHandle.textureIdInt(info#id))}" :: Ref.get(log), log) } }
 
-    def freshTables(): Tables \ IO =
+    def freshTables(): Tables \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { registryRef = Ref.fresh(Static, Map.empty()), textureKeyRef = Ref.fresh(Static, Map.empty()) }
+    }
 
     def pixels(n: Int32): Vector[Int32] = Vector.repeat(n, 0)
 
     /// 名前 "gen" を key で 1 回ずつ上げ、呼ばれた順の控え（古い順）を返す。
-    def callsOf(steps: List[(String, Int32)]): List[String] \ IO =
+    def callsOf(steps: List[(String, Int32)]): List[String] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let tables = freshTables();
         let uploads = recordingUploads(log);
         List.forEach(step -> ensureTexture(uploads, tables, () -> (), "gen", fst(step), snd(step), snd(step), pixels(snd(step) * snd(step))), steps);
         List.reverse(Ref.get(log))
+    }
 
     // ── ensureTexture ──
 
@@ -53,7 +55,7 @@ mod TestTextureTable {
 
     /// マニフェストで読んだ絵（key を持たない名前・番号 5）と同じ名前には上げない（表の絵もそのまま）。
     @Test
-    def testManifestNameIsNotOverwritten(): Unit \ {Assert, IO} =
+    def testManifestNameIsNotOverwritten(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let tables = freshTables();
         let manifest = { id = GpuHandle.wrapTextureId(5), width = 8.0, height = 8.0 };
@@ -61,12 +63,13 @@ mod TestTextureTable {
         ensureTexture(recordingUploads(log), tables, () -> (), "gen", "k1", 8, 8, pixels(64));
         let kept = Map.get("gen", Ref.get(tables#registryRef)) |> Option.map(info -> GpuHandle.textureIdInt(info#id));
         Assert.assertEq(expected = (Nil, Some(5)), (Ref.get(log), kept))
+    }
 
     // ── dropTexture ──
 
     /// 上げた絵を捨てると GPU の絵（番号 100）を捨て、登録簿と key の控えから消える。
     @Test
-    def testDropRemovesGpuTextureRegistryAndKey(): Unit \ {Assert, IO} =
+    def testDropRemovesGpuTextureRegistryAndKey(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let tables = freshTables();
         let uploads = recordingUploads(log);
@@ -74,10 +77,11 @@ mod TestTextureTable {
         dropTexture(uploads, tables, "gen");
         Assert.assertEq(expected = ("create 8x8" :: "drop 100" :: Nil, false, false),
                         (List.reverse(Ref.get(log)), Map.memberOf("gen", Ref.get(tables#registryRef)), Map.memberOf("gen", Ref.get(tables#textureKeyRef))))
+    }
 
     /// 捨てた後に同じ name と key で上げ直すと、早期 return せずに作り直す（key の控えが消えている）。
     @Test
-    def testReuploadAfterDropWithSameKey(): Unit \ {Assert, IO} =
+    def testReuploadAfterDropWithSameKey(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let tables = freshTables();
         let uploads = recordingUploads(log);
@@ -85,10 +89,11 @@ mod TestTextureTable {
         dropTexture(uploads, tables, "gen");
         ensureTexture(uploads, tables, () -> (), "gen", "k1", 8, 8, pixels(64));
         Assert.assertEq(expected = "create 8x8" :: "drop 100" :: "create 8x8" :: Nil, List.reverse(Ref.get(log)))
+    }
 
     /// manifest で読んだ絵（key を持たない名前・番号 5）は捨てず、知らない名前も何もしない。
     @Test
-    def testDropLeavesManifestAndUnknownNames(): Unit \ {Assert, IO} =
+    def testDropLeavesManifestAndUnknownNames(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let tables = freshTables();
         let uploads = recordingUploads(log);
@@ -97,38 +102,42 @@ mod TestTextureTable {
         dropTexture(uploads, tables, "unknown");
         let kept = Map.get("manifest", Ref.get(tables#registryRef)) |> Option.map(info -> GpuHandle.textureIdInt(info#id));
         Assert.assertEq(expected = (Nil, Some(5)), (Ref.get(log), kept))
+    }
 
     /// 組み込みの放射の絵は、光と闇の 2 枚を RadialBuiltin の辺の長さで作って名前で置く。
     @Test
-    def testRadialBuiltinsPutsLightAndDark(): Unit \ {Assert, IO} =
+    def testRadialBuiltinsPutsLightAndDark(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let tables = freshTables();
         putRadialBuiltins(recordingUploads(log), tables);
         let side = Int32.toString(RadialBuiltin.size());
         let named = (Map.memberOf(RadialBuiltin.lightName(), Ref.get(tables#registryRef)), Map.memberOf(RadialBuiltin.darkName(), Ref.get(tables#registryRef)));
         Assert.assertEq(expected = (("create ${side}x${side}" :: "create ${side}x${side}" :: Nil), (true, true)), (List.reverse(Ref.get(log)), named))
+    }
 
     /// 描く物が引かないうちは、組み込みの放射の絵を作らない。
     @Test
-    def testRadialBuiltinsWaitUntilRead(): Unit \ {Assert, IO} =
+    def testRadialBuiltinsWaitUntilRead(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let tables = freshTables();
         ensureRadialBuiltins(recordingUploads(log), tables, () -> false);
         Assert.assertEq(expected = (Nil, false), (Ref.get(log), Map.memberOf(RadialBuiltin.lightName(), Ref.get(tables#registryRef))))
+    }
 
     /// 引いた最初のコマで 2 枚を作り、次のコマからは作り直さない。
     @Test
-    def testRadialBuiltinsAreMadeOnceWhenRead(): Unit \ {Assert, IO} =
+    def testRadialBuiltinsAreMadeOnceWhenRead(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let tables = freshTables();
         let uploads = recordingUploads(log);
         ensureRadialBuiltins(uploads, tables, () -> true);
         ensureRadialBuiltins(uploads, tables, () -> true);
         Assert.assertEq(expected = 2, List.length(Ref.get(log)))
+    }
 
     /// 作った後は、描く物を調べ直さない（毎コマの列を回さない）。
     @Test
-    def testRadialBuiltinsSkipTheCheckAfterMade(): Unit \ {Assert, IO} =
+    def testRadialBuiltinsSkipTheCheckAfterMade(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let asked = Ref.fresh(Static, 0);
         let tables = freshTables();
         let uploads = recordingUploads(Ref.fresh(Static, Nil));
@@ -136,6 +145,7 @@ mod TestTextureTable {
         ensureRadialBuiltins(uploads, tables, reads);
         ensureRadialBuiltins(uploads, tables, reads);
         Assert.assertEq(expected = 1, Ref.get(asked))
+    }
 
     /// 組み込みの名前は光と闇の 2 つだけ。
     @Test
@@ -174,7 +184,7 @@ mod TestTextureTable {
 
     /// 上げた時だけ診断へ知らせる（同じ key の 2 回目は知らせない）。
     @Test
-    def testNotesOnlyUploads(): Unit \ {Assert, IO} =
+    def testNotesOnlyUploads(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let noted = Ref.fresh(Static, 0);
         let tables = freshTables();
         let uploads = recordingUploads(Ref.fresh(Static, Nil));
@@ -182,6 +192,7 @@ mod TestTextureTable {
         ensureTexture(uploads, tables, note, "gen", "k1", 8, 8, pixels(64));
         ensureTexture(uploads, tables, note, "gen", "k1", 8, 8, pixels(64));
         Assert.assertEq(expected = 1, Ref.get(noted))
+    }
 
     // ── opaqueRgbaOf（3 バイトの形式を持たない backend が alpha の無い絵を広げる所）──
 

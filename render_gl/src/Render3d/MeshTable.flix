@@ -30,15 +30,16 @@ mod Render3d.MeshTable {
     }
 
     /// 空の表。
-    pub def fresh(): Table \ IO =
+    pub def fresh(): Table \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { slots = Ref.fresh(Static, Map.empty()), free = Ref.fresh(Static, Nil), next = Array#{0} @ Static, vertexTotal = Array#{0} @ Static,
           dropped = Ref.fresh(Static, Nil), checked = Render3d.ContentMatch.fresh() }
+    }
 
     /// 形 mesh の番号（無ければ振る。GPU には作らない）。どちらでも lastUsed を gen にする。
     pub def numberOf(table: Table, gen: Int64, mesh: Mesh3d.Mesh3d): Int32 \ IO = (slotOf(table, gen, mesh))#handle
 
     /// 形 mesh の番号（無ければ振る）。GPU にまだ作っていなければ allocator で作る。どちらでも lastUsed を gen にする。
-    pub def ensure(table: Table, allocator: MeshAllocator, gen: Int64, mesh: Mesh3d.Mesh3d): Int32 \ IO =
+    pub def ensure(table: Table, allocator: MeshAllocator, gen: Int64, mesh: Mesh3d.Mesh3d): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let slot = slotOf(table, gen, mesh);
         if (Array.get(0, slot#vertexCount) >= 0) ()
         else {
@@ -47,6 +48,7 @@ mod Render3d.MeshTable {
             Array.put(Array.get(0, table#vertexTotal) + n, 0, table#vertexTotal)
         };
         slot#handle
+    }
 
     /// 形 mesh の控え（無ければ番号を振る。GPU には作らない）。lastUsed を gen にする。
     pub def slotOf(table: Table, gen: Int64, mesh: Mesh3d.Mesh3d): Slot \ IO =
@@ -57,7 +59,7 @@ mod Render3d.MeshTable {
     /// 鍵 key から mesh と同じ頂点の控えを探す（中身の違う形の控えなら base + "#" + next の鍵へ進む）。
     /// 控えの形が捨てられていて、前のコマから使っていない控えは、別の鍵へ退けて key に mesh の控えを作り直す（頂点を比べられない）。
     // WhyNot: 控えの形が捨てられた控えを次の鍵へ飛ばすだけにしない — 形を作り直しては手放すゲームで、鍵の列が長くなり続ける。
-    def slotAt(table: Table, gen: Int64, mesh: Mesh3d.Mesh3d, base: String, key: String, next: Int32): Slot \ IO =
+    def slotAt(table: Table, gen: Int64, mesh: Mesh3d.Mesh3d, base: String, key: String, next: Int32): Slot \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let slots = Ref.get(table#slots);
         match Map.get(key, slots) {
             case None        => putSlot(table, gen, mesh, key, slots)
@@ -69,24 +71,28 @@ mod Render3d.MeshTable {
                     putSlot(table, gen, mesh, key, Map.insert("${key}!${Int32.toString(found#handle)}", found, slots))
                 else slotAt(table, gen, mesh, base, "${base}#${Int32.toString(next)}", next + 1)
         }
+    }
 
-    def putSlot(table: Table, gen: Int64, mesh: Mesh3d.Mesh3d, key: String, slots: Map[String, Slot]): Slot \ IO =
+    def putSlot(table: Table, gen: Int64, mesh: Mesh3d.Mesh3d, key: String, slots: Map[String, Slot]): Slot \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let shape: Object = unchecked_cast(mesh as Object);
         Render3d.ContentMatch.keep(table#checked, shape);
         let made = { handle = takeHandle(table), vertexCount = Array#{-1} @ Static, lastUsed = Array#{gen} @ Static,
                      shape = Render3d.ContentMatch.weakOf(shape) };
         Ref.put(Map.insert(key, made, slots), table#slots);
         made
+    }
 
     def isSameShape(table: Table, s: Slot, mesh: Mesh3d.Mesh3d): Bool \ IO =
         Render3d.ContentMatch.isSameWeak(table#checked, s#shape, unchecked_cast(mesh as Object),
             (a, b) -> Mesh3d.isSameContent(unchecked_cast(a as Mesh3d.Mesh3d), unchecked_cast(b as Mesh3d.Mesh3d)))
 
     /// 控え slots の lastUsed を gen にする（行を持ち越した形を、表を引き直さずに今のコマで使った物にする）。
-    pub def touchSlots(slots: Vector[Slot], gen: Int64): Unit \ IO =
+    pub def touchSlots(slots: Vector[Slot], gen: Int64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Vector.forEach(s -> Array.put(gen, 0, s#lastUsed), slots)
+    }
 
-    def takeHandle(table: Table): Int32 \ IO = match Ref.get(table#free) {
+    def takeHandle(table: Table): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        match Ref.get(table#free) {
         case h :: rest =>
             Ref.put(rest, table#free);
             h
@@ -95,26 +101,31 @@ mod Render3d.MeshTable {
             Array.put(h + 1, 0, table#next);
             h
     }
+    }
 
     /// 前に呼んでから捨てた番号（上限で捨てた形と、番号を振っただけで古くなった物）を返し、控えを空にする。画面のコマの終わりに 1 回呼ぶ。
-    pub def takeDropped(table: Table): Set[Int32] \ IO =
+    pub def takeDropped(table: Table): Set[Int32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let dropped = List.toSet(Ref.get(table#dropped));
         Ref.put(Nil, table#dropped);
         dropped
+    }
 
     /// 作った形の頂点の合計。
-    pub def vertexTotalOf(table: Table): Int32 \ IO = Array.get(0, table#vertexTotal)
+    pub def vertexTotalOf(table: Table): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.get(0, table#vertexTotal)
+    }
 
     /// GPU に作った形の鍵 → (番号, 頂点の数, 最後に使った世代)。
-    pub def createdOf(table: Table): Map[String, (Int32, Int32, Int64)] \ IO =
+    pub def createdOf(table: Table): Map[String, (Int32, Int32, Int64)] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.get(table#slots) |> Map.filterMap(s -> {
             let n = Array.get(0, s#vertexCount);
             if (n < 0) None else Some((s#handle, n, Array.get(0, s#lastUsed)))
         })
+    }
 
     /// 頂点の合計が limit を超えていたら、Render3d.Internal.Eviction.meshEvictions の順で GPU の形を捨て（作っていない番号で gen − 1 より前の物も外す）、捨てた形の鍵を返す。
     /// preloaded = 先に上げた形の鍵（後ろへ回す）。画面のコマの終わりに呼ぶ。
-    pub def trim(table: Table, allocator: MeshAllocator, gen: Int64, limit: Int32, preloaded: Set[String]): List[String] \ IO =
+    pub def trim(table: Table, allocator: MeshAllocator, gen: Int64, limit: Int32, preloaded: Set[String]): List[String] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (vertexTotalOf(table) <= limit) Nil
         else {
             let slots = Ref.get(table#slots);
@@ -129,9 +140,10 @@ mod Render3d.MeshTable {
             Ref.put(Set.foldLeft((acc, key) -> Map.remove(key, acc), slots, dropped), table#slots);
             victims
         }
+    }
 
     /// 控え s の形を GPU から捨て（作っていれば）、番号を使い回す列へ戻す。
-    def drop(table: Table, allocator: MeshAllocator, s: Slot): Unit \ IO =
+    def drop(table: Table, allocator: MeshAllocator, s: Slot): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = Array.get(0, s#vertexCount);
         if (n < 0) ()
         else {
@@ -140,13 +152,15 @@ mod Render3d.MeshTable {
         };
         Ref.put(s#handle :: Ref.get(table#free), table#free);
         Ref.put(s#handle :: Ref.get(table#dropped), table#dropped)
+    }
 
     /// 表の形を全部捨てる。
-    pub def release(table: Table, allocator: MeshAllocator): Unit \ IO =
+    pub def release(table: Table, allocator: MeshAllocator): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.get(table#slots) |> Map.forEach((_, s) -> if (Array.get(0, s#vertexCount) >= 0) allocator#destroy(s#handle) else ());
         Ref.put(Map.empty(), table#slots);
         Ref.put(Nil, table#free);
         Ref.put(Nil, table#dropped);
         Array.put(0, 0, table#next);
         Array.put(0, 0, table#vertexTotal)
+    }
 }

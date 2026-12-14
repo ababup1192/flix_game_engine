@@ -19,11 +19,12 @@ pub mod IdentityCache {
     /// 参照の鍵 → 答えの 2 世代の控え（fresh で作り、lookup・put・advance だけで触る）。
     pub type alias IdentityCache = IdentityCacheData
 
-    pub def fresh(): IdentityCache \ IO =
+    pub def fresh(): IdentityCache \ IO = unsafe { Read[Global], Write[Global] } as IO {
         IdentityCacheData.IdentityCacheData({ now = Ref.fresh(Static, new IdentityHashMap()), before = Ref.fresh(Static, new IdentityHashMap()) })
+    }
 
     /// key に控えた答え（1 つ前の世代にあれば今の世代へ移す）。無ければ None。
-    pub def lookup(c: IdentityCache, key: Object): Option[Object] \ IO =
+    pub def lookup(c: IdentityCache, key: Object): Option[Object] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let IdentityCacheData.IdentityCacheData(r) = c;
         let now = Ref.get(r#now);
         if (now.containsKey(key)) Some(now.get(key))
@@ -36,6 +37,7 @@ pub mod IdentityCache {
                 Some(old)
             }
         }
+    }
 
     /// key の答えを value にする（今の世代に置く）。
     pub def put(c: IdentityCache, key: Object, value: Object): Unit \ IO =
@@ -50,16 +52,18 @@ pub mod IdentityCache {
     /// 今の世代が generationLimit() に届いていたら世代を 1 つ進めてから置く（2 つの世代を合わせて 4,096 組まで）。
     // WhyNot: 上限で置くのを止めない — 毎コマ新しい値の来るゲームで控えが古い組で埋まったままになり、続けて使う組まで毎回比べ直す。
     // WhyNot: 古い組を 1 つずつ捨てない — IdentityHashMap は入れた順を持たず、LinkedHashMap は equals で引くので参照の鍵に使えない。
-    def putIn(now: Ref[IdentityHashMap[Object, Object], Static], before: Ref[IdentityHashMap[Object, Object], Static], key: Object, value: Object): Unit \ IO =
+    def putIn(now: Ref[IdentityHashMap[Object, Object], Static], before: Ref[IdentityHashMap[Object, Object], Static], key: Object, value: Object): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let current = Ref.get(now);
         if (current.size() >= generationLimit() and not current.containsKey(key)) {
             rotate(now, before);
             discard Ref.get(now).put(key, value)
         } else discard current.put(key, value)
+    }
 
-    def rotate(now: Ref[IdentityHashMap[Object, Object], Static], before: Ref[IdentityHashMap[Object, Object], Static]): Unit \ IO =
+    def rotate(now: Ref[IdentityHashMap[Object, Object], Static], before: Ref[IdentityHashMap[Object, Object], Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.put(Ref.get(now), before);
         Ref.put(new IdentityHashMap(), now)
+    }
 
     /// 1 つの世代に置く組の上限。
     def generationLimit(): Int32 = 2048

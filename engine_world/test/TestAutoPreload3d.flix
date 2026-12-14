@@ -20,7 +20,7 @@ mod TestAutoPreload3d {
     type alias Shot = { key = Option[String], preloaded = Option[List[String]], scenes = Option[Int32], drawn = List[List[String]], covered = Bool }
 
     /// app のコマを frames（World・描き手が返す進み具合・Doc を読み直したか）の順に流した記録と、知らせの数。
-    def runFrames(app: App[Int32, {}], frames: List[(Int32, Scene3d.PreloadProgress, Bool)]): (List[Shot], Int32) \ IO =
+    def runFrames(app: App[Int32, {}], frames: List[(Int32, Scene3d.PreloadProgress, Bool)]): (List[Shot], Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let buffer = Ref.fresh(Static, Nil);
         let warn = WarnSink.collecting(buffer);
         let (_, shots) = List.foldLeft((acc, f) -> {
@@ -30,6 +30,7 @@ mod TestAutoPreload3d {
             (next, shot :: done)
         }, (App.Internal.Paint.freshTileCache(), Nil), frames);
         (List.reverse(shots), List.length(WarnSink.collected(buffer)))
+    }
 
     def oneFrame(app: App[Int32, {}], warn: WarnSink.WarnSink, world: Int32, progress: Scene3d.PreloadProgress, cache: App.Internal.Paint.TileCache):
             (App.Internal.Paint.TileCache, Shot) \ IO =

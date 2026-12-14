@@ -9,11 +9,12 @@ pub mod RenderPaint.Internal.WebGpuPaint.VertexBuffers {
     use RenderPaint.Internal.WebGpuPaint.{Paint, PaintData, buffersOf, createStreamBuffer, flushPending, vertexUsage}
 
     /// 頂点の buffer の次の番号。
-    def takeBufferNumber(paint: Paint): Int32 \ IO =
+    def takeBufferNumber(paint: Paint): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let {nextBuffer = nextBuffer | _} = buffersOf(paint);
         let id = Array.get(0, nextBuffer);
         Array.put(id + 1, 0, nextBuffer);
         id
+    }
 
     /// floats の頭 count 個を入れた、頂点の buffer として読む GPU の buffer（積んだ pass があれば先に submit する）。
     def createFilledBuffer(paint: Paint, label: String, floats: Array[Float32, Static], count: Int32): (Buffer, Int32) \ IO =
@@ -38,35 +39,35 @@ pub mod RenderPaint.Internal.WebGpuPaint.VertexBuffers {
     /// 表の値は (buffer, 入る枚数)。
     pub def webGpuTileAllocator(paint: Paint): TileTable.TileAllocator =
         let {tileBuffers = tileBuffers | _} = buffersOf(paint);
-        { create = (floats, count) -> {
+        { create = (floats, count) -> unsafe { Read[Global], Write[Global] } as IO {
               let id = takeBufferNumber(paint);
               let buffer = fst(createFilledBuffer(paint, "fge tiles", floats, count * TileTable.tileFloats()));
               Ref.put(Map.insert(id, (buffer, count), Ref.get(tileBuffers)), tileBuffers);
               id
           },
-          write = (id, floats, count) -> Map.get(id, Ref.get(tileBuffers)) |> Option.forEach(match (buffer, _) -> {
+          write = (id, floats, count) -> unsafe { Read[Global], Write[Global] } as IO { Map.get(id, Ref.get(tileBuffers)) |> Option.forEach(match (buffer, _) -> {
               flushPending(paint);
               writeFloats(paint, buffer, floats, count * TileTable.tileFloats())
-          }),
-          grow = (id, floats, count) -> Map.get(id, Ref.get(tileBuffers)) |> Option.forEach(match (buffer, _) -> {
+          }) },
+          grow = (id, floats, count) -> unsafe { Read[Global], Write[Global] } as IO { Map.get(id, Ref.get(tileBuffers)) |> Option.forEach(match (buffer, _) -> {
               flushPending(paint);
               buffer.destroy();
               let grown = fst(createFilledBuffer(paint, "fge tiles", floats, count * TileTable.tileFloats()));
               Ref.put(Map.insert(id, (grown, count), Ref.get(tileBuffers)), tileBuffers)
-          }) }
+          }) } }
 
     /// WebGPU で static layer の頂点の buffer を作る・捨てる関数の組（積んだ pass があれば先に submit する）。
     pub def webGpuStaticAllocator(paint: Paint): RenderStatic.StaticAllocator =
         let {staticBuffers = staticBuffers | _} = buffersOf(paint);
-        { create = (data, count) -> {
+        { create = (data, count) -> unsafe { Read[Global], Write[Global] } as IO {
               let id = takeBufferNumber(paint);
               let buffer = fst(createFilledBuffer(paint, "fge static", data, count * RenderList.vertexFloats()));
               Ref.put(Map.insert(id, (buffer, count), Ref.get(staticBuffers)), staticBuffers);
               id
           },
-          destroy = id -> Map.get(id, Ref.get(staticBuffers)) |> Option.forEach(match (buffer, _) -> {
+          destroy = id -> unsafe { Read[Global], Write[Global] } as IO { Map.get(id, Ref.get(staticBuffers)) |> Option.forEach(match (buffer, _) -> {
               flushPending(paint);
               buffer.destroy();
               Ref.put(Map.remove(id, Ref.get(staticBuffers)), staticBuffers)
-          }) }
+          }) } }
 }

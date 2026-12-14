@@ -15,13 +15,14 @@ mod TestCpuTiming {
 
     /// 温めの回は数えず、work は warmup + runs 回呼ばれ、最後の回の値が返る（2 + 3 = 5 回目の値は 5）。
     @Test
-    def testMeasureSkipsWarmupAndReturnsLastValue(): Unit \ Assert + IO =
+    def testMeasureSkipsWarmupAndReturnsLastValue(): Unit \ Assert + IO = unsafe { Read[Global], Write[Global] } as IO {
         let calls = Ref.fresh(Static, 0);
-        let (summary, last) = CpuTiming.measure({ warmup = 2, runs = 3 }, () -> { Ref.put(Ref.get(calls) + 1, calls); Ref.get(calls) });
+        let (summary, last) = CpuTiming.measure({ warmup = 2, runs = 3 }, () -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(calls) + 1, calls); Ref.get(calls) });
         Assert.assertEq(expected = (3, 5), (Vector.length(summary#samples), last))
+    }
 
     /// 測る回数が 0 以下でも 1 回は測る（中央値が無い結果を返さない）。
     @Test
     def testMeasureRunsAtLeastOnce(): Unit \ Assert + IO =
-        Assert.assertEq(expected = 1, Vector.length(fst(CpuTiming.measure({ warmup = 0, runs = 0 }, () -> Ref.fresh(Static, 0)))#samples))
+        Assert.assertEq(expected = 1, Vector.length(fst(CpuTiming.measure({ warmup = 0, runs = 0 }, () -> unsafe { Read[Global], Write[Global] } as IO { Ref.fresh(Static, 0) }))#samples))
 }

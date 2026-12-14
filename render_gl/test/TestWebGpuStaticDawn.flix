@@ -55,7 +55,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuStaticDawn {
 
     /// frames を 1 コマずつ prepare して submit し（encoder は捨てる）、コマを締める（1 コマに場面が何個か）。vertices = 形の頂点の上限。
     /// 返すのは コマごとの (締める前の持ち越しの数, 手放すのを待っている物の数, 形を作った回数) と、(bundle を積んだ回数, 最後のコマの描いた物の数, device の誤りの数)。
-    def framesOf(gpu: WebGpu, vertices: Int32, frames: List[List[Scene3d.RenderCmd]]): (List[(Int32, Int32, Int32)], (Int32, Int32, Int32)) \ IO =
+    def framesOf(gpu: WebGpu, vertices: Int32, frames: List[List[Scene3d.RenderCmd]]): (List[(Int32, Int32, Int32)], (Int32, Int32, Int32)) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let paste = layoutOf(gpu, true);
         let renderer = Render3d.WebGpuRenderer.create(gpu, paste, layoutOf(gpu, false));
         let {statics = statics | _} = storesOf(renderer);
@@ -79,6 +79,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuStaticDawn {
         Render3d.WebGpuRenderer.release(renderer);
         paste.release();
         (seen, (recorded, Ref.get(drawn), gpu.errorCount()))
+    }
 
     def cachedOf(seen: List[(Int32, Int32, Int32)]): List[Int32] = List.map(match (c, _, _) -> c, seen)
 
@@ -132,9 +133,11 @@ mod Render3d.WebGpuRenderer.TestWebGpuStaticDawn {
     def testMeshEvictionDropsCarried(): Unit \ {Assert, IO} = withDawn(gpu -> {
         let g = town();
         let other = { at = Vec2.zero(), clip = None, scene = { instances = quadAt(4.0) :: Nil | Scene3d.scene(camera(), { x = 64.0, y = 64.0 }) } };
-        let seen = Ref.fresh(Static, Nil);
-        discard Render3d.FakeGl.stderrOf(() -> Ref.put(fst(framesOf(gpu, 6, (sceneWith(g) :: Nil) :: (other :: Nil) :: (other :: Nil) :: (sceneWith(g) :: Nil) :: Nil)), seen));
-        let uploadsAtEnd = Ref.get(seen) |> List.last |> Option.map(match (_, _, u) -> u) |> Option.getWithDefault(-1);
+        let uploadsAtEnd = unsafe { Read[Global], Write[Global] } as IO {
+            let seen = Ref.fresh(Static, Nil);
+            discard Render3d.FakeGl.stderrOf(() -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(fst(framesOf(gpu, 6, (sceneWith(g) :: Nil) :: (other :: Nil) :: (other :: Nil) :: (sceneWith(g) :: Nil) :: Nil)), seen) });
+            Ref.get(seen) |> List.last |> Option.map(match (_, _, u) -> u) |> Option.getWithDefault(-1)
+        };
         Assert.assertEq(expected = 1, uploadsAtEnd)
     })
 

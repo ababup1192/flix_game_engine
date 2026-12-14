@@ -20,7 +20,7 @@ pub mod Render3d.WebGpuRenderer.Internal.SceneGroup {
     /// 描き先と読む絵が同じ group は前のコマの物を使う（持ち越した集まりの bundle が group 0 を参照で比べて使い続ける）。
     /// aoView = +ao の場面の SSAO の mask の view（binding 8・R3dAo は 9）・baked = +smask の場面のベイクした影の絵 2 枚（binding 10・11）。
     pub def sceneGroupOf(r: Renderer, target: SceneTarget, shadows: List[ShadowPass], environment: Option[(Texture, Int32)], variant: ShaderVariant,
-                     aoView: Option[TextureView], baked: Option[(Texture, Texture)]): BindGroup \ IO =
+                     aoView: Option[TextureView], baked: Option[(Texture, Texture)]): BindGroup \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({gen = genHolder, gpu = gpu | _}) = r;
         let {blankDepth = blankDepth, blankDepthArray = blankDepthArray, blankImage = blankImage, environmentSampler = environmentSampler | _} = bindingsOf(r);
         let {sceneGroups = sceneGroups | _} = frameStateOf(r);
@@ -65,6 +65,7 @@ pub mod Render3d.WebGpuRenderer.Internal.SceneGroup {
                     group
             }
         }
+    }
 
     pub def isSameParts(a: Vector[Object], b: Vector[Object]): Bool \ IO =
         Vector.length(a) == Vector.length(b) and Vector.forAll(i -> Objects.equals(Vector.get(i, a), Vector.get(i, b)), Vector.range(0, Vector.length(a)))

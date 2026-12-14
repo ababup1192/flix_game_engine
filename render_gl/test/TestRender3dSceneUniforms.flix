@@ -22,11 +22,13 @@ mod Render3d.TestSceneUniforms {
     type alias Sim = { program = Ref[Int32, Static], values = Ref[Map[(Int32, Int32), String], Static], names = Ref[Map[String, Int32], Static],
                        locNames = Ref[Map[Int32, String], Static], sets = Ref[Map[String, Int32], Static], draws = Ref[List[String], Static] }
 
-    def freshSim(): Sim \ IO =
+    def freshSim(): Sim \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { program = Ref.fresh(Static, 0), values = Ref.fresh(Static, Map.empty()), names = Ref.fresh(Static, Map.empty()),
           locNames = Ref.fresh(Static, Map.empty()), sets = Ref.fresh(Static, Map.empty()), draws = Ref.fresh(Static, Nil) }
+    }
 
-    def locationOf(sim: Sim, name: String): Int32 \ IO = match Map.get(name, Ref.get(sim#names)) {
+    def locationOf(sim: Sim, name: String): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        match Map.get(name, Ref.get(sim#names)) {
         case Some(loc) => loc
         case None      =>
             let loc = 1000 + Map.size(Ref.get(sim#names));
@@ -34,28 +36,31 @@ mod Render3d.TestSceneUniforms {
             Ref.put(Map.insert(loc, name, Ref.get(sim#locNames)), sim#locNames);
             loc
     }
+    }
 
     def argText(o: Object): String \ IO =
         if (Objects.isNull(o)) "null"
         else if (o.getClass().getName() == "[F") Arrays.toString((unchecked_cast(o as Array[Float32, Static]): Array[Float32, Static]))
         else o.toString()
 
-    def noteUniform(sim: Sim, call: String, args: Array[Object, Static]): Unit \ IO =
+    def noteUniform(sim: Sim, call: String, args: Array[Object, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let loc = intArg(args, 0);
         let text = call + ":" + (List.range(1, Array.length(args)) |> List.map(i -> argText(Array.get(i, args))) |> String.intercalate(","));
         Ref.put(Map.insert((Ref.get(sim#program), loc), text, Ref.get(sim#values)), sim#values);
         let name = Map.getWithDefault(loc, "?", Ref.get(sim#locNames));
         Ref.put(Map.insertWith((a, b) -> a + b, name, 1, Ref.get(sim#sets)), sim#sets)
+    }
 
-    def noteDraw(sim: Sim): Unit \ IO =
+    def noteDraw(sim: Sim): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let p = Ref.get(sim#program);
         let held = Ref.get(sim#values) |> Map.toList |> List.filterMap(kv -> {
             let ((program, loc), text) = kv;
             if (program == p) Some(Map.getWithDefault(loc, "?", Ref.get(sim#locNames)) + "=" + text) else None
         });
         Ref.put("${p}: " + String.intercalate(" ", held) :: Ref.get(sim#draws), sim#draws)
+    }
 
-    def note(sim: Sim, call: String, args: Array[Object, Static]): Unit \ IO =
+    def note(sim: Sim, call: String, args: Array[Object, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (String.startsWith(prefix = "uniform", call)) noteUniform(sim, call, args)
         else match call {
             case "useProgram" => Ref.put(intArg(args, 0), sim#program)
@@ -64,12 +69,13 @@ mod Render3d.TestSceneUniforms {
             case "drawArrays"            => noteDraw(sim)
             case _ => ()
         }
+    }
 
     /// uniform の location を名前ごとに別の番号で返し、uniform をプログラムごとに覚える GL（ほかの答えは Render3d.FakeGl.recordingGl と同じ）。
-    def simGl(sim: Sim): GlContext \ IO =
+    def simGl(sim: Sim): GlContext \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let next = Ref.fresh(Static, 1);
         let answers = new InvocationHandler {
-            def invoke(_this: InvocationHandler, _proxy: Object, method: Method, args: Array[Object, Static]): Object \ IO =
+            def invoke(_this: InvocationHandler, _proxy: Object, method: Method, args: Array[Object, Static]): Object \ IO = unsafe { Read[Global], Write[Global] } as IO {
                 let name = method.getName();
                 note(sim, name, args);
                 match method.getReturnType().getName() {
@@ -85,9 +91,11 @@ mod Render3d.TestSceneUniforms {
                     case "java.nio.FloatBuffer"                    => checked_cast(FloatBuffer.allocate(intArg(args, 0)))
                     case _                                         => checked_cast(null)
                 }
+            }
         };
         let recording = (new RecordingGl(unchecked_cast(null as GlContext))).getClass();
         unchecked_cast(Proxy.newProxyInstance(recording.getClassLoader(), recording.getInterfaces(), answers) as GlContext)
+    }
 
     def quadAt(x: Float64): Mesh3d.Mesh3d =
         let flat = Mesh3d.fromPolygons({ points = Vec3.v3(x * 0.25 - 1.0, 0.0, 0.0) :: Vec3.v3(x * 0.25 - 0.8, 0.0, 0.0) :: Vec3.v3(x * 0.25 - 1.0, 0.2, 0.0) :: Nil, color = { r = 1.0, g = 1.0, b = 1.0 } } :: Nil);
@@ -115,7 +123,7 @@ mod Render3d.TestSceneUniforms {
     def depthScene(): Scene3d.Scene3dCmd = { output = Scene3d.Output.Depth({ near = 0.5, range = 20.0 }) | mixedScene() }
 
     /// 同じ描き手で scenes を frames コマ描き、最後のコマの draw ごとの uniform（描いた順）と、そのコマに uniform の名前ごとに値を入れた回数。
-    def lastFrameOf(frames: Int32, scenes: List[Scene3d.Scene3dCmd]): (List[String], Map[String, Int32]) \ IO =
+    def lastFrameOf(frames: Int32, scenes: List[Scene3d.Scene3dCmd]): (List[String], Map[String, Int32]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let sim = freshSim();
         let gl = simGl(sim);
         let state = Render3d.FakeGl.freshState();
@@ -125,18 +133,20 @@ mod Render3d.TestSceneUniforms {
             paintNumbered(gl, state, Int32.toInt64(gen), Render3d.FakeGl.charsTexture, dest(), scenes |> List.map(cmdOf))
         });
         (List.reverse(Ref.get(sim#draws)), Ref.get(sim#sets))
+    }
 
     /// 前のコマから描く物（持ち越した集まりが 2 つとも出来上がったコマ）の数。
     def settledFrames(): Int32 = 4
 
     /// 同じ描き手で scenes を frames コマ描き、全部のコマを通して uniform の名前ごとに値を入れた回数。
-    def setsOverFrames(frames: Int32, scenes: List[Scene3d.Scene3dCmd]): Map[String, Int32] \ IO =
+    def setsOverFrames(frames: Int32, scenes: List[Scene3d.Scene3dCmd]): Map[String, Int32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let sim = freshSim();
         let gl = simGl(sim);
         let state = Render3d.FakeGl.freshState();
         List.range(1, frames + 1) |> List.forEach(gen ->
             paintNumbered(gl, state, Int32.toInt64(gen), Render3d.FakeGl.charsTexture, dest(), scenes |> List.map(cmdOf)));
         Ref.get(sim#sets)
+    }
 
     // 光が変わらない間は、光（uAmbient）をプログラムごとに最初の 1 回だけ置く（コマを重ねても増えない・絵の材質・頂点の色・半透明の絵の材質の 3 本まで）。
     @Test

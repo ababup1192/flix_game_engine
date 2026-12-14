@@ -32,7 +32,7 @@ mod Render3d.WebGpuBillboards {
     }
 
     /// device の上に shader module を作る（layout 2 つは持ち主が手放す）。
-    pub def create(gpu: WebGpu, sceneLayout: BindGroupLayout, imageLayout: BindGroupLayout, shaders: Render3d.ShaderLibrary.ShaderSources): Billboards \ IO =
+    pub def create(gpu: WebGpu, sceneLayout: BindGroupLayout, imageLayout: BindGroupLayout, shaders: Render3d.ShaderLibrary.ShaderSources): Billboards \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let v = Render3d.ProgramKey.defaultShaderVariant();
         let wgsl = Render3d.ShaderLibrary.wgslOrBug(shaders);
         { gpu = gpu, sceneLayout = sceneLayout, imageLayout = imageLayout,
@@ -42,9 +42,10 @@ mod Render3d.WebGpuBillboards {
           pipelines = Ref.fresh(Static, Map.empty()),
           shadowFragmentModule = gpu.createShaderModule("fge scene3d billboard shadow fs", wgsl(Render3d.ShaderSourceKey.BillboardShadowFragment)),
           shadowPipeline = Ref.fresh(Static, None), rowRightVertexModule = Ref.fresh(Static, None), rowRightShadowPipeline = Ref.fresh(Static, None) }
+    }
 
     /// device の上に作った物を全部手放す（layout は持ち主が）。この後 b は使えない。
-    pub def release(b: Billboards): Unit \ IO =
+    pub def release(b: Billboards): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Map.forEach((_, p) -> p.release(), Ref.get(b#pipelines));
         Ref.put(Map.empty(), b#pipelines);
         Ref.get(b#shadowPipeline) |> Option.forEach(p -> p.release());
@@ -58,11 +59,12 @@ mod Render3d.WebGpuBillboards {
         Map.forEach((_, found) -> found |> Option.forEach(vf -> { let (vm, fm) = vf; vm.release(); fm.release() }), Ref.get(b#variantModules));
         Ref.put(Map.empty(), b#variantModules);
         b#shadowFragmentModule.release()
+    }
 
     /// ビルボードを影の地図へ描く pipeline（無ければ作る）。group 0 = 影の地図の光の目（shadowLayout・Render3d.WebGpuShadows の持ち物）・group 1 = 貼る絵。
     /// 色の描き先を持たず、深度（depthFormat）を LESS で書く。裏を間引かない（GL の影の地図と同じ）。
     /// rightPerBillboard なら板の横の向きを行の値の tint の rgb から読む頂点シェーダーの版（点光源の面・Render3d.SceneList.putBillboardValues）。
-    pub def shadowPipelineOf(b: Billboards, shadowLayout: BindGroupLayout, depthFormat: TextureFormat, rightPerBillboard: Bool): RenderPipeline \ IO =
+    pub def shadowPipelineOf(b: Billboards, shadowLayout: BindGroupLayout, depthFormat: TextureFormat, rightPerBillboard: Bool): RenderPipeline \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let held = if (rightPerBillboard) b#rowRightShadowPipeline else b#shadowPipeline;
         match Ref.get(held) {
             case Some(p) => p
@@ -79,8 +81,10 @@ mod Render3d.WebGpuBillboards {
                 Ref.put(Some(made), held);
                 made
         }
+    }
 
-    def rowRightVertexModuleOf(b: Billboards): ShaderModule \ IO = match Ref.get(b#rowRightVertexModule) {
+    def rowRightVertexModuleOf(b: Billboards): ShaderModule \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        match Ref.get(b#rowRightVertexModule) {
         case Some(m) => m
         case None    =>
             let source = Render3d.ShaderLibrary.wgslOrBug(b#shaders,
@@ -88,6 +92,7 @@ mod Render3d.WebGpuBillboards {
             let made = b#gpu.createShaderModule("fge scene3d billboard vs row right", source);
             Ref.put(Some(made), b#rowRightVertexModule);
             made
+    }
     }
 
     /// ビルボードの pipeline の鍵。format = 描き先の形式の番号・samples = 標本の数・sceneLayout = 場面の group 0 の形の番号・variant = ビルボードの変種の鍵。
@@ -104,7 +109,7 @@ mod Render3d.WebGpuBillboards {
     /// 形式 format・標本 samples・場面の変種 variant のビルボードの pipeline（無ければ作る）。裏を間引かず（四角はいつもカメラを向く）、深度は LESS で書く
     /// （GL のビルボードと同じく不透明の物の後・半透明の物の前に描く）。奥行きの書き出しの pass も同じ pipeline で、frag が場面の値の uDepthOut で灰色を書く。
     /// group0 = 場面の group 0 の (形の番号, layout)。frag は Render3d.ProgramKey.billboardVariantOf(variant) の字（点光源の影は受けない）。字の無い変種は None。
-    pub def pipelineOf(b: Billboards, format: RenderTarget.Format, samples: Int32, variant: Render3d.ProgramKey.ShaderVariant, group0: (Int32, BindGroupLayout)): Option[RenderPipeline] \ IO =
+    pub def pipelineOf(b: Billboards, format: RenderTarget.Format, samples: Int32, variant: Render3d.ProgramKey.ShaderVariant, group0: (Int32, BindGroupLayout)): Option[RenderPipeline] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (code, layout) = group0;
         let key = billboardPipelineSlotOf({ format = WebGpuPipelines.formatCode(format), samples = samples, sceneLayout = code, variant = Render3d.ProgramKey.variantKeyOf(Render3d.ProgramKey.billboardVariantOf(variant)) });
         match Map.get(key, Ref.get(b#pipelines)) {
@@ -125,9 +130,10 @@ mod Render3d.WebGpuBillboards {
                 made
             })
         }
+    }
 
     /// 変種 variant のビルボードの頂点シェーダーと frag（既定でない変種の版は初めて要る時に作る・字が無ければ None）。
-    def modulesOf(b: Billboards, variant: Render3d.ProgramKey.ShaderVariant): Option[(ShaderModule, ShaderModule)] \ IO =
+    def modulesOf(b: Billboards, variant: Render3d.ProgramKey.ShaderVariant): Option[(ShaderModule, ShaderModule)] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let bv = Render3d.ProgramKey.billboardVariantOf(variant);
         let key = Render3d.ProgramKey.variantKeyOf(bv);
         if (key == "") Some((b#vertexModule, b#fragmentModule))
@@ -147,6 +153,7 @@ mod Render3d.WebGpuBillboards {
                 Ref.put(Map.insert(key, made, Ref.get(b#variantModules)), b#variantModules);
                 made
         }
+    }
 
     /// ビルボードの値 1 つのバイト数（頂点の buffer 0 に渡す大きさ）。
     pub def valueBytes(): Int64 = Int32.toInt64(valueStride())

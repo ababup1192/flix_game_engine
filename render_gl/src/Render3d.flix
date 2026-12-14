@@ -343,7 +343,7 @@ mod Render3d {
         { megabytes = config#scene3dTextureBudgetMB, count = config#scene3dTextureBudgetCount }
 
     /// 3D の描き手を、空の置き場で作る（textureBudget = 場面の絵の置き場の上限）。
-    def fresh(textureBudget: TextureBudget, drawMode: DrawMode, shaders: ShaderSources): State \ IO =
+    def fresh(textureBudget: TextureBudget, drawMode: DrawMode, shaders: ShaderSources): State \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { shaders = shaders, textureByteBudget = Int32.toInt64(Int32.max(1, textureBudget#megabytes)) * 1048576i64,
           textureCountBudget = Int32.max(1, textureBudget#count), meshes = Render3d.MeshTable.fresh(), meshEntriesRef = Ref.fresh(Static, Map.empty()),
           uploadStreak = Array#{0, 0, 0} @ Static, materialStreak = Array#{0, 0, 0} @ Static, programsRef = Ref.fresh(Static, None),
@@ -358,6 +358,7 @@ mod Render3d {
           blankTexture = Array#{0} @ Static, blankDepthArray = Array#{0} @ Static, counts = Render3d.Counts.freshHolders(), preloadRef = Ref.fresh(Static, Render3d.Preload.empty()),
           joints = Render3d.GlRows.DataTexture.freshTextures(), instances = Render3d.GlRows.DataTexture.freshTextures(),
           planner = Render3d.ScenePlan.freshGlPlanner(drawMode), statics = Render3d.GlStatic.fresh(), multiCarry = Render3d.InstanceValues.freshMultiCarry() }
+    }
 
     /// 2D の描き手へ渡す 3D の描き手を、空の置き場で作る。場面の絵の置き場の上限は config（project.json）から読む。
     /// シェーダーの字はその場で木から作る（環境変数 FLIX_GE_SHADER_VARIANTS があれば使った鍵を記録する・Render3d.ShaderLibrary.recordingFromEnv）。
@@ -400,7 +401,7 @@ mod Render3d {
     /// （Design の中継の描き先も同じ形式で作る — HDR の Pass の中で、中継だけ 0..1 に切られないように）。
     // WhyNot: 2D の並びの途中で FBO を替えて描かない — タイル型の GPU で描き先の出し入れが重く、viewport と scissor の戻し漏れも増える。
     def prepareScenes(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
-                      dest: Scene3dRenderer.Dest, cmds: List[Scene3d.RenderCmd]): List[SceneItem] \ IO =
+                      dest: Scene3dRenderer.Dest, cmds: List[Scene3d.RenderCmd]): List[SceneItem] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { counts = counts | _ } = state;
         let { samples = samples, measure = measure, framebuffer = framebuffer, format = format | _ } = dest;
         // 影の地図は全部の場面の姿勢を上げた後に描く — 影の道も同じ行を読む。
@@ -415,6 +416,7 @@ mod Render3d {
         let movedTarget = Array.get(0, designCount) > 0 or List.exists(hasShadowMap, shadows);
         if (movedTarget) gl.bindFramebuffer(GlConst.FRAMEBUFFER, framebuffer) else ();
         items
+    }
 
     /// prepareScenes の、どの場面にも同じ inputs の欄。
     type alias SharedInputs = { materials = MaterialTable, jointTexture = Option[Int32], instanceTexture = Option[Int32], framebuffer = Int32, samples = Int32, format = RenderTarget.Format }
@@ -495,7 +497,7 @@ mod Render3d {
 
     /// 場面 cmd を 2D の並びへ出す形にする。Design の場面はここで描き先へ描き、designCount（このコマの Design の場面の数）を 1 つ進める。
     def sceneItemOf(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
-                    format: RenderTarget.Format, designCount: Array[Int32, Static], inputs: SceneInputs, cmd: Scene3d.RenderCmd): SceneItem \ IO =
+                    format: RenderTarget.Format, designCount: Array[Int32, Static], inputs: SceneInputs, cmd: Scene3d.RenderCmd): SceneItem \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let target = match cmd#scene#resolution {
             case Scene3d.Resolution.Native => SceneTarget.Native(inputs)
             case Scene3d.Resolution.Design =>
@@ -504,6 +506,7 @@ mod Render3d {
                 SceneTarget.Design(renderDesign(gl, state, gen, textureOf, (index, format), inputs, cmd))
         };
         { cmd = cmd, target = target }
+    }
 
     /// 前半の行の番号を振る表（世代 gen）。
     def tablesOf(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO): Render3d.SceneList.Tables \ IO =
@@ -654,7 +657,7 @@ mod Render3d {
         gl.bindFramebuffer(GlConst.FRAMEBUFFER, 0)
 
     def drawSceneTo(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
-                    area: SceneArea, inputs: SceneInputs, scene: Scene3d.Scene3dCmd): Unit \ IO =
+                    area: SceneArea, inputs: SceneInputs, scene: Scene3d.Scene3dCmd): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { timeHolder = timeHolder, counts = counts, planner = planner | _ } = state;
         let { time = time, sky = sky, environment = environment, textures = sceneTextures, camera = sceneCamera | _ } = scene;
         let { viewport = viewport, scissor = scissor, fillBackground = fillBackground | _ } = area;
@@ -692,6 +695,7 @@ mod Render3d {
         releaseEnvironmentMap(gl, scene);
         Render3d.Material.releaseBakedAtlases(gl, scene);
         endScene(gl)
+    }
 
     /// 場面 scene を viewport へ描く時の目と光の値（environmentLevels = 環境マップの段の数・bindEnvironmentMap）。
     def cameraOf(viewport: PixelBox, scene: Scene3d.Scene3dCmd, environmentLevels: Int32, shadows: SceneShadows, variant: ShaderVariant): CameraData \ IO =
@@ -714,12 +718,14 @@ mod Render3d {
         Render3d.StaticRows.countKinds(state#counts, scene);
         uploadRows(gl, state, gen, source, held, inputs, Render3d.StaticRows.itemCountOf(scene) + Render3d.StaticRows.multiMeshCountOf(scene))
 
-    def drawPasses(gl: GlContext, state: State, gen: Int64, ctx: PassContext, inputs: SceneInputs): Unit \ IO =
+    def drawPasses(gl: GlContext, state: State, gen: Int64, ctx: PassContext, inputs: SceneInputs): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         inputs#passes |> List.forEach(match (spec, list) -> drawPass(gl, state, gen, ctx, MutSet.empty(Static), inputs, spec, list))
+    }
 
     /// 光の値 d の psxTarget を、描き先の矩形 viewport（GL の左下が原点の画素）にする（PS1 風の変種のディザの格子と頂点の丸めの描き先）。
-    def withPsxTarget(viewport: PixelBox, d: LightData): LightData \ IO =
+    def withPsxTarget(viewport: PixelBox, d: LightData): LightData \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { psxTarget = Array#{ Int32.toFloat32(viewport#x), Int32.toFloat32(viewport#y), Int32.toFloat32(viewport#width), Int32.toFloat32(viewport#height) } @ Static | d }
+    }
 
     /// drawPass が場面 1 つの中で pass をまたいで使う物。billboard = ビルボードのプログラム・aoMask = SSAO の mask の絵（+ao の場面だけ）・
     /// held = この場面で引いた材質の絵（Render3d.Material.HeldTextures）。
@@ -812,10 +818,11 @@ mod Render3d {
         }
 
     /// 列優先 16 個の float の並び（glUniformMatrix4fv に transpose = false で渡す形）。
-    def matrixArray(m: Mat4.Mat4): Array[Float32, Static] \ IO =
+    def matrixArray(m: Mat4.Mat4): Array[Float32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let out = Array.repeat(Static, 16, 0.0f32);
         Mat4.toColumns(m) |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), i, out));
         out
+    }
 
     // ── メッシュの置き場 ──
 
@@ -872,7 +879,7 @@ mod Render3d {
                 putDepthRange(gl, locs, dr)
         }
 
-    def warnMissingTexture(state: State, name: String): Unit \ IO =
+    def warnMissingTexture(state: State, name: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { missingTexturesRef = missingTexturesRef | _ } = state;
         let warned = Ref.get(missingTexturesRef);
         if (Set.memberOf(name, warned)) ()
@@ -880,6 +887,7 @@ mod Render3d {
             Ref.put(Set.insert(name, warned), missingTexturesRef);
             Log.warn(missingBillboardTextureLine(name))
         }
+    }
 
     /// ビルボードの絵 name が見つからない時の知らせ（GL と WebGPU の backend が同じ字で出す）。
     def missingBillboardTextureLine(name: String): String =

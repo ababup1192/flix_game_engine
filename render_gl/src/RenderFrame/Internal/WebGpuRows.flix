@@ -157,11 +157,12 @@ pub mod RenderFrame.Internal.WebGpuRows {
     // WhyNot: record や組で持ち回らない — 行が描く物の数だけある画面で、行ごとに record の欄を辿る代金と組の割り当てが 1 コマに出る（RenderFrame の st と同じ形）。
     /// sent = 送った位置（instance の番号, 頂点の番号, values の bytes）・readsForbidden = 描き先と同じ絵の番号・stencil = mask でない行の stencil の使い方。
     def geometryOf(fbW: Int32, fbH: Int32, vp: (Int32, Int32, Int32, Int32), sent: (Int32, Int32, Int32), readsForbidden: Int32,
-                   stencil: Int32): Array[Int32, Static] \ IO =
+                   stencil: Int32): Array[Int32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (vpX, vpY, vpW, vpH) = vp;
         let (base, vertexBase, valuesBase) = sent;
         Array#{fbW, fbH, vpX, vpY, vpW, vpH, base, readsForbidden, -1, 0, 0, 0, 0, 0, 0, 0, -1, 0, vertexSourceInstances(), 0, -1,
                vertexBase, valuesBase, Int32.maxValue(), stencil, 0, 0} @ Static
+    }
 
     // 行のループの引数で、同じ Array[Int32, Static] が並ぶ物を型で分ける（入口で包み、drawRow の頭で 1 回剥がす）。
     // WhyNot: 葉（RenderFrame の数え・SurfaceDrawer）まで包んだまま渡さない — 別のモジュールの pub の型を替えることになる。
@@ -192,7 +193,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
                 setPipeline: (RenderPass, Int32, Int32, Int32) -> Unit \ IO, setTexture: (RenderPass, Int32, Bool) -> Unit \ IO,
                 setVertices: (RenderPass, Int32, Int32) -> Int32 \ IO, setValues: (RenderPass, Int32) -> Unit \ IO,
                 drawSurface: SurfaceDrawer, drawScene: SceneDrawer,
-                skip: String -> Unit \ IO, warnLog: Ref[Set[String], Static], row: Int32): Unit \ IO =
+                skip: String -> Unit \ IO, warnLog: Ref[Set[String], Static], row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let DrawTally.DrawTally(st) = tally;
         let ReadTable.ReadTable(reads) = readTable;
         let PassState.PassState(geom) = state;
@@ -216,6 +217,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
             }
         };
         ()
+    }
 
     /// 行 row が描き先と同じ絵（forbidden・0 でない）を欄 3 で読むか（絵の欄を持つ種類だけ。面の行の reads は drawSurfaceRow が見る）。
     def readsTargetTexture(rows: Array[Int32, Static], row: Int32, kind: ListRowKind, forbidden: Int32): Bool \ IO =
@@ -224,7 +226,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
     /// スプライトの行: instance の run を draw 1 本（6 頂点 × 体数・firstInstance で行の頭を引く）。
     def drawSpriteRow(pass: RenderPass, st: Array[Int32, Static], rows: Array[Int32, Static], geom: Array[Int32, Static],
                       setPipeline: (RenderPass, Int32, Int32, Int32) -> Unit \ IO, setTexture: (RenderPass, Int32, Bool) -> Unit \ IO,
-                      setVertices: (RenderPass, Int32, Int32) -> Int32 \ IO, row: Int32, visible: Bool): Unit \ IO =
+                      setVertices: (RenderPass, Int32, Int32) -> Int32 \ IO, row: Int32, visible: Bool): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let texId = textureAt(rows, row);
         let blendC = blendAt(rows, row);
         if (visible) {
@@ -236,6 +238,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
         } else ();
         countSpriteDraw(st, texId, clipFlagAt(rows, row), clipX0At(rows, row), clipY0At(rows, row), clipX1At(rows, row), clipY1At(rows, row),
                         blendC, false, 1)
+    }
 
     /// mask つきスプライトの行: mask の三角形を stencil へ比べる値で書き（色は変えない）、stencil がその値の画素だけ 1 体を描く（draw 2 本）。
     /// 値が 1 の行の前で stencil を 0 に戻すのは drawRow（pass を開いた後に stencil へ書いた時だけ。開いた時は 0 で clear 済み）。
@@ -243,7 +246,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
     def drawMaskRow(pass: RenderPass, st: Array[Int32, Static], rows: Array[Int32, Static], geom: Array[Int32, Static],
                     setPipeline: (RenderPass, Int32, Int32, Int32) -> Unit \ IO, setTexture: (RenderPass, Int32, Bool) -> Unit \ IO,
                     setVertices: (RenderPass, Int32, Int32) -> Int32 \ IO, setValues: (RenderPass, Int32) -> Unit \ IO,
-                    row: Int32, visible: Bool): Unit \ IO =
+                    row: Int32, visible: Bool): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let texId = textureAt(rows, row);
         let blendC = blendAt(rows, row);
         let ref = maskStencilRefAt(rows, row);
@@ -265,6 +268,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
         } else ();
         countSpriteDraw(st, texId, clipFlagAt(rows, row), clipX0At(rows, row), clipY0At(rows, row), clipX1At(rows, row), clipY1At(rows, row),
                         blendC, true, if (ref > 0) 2 else 1)
+    }
 
     /// 面の行: 値が 0 でなければ mask の三角形を stencil へ比べる値で書き（色は変えない）、stencil がその値の画素だけ面を塗る（draw 2 本）。
     /// 値が 1 の行の前で stencil を 0 に戻すのは drawRow。読む絵に描き先と同じ絵があれば描かずに知らせる（WebGPU は描き先を読む draw で pass ごと誤りにする）。
@@ -274,7 +278,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
                        setPipeline: (RenderPass, Int32, Int32, Int32) -> Unit \ IO, setVertices: (RenderPass, Int32, Int32) -> Int32 \ IO,
                        setValues: (RenderPass, Int32) -> Unit \ IO,
                        drawSurface: SurfaceDrawer,
-                       skip: String -> Unit \ IO, row: Int32): Unit \ IO =
+                       skip: String -> Unit \ IO, row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let ref = surfaceStencilAt(rows, row);
         if (hasTextureIn(reads, surfaceFirstReadAt(rows, row), surfaceReadCountAt(rows, row), Array.get(7, geom))) skip("描き先と同じ絵を読む行")
         else {
@@ -292,34 +296,38 @@ pub mod RenderFrame.Internal.WebGpuRows {
             forgetBindings(geom)
         };
         countSingleDraw(st, drawCountCodeOf(ListRowKind.Surface), if (ref > 0) 2 else 1)
+    }
 
     /// reads の [first, first + count) の絵に texId（0 でない）があるか。
-    def hasTextureIn(reads: Array[Int32, Static], first: Int32, count: Int32, texId: Int32): Bool \ IO =
+    def hasTextureIn(reads: Array[Int32, Static], first: Int32, count: Int32, texId: Int32): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (count <= 0 or texId == 0) false
         else if (Array.get(first * readFields(), reads) == texId) true
         else hasTextureIn(reads, first + 1, count - 1, texId)
+    }
 
     /// 3D の場面を貼る行: 2D の pass の前に描いておいた場面の texture を貼る（2D の draw call には数えない）。数えは GL と同じく、次の 2D の draw call を kind で切る。
     /// 貼る口が pipeline・group 1・scissor を替えるので、その 3 つの控えを捨てて次の行に積み直させる。
     // WhyNot: 2D の pass の途中で閉じて場面の pass を開かない — 2D の pass を閉じて開き直すと、viewport・積んだ pipeline と buffer の控え・黒帯の箱と
     //   stencil を張り直す道が要り、標本つきの描き先は閉じるたびに resolve する（plans/engine-webgpu.md の 5.4・12.25 で 2 つの形を比べた）。
     def drawSceneRow(pass: RenderPass, st: Array[Int32, Static], rows: Array[Int32, Static], geom: Array[Int32, Static], drawScene: SceneDrawer,
-                     row: Int32): Unit \ IO =
+                     row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         drawScene(pass, sceneIndexAt(rows, row), Array.get(24, geom));
         forgetBindings(geom);
         Array.put(-1, 16, geom);
         countSceneRow(st)
+    }
 
     /// 積んだ pipeline と group 1 の控えを捨てる（行の外の口がその 2 つを替えた後。次の行が自分の物を積み直す）。
-    def forgetBindings(geom: Array[Int32, Static]): Unit \ IO =
+    def forgetBindings(geom: Array[Int32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.put(-1, 8, geom);
         Array.put(-1, 9, geom)
+    }
 
     /// stencil を全部 0 に戻す: design の全面の 6 頂点を、stencil へ値 0 を書く pipeline で描く。scissor は描き先の全面にし、行の scissor は次の applyScissor が戻す。
     // WhyNot: pass を閉じて stencil を clear して開き直さない — 開き直すと viewport・積んだ pipeline と buffer の控え・黒帯の箱を全部張り直す道が要り、
     //   標本つきの描き先は閉じるたびに resolve する。
     def resetStencil(pass: RenderPass, geom: Array[Int32, Static], setPipeline: (RenderPass, Int32, Int32, Int32) -> Unit \ IO,
-                     setVertices: (RenderPass, Int32, Int32) -> Int32 \ IO, setValues: (RenderPass, Int32) -> Unit \ IO): Unit \ IO =
+                     setVertices: (RenderPass, Int32, Int32) -> Int32 \ IO, setValues: (RenderPass, Int32) -> Unit \ IO): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let rowScissor = (Array.get(10, geom), Array.get(11, geom), Array.get(12, geom), Array.get(13, geom));
         putScissor(geom, 0, 0, Array.get(0, geom), Array.get(1, geom));
         applyScissor(pass, geom);
@@ -331,11 +339,12 @@ pub mod RenderFrame.Internal.WebGpuRows {
         Array.put(0, 25, geom);
         let (x, y, w, h) = rowScissor;
         putScissor(geom, x, y, w, h)
+    }
 
     /// 多角形の行: 送った頂点の run を draw 1 本（view は values の頭の identity の view）。
     def drawPolyRow(pass: RenderPass, st: Array[Int32, Static], rows: Array[Int32, Static], geom: Array[Int32, Static],
                     setPipeline: (RenderPass, Int32, Int32, Int32) -> Unit \ IO, setVertices: (RenderPass, Int32, Int32) -> Int32 \ IO,
-                    setValues: (RenderPass, Int32) -> Unit \ IO, row: Int32, visible: Bool): Unit \ IO =
+                    setValues: (RenderPass, Int32) -> Unit \ IO, row: Int32, visible: Bool): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let blendC = blendAt(rows, row);
         if (visible) {
             bindPipeline(pass, geom, setPipeline, shapePoly(), blendC);
@@ -345,6 +354,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
             pass.draw(countAt(rows, row), 1, Array.get(21, geom) + firstAt(rows, row), 0)
         } else ();
         countPolyDraw(st, clipFlagAt(rows, row), clipX0At(rows, row), clipY0At(rows, row), clipX1At(rows, row), clipY1At(rows, row), blendC)
+    }
 
     /// 絵つきの多角形の行: 送った頂点の 1 頂点 2 枠の範囲を draw 1 本（view は values の頭の identity の view）。
     /// 頂点の番号は 2 枠を 1 つと数える（行の先頭も、送った位置も texVertexSlots() の倍数）。
@@ -352,7 +362,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
     def drawTexPolyRow(pass: RenderPass, st: Array[Int32, Static], rows: Array[Int32, Static], geom: Array[Int32, Static],
                        setPipeline: (RenderPass, Int32, Int32, Int32) -> Unit \ IO, setTexture: (RenderPass, Int32, Bool) -> Unit \ IO,
                        setVertices: (RenderPass, Int32, Int32) -> Int32 \ IO, setValues: (RenderPass, Int32) -> Unit \ IO,
-                       row: Int32, visible: Bool): Unit \ IO =
+                       row: Int32, visible: Bool): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let count = countAt(rows, row);
         let maskTexId = bufferAt(rows, row);
         if (visible and count >= 3) {
@@ -366,6 +376,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
             pass.draw(count, 1, (Array.get(21, geom) + firstAt(rows, row)) / texVertexSlots(), 0)
         } else ();
         countSingleDraw(st, drawCountCodeOf(ListRowKind.TexPoly), if (count < 3) 0 else 1)
+    }
 
     /// タイルの層の行: 表の instance の buffer を draw 1 本（6 頂点 × タイルの数）。blend はいつも Normal。
     /// タイルの数が buffer に入っている枚数より多ければ、入っている枚数で描く（buffer の外を読む draw は pass ごと誤りになり、コマ全体が消える）。
@@ -402,59 +413,65 @@ pub mod RenderFrame.Internal.WebGpuRows {
         countSingleDraw(st, drawCountCodeOf(ListRowKind.StaticRange), if (count < 3) 0 else 1)
 
     /// タイルの数が buffer に入っている枚数より多かった事を、初めの 1 回だけ知らせる（毎コマ通る所なので、控えは texWarnLog に置く）。
-    def warnTilesOverBuffer(warnLog: Ref[Set[String], Static]): Unit \ IO =
+    def warnTilesOverBuffer(warnLog: Ref[Set[String], Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = "webgpu: tiles over buffer";
         if (Set.memberOf(key, Ref.get(warnLog))) ()
         else {
             Ref.put(Set.insert(key, Ref.get(warnLog)), warnLog);
             Log.fellBack("webgpu", "タイルの層", "buffer に入っている枚数", "TileMapRenderCmd の tileCount が buffer に入っている枚数より多い")
         }
+    }
 
     /// 形と blend の番号の pipeline を、mask でない行の stencil の使い方で積む（前と同じなら積まない）。
     def bindPipeline(pass: RenderPass, geom: Array[Int32, Static], setPipeline: (RenderPass, Int32, Int32, Int32) -> Unit \ IO,
-                     shape: Int32, blendC: Int32): Unit \ IO =
+                     shape: Int32, blendC: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         bindStencilPipeline(pass, geom, setPipeline, shape, blendC, Array.get(24, geom))
+    }
 
     /// 形と blend の番号と stencil の使い方の pipeline を積む（前と同じなら積まない）。
     def bindStencilPipeline(pass: RenderPass, geom: Array[Int32, Static], setPipeline: (RenderPass, Int32, Int32, Int32) -> Unit \ IO,
-                         shape: Int32, blendC: Int32, stencil: Int32): Unit \ IO =
+                         shape: Int32, blendC: Int32, stencil: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = (shape * 4 + blendC) * 4 + stencil;
         if (Array.get(8, geom) == key) ()
         else {
             setPipeline(pass, shape, blendC, stencil);
             Array.put(key, 8, geom)
         }
+    }
 
     /// pass の stencil の比べる値を ref にする（前と同じなら積まない）。
-    def bindStencilRef(pass: RenderPass, geom: Array[Int32, Static], ref: Int32): Unit \ IO =
+    def bindStencilRef(pass: RenderPass, geom: Array[Int32, Static], ref: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Array.get(26, geom) == ref) ()
         else {
             pass.setStencilReference(ref);
             Array.put(ref, 26, geom)
         }
+    }
 
     /// 絵の番号 texId を group 1 に積む（前と同じ絵は積まない）。0 の絵（読まない行）は、group 1 が絵の group の時は積まず、
     /// 面の draw が group 1 を替えた後（控えが -1）だけ空の絵を積む。
-    def bindTexture(pass: RenderPass, geom: Array[Int32, Static], setTexture: (RenderPass, Int32, Bool) -> Unit \ IO, texId: Int32): Unit \ IO =
+    def bindTexture(pass: RenderPass, geom: Array[Int32, Static], setTexture: (RenderPass, Int32, Bool) -> Unit \ IO, texId: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Array.get(9, geom) == texId or (texId == 0 and Array.get(9, geom) != -1)) ()
         else {
             setTexture(pass, texId, false);
             Array.put(texId, 9, geom)
         }
+    }
 
     /// 絵の番号 texId（0 でない）を、双線形・端の外は端の色で読む group として group 1 に積む（前と同じ物は積まない）。
     /// 控えは -1 − texId（絵が持つ sampler の group の控え texId と、まだ積んでいない -1 と、空の絵の 0 のどれとも重ならない）。
-    def bindLinearTexture(pass: RenderPass, geom: Array[Int32, Static], setTexture: (RenderPass, Int32, Bool) -> Unit \ IO, texId: Int32): Unit \ IO =
+    def bindLinearTexture(pass: RenderPass, geom: Array[Int32, Static], setTexture: (RenderPass, Int32, Bool) -> Unit \ IO, texId: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = -1 - texId;
         if (Array.get(9, geom) == key) ()
         else {
             setTexture(pass, texId, true);
             Array.put(key, 9, geom)
         }
+    }
 
     /// 頂点の buffer の 0 番を、積む物 source（vertexSource*）の buffer（番号 buffer）にする（前と同じなら積まない）。返すのは入っている要素の数（表に無い番号なら 0）。
     def bindVertices(pass: RenderPass, geom: Array[Int32, Static], setVertices: (RenderPass, Int32, Int32) -> Int32 \ IO,
-                     source: Int32, buffer: Int32): Int32 \ IO =
+                     source: Int32, buffer: Int32): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Array.get(18, geom) == source and Array.get(19, geom) == buffer) Array.get(23, geom)
         else {
             let held = setVertices(pass, source, buffer);
@@ -465,22 +482,24 @@ pub mod RenderFrame.Internal.WebGpuRows {
             } else ();
             held
         }
+    }
 
     /// 頂点の buffer の 1 番を、行の values の先頭（float の番号）の位置にする（前と同じなら積まない）。
-    def bindValues(pass: RenderPass, geom: Array[Int32, Static], setValues: (RenderPass, Int32) -> Unit \ IO, at: Int32): Unit \ IO =
+    def bindValues(pass: RenderPass, geom: Array[Int32, Static], setValues: (RenderPass, Int32) -> Unit \ IO, at: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let bytes = Array.get(22, geom) + 4 * at;
         if (Array.get(20, geom) == bytes) ()
         else {
             setValues(pass, bytes);
             Array.put(bytes, 20, geom)
         }
+    }
 
     /// 行 row の draw の firstInstance。base = 行の instance を送った位置の instance の番号。
     def firstInstanceAt(rows: Array[Int32, Static], row: Int32, base: Int32): Int32 \ IO = base + firstAt(rows, row)
 
     /// 行の clip 矩形（viewport の左上が原点の px）を、描き先の左上が原点の scissor (x, y, 幅, 高さ) にして geom の 10〜13 へ置く。
     /// viewport と交わし、描き先の外へ出た分を切る（WebGPU は描き先の外へ出た scissor で pass ごと誤りになる）。clip が無ければ描き先の全面。
-    def scissorInto(geom: Array[Int32, Static], clipFlag: Int32, x0: Int32, y0: Int32, x1: Int32, y1: Int32): Unit \ IO =
+    def scissorInto(geom: Array[Int32, Static], clipFlag: Int32, x0: Int32, y0: Int32, x1: Int32, y1: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let fbW = Array.get(0, geom);
         let fbH = Array.get(1, geom);
         if (clipFlag == 0) putScissor(geom, 0, 0, fbW, fbH)
@@ -501,32 +520,37 @@ pub mod RenderFrame.Internal.WebGpuRows {
             let bottom = within(fbH, top + Int32.max(0, cy1 - cy0));
             putScissor(geom, x, y, Int32.max(0, right - x), Int32.max(0, bottom - y))
         }
+    }
 
     /// geom の 10〜13 の scissor を pass に積む（前に積んだ物と同じなら積まない）。
-    def applyScissor(pass: RenderPass, geom: Array[Int32, Static]): Unit \ IO =
+    def applyScissor(pass: RenderPass, geom: Array[Int32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (isSameScissor(geom)) ()
         else {
             pass.setScissorRect(Array.get(10, geom), Array.get(11, geom), Array.get(12, geom), Array.get(13, geom));
             noteScissor(geom)
         }
+    }
 
     /// geom の 10〜13 の scissor が、前に積んだ物（14〜17）と同じか。
-    def isSameScissor(geom: Array[Int32, Static]): Bool \ IO =
+    def isSameScissor(geom: Array[Int32, Static]): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.get(10, geom) == Array.get(14, geom) and Array.get(11, geom) == Array.get(15, geom)
             and Array.get(12, geom) == Array.get(16, geom) and Array.get(13, geom) == Array.get(17, geom)
+    }
 
     /// geom の 10〜13 の scissor を、積んだ物として 14〜17 へ写す。
-    def noteScissor(geom: Array[Int32, Static]): Unit \ IO =
+    def noteScissor(geom: Array[Int32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.put(Array.get(10, geom), 14, geom);
         Array.put(Array.get(11, geom), 15, geom);
         Array.put(Array.get(12, geom), 16, geom);
         Array.put(Array.get(13, geom), 17, geom)
+    }
 
-    def putScissor(geom: Array[Int32, Static], x: Int32, y: Int32, w: Int32, h: Int32): Unit \ IO =
+    def putScissor(geom: Array[Int32, Static], x: Int32, y: Int32, w: Int32, h: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.put(x, 10, geom);
         Array.put(y, 11, geom);
         Array.put(w, 12, geom);
         Array.put(h, 13, geom)
+    }
 
     /// v を [0, limit] に収める。
     def within(limit: Int32, v: Int32): Int32 = Int32.max(0, Int32.min(limit, v))

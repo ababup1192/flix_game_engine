@@ -137,7 +137,7 @@ pub mod Render3d.WebGpuMaterials {
     pub def drawValueBytesOf(kind: Render3d.ProgramKey.ProgramKind): Int64 = if (kind#clearcoat) 128i64 else if (kind#normalLayers) 112i64 else if (kind#wind) 80i64 else 48i64
 
     /// shaders = 材質の frag と頂点シェーダーの字を引く API。
-    pub def create(gpu: WebGpu, binding: ValuesBinding, shaders: Render3d.ShaderLibrary.ShaderSources): Materials \ IO =
+    pub def create(gpu: WebGpu, binding: ValuesBinding, shaders: Render3d.ShaderLibrary.ShaderSources): Materials \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let blank = gpu.createTexture("fge material blank", 1, 1, TextureFormat.RGBA8_UNORM, Int32.bitwiseOr(TextureUsage.TEXTURE_BINDING, TextureUsage.COPY_DST), 1, 1);
         gpu.writeTexture(blank, 0, 0, 0, 1, 1, ByteBuffer.allocateDirect(4), 0, 4);
         let emptyCopy = gpu.createTexture("fge material empty copy", 1, 1, TextureFormat.RGBA16_FLOAT, Int32.bitwiseOr(TextureUsage.TEXTURE_BINDING, TextureUsage.COPY_DST), 1, 1);
@@ -160,6 +160,7 @@ pub mod Render3d.WebGpuMaterials {
             textureSerial = Array#{0i64} @ Static, groupCache = new HashMap(), valuesSerial = Array#{0i64} @ Static,
             frame = Array#{0i64} @ Static, groupStats = Array#{0i64, 0i64} @ Static, remade = Array#{0} @ Static
         })
+    }
 
     /// 何も無い写しの 1 画素（rgb = 0・距離 = half の最大 65504 = 0x7BFF。GL の Render3d.GlOpaqueCopy.emptyCopyOf と同じ）。
     def emptyCopyBytes(): ByteBuffer \ IO =
@@ -169,9 +170,10 @@ pub mod Render3d.WebGpuMaterials {
 
     /// 機種の側に持つ絵を写す口を images にする（作った時は口が無く、その絵は上げない）。
     // WhyNot: create の引数にしない — create を呼ぶ所（bench と Dawn の門）は機種の側の絵を持たず、全部に「口が無い」を書き足すことになる。
-    pub def setPlatformImages(images: PlatformImages, m: Materials): Unit \ IO =
+    pub def setPlatformImages(images: PlatformImages, m: Materials): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         Ref.put(Some(images), s#platformImages)
+    }
 
     /// 値の buffer（uniform と storage と、ビルボードの値を読む頂点の buffer として bind する）。
     def createValueBuffer(gpu: WebGpu, bytes: Int32): Buffer \ IO =
@@ -189,9 +191,10 @@ pub mod Render3d.WebGpuMaterials {
         buffer
 
     /// 今の値の buffer（sendValues が書いた位置はこの buffer の中。sendValues が作り直すので、描く時に引く）。
-    pub def valuesBufferOf(m: Materials): Buffer \ IO =
+    pub def valuesBufferOf(m: Materials): Buffer \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         Array.get(0, s#values)
+    }
 
     /// 絵の表（行の reads の番号を振る表）。
     pub def texturesOf(m: Materials): TextureTable3d.Table =
@@ -199,7 +202,7 @@ pub mod Render3d.WebGpuMaterials {
         s#textures
 
     /// device の上に作った物を全部手放す。
-    pub def release(m: Materials): Unit \ IO =
+    pub def release(m: Materials): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         retireCachedGroups(m);
         afterSubmit(m);
@@ -213,28 +216,32 @@ pub mod Render3d.WebGpuMaterials {
         s#emptyFrame.destroy();
         Array.get(0, s#values).destroy();
         Render3d.WebGpuMipmaps.release(s#mipmaps)
+    }
 
     /// 2D の描き手が encoder を submit した後に呼ぶ（group 1 を手放し、値の buffer を頭から書き直せる）。
-    pub def afterSubmit(m: Materials): Unit \ IO =
+    pub def afterSubmit(m: Materials): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         Ref.get(s#groups) |> List.forEach(g -> g.release());
         Ref.put(Nil, s#groups);
         Array.put(0, 0, s#valuesUsed);
         Render3d.WebGpuMipmaps.afterSubmit(s#mipmaps)
+    }
 
     /// 画面のコマの終わりに、材質の絵を置き場の上限 budget で捨て、捨てた鍵を返す。先に上げた絵 preloaded は捨てる順を後へ回す。
-    pub def endFrame(m: Materials, gen: Int64, budget: Render3d.Material.Budget, preloaded: Set[TextureSlot]): List[TextureSlot] \ IO =
+    pub def endFrame(m: Materials, gen: Int64, budget: Render3d.Material.Budget, preloaded: Set[TextureSlot]): List[TextureSlot] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         sweepCachedGroups(m, gen);
         Array.put(gen + 1i64, 0, s#frame);
         fst(TextureTable3d.sweep(s#textures, destroyTexture(s#store), gen, budget, preloaded))
+    }
 
     /// 前に呼んでから、組んだ材質と同じ木を知らない参照の木で引いた数（Render3d.MaterialCacheCheck.Verdict.SameTree）を返して 0 に戻す。
-    pub def takeRemadeCount(m: Materials): Int32 \ IO =
+    pub def takeRemadeCount(m: Materials): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         let n = Array.get(0, s#remade);
         Array.put(0, 0, s#remade);
         n
+    }
 
     /// group 1 の控えの上限（超えたら控えを全部、今の encoder の submit の後に手放す物へ回す）。
     pub def groupCacheLimit(): Int32 = 4096
@@ -246,13 +253,14 @@ pub mod Render3d.WebGpuMaterials {
         let MaterialsData.MaterialsData(s) = m;
         sweepFrom(s#groupCache.values().iterator(), gen)
 
-    def sweepFrom(it: Iterator[Object], gen: Int64): Unit \ IO =
+    def sweepFrom(it: Iterator[Object], gen: Int64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (not it.hasNext()) ()
         else {
             let c = cachedOf(it.next());
             if (Array.get(0, c#lastUsed) < gen - 1i64) { c#group.release(); it.remove() } else ();
             sweepFrom(it, gen)
         }
+    }
 
     def cachedOf(o: Object): CachedGroup = unchecked_cast(o as CachedGroup)
 
@@ -262,27 +270,30 @@ pub mod Render3d.WebGpuMaterials {
         retireFrom(s#groupCache.values().iterator(), s#groups);
         s#groupCache.clear()
 
-    def retireFrom(it: Iterator[Object], groups: Ref[List[BindGroup], Static]): Unit \ IO =
+    def retireFrom(it: Iterator[Object], groups: Ref[List[BindGroup], Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (not it.hasNext()) ()
         else {
             Ref.put(cachedOf(it.next())#group :: Ref.get(groups), groups);
             retireFrom(it, groups)
         }
+    }
 
     /// 値の buffer を作り直した時に呼ぶ（前の buffer を指す控えは二度と当たらないので手放す物へ回す）。
-    def renewValuesBuffer(m: Materials, bytes: Int32): Unit \ IO =
+    def renewValuesBuffer(m: Materials, bytes: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         Array.get(0, s#values).destroy();
         Array.put(createValueBuffer(s#gpu, bytes), 0, s#values);
         Array.put(Array.get(0, s#valuesSerial) + 1i64, 0, s#valuesSerial);
         retireCachedGroups(m)
+    }
 
     /// 次の絵の通し番号。
-    def nextTextureSerial(m: Materials): Int64 \ IO =
+    def nextTextureSerial(m: Materials): Int64 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         let n = Array.get(0, s#textureSerial) + 1i64;
         Array.put(n, 0, s#textureSerial);
         n
+    }
 
     // ── 材質の program ──
 
@@ -291,11 +302,12 @@ pub mod Render3d.WebGpuMaterials {
 
     /// 問い合わせ requests に順の番号で答える（描けない版と組めない材質は 0）。答えた表は current に控え、行の欄 1（問い合わせの番号）で引く。
     /// 初めての材質はここで組み、noteBuild(名前) を呼ぶ。
-    pub def resolve(m: Materials, noteBuild: String -> Unit \ IO, requests: Vector[MaterialRequest]): Vector[Int32] \ IO =
+    pub def resolve(m: Materials, noteBuild: String -> Unit \ IO, requests: Vector[MaterialRequest]): Vector[Int32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         let programs = programsFor(m, noteBuild, requests);
         Ref.put(programs, s#current);
         ordersOf(programs)
+    }
 
     /// 問い合わせ requests の program の並び（描けない版と組めない材質は None。current には控えない — 持ち越した行が自分の並びを持つ・Render3d.StaticRows）。
     pub def programsFor(m: Materials, noteBuild: String -> Unit \ IO, requests: Vector[MaterialRequest]): Vector[Option[Program]] \ IO =
@@ -306,9 +318,10 @@ pub mod Render3d.WebGpuMaterials {
         Vector.map(p -> p |> Option.map(x -> x#id) |> Option.getWithDefault(0), programs)
 
     /// 今の prepare の問い合わせの順の program（resolve が控えた物）。
-    pub def currentPrograms(m: Materials): Vector[Option[Program]] \ IO =
+    pub def currentPrograms(m: Materials): Vector[Option[Program]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         Ref.get(s#current)
+    }
 
     /// 材質 fields の program を引く。無ければ組む。同じ鍵で中身（木）が違えば、鍵に "#番号" を足した次の鍵を引く（Render3d.MaterialCacheCheck.verifyHit）。
     // WhyNot: 同じ鍵で中身の違う材質を、その鍵の 1 つの置き場で組み直さない — 2 つが同じコマに来ると毎コマ組み直し、持ち越した行が前の program を指したまま残る。
@@ -316,7 +329,7 @@ pub mod Render3d.WebGpuMaterials {
         let key = materialKey(fields, kind);
         programAt(m, noteBuild, fields, kind, key, key, 1)
 
-    def programAt(m: Materials, noteBuild: String -> Unit \ IO, fields: Scene3d.MaterialFields, kind: ProgramKind, base: String, key: String, next: Int32): Option[Program] \ IO =
+    def programAt(m: Materials, noteBuild: String -> Unit \ IO, fields: Scene3d.MaterialFields, kind: ProgramKind, base: String, key: String, next: Int32): Option[Program] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         match Map.get(key, Ref.get(s#programs)) {
             case Some(found) => match Render3d.MaterialCacheCheck.verify(found#built, fields) {
@@ -334,6 +347,7 @@ pub mod Render3d.WebGpuMaterials {
                 Ref.put(Map.insert(key, slot, Ref.get(s#programs)), s#programs);
                 slot#program
         }
+    }
 
     def buildSlot(m: Materials, noteBuild: String -> Unit \ IO, key: String, fields: Scene3d.MaterialFields, kind: ProgramKind): ProgramSlot \ IO =
         noteBuild("scene3d:material:wgsl:" + key);
@@ -356,7 +370,7 @@ pub mod Render3d.WebGpuMaterials {
             case _                  => None
         }
 
-    def compileModule(m: Materials, name: String, kind: ProgramKind, wgsl: ShaderGen.Wgsl.MaterialWgsl, source: String, vertexSource: String): Option[Program] \ IO =
+    def compileModule(m: Materials, name: String, kind: ProgramKind, wgsl: ShaderGen.Wgsl.MaterialWgsl, source: String, vertexSource: String): Option[Program] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         let module = s#gpu.createShaderModule("fge material ${name}", source);
         let errors = TextSplit.lines(s#gpu.getCompilationInfo(module)) |> List.filter(l -> String.startsWith({ prefix = "Error" }, l));
@@ -372,14 +386,15 @@ pub mod Render3d.WebGpuMaterials {
                 Some({ id = id, kind = kind, fragment = module, layout = createLayout(m, texCount, kind#uv and kind#normalMap, kind#lightmap, kind#wind, kind#opaqueCopy),
                        slotCount = List.length(wgsl#slots), texCount = texCount, vertexSource = vertexSource })
         }
+    }
 
     def warnOnce(m: Materials, name: String, say: Unit -> Unit \ ef): Unit \ ef + IO =
         let MaterialsData.MaterialsData(s) = m;
-        if (Set.memberOf(name, Ref.get(s#warned))) ()
-        else {
-            Ref.put(Set.insert(name, Ref.get(s#warned)), s#warned);
-            say()
-        }
+        let unseen = unsafe { Read[Global], Write[Global] } as IO {
+            if (Set.memberOf(name, Ref.get(s#warned))) false
+            else { Ref.put(Set.insert(name, Ref.get(s#warned)), s#warned); true }
+        };
+        if (unseen) say() else ()
 
     /// 値の宣言を binding の形に合わせる（Storage の時だけ uniform を読むだけの storage に替える）。
     def valuesDeclared(binding: ValuesBinding, wgsl: String): String = match binding {
@@ -514,14 +529,16 @@ pub mod Render3d.WebGpuMaterials {
             case _ => ()
         }
 
-    def noteTextureMade(m: Materials): Unit \ IO =
+    def noteTextureMade(m: Materials): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         Array.put(Array.get(0, s#textureEpoch) + 1i64, 0, s#textureEpoch)
+    }
 
     /// 材質の絵を作った（作り直した）回数。group 1 を持ち越す所（Render3d.WebGpuStatic の bundle）が、作り直した絵を読み続けないために見る。
-    pub def textureEpochOf(m: Materials): Int64 \ IO =
+    pub def textureEpochOf(m: Materials): Int64 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         Array.get(0, s#textureEpoch)
+    }
 
     /// 今の encoder の group 1 の置き場（submit の後に手放す）。
     pub def frameGroupsOf(m: Materials): Ref[List[BindGroup], Static] =
@@ -531,16 +548,17 @@ pub mod Render3d.WebGpuMaterials {
     /// 場面の環境マップの絵 name を、材質の絵と同じ置き場と mip の作り方で作り（無ければ）、その絵と mip のレベルの数を返す。
     /// 場面の textures に無い・作れない絵は None。
     // WhyNot: 上下を返して読む全体の登録の絵（レンダーターゲット）を借りて貼る道を持たない — 環境マップの絵の名前は Scene3d.environmentMap が Texture3d から作る "tex3d:" の名前だけで、全体の登録の絵は来ない。
-    pub def ensureEnvironmentTexture(m: Materials, source: TextureSource, registered: Registered, gen: Int64, name: String): Option[(Texture, Int32)] \ IO =
+    pub def ensureEnvironmentTexture(m: Materials, source: TextureSource, registered: Registered, gen: Int64, name: String): Option[(Texture, Int32)] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         ensureTexture(m, uploadsOf(source, registered, gen), name, Texture3d.TextureUse.MaterialTexture);
         TextureTable3d.readOf(s#textures, gen, false, source, name, Texture3d.TextureUse.MaterialTexture)
             |> Option.flatMap(read -> Map.get(TextureTable3d.numberOf(s#textures, gen, fst(read)), Ref.get(s#store)))
             |> Option.map(g -> (g#texture, g#levels))
+    }
 
     /// 2D の描き手の絵 t の mip つきの写し（平均の仕方 average）を GPU で作り、番号 handle で控える（2D の描き手が絵を持っていなければ None）。
     // WhyNot: 2D の描き手の絵を mip のレベル 1 つのまま借りて貼らない — 遠くの面がレベルを選べず、mip つきの写しを読む GL より細かくちらつく。
-    def mipCopyTexture(m: Materials, up: TextureUploads, handle: Int32, average: Mip.Average, t: Scene3dRenderer.RegisteredTexture): Option[{ levels = Int32, bytes = Int64 }] \ IO =
+    def mipCopyTexture(m: Materials, up: TextureUploads, handle: Int32, average: Mip.Average, t: Scene3dRenderer.RegisteredTexture): Option[{ levels = Int32, bytes = Int64 }] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         (up#registered#textureById)(t#texId) |> Option.map(source -> {
             (up#registered#noteCopy)();
@@ -548,11 +566,12 @@ pub mod Render3d.WebGpuMaterials {
             Ref.put(Map.insert(handle, { texture = copy#texture, levels = copy#levels, serial = nextTextureSerial(m) }, Ref.get(s#store)), s#store);
             { levels = copy#levels, bytes = copy#bytes }
         })
+    }
 
     /// 場面の絵 t を上げて番号 handle で控える。ARGB の絵は CPU で段を作って上げ、機種の側の絵はレベル 0 へ写して上の段を GPU で作る
     /// （写せなければ None）。
     // WhyNot: ARGB の絵の段を GPU に作らせない — WebGPU に generateMipmap は無く、CPU の描き出しと同じ Mip.build の段にそろえる（GL の CPU の段と同じ鍵）。
-    def uploadTexture3d(m: Materials, up: TextureUploads, handle: Int32, average: Mip.Average, t: Texture3d.Texture3d): Option[{ levels = Int32, bytes = Int64 }] \ IO =
+    def uploadTexture3d(m: Materials, up: TextureUploads, handle: Int32, average: Mip.Average, t: Texture3d.Texture3d): Option[{ levels = Int32, bytes = Int64 }] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         match Texture3d.sourceOf(t) {
             case Texture3d.Source.PlatformImage(key) => uploadPlatformImage(m, up, handle, average, key, t)
@@ -576,6 +595,7 @@ pub mod Render3d.WebGpuMaterials {
                 Ref.put(Map.insert(handle, { texture = texture, levels = levels, serial = nextTextureSerial(m) }, Ref.get(s#store)), s#store);
                 Some({ levels = levels, bytes = List.foldLeft((acc, entry) -> { let (w, h, _) = entry; acc + Int32.toInt64(w * h * 8) }, 0i64, chain) })
         }
+    }
 
     /// half の bit の列を little-endian のバイトにする（rgba16float の 1 画素 8 バイト）。
     def halfBytes(bits: Vector[Int16]): ByteBuffer \ IO =
@@ -588,13 +608,14 @@ pub mod Render3d.WebGpuMaterials {
     // WhyNot: GL のように段を素の値のまま平均しない — 同じ置き場の ARGB の絵と全体の登録の絵の写しは average（Mip.build と同じ決まり）で作っていて、絵の出どころで遠くの面の色がずれる。
     // WhyNot: 写した後に頁の ImageBitmap を手放さない — 2 つの部屋が同じ絵を貼ると後の部屋が同じ key でまた写す（GL の texImagePlatform も手放さない）。
     // WhyNot: 口が無い（デスクトップ）時に知らせない — デスクトップの ImageDecoder は機種の側の絵を作らず、来るのは bench が手で作った時だけ。
-    def uploadPlatformImage(m: Materials, up: TextureUploads, handle: Int32, average: Mip.Average, key: String, t: Texture3d.Texture3d): Option[{ levels = Int32, bytes = Int64 }] \ IO =
+    def uploadPlatformImage(m: Materials, up: TextureUploads, handle: Int32, average: Mip.Average, key: String, t: Texture3d.Texture3d): Option[{ levels = Int32, bytes = Int64 }] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         Ref.get(s#platformImages) |> Option.flatMap(images -> uploadPlatformImageWith(m, images, up, handle, average, key, t))
+    }
 
     /// uploadPlatformImage の、写す口 images がある時。今写せない絵は texture を作らずに None（作り直しを待つ間のコマごとに段つきの texture を作って捨てない）。
     // WhyNot: usage から COPY_SRC を外さない — Dawn の門が段を読み戻して Mip.build と比べる（全体の登録の絵の写しも同じ usage）。
-    def uploadPlatformImageWith(m: Materials, images: PlatformImages, up: TextureUploads, handle: Int32, average: Mip.Average, key: String, t: Texture3d.Texture3d): Option[{ levels = Int32, bytes = Int64 }] \ IO =
+    def uploadPlatformImageWith(m: Materials, images: PlatformImages, up: TextureUploads, handle: Int32, average: Mip.Average, key: String, t: Texture3d.Texture3d): Option[{ levels = Int32, bytes = Int64 }] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         let (width, height) = (Texture3d.width(t), Texture3d.height(t));
         if (not images#has(key, width, height)) {
@@ -615,6 +636,7 @@ pub mod Render3d.WebGpuMaterials {
                 None
             }
         }
+    }
 
     /// 機種の側の絵 key を上げられなかった事を、key ごとに初回 1 回だけ知らせる。
     def warnPlatformImageOnce(m: Materials, key: String, reason: String): Unit \ IO =
@@ -628,26 +650,29 @@ pub mod Render3d.WebGpuMaterials {
         discard bytes.asIntBuffer().put(arr);
         bytes
 
-    def destroyTexture(store: Ref[Map[Int32, GpuTexture], Static]): Int32 -> Unit \ IO = handle -> {
-        Map.get(handle, Ref.get(store)) |> Option.forEach(g -> g#texture.destroy());
-        Ref.put(Map.remove(handle, Ref.get(store)), store)
-    }
+    def destroyTexture(store: Ref[Map[Int32, GpuTexture], Static]): Int32 -> Unit \ IO =
+        handle -> unsafe { Read[Global], Write[Global] } as IO {
+            Map.get(handle, Ref.get(store)) |> Option.forEach(g -> g#texture.destroy());
+            Ref.put(Map.remove(handle, Ref.get(store)), store)
+        }
 
     // ── 値 ──
 
     /// 値 bytes（区画のそろえの余りを含めて呼ぶ側が見積もる）が今の encoder の値の buffer の空きに入るか。
-    pub def hasRoom(m: Materials, bytes: Int32): Bool \ IO =
+    pub def hasRoom(m: Materials, bytes: Int32): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         roundUp(Array.get(0, s#valuesUsed), valueAlignBytes()) + bytes <= capacityOf(m)
+    }
 
-    def capacityOf(m: Materials): Int32 \ IO =
+    def capacityOf(m: Materials): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         Int64.tryToInt32(Array.get(0, s#values).size()) |> Option.getWithDefault(Int32.maxValue())
+    }
 
     /// 行 list の values を値の buffer の空きへ書き、書いた位置（バイト）を返す。呼ぶ前に hasRoom で確かめ、入らなければ submit しておく。
     /// それでも入らない（buffer を使っていない時に 1 つの場面で足りない）なら、buffer を要る大きさか倍の大きい方へ作り直す。
     // WhyNot: ここで submit しない — 同じ場面の 1 体ごとの値を先に送ってあり、submit すると次の場面がそれを頭から上書きする（Render3d.WebGpuRenderer.stageScene）。
-    pub def sendValues(m: Materials, list: SceneList): Int32 \ IO =
+    pub def sendValues(m: Materials, list: SceneList): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         let floats = Array.length(list#values);
         let bytes = 4 * floats;
@@ -664,15 +689,17 @@ pub mod Render3d.WebGpuMaterials {
             Array.put(at + bytes, 0, s#valuesUsed);
             at
         }
+    }
 
     /// 場面 1 つの材質の値 bytes（そろえの余りを含めて呼ぶ側が見積もる）を、空の値の buffer に入るようにする（入らなければ要る大きさか倍の大きい方へ作り直す）。
     /// 呼ぶ前に hasRoom が偽なら submit しておく（buffer を使っていない時だけ作り直す）。
     // WhyNot: 行ごとの sendValues の作り直しだけに任せない — 作り直せるのは buffer が空の時だけで、点光源の影の面ごとの行が続くと 2 本目から先は空でなく、
     //   場面の合計が buffer を超えた所から書けずに材質が黒くなる。場面の合計で先に取る。
-    pub def reserveValues(m: Materials, bytes: Int32): Unit \ IO =
+    pub def reserveValues(m: Materials, bytes: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         let capacity = capacityOf(m);
         if (Array.get(0, s#valuesUsed) == 0 and bytes > capacity) renewValuesBuffer(m, Int32.max(bytes, 2 * capacity)) else ()
+    }
 
     /// 値の buffer の知らせを 1 回だけ出す。
     def warnValuesOnce(m: Materials, line: String): Unit \ IO = warnOnce(m, "@values", () -> Log.warn(line))
@@ -708,7 +735,7 @@ pub mod Render3d.WebGpuMaterials {
 
     /// 行 row の材質の pipeline と group 1 を pass に付ける（描けない行は偽。骨つきの材質は pass に姿勢の group が無いか、形にジョイントが無ければ偽・
     /// lightmap の材質は形に 2 本目の uv が無ければ偽）。前の材質の行と同じ付け方（flagSameBinding）の行は group を付け直さない。
-    pub def bindRow(m: Materials, mp: MaterialPass, pass: RenderCommands, list: SceneList, row: Int32, mesh: MeshBuffers): Bool \ IO =
+    pub def bindRow(m: Materials, mp: MaterialPass, pass: RenderCommands, list: SceneList, row: Int32, mesh: MeshBuffers): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let handle = materialHandleAt(list, row);
         let current = mp#programs;
         let program = if (handle >= 0 and handle < Vector.length(current)) Vector.get(handle, current) else None;
@@ -731,11 +758,12 @@ pub mod Render3d.WebGpuMaterials {
                 true
             case _ => false
         }
+    }
 
     /// 行 row の group 1（値の buffer と、reads の絵と sampler。並びは材質の絵 → 法線マップ → lightmap。行の値の位置は付ける時の dynamic offset）。
     /// cacheable な pass は、同じ鍵（program・値の buffer の世代・絵ごとの通し番号と sampler）の group を前のコマから引く。
     /// 控えに入れない group は submit の後に手放す。
-    def buildGroup(m: Materials, mp: MaterialPass, p: Program, list: SceneList, row: Int32): BindGroup \ IO =
+    def buildGroup(m: Materials, mp: MaterialPass, p: Program, list: SceneList, row: Int32): BindGroup \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         // WhyNot: 写しを読む材質の group を控えない — 写しの絵は場面の描き先ごと・コマごとに変わり、控えの鍵に入らない。
         if (not mp#cacheable or p#kind#opaqueCopy) {
@@ -758,11 +786,12 @@ pub mod Render3d.WebGpuMaterials {
                 group
             }
         }
+    }
 
     /// group 1 の控えの鍵: program の番号・値の buffer の世代・読む絵ごとの (通し番号, sampler の番号)。
     /// 値の区画の大きさは program で決まり、layout も program が持つので鍵に入れない。
     // WhyNot: 行の値の位置を鍵に入れない — 位置は付けるたびに dynamic offset で渡すので、入れると物が視錐台を出入りして行がずれるたびに外れる。
-    def groupKeyOf(m: Materials, p: Program, list: SceneList, row: Int32): String \ IO =
+    def groupKeyOf(m: Materials, p: Program, list: SceneList, row: Int32): String \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         let store = Ref.get(s#store);
         let sb = new StringBuilder();
@@ -776,9 +805,10 @@ pub mod Render3d.WebGpuMaterials {
         if (normalMapped) put(p#texCount) else ();
         if (p#kind#lightmap) put(MaterialValues.lightmapReadAt(p#texCount, normalMapped)) else ();
         sb.toString()
+    }
 
     /// 行 row の group 1 を作る（数を数える）。値の区画は buffer の頭から数え、行の値の位置は bindRow の dynamic offset が足す。
-    def makeGroup(m: Materials, mp: MaterialPass, p: Program, list: SceneList, row: Int32): BindGroup \ IO =
+    def makeGroup(m: Materials, mp: MaterialPass, p: Program, list: SceneList, row: Int32): BindGroup \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         Array.put(Array.get(0, s#groupStats) + 1i64, 0, s#groupStats);
         let buffer = mp#values;
@@ -786,8 +816,8 @@ pub mod Render3d.WebGpuMaterials {
         discard desc.buffer(Render3dWgsl.drawBinding(), buffer, 0i64, drawValueBytesOf(p#kind));
         discard desc.buffer(0, buffer, Int32.toInt64(valueAlignBytes()), Int32.toInt64(roundUp(4 * p#slotCount, 16)));
         let store = Ref.get(s#store);
-        let textureAt = (k: Int32) -> Map.get(readAt(list, row, k, 0), store) |> Option.map(g -> g#texture) |> Option.getWithDefault(s#blank);
-        let samplerAt = (k: Int32) -> Array.get(2 * readAt(list, row, k, 2) + readAt(list, row, k, 1), s#samplers);
+        let textureAt = (k: Int32) -> unsafe { Read[Global], Write[Global] } as IO { Map.get(readAt(list, row, k, 0), store) |> Option.map(g -> g#texture) |> Option.getWithDefault(s#blank) };
+        let samplerAt = (k: Int32) -> unsafe { Read[Global], Write[Global] } as IO { Array.get(2 * readAt(list, row, k, 2) + readAt(list, row, k, 1), s#samplers) };
         putTexturesFrom(desc, textureAt, samplerAt, 0, p#texCount);
         let normalMapped = p#kind#uv and p#kind#normalMap;
         let draw = Render3dWgsl.drawBinding();
@@ -805,6 +835,7 @@ pub mod Render3d.WebGpuMaterials {
             discard desc.textureView(at, view).sampler(at + 1, Array.get(3, s#samplers)).buffer(at + 2, frame, 0i64, 16i64)
         } else ();
         s#gpu.createBindGroup(desc)
+    }
 
     /// 材質の絵の k 番目から n の前までを desc の 1 + 2k（絵）と 2 + 2k（sampler）へ。
     def putTexturesFrom(desc: BindGroupDesc, textureAt: Int32 -> Texture \ IO, samplerAt: Int32 -> Sampler \ IO, k: Int32, n: Int32): Unit \ IO =
@@ -829,7 +860,7 @@ pub mod Render3d.WebGpuMaterials {
     /// 半透明の版は深度を読むが書かず、GL の Render3d.GlRows.drawBlendedRows と同じ混ぜ方（色は SRC_ALPHA・ONE_MINUS_SRC_ALPHA、α は ONE・ONE_MINUS_SRC_ALPHA）で重ねる。
     /// 骨つきの版は group 2（姿勢）と、形の版のジョイントの番号と重み（location 14・15）を読む（呼ぶ側が mesh#skinAt のある形だけを渡す）。
     /// lightmap の版は 2 本目の uv（location 13）を読む（呼ぶ側が mesh#uv2At のある形だけを渡す）。
-    def pipelineOf(m: Materials, mp: MaterialPass, p: Program, mesh: MeshBuffers): RenderPipeline \ IO =
+    def pipelineOf(m: Materials, mp: MaterialPass, p: Program, mesh: MeshBuffers): RenderPipeline \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         // WhyNot: pipeline を program だけで控えない — ベイクした影の場面（+smask）では、ベイクしていない物が +smask でない program で描かれるのに group 0 の layout は場面の変種の物で、
         //   別の layout の場面で同じ program を引くと layout の合わない pipeline で描くことになる（WebGPU は draw を捨てる）。
@@ -860,9 +891,10 @@ pub mod Render3d.WebGpuMaterials {
                 Ref.put(Map.insert(key, made, Ref.get(s#pipelines)), s#pipelines);
                 made
         }
+    }
 
     /// program p の材質の頂点シェーダー。頂点の入力が同じでも移動の式が違えばモジュールを分ける。
-    def vertexModuleOf(m: Materials, p: Program): ShaderModule \ IO =
+    def vertexModuleOf(m: Materials, p: Program): ShaderModule \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         let key = p#vertexSource;
         match Map.get(key, Ref.get(s#vertexModules)) {
@@ -872,6 +904,7 @@ pub mod Render3d.WebGpuMaterials {
                 Ref.put(Map.insert(key, made, Ref.get(s#vertexModules)), s#vertexModules);
                 made
         }
+    }
 
     /// 材質の頂点シェーダーの鍵（lightmap は骨つきでない時だけ読む）。tint = 頂点ごとの tint の版（WGSL の字は無いので、来たら字の無い鍵として知らせる）。
     // WhyNot: tint を決め打ちの false にしない — 頂点の tint を持つ形が来た時に、黙って白の tint で描く。

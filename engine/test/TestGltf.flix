@@ -33,12 +33,13 @@ mod TestGltf {
     def onePixelPng(argb: Int32): List[Int8] \ IO = squarePng(1, argb)
 
     /// side × side の一色の PNG のバイト。
-    def squarePng(side: Int32, argb: Int32): List[Int8] \ IO =
+    def squarePng(side: Int32, argb: Int32): List[Int8] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let image = new BufferedImage(side, side, BufferedImage.TYPE_INT_ARGB);
         List.range(0, side * side) |> List.forEach(k -> image.setRGB(Int32.remainder(k, side), k / side, argb));
         let out = new ByteArrayOutputStream();
         discard ImageIO.write(image, "png", out);
         Array.toList(out.toByteArray())
+    }
 
     /// JSON の字と BIN のバイトから .glb を組む（JSON は空白・BIN は 0 で 4 の倍数へ詰める）。
     def glb(json: String, bin: List[Int8]): Vector[Int8] =

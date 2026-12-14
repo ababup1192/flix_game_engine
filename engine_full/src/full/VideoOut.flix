@@ -775,7 +775,7 @@ pub mod VideoOut {
     // WhyNot: streamGlFrames の fold の中へ書き戻さない — spawn のある region の中で、region の配列を渡して
     // Java の重載メソッド（ByteBuffer.get・OutputStream.write）を呼ぶと、Flix 0.80 の型推論が def 1 つに
     // 1 GB・7.8 秒を使う（engine_full の check の 62%）。型を書いたこの def に出すと 41 MB・0.1 秒。
-    def copyFrameBytes(buf: ByteBuffer, bytes: Array[Int8, r], outs: List[OutputStream]): Unit \ {IO, r} =
+    def copyFrameBytes(buf: ByteBuffer, bytes: Array[Int8, r], outs: List[OutputStream]): Unit \ {IO, Read[r], Write[r]} =
         discard buf.rewind();
         discard buf.get(bytes);
         outs |> List.forEach(out -> out.write(bytes))

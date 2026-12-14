@@ -33,7 +33,9 @@ mod TestHeadlessRenderFull {
         let atlas = HeadlessFont.buildAtlas("alt", altTtf());
         (Text.toDrawables(Text.make("Ab", atlas, 12.0), { x = 26.0, y = 4.0 }), Map#{ "font_alt" => { ttf = altTtf(), atlas = atlas } })
 
-    def bytesOf(path: String): List[Int8] \ IO = Files.readAllBytes(new File(path).toPath()) |> Array.toList
+    def bytesOf(path: String): List[Int8] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Files.readAllBytes(new File(path).toPath()) |> Array.toList
+    }
 
     def scene(fonts: Map[String, SoftRaster.FontEntry], drawables: List[GameEngine.Drawable]): HeadlessRender.Scene =
         { passes = Nil, drawables = drawables, polygons = Nil, surfaces = surface() :: Nil, scenes = Nil, fonts = fonts, fontAntialias = Map.empty(), multiMeshCounts = Nil }

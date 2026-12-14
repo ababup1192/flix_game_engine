@@ -1,11 +1,14 @@
 // WarnSink の出し先ごとの振る舞い。
 mod TestWarnSink {
 
-    def freshBuffer(): Ref[List[String], Static] \ IO = Ref.fresh(Static, Nil)
+    def freshBuffer(): Ref[List[String], Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.fresh(Static, Nil)
+    }
 
     /// 1 本の糸が同じ文を知らせる（返す値を足し込んで使うので、呼び出しが消えない）。
-    def fire(w: WarnSink.WarnSink, total: Ref[Int32, Static]): Unit \ IO =
+    def fire(w: WarnSink.WarnSink, total: Ref[Int32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.put(Ref.get(total) + WarnSink.warnThen(w, "same", 1), total)
+    }
 
     /// value を先に評価してから集まった数を読む（純粋な let は読みの後ろへ動かされうるので引数で渡す）。
     def collectedAfter(buffer: Ref[List[String], Static], value: a): (a, Int32) \ IO =
@@ -29,7 +32,7 @@ mod TestWarnSink {
 
     // 別の糸 4 本から同時に同じ文を知らせても 1 回。
     @Test
-    def testDeduplicatingPassesTheSameLineOnceFromFourThreads(): Unit \ { Assert, IO } =
+    def testDeduplicatingPassesTheSameLineOnceFromFourThreads(): Unit \ { Assert, IO } = unsafe { Read[Global], Write[Global] } as IO {
         let buffer = freshBuffer();
         let total = Ref.fresh(Static, 0);
         let w = WarnSink.deduplicating(WarnSink.collecting(buffer));
@@ -40,6 +43,7 @@ mod TestWarnSink {
             spawn fire(w, total) @ rc
         };
         Assert.assertEq(expected = "same" :: Nil, WarnSink.collected(buffer))
+    }
 
     // 黙る出し先は何も集めず、値だけ返す。
     @Test

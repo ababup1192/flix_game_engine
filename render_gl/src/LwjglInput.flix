@@ -196,10 +196,10 @@ mod LwjglInput {
 
     /// ウィンドウに読む物の callback（ホイール・フォーカス・マウスのボタン）を付け、パッドを読む元（SDL3 か GLFW）を決める。
     /// design = design px の寸（ウィンドウの座標をここへ写す）。
-    pub def open(window: Int64, design: Vec2.Vec2): Devices \ IO =
+    pub def open(window: Int64, design: Vec2.Vec2): Devices \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let scrollDelta = Array#{0.0} @ Static;
         discard GLFW.glfwSetScrollCallback(window, new GLFWScrollCallbackI {
-            def invoke(_this: GLFWScrollCallbackI, _w: Int64, _xoffset: Float64, yoffset: Float64): Unit \ IO = {
+            def invoke(_this: GLFWScrollCallbackI, _w: Int64, _xoffset: Float64, yoffset: Float64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
                 let prev = Array.get(0, scrollDelta);
                 Array.put(prev + yoffset, 0, scrollDelta)
             }
@@ -208,7 +208,7 @@ mod LwjglInput {
         let focused = Array#{true} @ Static;
         // WhyNot: フォーカスを取り戻した時に基準を取り直さずに差を出さない — 外にいた間の動きが一度に入り、視点が跳ねる。
         discard GLFW.glfwSetWindowFocusCallback(window, new GLFWWindowFocusCallbackI {
-            def invoke(_this: GLFWWindowFocusCallbackI, _w: Int64, now: Bool): Unit \ IO = {
+            def invoke(_this: GLFWWindowFocusCallbackI, _w: Int64, now: Bool): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
                 Array.put(now, 0, focused);
                 if (now) Array.put(true, 0, mouseRebase) else ()
             }
@@ -216,7 +216,7 @@ mod LwjglInput {
         let pressed = Array#{false, false, false} @ Static;
         discard GLFW.glfwSetMouseButtonCallback(window, new GLFWMouseButtonCallbackI {
             def invoke(_this: GLFWMouseButtonCallbackI, _w: Int64,
-                        button: Int32, action: Int32, _mods: Int32): Unit \ IO = {
+                        button: Int32, action: Int32, _mods: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
                 // GLFW_PRESS = 1。0..2 範囲外は無視。
                 if (action == 1 and button >= 0 and button <= 2)
                     Array.put(true, button, pressed)
@@ -230,34 +230,39 @@ mod LwjglInput {
         DevicesData.DevicesData({ window = window, design = design, scrollDelta = scrollDelta,
                                   mouseBase = Array#{(0.0, 0.0)} @ Static, mouseRebase = mouseRebase,
                                   focused = focused, pressed = pressed, pad = pad })
+    }
 
     /// ウィンドウを閉じる前の片付け（SDL3 で開いたパッドを閉じる）。
-    pub def close(devices: Devices): Unit \ IO =
+    pub def close(devices: Devices): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let DevicesData.DevicesData(d) = devices;
         if (d#pad#sdlReady) SdlPad.stop(Array.get(0, d#pad#sdlPad)) else ()
+    }
 
     /// 次の consumeMouseDelta は基準を取り直して 0 を返す（キャプチャを切り替えた時）。
-    pub def rebaseMouse(devices: Devices): Unit \ IO =
+    pub def rebaseMouse(devices: Devices): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let DevicesData.DevicesData(d) = devices;
         Array.put(true, 0, d#mouseRebase)
+    }
 
     /// 溜めたホイールを捨てる（読み込み中のホイールを最初のコマで一度に出さない）。
-    pub def dropScroll(devices: Devices): Unit \ IO =
+    pub def dropScroll(devices: Devices): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let DevicesData.DevicesData(d) = devices;
         Array.put(0.0, 0, d#scrollDelta)
+    }
 
     /// 1 コマの頭の取り込み: マウスの PRESS のフラグを下ろしてから OS のイベントを汲み、パッドの状態を 1 回読む。
     // WhyNot: フラグを poll の後で下ろさない — poll の間に来た短い押し（トラックパッドのタップ）が、このコマの isMouseButtonPressed に出ずに消える。
-    pub def poll(devices: Devices): Unit \ IO =
+    pub def poll(devices: Devices): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let DevicesData.DevicesData(d) = devices;
         Array.put(false, 0, d#pressed);
         Array.put(false, 1, d#pressed);
         Array.put(false, 2, d#pressed);
         GLFW.glfwPollEvents();
         Array.put(pollPad(d#pad), 0, d#pad#connected)
+    }
 
     /// パッドの状態を読み、つないでいるかを返す（読むパッドが変わったら機種を読み直して知らせる）。
-    def pollPad(pad: Pad): Bool \ IO =
+    def pollPad(pad: Pad): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (pad#sdlReady) {
             let held = Array.get(0, pad#sdlPad);
             let now = SdlPad.poll(held);
@@ -276,18 +281,21 @@ mod LwjglInput {
             Array.put(jid, 0, pad#jid);
             jid >= 0
         }
+    }
 
     // ========================================================================
     // ゲームパッド（Xbox の配置）
     // ========================================================================
 
-    def padButton(pad: Pad, idx: Int32): Bool \ IO =
+    def padButton(pad: Pad, idx: Int32): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (pad#sdlReady) SdlPad.button(Array.get(0, pad#sdlPad), idx)
         else pad#state.buttons(idx) != 0i8
+    }
 
-    def padAxis(pad: Pad, idx: Int32): Float32 \ IO =
+    def padAxis(pad: Pad, idx: Int32): Float32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (pad#sdlReady) SdlPad.axis(Array.get(0, pad#sdlPad), idx)
         else pad#state.axes(idx)
+    }
 
     /// 方向は D-pad と左スティック（デッドゾーン 0.5）の両方で受ける。GLFW のスティック Y 軸は上が負。
     def padInputDown(pad: Pad, input: GamepadMap.PadInput): Bool \ IO = match input {
@@ -305,18 +313,20 @@ mod LwjglInput {
     }
 
     /// 左（軸 0・1）と右（軸 2・3）のスティック。遊びを外し、上が +y に直した値。つないでいなければ (0, 0)。
-    def padSticks(pad: Pad): { left = Vec2.Vec2, right = Vec2.Vec2 } \ IO =
+    def padSticks(pad: Pad): { left = Vec2.Vec2, right = Vec2.Vec2 } \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (not Array.get(0, pad#connected)) { left = Vec2.zero(), right = Vec2.zero() }
         else {
             let stick = (xAxis: Int32) ->
                 GamepadMap.stickOf(GamepadMap.defaultDeadzone(), Float32.toFloat64(padAxis(pad, xAxis)), Float32.toFloat64(padAxis(pad, xAxis + 1)));
             { left = stick(GLFW.GLFW_GAMEPAD_AXIS_LEFT_X), right = stick(GLFW.GLFW_GAMEPAD_AXIS_RIGHT_X) }
         }
+    }
 
     /// 物理キーに当てたパッドの入力が押されているか（対応は GamepadMap.table・1 ボタン = 1 キー）。
-    def padPressed(pad: Pad, key: GameEngine.Key): Bool \ IO =
+    def padPressed(pad: Pad, key: GameEngine.Key): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.get(0, pad#connected) and
             (Map.get(key, pad#table) |> Option.exists(input -> padInputDown(pad, input)))
+    }
 
     def orEmpty(s: String): String = if (Object.isNull(s)) "" else s
 
@@ -364,33 +374,39 @@ mod LwjglInput {
                 let code = mouseButtonToGlfw(button);
                 // 物理状態 OR 当フレーム内に callback が観測した PRESS。
                 let polled = GLFW.glfwGetMouseButton(window, code) == 1;
-                k(polled or Array.get(code, d#pressed))
+                k(polled or unsafe { Read[Global], Write[Global] } as IO { Array.get(code, d#pressed) })
             }
             def isGamepadTouched(k) =
-                if (not Array.get(0, d#pad#connected)) k(false)
+                if (not unsafe { Read[Global], Write[Global] } as IO { Array.get(0, d#pad#connected) }) k(false)
                 else {
                     let pushed = List.range(0, GLFW.GLFW_GAMEPAD_BUTTON_LAST + 1) |> List.exists(idx -> padButton(d#pad, idx));
                     // 左右のスティック（軸 0..3）だけ。トリガー（軸 4・5）は離した位置が -1 なので入れない。
                     let tilted = List.range(0, 4) |> List.exists(axis -> Float32.abs(padAxis(d#pad, axis)) > 0.5f32);
                     k(pushed or tilted)
                 }
-            def gamepadKind(k) = k(Array.get(0, d#pad#kind))
+            def gamepadKind(k) = k(unsafe { Read[Global], Write[Global] } as IO { Array.get(0, d#pad#kind) })
             def gamepadSticks(k) = k(padSticks(d#pad))
             def consumeScrollDelta(k) = {
-                let v = Array.get(0, d#scrollDelta);
-                Array.put(0.0, 0, d#scrollDelta);
+                let v = unsafe { Read[Global], Write[Global] } as IO {
+                    let cur = Array.get(0, d#scrollDelta);
+                    Array.put(0.0, 0, d#scrollDelta);
+                    cur
+                };
                 k(v)
             }
             def consumeMouseDelta(k) = {
                 let now = cursorInWindow(window);
-                let (dx, dy) = mouseDeltaInWindow({ rebase = Array.get(0, d#mouseRebase), focused = Array.get(0, d#focused) },
-                                                  Array.get(0, d#mouseBase), now);
-                Array.put(now, 0, d#mouseBase);
-                Array.put(false, 0, d#mouseRebase);
+                let (dx, dy) = unsafe { Read[Global], Write[Global] } as IO {
+                    let delta = mouseDeltaInWindow({ rebase = Array.get(0, d#mouseRebase), focused = Array.get(0, d#focused) },
+                                                   Array.get(0, d#mouseBase), now);
+                    Array.put(now, 0, d#mouseBase);
+                    Array.put(false, 0, d#mouseRebase);
+                    delta
+                };
                 // WhyNot: 0 の時にウィンドウの大きさで割らない — 最小化したウィンドウは大きさが 0 で、0 / 0 が NaN になる。
                 k(if (dx == 0.0 and dy == 0.0) Vec2.zero() else windowToDesign(window, screenW, screenH, dx, dy))
             }
-            def isWindowFocused(k) = k(Array.get(0, d#focused))
+            def isWindowFocused(k) = k(unsafe { Read[Global], Write[Global] } as IO { Array.get(0, d#focused) })
         }
 
     /// デスクトップ版の画面の情報: 大きさはウィンドウの座標（GLFW の画面の座標・mac は point）・倍率は描き先の画素 ÷ ウィンドウの座標。

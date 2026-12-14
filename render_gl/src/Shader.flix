@@ -399,7 +399,7 @@ mod RenderShader {
     // Projection Matrix
     // ========================================================================
 
-    pub def setProjectionMatrix(gl: GlContext, shader: Int32, width: Float64, height: Float64): Unit \ IO =
+    pub def setProjectionMatrix(gl: GlContext, shader: Int32, width: Float64, height: Float64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         gl.useProgram(shader);
         let left = 0.0;
         let right = width;
@@ -415,5 +415,6 @@ mod RenderShader {
         } @ Static;
         let loc = gl.getUniformLocation(shader, "projection");
         gl.uniformMatrix4fv(loc, false, proj)
+    }
 
 }

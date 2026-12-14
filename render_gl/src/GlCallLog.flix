@@ -22,11 +22,11 @@ mod GlCallLog {
     /// 控えない LWJGL 版（1 回きりの塗りの口が自分で作る時）。
     pub def plain(): GlContext \ IO = checked_cast(new LwjglGl())
 
-    def recording(inner: GlContext, path: String, frames: Int32): Opened \ IO =
+    def recording(inner: GlContext, path: String, frames: Int32): Opened \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let recorder = new RecordingGl(inner);
         writeText(path, "", false);
         let count = Ref.fresh(Static, 0);
-        let onScreenFrame = () -> {
+        let onScreenFrame = () -> unsafe { Read[Global], Write[Global] } as IO {
             let n = Ref.get(count);
             if (n >= frames) ()
             else {
@@ -37,6 +37,7 @@ mod GlCallLog {
         };
         println("[lwjgl] FLIX_GE_GL_LOG: GL の呼び出しを ${path} へ控える（起動と頭の ${frames} コマ）");
         { gl = checked_cast(recorder), onScreenFrame = onScreenFrame }
+    }
 
     def pathOf(): Option[String] \ IO =
         let v = System.getenv("FLIX_GE_GL_LOG");

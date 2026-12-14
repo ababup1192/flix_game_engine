@@ -356,7 +356,7 @@
 - Pass の絵の 8bit の形（Rgba8Unorm はそのまま・Rgba16Float は各成分を 0..1 に切って 8bit に丸める）。
   `pub def toArgbImage(img: PassImage): BufferedImage \ IO`
 - Rgba16Float の描き先の画素 i へ src (sr, sg, sb, sa) を blend で混ぜ、half に丸めて書く。sa は 0..1。
-  `pub def blendPixelF(blend: DrawCmd.BlendMode, sr: Float64, sg: Float64, sb: Float64, sa: Float64, rgba: Array[Float64, r], i: Int32): Unit \ r`
+  `pub def blendPixelF(blend: DrawCmd.BlendMode, sr: Float64, sg: Float64, sb: Float64, sa: Float64, rgba: Array[Float64, r], i: Int32): Unit \ Read[r] + Write[r]`
 - 色の成分 r, g, b（0..1）と alpha（0..1）を ARGB int へ。画素ごとに呼ぶ所（シェーダー面・
   `pub def argbOfRgba(r: Float64, g: Float64, b: Float64, a: Float64): Int32`
 - ARGB 1 画素の合成（src を dst に重ねた結果。out の alpha は dst のまま —
@@ -412,7 +412,7 @@
 - 半透明の物を塗る時に要る、場面ごとに 1 回だけ組んだ物（半透明の三角形・材質・lightmap・塗りの材料）。env = SSAO の mask を読む塗りの材料・glassEnv = 読まない塗りの材料・
   `pub type alias BlendedShading = { tris = Vector[SoftRaster3d.Tri], mats = Vector[SoftRaster3d.Mat], bakes = Vector[SoftRaster3d.PlacedBake], env = SoftRaster3d.ShadeEnv, glassEnv = SoftRaster3d.ShadeEnv, aoOnBlend = Vector[Bool], psx = SoftRaster3d.Psx.PsxColor }`
 - 半透明の三角形 ti が行 y で覆い、1 段目の深度 depth より手前の画素に、その色を重ねる（rgba = その行の r, g, b, α。深度は書かない）。
-  `pub def blendRow(lw: Int32, y: Int32, blended: BlendedShading, ti: Int32, depth: Array[Float64, r], rgba: Array[Float64, r]): Unit \ r`
+  `pub def blendRow(lw: Int32, y: Int32, blended: BlendedShading, ti: Int32, depth: Array[Float64, r], rgba: Array[Float64, r]): Unit \ Read[r] + Write[r]`
 
 ## SoftRaster3d.OpaqueCopy — `engine_tools/src/SoftRaster3d/OpaqueCopy.flix`
 - 層（lw × lh）の写し。color = 1 画素に r, g, b, α の 4 つ（行は上が 0・切らない）・depth = NDC の奥行き（−1..1。何も覆わない画素は 2）・

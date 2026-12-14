@@ -5,10 +5,11 @@ mod Render3d.TestGpuMipmap {
     use Render3d.FakeGl.{freshRecorded, freshState, paint, plainTriangle, recordingGl, sceneOf, cmdOf, stderrOf, timesCalled, Recorded}
 
     /// prefersGpuMipmap と、名前ごとの Bool の答えを足した偽の GL。
-    def gpuGl(answers: List[(String, Bool)]): (GlContext, Recorded) \ IO =
+    def gpuGl(answers: List[(String, Bool)]): (GlContext, Recorded) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let log = freshRecorded();
         Ref.put(List.toMap(("prefersGpuMipmap", true) :: answers), log#booleans);
         (recordingGl(log), log)
+    }
 
     def argbTexture(w: Int32, h: Int32): Texture3d.Texture3d = match Texture3d.fromArgb(w, h, Vector.repeat(w * h, 0)) {
         case Ok(t)  => t
@@ -39,10 +40,11 @@ mod Render3d.TestGpuMipmap {
 
     /// 4 × 2 の段は 4 × 2・2 × 1・1 × 1 の 3 つなので、TEXTURE_MAX_LEVEL は 2
     @Test
-    def testGpuMipmapSetsMaxLevelToTheLastLevel(): Unit \ {Assert, IO} =
+    def testGpuMipmapSetsMaxLevelToTheLastLevel(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let (gl, log) = gpuGl(Nil);
         bindOwn(gl, freshState(), argbTexture(4, 2), Texture3d.TextureUse.MaterialTexture);
         Assert.assertEq(expected = Some(2), Ref.get(log#texParams) |> List.find(p -> fst(p) == GlConst.TEXTURE_MAX_LEVEL) |> Option.map(snd))
+    }
 
     /// 同じ絵を色と法線に貼っても、GPU の段は平均の仕方を選べないので置き場は 1 枚
     @Test
@@ -122,13 +124,14 @@ mod Render3d.TestGpuMipmap {
     }
 
     /// uv つきの三角形を材質 m で 2 コマ描いた時に、タンジェントの location 6 を有効にした回数。
-    def tangentUploadsAfterTwoFrames(m: Scene3d.Material3d): Int32 \ IO =
+    def tangentUploadsAfterTwoFrames(m: Scene3d.Material3d): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let log = freshRecorded();
         let gl = recordingGl(log);
         let state = freshState();
         let cmd = cmdOf(sceneOf((Scene3d.meshInstance(uvTriangle(), Mat4.identity()) |> Scene3d.withMaterial(m)) :: Nil));
         discard stderrOf(() -> { paint(gl, state, cmd :: Nil); paint(gl, state, cmd :: Nil) });
         Ref.get(log#attribs) |> List.count(i -> i == 6)
+    }
 
     /// 法線マップの材質は、最初のコマでタンジェントを 1 回だけ上げ、次のコマは上げ直さない
     @Test

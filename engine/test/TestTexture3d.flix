@@ -16,12 +16,13 @@ mod TestTexture3d {
         }
 
     /// argb の 2 × 2 を PNG のバイトにする。
-    def pngOf(argb: Vector[Int32]): Vector[Int8] \ IO =
+    def pngOf(argb: Vector[Int32]): Vector[Int8] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let image = new BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB);
         Vector.forEachWithIndex((k, c) -> image.setRGB(Int32.remainder(k, 2), k / 2, c), argb);
         let out = new ByteArrayOutputStream();
         discard ImageIO.write(image, "png", out);
         Array.toVector(out.toByteArray())
+    }
 
     /// 画素の数が幅 × 高さでなければ Err。
     @Test

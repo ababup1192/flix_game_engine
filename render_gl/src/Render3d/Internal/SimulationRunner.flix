@@ -44,9 +44,10 @@ pub mod Render3d.Internal.SimulationRunner {
     // WhyNot: 描かなかったコマですぐ手放さない — メニューを開いた数コマで状態を失い、閉じた時に作り直しになる。
     pub def idleSeconds(): Float64 = 3.0
 
-    pub def create(gpu: WebGpu): Runner \ IO =
+    pub def create(gpu: WebGpu): Runner \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { compute = Render3d.Internal.Compute.create(gpu), slots = Ref.fresh(Static, Map.empty()),
           frame = Ref.fresh(Static, 0i64), warned = Ref.fresh(Static, Set.empty()) }
+    }
 
     /// 全部のプリセットの pipeline を先に作る（描き手を作る時に呼ぶ）。
     pub def buildPipelines(runner: Runner): Unit \ IO =
@@ -54,18 +55,20 @@ pub mod Render3d.Internal.SimulationRunner {
             Render3d.Internal.Kernels.kernelsOf(PresetRules.Flock(Simulation3d.Internal.defaultFlockRules())))
 
     /// 全部の buffer と pipeline を手放す。この後 runner は使えない。
-    pub def release(runner: Runner): Unit \ IO =
+    pub def release(runner: Runner): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Map.forEach((_, s) -> releaseSlot(s), Ref.get(runner#slots));
         Ref.put(Map.empty(), runner#slots);
         Render3d.Internal.Compute.release(runner#compute)
+    }
 
     /// id の出口（最後に encode した物。idleSeconds の間は encode しなかったコマでも前の出口を返す）。
-    pub def instancesOf(runner: Runner, id: String): Option[Instances] \ IO =
+    pub def instancesOf(runner: Runner, id: String): Option[Instances] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Map.get(id, Ref.get(runner#slots)) |> Option.map(s -> { buffer = s#buffers#instances, count = s#count })
+    }
 
     /// requests を encoder へ 1 つの compute の pass で積む（刻みと出口の pack）。同じ id は 1 コマに 1 回だけ進め、
     /// 同じ id で構造の値が違う宣言はコマで最初に見た方を使って 1 回知らせる。now = 実時間の秒（手放す判定だけに使う）。
-    pub def encode(runner: Runner, encoder: CommandEncoder, now: Float64, requests: List[Request]): Unit \ IO =
+    pub def encode(runner: Runner, encoder: CommandEncoder, now: Float64, requests: List[Request]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let frame = Ref.get(runner#frame) + 1i64;
         Ref.put(frame, runner#frame);
         let work = requests |> List.filterMap(r -> prepareOne(runner, frame, now, r));
@@ -75,17 +78,19 @@ pub mod Render3d.Internal.SimulationRunner {
             work |> List.forEach(w -> { let (slot, steps) = w; encodeSlot(runner#compute, pass, slot, steps) });
             pass.end()
         }
+    }
 
     /// コマの終わりに呼ぶ: idleSeconds より長く encode しなかった id を手放す。now は実時間の秒（encode と同じ時計）。
     // WhyNot: 遊びの時計を渡さない — ポーズ中や時刻が戻った時に手放す判定が止まり、使わない buffer が残り続ける。
-    pub def endFrame(runner: Runner, now: Float64): Unit \ IO =
+    pub def endFrame(runner: Runner, now: Float64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let slots = Ref.get(runner#slots);
         let stale = Map.toList(slots) |> List.filter(p -> now - Ref.get(snd(p)#seenAt) > idleSeconds());
         stale |> List.forEach(p -> releaseSlot(snd(p)));
         Ref.put(List.foldLeft((m, p) -> Map.remove(fst(p), m), slots, stale), runner#slots)
+    }
 
     /// r の slot を用意して params を上げ、このコマで進める刻みの数と組にする（このコマで既に見た id は None）。
-    def prepareOne(runner: Runner, frame: Int64, now: Float64, r: Request): Option[(Slot, Int64)] \ IO =
+    def prepareOne(runner: Runner, frame: Int64, now: Float64, r: Request): Option[(Slot, Int64)] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let f = Simulation3d.Internal.fieldsOf(r#sim);
         let structure = Simulation3d.Internal.structureOf(f#count, r#sim);
         let held = Map.get(f#id, Ref.get(runner#slots));
@@ -118,13 +123,15 @@ pub mod Render3d.Internal.SimulationRunner {
             Ref.put({ step = step, structure = structure }, slot#progress);
             if (slot#count > 0) Some((slot, steps)) else None
         }
+    }
 
-    def warnMismatch(runner: Runner, id: String): Unit \ IO =
+    def warnMismatch(runner: Runner, id: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Set.memberOf(id, Ref.get(runner#warned))) ()
         else {
             Ref.put(Set.insert(id, Ref.get(runner#warned)), runner#warned);
             Log.warn("[Simulation3d] @simulation-id-mismatch: id '${id}' を数・seed・プリセットの違う 2 つの宣言で描いた（コマで最初に見た方を使う）")
         }
+    }
 
     def uploadState(gpu: WebGpu, buffer: Buffer, state: Vector[Float32]): Unit \ IO =
         let n = Vector.length(state);
@@ -157,7 +164,7 @@ pub mod Render3d.Internal.SimulationRunner {
     def packKernel(): Lazy[Render3d.Internal.Compute.Kernel] = lazy Render3d.Internal.Kernels.flockKernelOf(FlockKernel.Pack)
 
     /// count 個の群れの buffer と bind group を作る（0 個でも 1 個分の大きさで作る）。
-    def allocate(c: Compute, count: Int32, structure: Structure): Slot \ IO =
+    def allocate(c: Compute, count: Int32, structure: Structure): Slot \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let gpu = c#gpu;
         let n = Int64.max(1i64, Int32.toInt64(count));
         let storage = Int32.bitwiseOr(Int32.bitwiseOr(BufferUsage.STORAGE, BufferUsage.COPY_DST), BufferUsage.COPY_SRC);
@@ -190,6 +197,7 @@ pub mod Render3d.Internal.SimulationRunner {
         { count = Int32.max(0, count), buffers = bf, groups = groups, latestInA = Ref.fresh(Static, true),
           progress = Ref.fresh(Static, { step = 0i64, structure = structure }),
           seenFrame = Ref.fresh(Static, -1i64), seenAt = Ref.fresh(Static, 0.0) }
+    }
 
     def releaseSlot(s: Slot): Unit \ IO =
         let g = s#groups;
@@ -200,11 +208,12 @@ pub mod Render3d.Internal.SimulationRunner {
             |> List.forEach(x -> x.destroy())
 
     /// slot を steps 刻み進め、出口を pack する dispatch を pass へ積む。
-    def encodeSlot(c: Compute, pass: ComputePass, slot: Slot, steps: Int64): Unit \ IO =
+    def encodeSlot(c: Compute, pass: ComputePass, slot: Slot, steps: Int64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         encodeSteps(c, pass, slot, steps);
         let g = slot#groups;
         Render3d.Internal.Compute.dispatch(c, pass, kernel(FlockKernel.Pack), if (Ref.get(slot#latestInA)) g#packA else g#packB,
                                            Render3d.Internal.Compute.groupsFor(slot#count))
+    }
 
     def encodeSteps(c: Compute, pass: ComputePass, slot: Slot, steps: Int64): Unit \ IO =
         if (steps <= 0i64) ()
@@ -214,7 +223,7 @@ pub mod Render3d.Internal.SimulationRunner {
         }
 
     /// 1 刻み: 最新の状態を読み、もう片方へ書く。
-    def encodeStep(c: Compute, pass: ComputePass, slot: Slot): Unit \ IO =
+    def encodeStep(c: Compute, pass: ComputePass, slot: Slot): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let g = slot#groups;
         let inA = Ref.get(slot#latestInA);
         let elements = Render3d.Internal.Compute.groupsFor(slot#count);
@@ -226,4 +235,5 @@ pub mod Render3d.Internal.SimulationRunner {
         d(FlockKernel.Scatter, if (inA) g#scatterA else g#scatterB, elements);
         d(FlockKernel.RulesGrid, if (inA) g#toB else g#toA, elements);
         Ref.put(not inA, slot#latestInA)
+    }
 }

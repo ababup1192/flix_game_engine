@@ -122,18 +122,19 @@ mod Render3d.TestShadowCasters {
 
     /// ベイクした床だけを照らす灯り A の面は物を選ばず（plain も skinned も空）、同じ場面のベイクしていない灯り B の面には、そばの物が入る。
     @Test
-    def testUnreadFacesAreEmptyAndReadFacesPick(): Unit \ {Assert, IO} =
+    def testUnreadFacesAreEmptyAndReadFacesPick(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let (a, b) = (Vec3.v3(-2.0, 1.0, 3.0), Vec3.v3(3.0, 0.0, 6.0));
         let floor = Scene3d.meshInstance(floorMesh(), Mat4.translate(Vec3.v3(-3.0, 0.0, 2.0))) |> Scene3d.withMaterial(material()) |> Scene3d.withName("floor");
         let baked = bakedOf(floor, a, 2.0);
         let scene = Scene3d.withBakedShadows(baked, sceneWith(floor :: triangleAt(2.6, -0.5, 6.2) :: Nil, lampAt(a, 2.0) :: lampAt(b, 2.0) :: Nil));
         // WhyNot: 知らせ（B はベイクした時の灯りでない）を stderr へ流さない — テストの出力に混ざると落ちる。
         let got = Ref.fresh(Static, (0, false, false));
-        discard Render3d.FakeGl.stderrOf(() -> {
+        discard Render3d.FakeGl.stderrOf(() -> unsafe { Read[Global], Write[Global] } as IO {
             let p = planOf(scene);
             let aFaces = p#shadowPlans |> List.filter(s -> isPointAt(a, s#light));
             Ref.put((List.length(aFaces), List.forAll(s -> List.isEmpty(s#plain) and List.isEmpty(s#skinned), aFaces), countAt(p, b) > 0), got)
         });
         Assert.assertEq(expected = (6, true, true), Ref.get(got))
+    }
 
 }

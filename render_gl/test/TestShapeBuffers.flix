@@ -7,22 +7,25 @@ mod TestShapeBuffers {
 
     // ── 組み立て ──
 
-    def nextOf(next: Ref[Int32, Static]): Int32 \ IO =
+    def nextOf(next: Ref[Int32, Static]): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.put(Ref.get(next) + 1, next);
         Ref.get(next)
+    }
 
     /// 呼ばれた順を控える TileAllocator（"create 枚数"・"write 番号 枚数"・"grow 番号 枚数"）。
-    def recordingTiles(log: Ref[List[String], Static]): TileAllocator \ IO =
+    def recordingTiles(log: Ref[List[String], Static]): TileAllocator \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let next = Ref.fresh(Static, 100);
-        { create = (_, count) -> { Ref.put("create ${Int32.toString(count)}" :: Ref.get(log), log); nextOf(next) },
-          write = (id, _, count) -> Ref.put("write ${Int32.toString(id)} ${Int32.toString(count)}" :: Ref.get(log), log),
-          grow = (id, _, count) -> Ref.put("grow ${Int32.toString(id)} ${Int32.toString(count)}" :: Ref.get(log), log) }
+        { create = (_, count) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put("create ${Int32.toString(count)}" :: Ref.get(log), log); nextOf(next) },
+          write = (id, _, count) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put("write ${Int32.toString(id)} ${Int32.toString(count)}" :: Ref.get(log), log) },
+          grow = (id, _, count) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put("grow ${Int32.toString(id)} ${Int32.toString(count)}" :: Ref.get(log), log) } }
+    }
 
     /// 呼ばれた順を控える StaticAllocator（"create 頂点の数"・"destroy 番号"）。
-    def recordingStatic(log: Ref[List[String], Static]): RenderStatic.StaticAllocator \ IO =
+    def recordingStatic(log: Ref[List[String], Static]): RenderStatic.StaticAllocator \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let next = Ref.fresh(Static, 100);
-        { create = (_, count) -> { Ref.put("create ${Int32.toString(count)}" :: Ref.get(log), log); nextOf(next) },
-          destroy = id -> Ref.put("destroy ${Int32.toString(id)}" :: Ref.get(log), log) }
+        { create = (_, count) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put("create ${Int32.toString(count)}" :: Ref.get(log), log); nextOf(next) },
+          destroy = id -> unsafe { Read[Global], Write[Global] } as IO { Ref.put("destroy ${Int32.toString(id)}" :: Ref.get(log), log) } }
+    }
 
     def tileAt(x: Float64): RenderType.TileInstance =
         { px = { x = x, y = 2.0 }, uvOff = { x = 0.25, y = 0.5 }, uvSc = { x = 0.125, y = 0.0625 }, alpha = 0.75, tint = { r = 1.0, g = 0.5, b = 0.25 } }
@@ -47,12 +50,13 @@ mod TestShapeBuffers {
     def chunk(id: String, key: String): DrawCmd.StaticLayerCmd = layerOf(id, key, squareAt(0.0, 0) :: Nil)
 
     /// 依頼の並びを 1 コマずつ順に解いた時の控え（古い順）。
-    def framesCallsOf(frames: List[List[DrawCmd.StaticLayerCmd]]): List[String] \ IO =
+    def framesCallsOf(frames: List[List[DrawCmd.StaticLayerCmd]]): List[String] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let alloc = recordingStatic(log);
         let cache = RenderStatic.freshCache();
         List.forEach(layers -> discard RenderStatic.resolve(alloc, cache, layers), frames);
         List.reverse(Ref.get(log))
+    }
 
     /// 依頼の鍵 keys を 1 コマに 1 つずつ順に解いた時の控え（古い順）。
     def staticCallsOf(keys: List[String]): List[String] \ IO =
@@ -70,34 +74,37 @@ mod TestShapeBuffers {
 
     /// init は buffer を作り、(番号, 枚数) を返す。
     @Test
-    def testInitCreatesAndReturnsCount(): Unit \ {Assert, IO} =
+    def testInitCreatesAndReturnsCount(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let (handle, count) = TileTable.init(recordingTiles(log), TileTable.fresh(), tilesOf(3));
         Assert.assertEq(expected = (101, 3, "create 3" :: Nil), (GpuHandle.tileVaoInt(handle), count, Ref.get(log)))
+    }
 
     /// 作った時の枚数（5）に入る update は、同じ番号へ入れ直す（作らない）。
     @Test
-    def testUpdateThatFitsWrites(): Unit \ {Assert, IO} =
+    def testUpdateThatFitsWrites(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let alloc = recordingTiles(log);
         let table = TileTable.fresh();
         let (handle, _) = TileTable.init(alloc, table, tilesOf(5));
         let (again, count) = TileTable.update(alloc, table, handle, tilesOf(3));
         Assert.assertEq(expected = (101, 3, "create 5" :: "write 101 3" :: Nil), (GpuHandle.tileVaoInt(again), count, List.reverse(Ref.get(log))))
+    }
 
     /// 作った時の枚数（3）より多い update は、同じ番号（101）のまま大きくする。
     @Test
-    def testUpdateThatGrowsKeepsNumber(): Unit \ {Assert, IO} =
+    def testUpdateThatGrowsKeepsNumber(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let alloc = recordingTiles(log);
         let table = TileTable.fresh();
         let (handle, _) = TileTable.init(alloc, table, tilesOf(3));
         let (again, _) = TileTable.update(alloc, table, handle, tilesOf(5));
         Assert.assertEq(expected = (101, "create 3" :: "grow 101 5" :: Nil), (GpuHandle.tileVaoInt(again), List.reverse(Ref.get(log))))
+    }
 
     /// 大きくした後の update は、新しい枚数（5）までなら入れ直す。
     @Test
-    def testGrownBufferKeepsNewCapacity(): Unit \ {Assert, IO} =
+    def testGrownBufferKeepsNewCapacity(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let alloc = recordingTiles(log);
         let table = TileTable.fresh();
@@ -105,20 +112,23 @@ mod TestShapeBuffers {
         discard TileTable.update(alloc, table, handle, tilesOf(5));
         discard TileTable.update(alloc, table, handle, tilesOf(5));
         Assert.assertEq(expected = Some("write 101 5"), List.head(Ref.get(log)))
+    }
 
     /// 知らない番号の update は新しく作り、新しい番号を返す。
     @Test
-    def testUpdateOfUnknownCreates(): Unit \ {Assert, IO} =
+    def testUpdateOfUnknownCreates(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let (handle, _) = TileTable.update(recordingTiles(log), TileTable.fresh(), GpuHandle.wrapTileVao(7), tilesOf(2));
         Assert.assertEq(expected = (101, "create 2" :: Nil), (GpuHandle.tileVaoInt(handle), Ref.get(log)))
+    }
 
     /// タイル 1 枚の float は px・uvOff・uvSc・alpha・tint の 10 個（2 枚目は 10 個目から）。
     @Test
-    def testInstanceFloatsLayout(): Unit \ {Assert, IO} =
+    def testInstanceFloatsLayout(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let floats = TileTable.instanceFloats(tilesOf(2));
         Assert.assertEq(expected = 1.0f32 :: 2.0f32 :: 0.25f32 :: 0.5f32 :: 0.125f32 :: 0.0625f32 :: 0.75f32 :: 1.0f32 :: 0.5f32 :: 0.25f32 :: Nil,
                         List.range(10, 20) |> List.map(i -> Array.get(i, floats)))
+    }
 
     // ── static layer ──
 
@@ -138,9 +148,10 @@ mod TestShapeBuffers {
 
     /// 絵つきだけの層は範囲を 1 つも出さない。
     @Test
-    def testTexturedPolygonAloneBakesNoRange(): Unit \ {Assert, IO} =
+    def testTexturedPolygonAloneBakesNoRange(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let ranges = RenderStatic.resolve(recordingStatic(Ref.fresh(Static, Nil)), RenderStatic.freshCache(), layerOf("", "o", texturedSquare() :: Nil) :: Nil);
         Assert.assertEq(expected = 0, List.length(ranges))
+    }
 
     /// 鍵が替われば古い buffer（101）を捨ててから作り直す。
     @Test
@@ -149,13 +160,14 @@ mod TestShapeBuffers {
 
     /// 範囲は作った buffer の番号を持つ。
     @Test
-    def testRangesCarryBufferNumber(): Unit \ {Assert, IO} =
+    def testRangesCarryBufferNumber(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let ranges = RenderStatic.resolve(recordingStatic(Ref.fresh(Static, Nil)), RenderStatic.freshCache(), layer("a") :: Nil);
         Assert.assertEq(expected = (101, 0, 6) :: Nil, ranges |> List.map(r -> (r#buffer, r#first, r#count)))
+    }
 
     /// release は作った buffer を捨て、次の resolve は作り直す。
     @Test
-    def testReleaseDestroysAndForgets(): Unit \ {Assert, IO} =
+    def testReleaseDestroysAndForgets(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let alloc = recordingStatic(log);
         let cache = RenderStatic.freshCache();
@@ -163,6 +175,7 @@ mod TestShapeBuffers {
         RenderStatic.release(alloc, cache);
         discard RenderStatic.resolve(alloc, cache, layer("a") :: Nil);
         Assert.assertEq(expected = "create 6" :: "destroy 101" :: "create 6" :: Nil, List.reverse(Ref.get(log)))
+    }
 
     /// 区画 2 つのうち b の鍵だけ替えると、b の buffer（102）だけを捨てて作り直す。
     @Test
@@ -200,11 +213,12 @@ mod TestShapeBuffers {
 
     /// 中身を区画 2 つに分けても、描く順（z ごとの頂点の数）は 1 層に全部を入れた時と同じ。
     @Test
-    def testChunksDrawInSameOrderAsOneLayer(): Unit \ {Assert, IO} =
+    def testChunksDrawInSameOrderAsOneLayer(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let a = squareAt(0.0, 2) :: squareAt(8.0, 1) :: Nil;
         let b = squareAt(16.0, 1) :: squareAt(24.0, 3) :: Nil;
         let alloc = recordingStatic(Ref.fresh(Static, Nil));
         let one = RenderStatic.resolve(alloc, RenderStatic.freshCache(), layerOf("", "k", List.append(a, b)) :: Nil);
         let two = RenderStatic.resolve(alloc, RenderStatic.freshCache(), layerOf("a", "k", a) :: layerOf("b", "k", b) :: Nil);
         Assert.assertEq(expected = drawOrderOf(one), drawOrderOf(two))
+    }
 }

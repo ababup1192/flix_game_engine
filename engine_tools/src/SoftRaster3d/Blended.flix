@@ -10,7 +10,7 @@ pub mod SoftRaster3d.Blended {
 
     /// 半透明の三角形 ti が行 y で覆い、1 段目の深度 depth より手前の画素に、その色を重ねる（rgba = その行の r, g, b, α。深度は書かない）。
     /// 2 枚の三角形が分け合う縁の上の画素は、左か上の縁を持つ方だけが塗る（同じ物の 2 枚で 2 回重ねない。GL のラスタライズの決まりと同じ考え）。
-    pub def blendRow(lw: Int32, y: Int32, blended: BlendedShading, ti: Int32, depth: Array[Float64, r], rgba: Array[Float64, r]): Unit \ r =
+    pub def blendRow(lw: Int32, y: Int32, blended: BlendedShading, ti: Int32, depth: Array[Float64, r], rgba: Array[Float64, r]): Unit \ Read[r] + Write[r] =
         let tri = Vector.get(ti, blended#tris);
         let SoftRaster3d.Tri.Tri(v, area, _, mat, opacity) = tri;
         let s = SoftRaster3d.stride();
@@ -27,7 +27,7 @@ pub mod SoftRaster3d.Blended {
         let hi = Int32.min(lw - 1, SoftRaster3d.Internal.floorInt(Float64.max(x0, Float64.max(x1, x2)) - 0.5));
         let material = Vector.get(mat, blended#mats);
         let shade = if (Vector.get(mat, blended#aoOnBlend)) blended#env else blended#glassEnv;
-        def loop(x: Int32): Unit \ r =
+        def loop(x: Int32): Unit \ Read[r] + Write[r] =
             if (x > hi) ()
             else {
                 let px = Int32.toFloat64(x) + 0.5;

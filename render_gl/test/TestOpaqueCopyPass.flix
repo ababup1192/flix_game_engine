@@ -97,11 +97,12 @@ mod Render3d.TestOpaqueCopyPass {
 
     // ── GL の描き手（呼び出しの記録）──
 
-    def painted(m: Scene3d.Material3d): List[String] \ IO =
+    def painted(m: Scene3d.Material3d): List[String] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let log = Render3d.FakeGl.freshRecorded();
         let quad = Mesh3d.fromPolygons({ points = Vec3.v3(-1.0, -1.0, 3.0) :: Vec3.v3(-1.0, 1.0, 3.0) :: Vec3.v3(1.0, 1.0, 3.0) :: Vec3.v3(1.0, -1.0, 3.0) :: Nil, color = { r = 1.0, g = 1.0, b = 1.0 } } :: Nil);
         Render3d.FakeGl.paintWithChars(log, Render3d.FakeGl.sceneOf(Scene3d.meshInstance(quad, Mat4.identity()) |> Scene3d.withMaterial(m) :: Nil));
         Ref.get(log#calls)
+    }
 
     def callsTo(name: String, calls: List[String]): Int32 = List.length(List.filter(c -> String.startsWith(prefix = name, c), calls))
 

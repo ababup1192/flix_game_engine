@@ -22,7 +22,7 @@ pub mod Render3d.WebGpuRenderer.Preloader {
         timed(counts, Phase.Preload, () -> prepareGroups(r, host))
 
     /// preload の、前と同じ key なら何もしない上げの所。
-    def preloadUpload(r: Renderer, host: Host, cmd: Scene3d.PreloadCmd): Unit \ IO =
+    def preloadUpload(r: Renderer, host: Host, cmd: Scene3d.PreloadCmd): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({counts = counts, gen = genHolder, planner = planner | _}) = r;
         let {preloaded = preloaded | _} = storesOf(r);
         let held = Ref.get(preloaded);
@@ -33,9 +33,10 @@ pub mod Render3d.WebGpuRenderer.Preloader {
             let uploaded = timed(counts, Phase.Preload, () -> preloadCmd(r, host, gen, cmd));
             Ref.put({ rebuilds = rebuilds | uploaded }, preloaded)
         }
+    }
 
     /// preload の、集まりを作る予算の締めを今から budgetMs ミリ秒後に開け直してから進める版（世代は進めない）。
-    pub def preloadWithin(r: Renderer, host: Host, cmd: Scene3d.PreloadCmd, budgetMs: Int32): Scene3d.PreloadProgress \ IO =
+    pub def preloadWithin(r: Renderer, host: Host, cmd: Scene3d.PreloadCmd, budgetMs: Int32): Scene3d.PreloadProgress \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({counts = counts, gen = genHolder | _}) = r;
         let {statics = statics | _} = storesOf(r);
         preloadUpload(r, host, cmd);
@@ -43,9 +44,10 @@ pub mod Render3d.WebGpuRenderer.Preloader {
         let progress = timed(counts, Phase.Preload, () -> prepareGroups(r, host));
         Render3d.StaticRows.clearBudget(statics#cache);
         progress
+    }
 
     /// 宣言の集まりを場面ごとに持ち越しの行で先に作り（描かない・このコマの予算まで）、進み具合を返す。
-    pub def prepareGroups(r: Renderer, host: Host): Scene3d.PreloadProgress \ IO =
+    pub def prepareGroups(r: Renderer, host: Host): Scene3d.PreloadProgress \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({gen = genHolder | _}) = r;
         let {preloaded = preloaded, statics = statics | _} = storesOf(r);
         let held = Ref.get(preloaded);
@@ -57,10 +59,11 @@ pub mod Render3d.WebGpuRenderer.Preloader {
             Ref.put({ settled = settled, meshes = Set.union(held#meshes, meshes), kept = kept | held }, preloaded);
             progress
         }
+    }
 
     /// cmd の置いた物を、既定の版と cmd#variants の版ごとに候補に分け、候補ごとに形と、材質の program と絵か頂点の色の pipeline を上げて、上げた物の控えを返す。
     /// 材質の pipeline は変種の group 0 の layout で作る（場面を描く時と同じ layout の物が控えに残る）。
-    pub def preloadCmd(r: Renderer, host: Host, gen: Int64, cmd: Scene3d.PreloadCmd): Preloaded \ IO =
+    pub def preloadCmd(r: Renderer, host: Host, gen: Int64, cmd: Scene3d.PreloadCmd): Preloaded \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({counts = counts, materials = materials, planner = planner | _}) = r;
         let {poseLayout = poseLayout, sceneLayout = sceneLayout | _} = bindingsOf(r);
         let {meshes = meshes, meshStore = meshStore | _} = storesOf(r);
@@ -88,6 +91,7 @@ pub mod Render3d.WebGpuRenderer.Preloader {
         });
         { builtKey = Some(cmd#key), rebuilds = Nil, meshes = groups |> List.map(vg -> Mesh3d.contentHash(snd(vg)#batch#head#fields#mesh)) |> List.toSet,
           textures = List.toSet(textures), pairs = Render3d.Preload.groupPairsOf(planner, cmd), settled = Set.empty(), kept = Vector.empty() }
+    }
 
     /// 形 mesh の頂点の色の pipeline（画面の形式・標本 1・色の pass）を作る。骨つきの物は形にジョイントがある時だけ。
     def preloadShape(r: Renderer, mesh: MeshBuffers, skinned: Bool, variant: ShaderVariant): Unit \ IO =

@@ -11,14 +11,15 @@ pub mod Render3d.Internal.Programs {
     import fge.gl.GlContext
 
     /// プログラムを初めて要る時に組む。組めなかったプログラムは 0 になり、その描き物は描かない（ゲームは止めない）。
-    pub def programsOf(gl: GlContext, state: State): Programs \ IO =
+    pub def programsOf(gl: GlContext, state: State): Programs \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { programsRef = programsRef | _ } = state;
         match Ref.get(programsRef) {
             case Some(p) => p
             case None    => buildProgramsOnce(gl, state, programsRef)
         }
+    }
 
-    pub def buildProgramsOnce(gl: GlContext, state: State, programsRef: Ref[Option[Programs], Static]): Programs \ IO =
+    pub def buildProgramsOnce(gl: GlContext, state: State, programsRef: Ref[Option[Programs], Static]): Programs \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { shaders = shaders | _ } = state;
         let made = buildPrograms(gl, shaders);
         gl.activeTexture(GlConst.TEXTURE0 + blankTextureUnit());
@@ -27,6 +28,7 @@ pub mod Render3d.Internal.Programs {
         gl.activeTexture(GlConst.TEXTURE0);
         Ref.put(Some(made), programsRef);
         made
+    }
 
     pub def buildPrograms(gl: GlContext, shaders: ShaderSources): Programs \ IO =
         let v = defaultShaderVariant();
@@ -45,7 +47,7 @@ pub mod Render3d.Internal.Programs {
           billboardVao = billboardVao, billboardVbo = billboardVbo, billboardBuf = RenderBuf.make(gl, 64 * Render3d.SceneList.billboardValueFloats()) }
 
     /// 空のプログラムを初めて要る時に組む。組めなかったプログラムは 0（空を描かず、地の色も塗らない）。
-    pub def skyProgramOf(gl: GlContext, state: State): ProgramUniforms \ IO =
+    pub def skyProgramOf(gl: GlContext, state: State): ProgramUniforms \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { skyRef = skyRef, shaders = shaders | _ } = state;
         match Ref.get(skyRef) {
             case Some(p) => p
@@ -55,9 +57,10 @@ pub mod Render3d.Internal.Programs {
                 Ref.put(Some(made), skyRef);
                 made
         }
+    }
 
     /// 骨つきの版を初めて要る時に組む。組めなかったプログラムは 0（骨つきの物はその種類だけ描かない）。
-    pub def skinnedProgramsOf(gl: GlContext, state: State): SkinnedPrograms \ IO =
+    pub def skinnedProgramsOf(gl: GlContext, state: State): SkinnedPrograms \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { skinnedRef = skinnedRef, shaders = shaders | _ } = state;
         match Ref.get(skinnedRef) {
             case Some(p) => p
@@ -66,6 +69,7 @@ pub mod Render3d.Internal.Programs {
                 Ref.put(Some(made), skinnedRef);
                 made
         }
+    }
 
     pub def buildSkinnedPrograms(gl: GlContext, shaders: ShaderSources): SkinnedPrograms \ IO =
         let glsl = glslOrBug(shaders);
@@ -105,7 +109,7 @@ pub mod Render3d.Internal.Programs {
         { program = program, locs = if (program == 0) Render3d.Uniforms.noLocations() else Render3d.Uniforms.locationsOf(gl, program, sources) }
 
     /// 四角の 6 頂点（角の 0〜1。y は下向き = 絵の上が 0）。ビルボードと Design の重ねで共有する。
-    pub def buildQuad(gl: GlContext): (Int32, Int32) \ IO =
+    pub def buildQuad(gl: GlContext): (Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let vao = gl.createVertexArray();
         let vbo = gl.createBuffer();
         let corners = Array#{
@@ -120,4 +124,5 @@ pub mod Render3d.Internal.Programs {
         gl.bindBuffer(GlConst.ARRAY_BUFFER, 0);
         gl.bindVertexArray(0);
         (vao, vbo)
+    }
 }

@@ -9,7 +9,7 @@ pub mod Render3d.Internal.Eviction {
     import fge.gl.GlContext
 
     /// 頂点の合計が上限に収まるまで、形を捨てる（捨てる順は meshEvictions・選ぶのは Render3d.MeshTable.trim）。捨てた形があれば真。
-    pub def trimToBudget(gl: GlContext, state: State, gen: Int64): Bool \ IO =
+    pub def trimToBudget(gl: GlContext, state: State, gen: Int64): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { preloadRef = preloadRef, meshes = meshes, counts = counts, planner = planner | _ } = state;
         let preloaded = Ref.get(preloadRef)#meshes;
         let victims = Render3d.MeshTable.trim(meshes, meshAllocator(gl, state), gen, vertexBudget(), preloaded);
@@ -19,6 +19,7 @@ pub mod Render3d.Internal.Eviction {
             noteEvictions(counts, planner, victims, preloaded);
             true
         }
+    }
 
     pub def noteEvictions(counts: Render3d.Counts.Holders, planner: Render3d.ScenePlan.Planner, victims: List[String], preloaded: Set[String]): Unit \ IO =
         count(counts, Counter.MeshEvictions, List.length(victims));
@@ -43,7 +44,7 @@ pub mod Render3d.Internal.Eviction {
             + " — 材質の木（spec か emission）の数を毎コマ変えている。毎コマ変わる数は ShaderDoc の param にして Scene3d.withParams で渡す（数に NaN があっても毎コマ組む）")
 
     /// streak = [このことが続いたコマの数, 知らせ済みなら 1, このコマで起きたら 1]。コマの終わりに 1 回呼び、続いた数が上限に届いたら 1 回だけ message を出す。
-    pub def noteStreak(streak: Array[Int32, Static], message: String): Unit \ IO =
+    pub def noteStreak(streak: Array[Int32, Static], message: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let happened = Array.get(2, streak) == 1;
         Array.put(0, 2, streak);
         let next = if (happened) Array.get(0, streak) + 1 else 0;
@@ -52,6 +53,7 @@ pub mod Render3d.Internal.Eviction {
             Array.put(1, 1, streak);
             Log.warn(message)
         } else ()
+    }
 
     // ── ビルボード ──
 }

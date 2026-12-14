@@ -33,13 +33,14 @@ mod RenderFrame.TestMaskRows {
     def plain(): Merged = boxAt(8.0, Nil)
 
     /// 並べた物を順に積んで run を閉じた (状態, 列)。
-    def emitted(items: List[Merged]): (Array[Int32, Static], RenderList) \ IO =
+    def emitted(items: List[Merged]): (Array[Int32, Static], RenderList) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let st: Array[Int32, Static] = Array.empty(Static, stateSize());
         let n = List.length(items) + 1;
         let list = newRenderList(FloatBuffer.allocate(instanceFloats() * n), FloatBuffer.allocate(vertexFloats() * 12 * n));
         List.forEach(item -> emitRowItem(st, list, 1.0, 1.0, Map.empty(), Set.empty(), Ref.fresh(Static, Set.empty()), item), items);
         closeRuns(st, list);
         (st, list)
+    }
 
     def listOf(items: List[Merged]): RenderList \ IO = snd(emitted(items))
 

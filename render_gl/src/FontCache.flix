@@ -46,17 +46,17 @@ mod RenderFontCache {
     /// 起動時のフォントの読み方。生成した .fontatlas（loadBaked）が使えればそれを読み、使えなければ
     /// project.json の `glyphs` の選び方で loadOrBake する。GL と WebGPU の起動はどちらもこれを通る。
     /// 出しうる字の走査（glyphs: used）は、生成した物を使えないフォントが出た時に 1 回だけ流す。
-    pub def startupLoader(rootDir: String, glyphs: String): (RenderAsset.FontEntry, (Int32, Int32) -> Unit \ IO) -> RenderFont.BakedFont \ IO \ IO =
+    pub def startupLoader(rootDir: String, glyphs: String): (RenderAsset.FontEntry, (Int32, Int32) -> Unit \ IO) -> RenderFont.BakedFont \ IO \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let mode = RenderFont.glyphModeOf(glyphs);
         let wantedRef: Ref[Option[Option[Set[Int32]]], Static] = Ref.fresh(Static, None);
-        let wanted = () -> match Ref.get(wantedRef) {
+        let wanted = () -> unsafe { Read[Global], Write[Global] } as IO { match Ref.get(wantedRef) {
             case Some(w) => w
             case None =>
                 let w = RenderFont.startupGlyphs(rootDir, mode);
                 Option.forEach(cps -> println("[RenderFont] このゲームが出しうる字: ${Set.size(cps)} 字"), w);
                 Ref.put(Some(w), wantedRef);
                 w
-        };
+        } };
         (entry, onGlyph) -> {
             let fontBytes = readAllBytes(entry#path);
             match bakedForStartup(rootDir, mode, entry, fontBytes) {
@@ -64,6 +64,7 @@ mod RenderFontCache {
                 case None        => loadOrBake(entry, fontBytes, wanted(), onGlyph)
             }
         }
+    }
 
     /// 生成した物を起動に使えるなら Some。使わない選び方（glyphs: all・FLIX_GE_BAKED_FONT=0）と、無い時は黙って None。
     /// 有るのに使えない時は 1 行言って None。
@@ -164,13 +165,14 @@ mod RenderFontCache {
 
     /// 字形そのものを表す 16 桁。区切りに使う "_" を含まない形にしてある —
     /// 含むと、同じフォントの古い大きさを片付ける prefix 照合が他のフォントまで巻き込む。
-    def fontHash(fontBytes: Array[Int8, Static]): String \ IO =
+    def fontHash(fontBytes: Array[Int8, Static]): String \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let digest = MessageDigest.getInstance("SHA-256");
         let hash = digest.digest(fontBytes);
         List.range(0, 8) |> List.foldLeft((acc, i) -> {
             let b = Int32.bitwiseAnd(Int8.toInt32(Array.get(i, hash)), 255);
             "${acc}${hexDigit(b / 16)}${hexDigit(Int32.remainder(b, 16))}"
         }, "")
+    }
 
     def hexDigit(v: Int32): String =
         String.slice({ start = v }, { end = v + 1 }, "0123456789abcdef")
@@ -191,7 +193,7 @@ mod RenderFontCache {
     /// アトラスのファイルの中身（store が書く形）を読む。壊れている・版が違う・検算が合わないときは None。
     /// ファイルを開かないので、ファイルの無い機種（アセットバンドルの byte 列）からも同じ物で読める。
     /// pixels は GC に任せる直接バッファ（起動の間ずっと持つ）。
-    pub def decode(bytes: Array[Int8, Static], textureName: String): Option[RenderFont.BakedFont] \ IO =
+    pub def decode(bytes: Array[Int8, Static], textureName: String): Option[RenderFont.BakedFont] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let input = ByteBuffer.wrap(bytes);
         if (Array.length(bytes) < headerSize() or input.getLong() != magic() or input.getInt() != RenderFont.bakeVersion()) None
         else {
@@ -230,6 +232,7 @@ mod RenderFontCache {
                     side = side, pixels = pixels })
             }
         }
+    }
 
     /// 頭の決まった大きさ（magic・版・side・fontSize・ascent・descent・lineGap・字の数）。
     def headerSize(): Int32 = 8 + 4 + 4 + 8 * 4 + 4
@@ -255,7 +258,7 @@ mod RenderFontCache {
 
     /// 生成したアトラスをファイルの中身（decode と対の形）にする: 頭・字の表・画素・字の表の検算・画素の検算。
     /// キャッシュのファイルも書き出しに同梱するファイルもこれ 1 つで作る（書き方が 2 つあると、ずれた片方だけ読めなくなる）。
-    pub def encode(baked: RenderFont.BakedFont): Array[Int8, Static] \ IO =
+    pub def encode(baked: RenderFont.BakedFont): Array[Int8, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let head = headerBytes(baked);
         let table = glyphTableBytes(baked);
         let pixelBytes = baked#side * baked#side;
@@ -274,6 +277,7 @@ mod RenderFontCache {
         out.writeLong(crc.getValue());
         out.flush();
         bos.toByteArray()
+    }
 
     /// 中身を path へそのまま書く。書けなければ例外のまま返す（諦め方は呼び手が決める）。
     pub def writeFile(path: String, bytes: Array[Int8, Static]): Unit \ IO =
@@ -327,7 +331,7 @@ mod RenderFontCache {
     /// 同じフォントの、前の大きさ・前の作り方でできたファイルを片付ける。
     /// アトラス 1 枚は最大 64MB あり、project.json の大きさをいじるたびに積み上がると
     /// すぐ数百 MB になる。今しがた置いた物だけを残す。
-    def dropStaleSiblings(key: String, keep: String): Unit \ IO =
+    def dropStaleSiblings(key: String, keep: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         try {
             let prefix = String.takeWhile(c -> c != '_', key);
             if (String.isEmpty(prefix)) () else
@@ -345,6 +349,7 @@ mod RenderFontCache {
         } catch {
             case _: Exception => ()
         }
+    }
 
     def decodeGlyphs(table: Array[Int8, Static], count: Int32): Map[Int32, TextLayout.GlyphMetrics] \ IO =
         let inp = new DataInputStream(new ByteArrayInputStream(table));

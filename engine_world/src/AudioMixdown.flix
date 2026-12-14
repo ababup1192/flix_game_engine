@@ -145,13 +145,13 @@ pub mod AudioMixdown {
     }
 
     /// 一発の音を pos から span サンプルぶん足す。
-    def addShot(v: Vector[Float64], pos: Int32, span: Int32, buf: Array[Float64, r]): Unit \ r =
+    def addShot(v: Vector[Float64], pos: Int32, span: Int32, buf: Array[Float64, r]): Unit \ Read[r] + Write[r] =
         let n = Vector.length(v);
         List.range(0, span) |> List.forEach(k ->
             if (pos + k < n) Array.put(Array.get(k, buf) + Vector.get(pos + k, v), k, buf) else ())
 
     /// 続く音を読み位置 pos から高さ pitch の速さで読み、音量 volume で足す（端はループの頭 head へ回る）。
-    def addLoop(v: Vector[Float64], head: Int32, pos: Float64, pitch: Float64, volume: Float64, span: Int32, buf: Array[Float64, r]): Unit \ r =
+    def addLoop(v: Vector[Float64], head: Int32, pos: Float64, pitch: Float64, volume: Float64, span: Int32, buf: Array[Float64, r]): Unit \ Read[r] + Write[r] =
         let n = Vector.length(v);
         let first = if (head > 0 and head < n) head else 0;
         let wrap = i -> if (i < n) i else first + Int32.modulo(i - first, n - first);
@@ -194,7 +194,7 @@ pub mod AudioMixdown {
         }
 
     /// buf をその場で棚に通し、次のコマへ渡す直前のサンプルを返す。
-    def filterInPlace(shelf: Shelf, buf: Array[Float64, r]): Shelf \ r =
+    def filterInPlace(shelf: Shelf, buf: Array[Float64, r]): Shelf \ Read[r] + Write[r] =
         let (b0, b1, b2, a1, a2) = shelf#coeffs;
         let n = Array.length(buf);
         List.range(0, n) |> List.foldLeft((s, k) -> {

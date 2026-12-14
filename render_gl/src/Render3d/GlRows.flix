@@ -39,7 +39,7 @@ mod Render3d.GlRows {
     /// 描き始める前に呼ぶ（初めての絵は引く時に今の unit へ貼るので、絵を引いたら unit 0 へ戻す）。引いた絵は場面の控え held に置く。
     // WhyNot: 間引いた物を置き場で古いままにしない — 振り向くたびに形と絵を上げ直して止まり、毎コマ作り直しの知らせも鳴る。
     // WhyNot: 描く途中で上げない — WebGPU の backend は render pass の中で物を作れない。GL でも draw の間に bufferData と mip の生成が挟まる。
-    pub def uploadRows(gl: GlContext, state: State, gen: Int64, source: TextureSource, held: HeldTextures, inputs: SceneInputs, total: Int32): Unit \ IO =
+    pub def uploadRows(gl: GlContext, state: State, gen: Int64, source: TextureSource, held: HeldTextures, inputs: SceneInputs, total: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { counts = counts | _ } = state;
         let touched = Array#{0, 0} @ Static;
         let at = { source = source, held = held, inputs = inputs, touched = touched };
@@ -47,6 +47,7 @@ mod Render3d.GlRows {
         if (Array.get(0, touched) == 1) gl.activeTexture(GlConst.TEXTURE0) else ();
         countInstances(counts, total, Array.get(1, touched));
         inputs#passes |> List.forEach(pl -> countBillboardRuns(counts, snd(pl)))
+    }
 
     /// uploadRows の 1 回で行をまたいで変わらない物。held = 場面の絵の控え・touched = [絵を引いたら 1, 行の描く物の数の合計]。
     type alias RowUpload = { source = TextureSource, held = HeldTextures, inputs = SceneInputs, touched = Array[Int32, Static] }
@@ -63,7 +64,7 @@ mod Render3d.GlRows {
         // WhyNot: 末尾を呼び出しで終えない — 行が物の数だけある場面で uploadRowsFrom のループが JIT から外れる（docs/performance.md の 13 節）。
         ()
 
-    def uploadMeshRow(gl: GlContext, state: State, gen: Int64, at: RowUpload, list: SceneList, row: Int32): Unit \ IO =
+    def uploadMeshRow(gl: GlContext, state: State, gen: Int64, at: RowUpload, list: SceneList, row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let head = headAt(list, row);
         let touched = at#touched;
         discard meshEntry(gl, state, gen, head#fields#mesh);
@@ -73,13 +74,15 @@ mod Render3d.GlRows {
             uploadTextures(gl, state, gen, at, material, m, head);
             if (hasFlag(list, row, flagNormalMap())) ensureTangents(gl, state, gen, head#fields#mesh) else ()
         })
+    }
 
-    def uploadTextures(gl: GlContext, state: State, gen: Int64, at: RowUpload, entry: MaterialEntry, m: Scene3d.MaterialFields, head: MeshDraw): Unit \ IO =
+    def uploadTextures(gl: GlContext, state: State, gen: Int64, at: RowUpload, entry: MaterialEntry, m: Scene3d.MaterialFields, head: MeshDraw): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         materialTextureNames(entry, m, head) |> List.forEach(read -> {
             let (label, name, textureUse) = read;
             Array.put(1, 0, at#touched);
             discard resolveHeldAs(gl, state, gen, at#source, at#held, label, name, textureUse)
         })
+    }
 
     /// 持ち越した集まりの行を、1 回目の uploadRows の後のコマで上げる時に要る物。reads = 行が貼る絵（uploadRows が引く順・同じ (名前, 使い方) の 2 回目は除く）・
     /// tangents = 法線マップの行の形・drawn = 行の描く物の数の合計（pass 1 つ分）。
@@ -197,7 +200,7 @@ mod Render3d.GlRows {
         ()
 
     // WhyNot: 描く物の無い行でプログラムを引く前に飛ばさない — 骨つきの版は骨つきの行が来たコマに組む決まりで、全部が間引かれている間に組まずにおくと、振り向いたコマで GLSL を組んで止まる。
-    def drawShapeRow(gl: GlContext, state: State, frame: RowFrame, skinned: Bool, row: Int32): Unit \ IO =
+    def drawShapeRow(gl: GlContext, state: State, frame: RowFrame, skinned: Bool, row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let mesh = shapeProgramOf(gl, state, frame#camera#variant, frame#pass, skinned);
         if (mesh#program == 0) ()
         else {
@@ -212,6 +215,7 @@ mod Render3d.GlRows {
             };
             drawRowRange(gl, state, mesh#locs, frame, row)
         }
+    }
 
     def drawMaterialRow(gl: GlContext, state: State, gen: Int64, frame: RowFrame, row: Int32): Unit \ IO =
         let list = frame#list;

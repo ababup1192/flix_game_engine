@@ -25,20 +25,23 @@ mod RenderDrawCounts {
     def totalBase(): Int32 = 2 * slots()
 
     /// 全部 0 の入れ物。
-    pub def fresh(): Holder \ IO = Array.repeat(Static, 3 * slots(), 0)
+    pub def fresh(): Holder \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.repeat(Static, 3 * slots(), 0)
+    }
 
     /// holder の offset から slots() 個の数を読む。
-    def countsAt(offset: Int32, holder: Holder): FrameDiagnostics.Draw2dCounts \ IO =
+    def countsAt(offset: Int32, holder: Holder): FrameDiagnostics.Draw2dCounts \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let at = (slot: Int32) -> Array.get(offset + slot, holder);
         { drawCalls = at(drawCallsSlot()),
           batchBreaks = { target = at(targetSlot()), kind = at(kindSlot()), texture = at(textureSlot()),
                           blend = at(blendSlot()), clip = at(clipSlot()), mask = at(maskSlot()) } }
+    }
 
     /// 画面へ塗り終えた: 今のコマの数を「最後のコマ」へ写し、取り出しを待つ合計へ足して、今のコマを 0 に戻す。
     pub def endScreenFrame(holder: Holder): Unit \ IO = endScreenFrameFrom(0, holder)
 
     // WhyNot: List.range と閉包で回さない — 診断を集めていなくても毎コマ通る所で、列と閉包の割り当てを足さない。
-    def endScreenFrameFrom(i: Int32, holder: Holder): Unit \ IO =
+    def endScreenFrameFrom(i: Int32, holder: Holder): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= slots()) ()
         else {
             let n = Array.get(i, holder);
@@ -47,6 +50,7 @@ mod RenderDrawCounts {
             Array.put(0, i, holder);
             endScreenFrameFrom(i + 1, holder)
         }
+    }
 
     /// 前に取り出してから塗り終えたコマの合計を返し、0 に戻す。
     pub def take(holder: Holder): FrameDiagnostics.Draw2dCounts \ IO =
@@ -57,12 +61,13 @@ mod RenderDrawCounts {
     /// 取り出しを待つ合計を 0 に戻す（誰も取り出さない間に溜め続けない）。
     pub def discardTotal(holder: Holder): Unit \ IO = discardTotalFrom(0, holder)
 
-    def discardTotalFrom(i: Int32, holder: Holder): Unit \ IO =
+    def discardTotalFrom(i: Int32, holder: Holder): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= slots()) ()
         else {
             Array.put(0, totalBase() + i, holder);
             discardTotalFrom(i + 1, holder)
         }
+    }
 
     /// 最後に画面へ塗り終えたコマの数（取り出した後でも読める）。
     pub def lastScreenFrame(holder: Holder): FrameDiagnostics.Draw2dCounts \ IO = countsAt(lastBase(), holder)

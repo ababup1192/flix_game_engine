@@ -41,8 +41,9 @@ pub mod WarnSink {
     pub def collecting(buffer: Ref[List[String], Static]): WarnSink = Sink.Collect(buffer)
 
     /// collecting で集めた文を、出た順で返す。
-    pub def collected(buffer: Ref[List[String], Static]): List[String] \ IO =
+    pub def collected(buffer: Ref[List[String], Static]): List[String] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         List.reverse(Ref.get(buffer))
+    }
 
     /// 何も出さない出し先（知らせを見ない場面）。
     pub def quiet(): WarnSink = Sink.Quiet
@@ -63,11 +64,13 @@ pub mod WarnSink {
         }
     }
 
-    def emit(w: Sink, line: String): Unit \ IO = match w {
+    def emit(w: Sink, line: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        match w {
         case Sink.Print              => System.err.println(line)
         case Sink.Dedup(seen, inner) => if (isFirst(seen, line)) emit(inner, line) else ()
         case Sink.Collect(buffer)    => Ref.put(line :: Ref.get(buffer), buffer)
         case Sink.Quiet              => ()
+    }
     }
 
     /// 表へ初めて入れた文なら真（putIfAbsent は初めてなら null を返す）。

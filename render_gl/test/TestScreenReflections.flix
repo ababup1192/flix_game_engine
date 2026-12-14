@@ -90,12 +90,13 @@ mod Render3d.TestScreenReflections {
 
     /// PBR の無い材質に ScreenSpace を付けると、知らせの鍵が控えられ、2 回目の置き場所の計画では出ない（鍵は 1 つだけ）。
     @Test
-    def testNoPbrWarnsOnce(): Unit \ {Assert, IO} =
+    def testNoPbrWarnsOnce(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let p = planner();
         let g = groupingOf(p, false);
         // WhyNot: 標準エラーの字を数えない — 同じ JVM で並んで走る試しも System.err を差し替えるので、知らせが別の試しの入れ物へ入って揺れる。
         discard Render3d.FakeGl.stderrOf(() -> { discard Render3d.ScenePlan.materialPlacement(g, draw(), noPbr()); discard Render3d.ScenePlan.materialPlacement(g, draw(), noPbr()) });
         Assert.assertEq(expected = Set#{ "@ssr-no-pbr:wet" }, Set.filter(k -> String.startsWith(prefix = "@ssr-no-pbr", k), Ref.get(p#sceneWarnedRef)))
+    }
 
     /// WGSL は camera の binding（r3dCamera）を frag に宣言し、textureLoad と textureSampleLevel だけで写しを読む（textureSample は使わない）。
     @Test

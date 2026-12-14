@@ -51,7 +51,7 @@ pub mod Flow.Record {
           focused = true, padKind = None, fpAt = 0 }
 
     /// 記録を開く。前の回の記録は previous.flow へ残す（既定の置き場の時だけ）。開けなければ None（遊ぶのは止めない）。
-    pub def open(path: String): Option[Recorder] \ IO =
+    pub def open(path: String): Option[Recorder] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         try {
             let file = new File(path);
             let parent = file.getParentFile();
@@ -67,6 +67,7 @@ pub mod Flow.Record {
         } catch {
             case _: IOException => None
         }
+    }
 
     /// 記録の置き場（環境変数 FLOW_RECORD: 無し = debug/flow-record/latest.flow・"0" = 書かない・それ以外 = そのパス）。
     pub def pathFromEnv(): Option[String] \ IO = pathOf(ProcessEnv.snapshot())
@@ -82,7 +83,7 @@ pub mod Flow.Record {
         try { rec#out.write(text + "\n") } catch { case _: IOException => () }
 
     /// まとめている行を書き出す。
-    pub def flush(rec: Recorder): Unit \ IO =
+    pub def flush(rec: Recorder): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let st = Ref.get(rec#state);
         match st#pending {
             case None => ()
@@ -94,6 +95,7 @@ pub mod Flow.Record {
                 Ref.put({ pending = None | st }, rec#state)
         };
         try { rec#out.flush() } catch { case _: IOException => () }
+    }
 
     /// そのまま 1 行を書く（start・reload・request・close・rewind・# ext）。前にまとめていた行を先に書き出す。
     pub def line(rec: Recorder, text: String): Unit \ IO =
@@ -103,17 +105,19 @@ pub mod Flow.Record {
 
     /// start の行を書き、前のフレームの手の様子を初めに戻す（再生の start も手を初めからにする —— 戻さないと、
     /// 動かしていないマウスの at= を書かず、再生だけカーソルが -100,-100 のままになる）。
-    pub def started(rec: Recorder, text: String): Unit \ IO =
+    pub def started(rec: Recorder, text: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         line(rec, text);
         Ref.put({ down = Set.empty(), button = false, otherButtons = Set.empty(), cursor = None, focused = true, padKind = None | Ref.get(rec#state) }, rec#state)
+    }
 
     /// 外から World が変わった（記録の行で説明の付かない変化）か: 指紋の元が前のフレームの後と違えば # ext を書く。
-    pub def checkExternalChange(rec: Recorder, fingerprint: Option[String]): Unit \ IO =
+    pub def checkExternalChange(rec: Recorder, fingerprint: Option[String]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let st = Ref.get(rec#state);
         match fingerprint {
             case Some(text) if st#count > 0 and text != st#lastFp => line(rec, "# ext ${Int32.toString(st#count)}（外から World が変わった）")
             case _ => ()
         }
+    }
 
     /// start の行の直後に、起動の World の指紋を確かめる行を書く（再生が start の直後に同じ World かを比べる）。
     pub def expectStart(rec: Recorder, fingerprint: String): Unit \ IO =
@@ -124,11 +128,12 @@ pub mod Flow.Record {
         "expect fp=${Flow.fingerprintOf(fingerprint)}" :: "# fp ${fingerprint}" :: Nil
 
     /// 記録の行で World を変えた（start・reload…）後の指紋の元を覚え直す（# ext を誤って書かない）。
-    pub def resetFingerprint(rec: Recorder, fingerprint: Option[String]): Unit \ IO =
+    pub def resetFingerprint(rec: Recorder, fingerprint: Option[String]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match fingerprint {
             case Some(text) => Ref.put({ lastFp = text | Ref.get(rec#state) }, rec#state)
             case None       => ()
         }
+    }
 
     /// スティックの付け足し（` lstick=x,y`）。(0, 0) の時は何も書かない。
     def stickText(name: String, v: Vec2.Vec2): String =
@@ -136,7 +141,7 @@ pub mod Flow.Record {
 
     /// 実機のフレーム 1 つ（App.traceFrame に渡した Frame そのもの）と、そのフレームの後の指紋の元。
     /// 60 フレームごとに expect fp= と、指紋の元の文字のコメントを書く。
-    pub def frame(rec: Recorder, frame: App.Frame, fingerprint: Option[String]): Unit \ IO =
+    pub def frame(rec: Recorder, frame: App.Frame, fingerprint: Option[String]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let st = Ref.get(rec#state);
         let pressed = Set.difference(frame#down, st#down);
         let released = Set.difference(st#down, frame#down);
@@ -185,16 +190,18 @@ pub mod Flow.Record {
             case Some(text) if Int32.modulo(count, 60) == 0 => expectFingerprint(rec, text)
             case _ => ()
         }
+    }
 
     /// expect fp= と、指紋の元の文字のコメントを書く。
-    def expectFingerprint(rec: Recorder, text: String): Unit \ IO =
+    def expectFingerprint(rec: Recorder, text: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         line(rec, "expect fp=${Flow.fingerprintOf(text)}");
         write(rec, "# fp ${text}");
         Ref.put({ fpAt = Ref.get(rec#state)#count | Ref.get(rec#state) }, rec#state)
+    }
 
     /// 閉じる時の最後の確かめ: 最後の expect fp= の後に流したフレームがあれば指紋を 1 つ足し、World 全体の要約（expect world=）を書く。
     /// 再生がここまで同じなら、最後の World が丸ごと同じだったと言える（決定性の門が比べる）。world は App.summaryWorldOf で写した物。
-    pub def finish(rec: Recorder, fingerprint: Option[String], world: w): Unit \ IO =
+    pub def finish(rec: Recorder, fingerprint: Option[String], world: w): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let st = Ref.get(rec#state);
         match fingerprint {
             case Some(text) if st#count > st#fpAt => expectFingerprint(rec, text)
@@ -204,6 +211,7 @@ pub mod Flow.Record {
         line(rec, "expect ${Flow.worldProbe()}=${whole}");
         // 食い違った時に再生の FAIL の下の行と並べて、どの欄が違うかを読む。
         parts |> List.forEach(part -> write(rec, "# world ${part}"))
+    }
 
     /// マウスのボタンの集合の字（left,right。空は -）。並びは左・右・中で決まる（再生と比べても揺れない）。
     def buttonsText(buttons: Set[GameEngine.MouseButton]): String =
@@ -211,7 +219,7 @@ pub mod Flow.Record {
         if (List.isEmpty(names)) "-" else String.intercalate(",", names)
 
     /// 1 フレームの行を足す: 前と同じ形の wait は数を足し、1 フレームだけの hold の直後の同じキーの release は tap にまとめる。
-    def push(rec: Recorder, next: { head = String, wait = Bool, ns = List[Int64] }): Unit \ IO =
+    def push(rec: Recorder, next: { head = String, wait = Bool, ns = List[Int64] }): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let st = Ref.get(rec#state);
         match st#pending {
             case Some(p) if p#wait and next#wait and p#head == next#head =>
@@ -227,6 +235,7 @@ pub mod Flow.Record {
                 flush(rec);
                 Ref.put({ pending = Some(next) | Ref.get(rec#state) }, rec#state)
         }
+    }
 
     /// "hold Z at=1,2" の 2 語目（キー）。
     def keyWord(head: String): String =

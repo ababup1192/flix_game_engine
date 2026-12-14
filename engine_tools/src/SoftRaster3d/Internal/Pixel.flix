@@ -8,7 +8,7 @@ pub mod SoftRaster3d.Internal.Pixel {
     /// ビルボードの α の抜きと cutout の材質の α の抜きと画素の模様の抜き（Scene3d.Backend.ditherKeepsPixel）は、深度を書く前に行う（抜いた画素の奥の物が見える）。
     pub def coverRow(lw: Int32, py: Float64, tris: Vector[Tri], inks: Vector[Ink], mats: Vector[Mat], time: Float64, affine: Float64, ti: Int32,
                  depth: Array[Float64, r], winner: Array[Int32, r],
-                 w0: Array[Float64, r], w1: Array[Float64, r]): Unit \ r =
+                 w0: Array[Float64, r], w1: Array[Float64, r]): Unit \ Read[r] + Write[r] =
         let Tri.Tri(v, area, ink, mat, opacity) = Vector.get(ti, tris);
         let yi = SoftRaster3d.Internal.floorInt(py);
         let s = stride();
@@ -17,7 +17,7 @@ pub mod SoftRaster3d.Internal.Pixel {
         let (x2, y2, z2, q2) = (Vector.get(s * 2, v), Vector.get(s * 2 + 1, v), Vector.get(s * 2 + 2, v), Vector.get(s * 2 + 3, v));
         let lo = Int32.max(0, SoftRaster3d.Internal.ceilInt(Float64.min(x0, Float64.min(x1, x2)) - 0.5));
         let hi = Int32.min(lw - 1, SoftRaster3d.Internal.floorInt(Float64.max(x0, Float64.max(x1, x2)) - 0.5));
-        def loop(x: Int32): Unit \ r =
+        def loop(x: Int32): Unit \ Read[r] + Write[r] =
             if (x > hi) ()
             else {
                 let px = Int32.toFloat64(x) + 0.5;

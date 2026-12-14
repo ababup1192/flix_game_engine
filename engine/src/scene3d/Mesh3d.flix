@@ -353,17 +353,17 @@ pub mod Mesh3d {
         Array.toVector(out)
     }
 
-    def addVec3(k: Int32, v: Vec3.Vec3, sums: Array[Float64, r]): Unit \ r =
+    def addVec3(k: Int32, v: Vec3.Vec3, sums: Array[Float64, r]): Unit \ Read[r] + Write[r] =
         Array.put(Array.get(k * 3, sums) + v#x, k * 3, sums);
         Array.put(Array.get(k * 3 + 1, sums) + v#y, k * 3 + 1, sums);
         Array.put(Array.get(k * 3 + 2, sums) + v#z, k * 3 + 2, sums)
 
-    def putVec3(k: Int32, v: Vec3.Vec3, out: Array[Float64, r]): Unit \ r =
+    def putVec3(k: Int32, v: Vec3.Vec3, out: Array[Float64, r]): Unit \ Write[r] =
         Array.put(v#x, k * 3, out);
         Array.put(v#y, k * 3 + 1, out);
         Array.put(v#z, k * 3 + 2, out)
 
-    def readVec3(k: Int32, sums: Array[Float64, r]): Vec3.Vec3 \ r =
+    def readVec3(k: Int32, sums: Array[Float64, r]): Vec3.Vec3 \ Read[r] =
         Vec3.v3(Array.get(k * 3, sums), Array.get(k * 3 + 1, sums), Array.get(k * 3 + 2, sums))
 
     def tangentOf(n: Vec3.Vec3, t: Vec3.Vec3, b: Vec3.Vec3): Vector[Float64] =
@@ -403,7 +403,7 @@ pub mod Mesh3d {
     /// 鍵の字（SHA-256 の 16 進）。tag の字と、各並びの長さと値のバイト（Float64 は IEEE 754 のビットのまま）を順に流す。
     // WhyNot: 値を文字列につないでから SHA を取らない — 頂点 16 万の形で Double.toString だけで数十 ms かかる。
     def digestOf(tag: String, floats: List[Vector[Float64]], ints: List[Vector[Int32]]): String =
-        unsafe IO {
+        unsafe { IO, Read[Global] } {
             let md = MessageDigest.getInstance("SHA-256");
             md.update(unchecked_cast(String.toBytes(tag) as Array[Int8, Static]));
             floats |> List.forEach(v -> {

@@ -47,7 +47,7 @@ pub mod Render3d.MultiMeshPlan {
     /// 群れ全体の境界の対角がカメラの far の spreadHintFarRatio() 倍を超える MultiMesh のある場面が spreadHintScenes() 回続いたら、1 回だけ知らせる（場面ごとに呼ぶ）。
     // WhyNot: 1 体ずつ視錐台の外を数えて知らせない — 1 体ずつ間引かないための口で、数えると詰めるのと同じ代金になる。境界の大きさだけで見る。
     // WhyNot: 続く場面の数を noteStaticGroupHint と同じ 120 にしない — 弾のように遠くへ飛んでから消える群れは、境界が一時だけ広がる。
-    pub def noteSpreadHint(planner: Planner, scene: Scene3d.Scene3dCmd): Unit \ IO =
+    pub def noteSpreadHint(planner: Planner, scene: Scene3d.Scene3dCmd): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let reach = spreadHintFarRatio() * scene#camera#far;
         let widest = scene#multiMeshes |> List.foldLeft((acc, mm) -> Float64.max(acc, diagonalOf(mm)), 0.0);
         let streak = if (widest > reach) Ref.get(planner#spreadScenesRef) + 1 else 0;
@@ -56,6 +56,7 @@ pub mod Render3d.MultiMeshPlan {
             warnOnce(planner, "@multimesh-spread-hint", "scene3d: MultiMesh の群れの広がりがカメラの far の ${spreadHintFarRatio()} 倍を超えている — 群れ全体で間引くので、"
                 + "見えない所の物まで描いている。区画（数十 m 角）ごとの MultiMesh に分ける・弾は届かない距離で消す（engine の docs/scene3d.md の「描く量」）")
         else ()
+    }
 
     def diagonalOf(mm: MultiMesh3d.MultiMesh3d): Float64 =
         MultiMesh3d.Backend.blocksOf(mm)#bounds |> Option.map(b -> Vec3.length(Vec3.sub(b#max, b#min))) |> Option.getWithDefault(0.0)

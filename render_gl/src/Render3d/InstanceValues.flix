@@ -32,12 +32,13 @@ pub mod Render3d.InstanceValues {
         next = Array[Int32, Static], ranges = Array[Int32, Static]
     }
 
-    pub def freshStream(): Stream \ IO =
+    pub def freshStream(): Stream \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { previous = Ref.fresh(Static, None), clock = Array#{0i64} @ Static, retry = Array#{0} @ Static, next = Array#{0} @ Static,
           ranges = Array.repeat(Static, 32, 0) }
+    }
 
     /// 予約領域・MultiMesh を含む時と小さい場面では従来の一括書き込み。番号は無効化しても巻き戻さない。
-    pub def beginStream(s: Stream, n: Int32, ordinary: Bool): Option[Changes] \ IO =
+    pub def beginStream(s: Stream, n: Int32, ordinary: Bool): Option[Changes] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let rev = Array.get(0, s#clock) + 1i64;
         Array.put(rev, 0, s#clock);
         let valid = Array.get(0, s#next);
@@ -61,17 +62,19 @@ pub mod Render3d.InstanceValues {
             };
         Ref.put(changes, s#previous);
         changes
+    }
 
     pub def numberChanged(c: Changes, out: FloatBuffer, scratch: Array[Float32, Static], next: Array[Int32, Static],
-                          members: MutList[MeshDraw, Static], mode: PackMode, b: SpanBatch): MeshBatch \ IO =
+                          members: MutList[MeshDraw, Static], mode: PackMode, b: SpanBatch): MeshBatch \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let first = Array.get(0, next);
         let lit = match mode { case PackMode.Lit => true case PackMode.ShadowDepth => false };
         updateFrom(c, out, scratch, members, mode, lit, b#start - first, first, first + b#count);
         Array.put(first + b#count, 0, next);
         { head = b#head, count = b#count, first = first }
+    }
 
     def updateFrom(c: Changes, out: FloatBuffer, scratch: Array[Float32, Static], members: MutList[MeshDraw, Static],
-                   mode: PackMode, lit: Bool, offset: Int32, i: Int32, end: Int32): Unit \ IO =
+                   mode: PackMode, lit: Bool, offset: Int32, i: Int32, end: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= end) ()
         else {
             let d = MutList.get(offset + i, members);
@@ -88,9 +91,10 @@ pub mod Render3d.InstanceValues {
             };
             updateFrom(c, out, scratch, members, mode, lit, offset, i + 1, end)
         }
+    }
 
     /// [先頭, 終端) を体の番号で渡す。転送の成功後にだけ同期済みにする。
-    pub def sendChanges(s: Stream, synced: Array[Int64, Static], send: (Int32, Int32) -> Unit \ IO): Unit \ IO =
+    pub def sendChanges(s: Stream, synced: Array[Int64, Static], send: (Int32, Int32) -> Unit \ IO): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match Ref.get(s#previous) {
             case None => ()
             case Some(c) =>
@@ -103,9 +107,10 @@ pub mod Render3d.InstanceValues {
                 };
                 Array.put(c#revision, 0, synced)
         }
+    }
 
     // WhyNot: まばらな変更を全て別々に送るとドライバの呼び出しが増える。16 区間を超えたらまとめる。
-    def collectFrom(stamps: Array[Int64, Static], since: Int64, ranges: Array[Int32, Static], used: Int32, i: Int32, n: Int32): Int32 \ IO =
+    def collectFrom(stamps: Array[Int64, Static], since: Int64, ranges: Array[Int32, Static], used: Int32, i: Int32, n: Int32): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= n) used
         else if (Array.get(i, stamps) <= since) collectFrom(stamps, since, ranges, used, i + 1, n)
         else if (used > 0 and Array.get(used - 1, ranges) == i) {
@@ -119,13 +124,15 @@ pub mod Render3d.InstanceValues {
             Array.put(i + 1, used + 1, ranges);
             collectFrom(stamps, since, ranges, used + 2, i + 1, n)
         }
+    }
 
-    def sendFrom(send: (Int32, Int32) -> Unit \ IO, ranges: Array[Int32, Static], i: Int32, n: Int32): Unit \ IO =
+    def sendFrom(send: (Int32, Int32) -> Unit \ IO, ranges: Array[Int32, Static], i: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= n) ()
         else {
             send(Array.get(i, ranges), Array.get(i + 1, ranges));
             sendFrom(send, ranges, i + 2, n)
         }
+    }
 
     /// 値をどこまで詰めるか。Lit = 全部・ShadowDepth = world と姿勢の行だけ（影の地図は法線と色を使わない）。
     pub enum PackMode {
@@ -204,7 +211,7 @@ pub mod Render3d.InstanceValues {
     /// MultiMesh mm の体を next の番号から out へ詰め、番号を振った batch を返す（頭は形を原点に置いた 1 体）。capacity を超える体は詰めない。
     /// carry と gen = 続けて描く値の詰めた並びの控えと、今のコマの世代（packOrCarry）。
     pub def numberMultiMesh(out: FloatBuffer, scratch: Array[Float32, Static], capacity: Int32, next: Array[Int32, Static], carry: MultiCarry, gen: Int64,
-                            mm: MultiMesh3d.MultiMesh3d): MeshBatch \ IO =
+                            mm: MultiMesh3d.MultiMesh3d): MeshBatch \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let r = MultiMesh3d.Backend.blocksOf(mm);
         let first = Array.get(0, next);
         let count = Int32.max(0, Int32.min(MultiMesh3d.countOf(mm), capacity - first));
@@ -222,6 +229,7 @@ pub mod Render3d.InstanceValues {
         Array.put(first + count, 0, next);
         let head = { fields = Scene3d.instanceFieldsOf(MultiMesh3d.headOf(mm)), pose = None, poseRow = 0, culled = false };
         { head = head, count = count, first = first }
+    }
 
     // ── 同じ MultiMesh の値を続けて描くコマで、詰めた並びを持ち越す ──
 
@@ -231,16 +239,17 @@ pub mod Render3d.InstanceValues {
     pub type alias MultiCarry = { frame = Array[Int64, Static], maps = Array[IdentityHashMap[Object, Object], Static],
                                   tints = Array[IdentityHashMap[Object, Object], Static], free = Ref[List[Array[Float32, Static]], Static] }
 
-    pub def freshMultiCarry(): MultiCarry \ IO =
+    pub def freshMultiCarry(): MultiCarry \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { frame = Array#{-1i64} @ Static, maps = Array#{new IdentityHashMap(), new IdentityHashMap()} @ Static,
           tints = Array#{new IdentityHashMap(), new IdentityHashMap()} @ Static, free = Ref.fresh(Static, Nil) }
+    }
 
     // 同じ値（参照）を 2 コマ続けて見たら、2 コマ目に out へ詰めた所を控えに写し、3 コマ目からは控えを写すだけにする。1 度しか見ない値（毎コマ作る群れ）は控えない。
     // WhyNot: 初めて見た値から並びを控えない — 毎コマ作り直す群れで、使わない写しを毎コマ作ることになる。
     // WhyNot: 2 コマ目に控えへ詰め直さない・控えを毎回作らない — 刻みより速い画面（120 Hz と刻み 60）では World の値がちょうど 2 コマずつ同じ参照で来るので、
     //   控えは一度も使われず、詰め直しと 1 万体で 1.28 MB の確保だけが毎回乗る。控えは out からの写しにし、並びは使い終えた控えから使い回す。
     // WhyNot: 中身で比べない — MultiMesh3d は作った後に変わらない値なので、参照が同じなら中身も同じ。中身の比べは詰めるのと同じ代金になる。
-    def packOrCarry(out: FloatBuffer, scratch: Array[Float32, Static], carry: MultiCarry, gen: Int64, mm: MultiMesh3d.MultiMesh3d, count: Int32): Unit \ IO =
+    def packOrCarry(out: FloatBuffer, scratch: Array[Float32, Static], carry: MultiCarry, gen: Int64, mm: MultiMesh3d.MultiMesh3d, count: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Array.get(0, carry#frame) != gen) rotateCarry(carry, gen) else ();
         let r = MultiMesh3d.Backend.blocksOf(mm);
         // 形の原点を中心とする立方体。中心のずれ・非一様スケール・せん断も含む上界を 27 番へ入れる。
@@ -255,9 +264,10 @@ pub mod Render3d.InstanceValues {
             if (block#first + n < count) pack(i + 1) else ()
         };
         pack(0)
+    }
 
     def packBlock(out: FloatBuffer, scratch: Array[Float32, Static], carry: MultiCarry, rows: Vector[Float64], first: Int32, count: Int32,
-                  rgb: Option[Vector[Float64]], tints: Tints, half: Float64): Unit \ IO =
+                  rgb: Option[Vector[Float64]], tints: Tints, half: Float64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = unchecked_cast(rows as Object);
         let emission = Array.get(19, scratch);
         let now = Array.get(0, carry#maps);
@@ -284,6 +294,7 @@ pub mod Render3d.InstanceValues {
                 };
                 discard now.put(key, unchecked_cast(Carried.Carried(rgb, emission, half, first, valid, data) as Object))
         }
+    }
 
     // 控えの値 = 詰めた時の colors と emission（19 番）と形の大きさも持つ。鍵は transforms の参照だけなので、withMaterial・withColors・withCastShadows が
     // transforms を共有したままの別の群れに、他の群れの 19 番や色を描かないための確かめ。
@@ -298,7 +309,7 @@ pub mod Render3d.InstanceValues {
     }
 
     // 前の前のコマの表を捨て、そこにしか無い控えの並びを free へ戻す。
-    def rotateCarry(carry: MultiCarry, gen: Int64): Unit \ IO =
+    def rotateCarry(carry: MultiCarry, gen: Int64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let dropped = Array.get(1, carry#maps);
         let kept = Array.get(0, carry#maps);
         dropped.keySet().toArray() |> Array.forEach(key -> {
@@ -320,15 +331,17 @@ pub mod Render3d.InstanceValues {
         Array.put(Array.get(0, carry#tints), 1, carry#tints);
         Array.put(old, 0, carry#tints);
         Array.put(gen, 0, carry#frame)
+    }
 
     // floats 個以上の並びを free から取る（無ければ作る）。
-    def takeFree(carry: MultiCarry, floats: Int32): Array[Float32, Static] \ IO =
+    def takeFree(carry: MultiCarry, floats: Int32): Array[Float32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match Ref.get(carry#free) {
             case a :: rest =>
                 Ref.put(rest, carry#free);
                 if (Array.length(a) >= floats) a else Array.empty(Static, floats)
             case Nil => Array.empty(Static, floats)
         }
+    }
 
     enum Tints {
         case Raw(Option[Vector[Float64]])
@@ -336,7 +349,8 @@ pub mod Render3d.InstanceValues {
     }
 
     // WhyNot: 初回から変換済みの配列を持つと、毎コマ色を変える群れにも配列を 1 本余計に作る。
-    def tintsFor(carry: MultiCarry, colors: Option[Vector[Float64]]): Tints \ IO = match colors {
+    def tintsFor(carry: MultiCarry, colors: Option[Vector[Float64]]): Tints \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        match colors {
         case None => Tints.Raw(None)
         case Some(rgb) =>
             let key = unchecked_cast(rgb as Object);
@@ -350,6 +364,7 @@ pub mod Render3d.InstanceValues {
             discard now.put(key, unchecked_cast(tints as Object));
             tints
     }
+    }
 
     def packMultiFrom(out: FloatBuffer, scratch: Array[Float32, Static], t: Vector[Float64], colors: Tints, half: Float64, first: Int32, i: Int32, end: Int32): Unit \ IO =
         if (i >= end) ()
@@ -361,7 +376,7 @@ pub mod Render3d.InstanceValues {
     // 1 体の 3×4（行優先）を、packDraw と同じ 32 個の並び（world の列・法線の行列の列・tint）にする。15・19・23・27・31 は numberMultiMesh が先に置く。
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る packMultiFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
-    def packMultiOne(out: FloatBuffer, scratch: Array[Float32, Static], t: Vector[Float64], colors: Tints, half: Float64, local: Int32, i: Int32): Unit \ IO =
+    def packMultiOne(out: FloatBuffer, scratch: Array[Float32, Static], t: Vector[Float64], colors: Tints, half: Float64, local: Int32, i: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let o = local * 12;
         let a = Vector.get(o, t); let b = Vector.get(o + 1, t); let c = Vector.get(o + 2, t);
         let d = Vector.get(o + 4, t); let e = Vector.get(o + 5, t); let f = Vector.get(o + 6, t);
@@ -391,34 +406,38 @@ pub mod Render3d.InstanceValues {
         };
         discard out.put(scratch);
         ()
+    }
 
     /// numberBatch の、描く物を members の [b#start, b#start + b#count) で受ける形。
     pub def numberSpan(out: FloatBuffer, scratch: Array[Float32, Static], capacity: Int32, next: Array[Int32, Static], members: MutList[MeshDraw, Static],
-                   mode: PackMode, b: SpanBatch): MeshBatch \ IO =
+                   mode: PackMode, b: SpanBatch): MeshBatch \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let first = Array.get(0, next);
         let count = Int32.max(0, Int32.min(b#count, capacity - first));
         packFrom(out, scratch, mode, members, b#start, b#start + count);
         Array.put(first + count, 0, next);
         { head = b#head, count = count, first = first }
+    }
 
-    def packFrom(out: FloatBuffer, scratch: Array[Float32, Static], mode: PackMode, members: MutList[MeshDraw, Static], i: Int32, end: Int32): Unit \ IO =
+    def packFrom(out: FloatBuffer, scratch: Array[Float32, Static], mode: PackMode, members: MutList[MeshDraw, Static], i: Int32, end: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= end) ()
         else {
             packDraw(out, scratch, mode, MutList.get(i, members));
             packFrom(out, scratch, mode, members, i + 1, end)
         }
+    }
 
     /// next の番号から b の物の値を out へ詰め、番号を振った b を返す。capacity を超える物は詰めない。
     // WhyNot: 本番（numberSpan）から呼ばない・消さない — 描く物を列で持つ素直な形を、上限で止まる決まりの答え合わせの相手（TestRender3dBatch）として残す。
-    pub def numberBatch(out: FloatBuffer, scratch: Array[Float32, Static], capacity: Int32, next: Array[Int32, Static], mode: PackMode, b: PlannedBatch): MeshBatch \ IO =
+    pub def numberBatch(out: FloatBuffer, scratch: Array[Float32, Static], capacity: Int32, next: Array[Int32, Static], mode: PackMode, b: PlannedBatch): MeshBatch \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let first = Array.get(0, next);
         let count = Int32.max(0, Int32.min(b#count, capacity - first));
         (if (count == b#count) b#draws else List.take(count, b#draws)) |> List.forEach(packDraw(out, scratch, mode));
         Array.put(first + count, 0, next);
         { head = b#head, count = count, first = first }
+    }
 
     /// d の 1 体ごとの値を scratch（1 体の長さ）へ組み、out の今の位置へ 1 回で詰める。ShadowDepth は法線と tint の所へ前の物の値を残す。
-    pub def packDraw(out: FloatBuffer, scratch: Array[Float32, Static], mode: PackMode, d: MeshDraw): Unit \ IO =
+    pub def packDraw(out: FloatBuffer, scratch: Array[Float32, Static], mode: PackMode, d: MeshDraw): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let fields = d#fields;
         let m = Mat4.asRows(fields#world);
         let a = Vector.get(0, m); let b = Vector.get(1, m); let c = Vector.get(2, m);
@@ -442,12 +461,13 @@ pub mod Render3d.InstanceValues {
         };
         Array.put(Int32.toFloat32(d#poseRow), 23, scratch);
         discard out.put(scratch)
+    }
 
     // 行優先の左上 3×3（a b c / d e f / g h i）から、Mat4.normalMatrix の列優先の xyz を scratch[16..26] へ（w の所 19・23・27 は書かない）。
     // 式と足す順は Mat4.normalMatrix と同じ（丸めを変えない）。packDraw（Mat4 の 16 個）と packMultiOne（3×4 の 12 個）が、world の列を詰める時に読んだ値を渡す。
     // WhyNot: Mat4.toColumns・Mat4.normalMatrix を通さない — 1 体ごとに Vector を作り、物が万を超える場面で確保と GC が 1 コマの何割にもなる。
     def putNormalOf(a: Float64, b: Float64, c: Float64, d: Float64, e: Float64, f: Float64, g: Float64, h: Float64, i: Float64,
-                    scratch: Array[Float32, Static]): Unit \ IO =
+                    scratch: Array[Float32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let c00 = e * i - f * h;
         let c01 = f * g - d * i;
         let c02 = d * h - e * g;
@@ -463,12 +483,13 @@ pub mod Render3d.InstanceValues {
         put(16, c00 * s); put(17, c10 * s); put(18, c20 * s);
         put(20, c01 * s); put(21, c11 * s); put(22, c21 * s);
         put(24, c02 * s); put(25, c12 * s); put(26, c22 * s)
+    }
 
     /// 1 体ぶんの並びの中の tint の rgb の位置（putTint が書く所）。持ち越した行が tint だけを書き直す時に使う。
     pub def tintOffset(): Int32 = 28
 
     // WhyNot: 白の tint で pow を回さない — 物の多くは白のままで、srgbToLinear(1) は 1 ちょうど。
-    def putTint(c: Color, scratch: Array[Float32, Static]): Unit \ IO =
+    def putTint(c: Color, scratch: Array[Float32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (c#r == 1.0 and c#g == 1.0 and c#b == 1.0) {
             Array.put(1.0f32, 28, scratch);
             Array.put(1.0f32, 29, scratch);
@@ -479,6 +500,7 @@ pub mod Render3d.InstanceValues {
             Array.put(RenderUtil.f32(tint#g), 29, scratch);
             Array.put(RenderUtil.f32(tint#b), 30, scratch)
         }
+    }
 
     def emissionIntensityOf(d: MeshDraw): Float64 = match d#fields#material {
         case None    => 1.0

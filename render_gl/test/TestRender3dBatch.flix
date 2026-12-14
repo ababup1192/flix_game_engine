@@ -157,7 +157,9 @@ mod Render3d.TestBatch {
 
     // ── 1 体ごとの値 ──
 
-    def scratch(): Array[Float32, Static] \ IO = Array.repeat(Static, 32, 0.0f32)
+    def scratch(): Array[Float32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.repeat(Static, 32, 0.0f32)
+    }
 
     def packed(mode: PackMode, d: Render3d.MeshDraw): FloatBuffer \ IO =
         let out = FloatBuffer.allocate(32);
@@ -241,13 +243,14 @@ mod Render3d.TestBatch {
 
     /// batch の番号は next から続き、入り切らない物は描く物の数から落ちる。
     @Test
-    def testNumberingStopsAtCapacity(): Unit \ {Assert, IO} =
+    def testNumberingStopsAtCapacity(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let out = FloatBuffer.allocate(32 * 4);
         let next = Array#{0} @ Static;
         let three = batchOf(plainDraw(1.0, false), List.repeat(3, plainDraw(1.0, false)));
         let first = numberBatch(out, scratch(), 4, next, PackMode.Lit, three);
         let second = numberBatch(out, scratch(), 4, next, PackMode.Lit, three);
         Assert.assertEq(expected = (0, 3, 3, 1, 4), (first#first, first#count, second#first, second#count, Array.get(0, next)))
+    }
 
     /// bumpField の strength が違っても shaderHash（プログラム鍵）は同一だが、BatchKey は別になる（instanced draw で先頭の値に上書きされない）。
     @Test

@@ -19,7 +19,7 @@ pub mod SoftRaster.Internal.Gradient {
         else {
             let compiled = onceOutsideLoop(rc, compileGradTris(tris));
             let blend = onceOutsideLoop(rc, p#blend);
-            forEachPixel(w * h, j -> {
+            forEachPixel(w * h, j -> unsafe { Read[Global], Write[Global] } as IO {
                 let px = Int32.remainder(j, w) + x0;
                 let py = j / w + y0;
                 match firstGradHit(compiled, (Int32.toFloat64(px) + 0.5) / sf, (Int32.toFloat64(py) + 0.5) / sf) {

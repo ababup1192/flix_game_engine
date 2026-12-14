@@ -61,7 +61,7 @@ mod TestShadowmaskBake {
         })
 
     /// 場面 scene をベイクして、書いた JSON と絵から読み戻したベイクした影。
-    def bakeAndLoad(scene: Scene3d.Scene3dCmd): Scene3d.BakedShadows \ IO =
+    def bakeAndLoad(scene: Scene3d.Scene3dCmd): Scene3d.BakedShadows \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let dir = Files.createTempDirectory("fge-shadowmask").toString();
         let result = okOf(ShadowmaskBake.bake({ texelSize = 0.1, path = "${dir}/room.json", maxChannels = 6 }, scene));
         let textures = result#images |> List.map(path -> {
@@ -72,6 +72,7 @@ mod TestShadowmaskBake {
             okOf(Texture3d.fromArgb(w, h, Array.toVector(argb)))
         });
         okOf(Scene3d.Internal.Baked.parse(Files.readString(new File(result#json).toPath()), textures))
+    }
 
     @Test
     def testBakeWritesTheJsonAndOneImage(): Unit \ Assert + IO =

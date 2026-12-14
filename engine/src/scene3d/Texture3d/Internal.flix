@@ -71,18 +71,18 @@ pub mod Texture3d.Internal {
     }
 
     /// start から見て次の改行（0x0A）の位置（無ければ n）。
-    def lineEndFrom(data: Array[Int8, r], n: Int32, start: Int32): Int32 \ r =
+    def lineEndFrom(data: Array[Int8, r], n: Int32, start: Int32): Int32 \ Read[r] + Write[r] =
         if (start >= n or Int8.toInt32(Array.get(start, data)) == 10) start else lineEndFrom(data, n, start + 1)
 
     /// data の [start, to) を ASCII の字に。
-    def asciiOf(data: Array[Int8, r], start: Int32, to: Int32): String \ r =
+    def asciiOf(data: Array[Int8, r], start: Int32, to: Int32): String \ Read[r] + Write[r] =
         String.fromBytes(List.range(start, Int32.min(to, start + 256)) |> List.map(i -> Array.get(i, data)) |> List.toVector)
 
     /// 見出しの残り（start から空行まで）を読み、(FORMAT が読める形か, 大きさの行の位置)。
-    def headerEnd(data: Array[Int8, r], n: Int32, start: Int32): Result[String, (Bool, Int32)] \ r =
+    def headerEnd(data: Array[Int8, r], n: Int32, start: Int32): Result[String, (Bool, Int32)] \ Read[r] + Write[r] =
         headerEndWith(data, n, start, true)
 
-    def headerEndWith(data: Array[Int8, r], n: Int32, start: Int32, formatOk: Bool): Result[String, (Bool, Int32)] \ r =
+    def headerEndWith(data: Array[Int8, r], n: Int32, start: Int32, formatOk: Bool): Result[String, (Bool, Int32)] \ Read[r] + Write[r] =
         if (start >= n) Err("Texture3d.decodeHdr: 見出しの終わり（空行）が無い")
         else {
             let end = lineEndFrom(data, n, start);
@@ -104,7 +104,7 @@ pub mod Texture3d.Internal {
         }
 
     /// 行 y から下を解いて out へ書く。at = 次に読むバイトの位置。
-    def decodeRows(data: Array[Int8, r], n: Int32, w: Int32, h: Int32, row: Array[Int32, r], scales: Array[Float64, r], out: Array[Int16, r], at: Int32, y: Int32): Result[String, Unit] \ r =
+    def decodeRows(data: Array[Int8, r], n: Int32, w: Int32, h: Int32, row: Array[Int32, r], scales: Array[Float64, r], out: Array[Int16, r], at: Int32, y: Int32): Result[String, Unit] \ Read[r] + Write[r] =
         if (y >= h) Ok(())
         else match readRow(data, n, w, row, at) {
             case Err(e)   => Err("Texture3d.decodeHdr: 行 ${y}: ${e}")
@@ -114,7 +114,7 @@ pub mod Texture3d.Internal {
         }
 
     /// 1 行の RGBE を row（チャンネルごとに w 個: r の並び・g の並び・b の並び・e の並び）へ読み、次の位置を返す。
-    def readRow(data: Array[Int8, r], n: Int32, w: Int32, row: Array[Int32, r], at: Int32): Result[String, Int32] \ r =
+    def readRow(data: Array[Int8, r], n: Int32, w: Int32, row: Array[Int32, r], at: Int32): Result[String, Int32] \ Read[r] + Write[r] =
         let byteAt = (i: Int32) -> if (i < n) Int32.bitwiseAnd(Int8.toInt32(Array.get(i, data)), 255) else -1;
         if (at + 4 > n) Err("バイトが足りない")
         else if (w >= 8 and w < 32768 and byteAt(at) == 2 and byteAt(at + 1) == 2 and Int32.bitwiseOr(Int32.leftShift(byteAt(at + 2), 8), byteAt(at + 3)) == w)
@@ -124,7 +124,7 @@ pub mod Texture3d.Internal {
         else { readFlat(data, w, row, at, 0); Ok(at + 4 * w) }
 
     /// 平らな行（画素ごとに r, g, b, e）。
-    def readFlat(data: Array[Int8, r], w: Int32, row: Array[Int32, r], at: Int32, x: Int32): Unit \ r =
+    def readFlat(data: Array[Int8, r], w: Int32, row: Array[Int32, r], at: Int32, x: Int32): Unit \ Read[r] + Write[r] =
         if (x >= w) ()
         else {
             foreach (c <- List.range(0, 4)) {
@@ -134,7 +134,7 @@ pub mod Texture3d.Internal {
         }
 
     /// 新しい RLE のチャンネル c の x から先（count > 128 は次のバイトを count − 128 個・ほかは count 個をそのまま）。
-    def readRleChannel(data: Array[Int8, r], n: Int32, w: Int32, row: Array[Int32, r], c: Int32, x: Int32, at: Int32): Result[String, Int32] \ r =
+    def readRleChannel(data: Array[Int8, r], n: Int32, w: Int32, row: Array[Int32, r], c: Int32, x: Int32, at: Int32): Result[String, Int32] \ Read[r] + Write[r] =
         if (c >= 4) Ok(at)
         else if (x >= w) readRleChannel(data, n, w, row, c + 1, 0, at)
         else if (at >= n) Err("バイトが足りない")
@@ -155,14 +155,14 @@ pub mod Texture3d.Internal {
             }
         }
 
-    def fillRun(row: Array[Int32, r], start: Int32, count: Int32, v: Int32): Unit \ r =
+    def fillRun(row: Array[Int32, r], start: Int32, count: Int32, v: Int32): Unit \ Read[r] + Write[r] =
         if (count <= 0) () else { Array.put(v, start, row); fillRun(row, start + 1, count - 1, v) }
 
-    def copyRun(data: Array[Int8, r], row: Array[Int32, r], src: Int32, dst: Int32, count: Int32): Unit \ r =
+    def copyRun(data: Array[Int8, r], row: Array[Int32, r], src: Int32, dst: Int32, count: Int32): Unit \ Read[r] + Write[r] =
         if (count <= 0) () else { Array.put(Int32.bitwiseAnd(Int8.toInt32(Array.get(src, data)), 255), dst, row); copyRun(data, row, src + 1, dst + 1, count - 1) }
 
     /// row の RGBE を half の bit にして out の base から書く（α は 1 のまま）。
-    def writeRow(w: Int32, row: Array[Int32, r], scales: Array[Float64, r], out: Array[Int16, r], base: Int32, x: Int32): Unit \ r =
+    def writeRow(w: Int32, row: Array[Int32, r], scales: Array[Float64, r], out: Array[Int16, r], base: Int32, x: Int32): Unit \ Read[r] + Write[r] =
         if (x >= w) ()
         else {
             let s = Array.get(Array.get(3 * w + x, row), scales);

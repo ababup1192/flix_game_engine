@@ -137,13 +137,13 @@ pub mod Platform {
 
     /// 仕事を重ねない handler（ブラウザ版・窓の無い描き手）: 預けた仕事を finishTask の時にその場で走らせる。
     pub def runTasksInPlace(f: Unit -> a \ ef): a \ (ef - Tasks) + IO =
-        let held = Ref.fresh(Static, None);
+        let held = unsafe { Read[Global], Write[Global] } as IO { Ref.fresh(Static, None) };
         run f() with handler Tasks {
             def startTask(task, k) =
-                if (Option.nonEmpty(Ref.get(held))) bug!("Platform.Tasks: 前に預けた仕事を finishTask で受け取る前に、次を預けた")
-                else { Ref.put(Some(task), held); k(()) }
-            def finishTask(k) = match Ref.get(held) {
-                case Some(task) => { Ref.put(None, held); k(task()) }
+                if (unsafe { Read[Global], Write[Global] } as IO { Option.nonEmpty(Ref.get(held)) }) bug!("Platform.Tasks: 前に預けた仕事を finishTask で受け取る前に、次を預けた")
+                else { unsafe { Read[Global], Write[Global] } as IO { Ref.put(Some(task), held) }; k(()) }
+            def finishTask(k) = match unsafe { Read[Global], Write[Global] } as IO { Ref.get(held) } {
+                case Some(task) => { unsafe { Read[Global], Write[Global] } as IO { Ref.put(None, held) }; k(task()) }
                 case None       => bug!("Platform.Tasks: finishTask の前に startTask で預けていない")
             }
         }

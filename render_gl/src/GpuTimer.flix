@@ -125,14 +125,15 @@ mod GpuTimer {
     // ── GL を呼ぶ部分 ──
 
     /// 塗りのコアへ渡す GPU の時間を測る口（輪を 1 つ持つ）。囲む間隔は環境変数から読む。
-    pub def frameTimer(): RenderPaint.FrameTimer \ IO =
+    pub def frameTimer(): RenderPaint.FrameTimer \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let every = sampleIntervalOf(Object.toOption(System.getenv("FLIX_GE_GPU_TIMER_EVERY")));
         let ringRef = Ref.fresh(Static, emptyRing());
         { measure = (name, f) -> measure(ringRef, every, name, f), endFrame = () -> endFrame(ringRef), takeSamples = () -> takeSamples(ringRef) }
+    }
 
     /// 囲むコマなら、描き先 name を描く f を query で囲んで今のコマに足す（囲まないコマと、query を使えない GL では f だけ呼ぶ）。
     /// 外の measure の中で呼ばれたら、外の query を閉じて f を測り、外の名前で開き直す。
-    pub def measure(ringRef: Ref[Ring, Static], every: Int32, name: String, f: Unit -> Unit \ IO): Unit \ IO =
+    pub def measure(ringRef: Ref[Ring, Static], every: Int32, name: String, f: Unit -> Unit \ IO): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let ring = Ref.get(ringRef);
         if (ring#broken or not isSampledFrame(every, ring#frame)) f()
         else {
@@ -147,9 +148,10 @@ mod GpuTimer {
             Ref.put({ open = outer | after }, ringRef);
             List.head(outer) |> Option.forEach(openQuery(ringRef))
         }
+    }
 
     /// query を 1 つ取って name の区間として開き、今のコマに足す（取れなければ開かない）。
-    def openQuery(ringRef: Ref[Ring, Static], name: String): Unit \ IO =
+    def openQuery(ringRef: Ref[Ring, Static], name: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match takeQuery(ringRef) {
             case None     => ()
             case Some(id) =>
@@ -157,23 +159,26 @@ mod GpuTimer {
                 let ring = Ref.get(ringRef);
                 Ref.put({ current = { name = name, queryId = id } :: ring#current, active = true | ring }, ringRef)
         }
+    }
 
     /// 開いている query があれば閉じる。
-    def closeQuery(ringRef: Ref[Ring, Static]): Unit \ IO =
+    def closeQuery(ringRef: Ref[Ring, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let ring = Ref.get(ringRef);
         if (ring#active) {
             GL15.glEndQuery(GL33.GL_TIME_ELAPSED);
             Ref.put({ active = false | ring }, ringRef)
         } else ()
+    }
 
     /// 前に呼んでから読めたコマの時間（古い順）を返して空にする。
-    pub def takeSamples(ringRef: Ref[Ring, Static]): List[FrameTime] \ IO =
+    pub def takeSamples(ringRef: Ref[Ring, Static]): List[FrameTime] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let ring = Ref.get(ringRef);
         Ref.put({ samples = Nil | ring }, ringRef);
         List.reverse(ring#samples)
+    }
 
     /// 使い回す query を 1 つ取る。無ければ作る（作れない・時間を数えられない GL なら None。以後は取らない）。
-    def takeQuery(ringRef: Ref[Ring, Static]): Option[Int32] \ IO =
+    def takeQuery(ringRef: Ref[Ring, Static]): Option[Int32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let ring = Ref.get(ringRef);
         if (ring#broken) None
         else match ring#free {
@@ -184,10 +189,11 @@ mod GpuTimer {
                     Ref.put({ broken = true | ring }, ringRef); None
                 } else Some(id)
         }
+    }
 
     /// 画面のコマの終わり: 今のコマを待ちに回し、結果の出たコマのうち一番新しい物の時間を控えて、最後に読めた時間を返す（まだ 1 つも読めていなければ None）。
     /// 読んだコマと捨てたコマの query は使い回す。
-    pub def endFrame(ringRef: Ref[Ring, Static]): Option[FrameTime] \ IO =
+    pub def endFrame(ringRef: Ref[Ring, Static]): Option[FrameTime] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let ring = Ref.get(ringRef);
         let pushed = if (List.isEmpty(ring#current)) ring#waiting else List.append(ring#waiting, List.reverse(ring#current) :: Nil);
         let isReady = (id: Int32) -> GL15.glGetQueryObjecti(id, GL15.GL_QUERY_RESULT_AVAILABLE) != 0;
@@ -202,4 +208,5 @@ mod GpuTimer {
         Ref.put({ waiting = h#waiting, current = Nil, frame = ring#frame + 1, latest = latest, samples = samples,
                   free = List.append(queriesOf(h#ready), List.append(queriesOf(h#dropped), ring#free)) | ring }, ringRef);
         latest
+    }
 }

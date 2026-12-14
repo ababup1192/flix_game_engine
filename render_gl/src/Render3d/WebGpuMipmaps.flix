@@ -52,29 +52,32 @@ mod Render3d.WebGpuMipmaps {
     }
 
     /// device の上に shader module と layout を作る（pipeline は初めて使う時に）。vertex は空の vertex（shaders の SkyVertex）を使う。
-    pub def create(gpu: WebGpu, shaders: Render3d.ShaderLibrary.ShaderSources): Mipmaps \ IO =
+    pub def create(gpu: WebGpu, shaders: Render3d.ShaderLibrary.ShaderSources): Mipmaps \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let layoutDesc = new BindGroupLayoutDesc("fge mip copy");
         discard layoutDesc.texture(0, ShaderStage.FRAGMENT, TextureSampleType.FLOAT);
         { gpu = gpu, layout = gpu.createBindGroupLayout(layoutDesc),
           vertexModule = gpu.createShaderModule("fge mip copy vs", Render3d.ShaderLibrary.wgslOrBug(shaders, Render3d.ShaderSourceKey.SkyVertex)),
           fragmentModule = gpu.createShaderModule("fge mip copy fs", fragmentSource()),
           pipelines = Ref.fresh(Static, Map.empty()), views = Ref.fresh(Static, Nil), groups = Ref.fresh(Static, Nil) }
+    }
 
     /// device の上に作った物を全部手放す。この後 mm は使えない。
-    pub def release(mm: Mipmaps): Unit \ IO =
+    pub def release(mm: Mipmaps): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         afterSubmit(mm);
         Map.forEach((_, p) -> p.release(), Ref.get(mm#pipelines));
         Ref.put(Map.empty(), mm#pipelines);
         mm#layout.release();
         mm#vertexModule.release();
         mm#fragmentModule.release()
+    }
 
     /// encoder を submit した後に呼ぶ（レベルの view と group を手放す）。
-    pub def afterSubmit(mm: Mipmaps): Unit \ IO =
+    pub def afterSubmit(mm: Mipmaps): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.get(mm#groups) |> List.forEach(g -> g.release());
         Ref.put(Nil, mm#groups);
         Ref.get(mm#views) |> List.forEach(v -> v.release());
         Ref.put(Nil, mm#views)
+    }
 
     /// 元の絵 source の mip つきの写しを作り、レベルを作る pass を enc の encoder へ積む（呼ぶのは pass を開いていない時だけ）。
     /// レベルの数は 1 × 1 まで（TextureTable3d.levelsOf・Mip.build と同じ数え方）・平均の仕方は average。
@@ -100,7 +103,7 @@ mod Render3d.WebGpuMipmaps {
         else Int32.toInt64(width * height * 4) + bytesOf(Int32.max(1, width / 2), Int32.max(1, height / 2), levels - 1)
 
     /// reads を読んで target へ描く pass を 1 つ積む（view 2 つと group は submit の後に手放す）。
-    def encodeStep(mm: Mipmaps, enc: Encoding, step: Step, reads: TextureView, target: TextureView): Unit \ IO =
+    def encodeStep(mm: Mipmaps, enc: Encoding, step: Step, reads: TextureView, target: TextureView): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let desc = new BindGroupDesc("fge mip copy", mm#layout);
         discard desc.textureView(0, reads);
         let group = mm#gpu.createBindGroup(desc);
@@ -112,8 +115,9 @@ mod Render3d.WebGpuMipmaps {
         pass.setBindGroup(0, group);
         pass.draw(3, 1, 0, 0);
         pass.end()
+    }
 
-    def pipelineOf(mm: Mipmaps, step: Step): RenderPipeline \ IO =
+    def pipelineOf(mm: Mipmaps, step: Step): RenderPipeline \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = entryOf(step);
         match Map.get(key, Ref.get(mm#pipelines)) {
             case Some(p) => p
@@ -127,6 +131,7 @@ mod Render3d.WebGpuMipmaps {
                 Ref.put(Map.insert(key, made, Ref.get(mm#pipelines)), mm#pipelines);
                 made
         }
+    }
 
     /// レベルを作る frag（入口は fs_copy・fs_raw・fs_srgb）。読むレベルは group 0 の binding 0 のレベル 1 つの view。
     /// 成分は 8bit の値（0〜255 の整数）に直して Mip.build と同じ式で平均し、k / 255 を書く（unorm の描き先は k に戻る）。

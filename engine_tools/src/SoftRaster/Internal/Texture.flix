@@ -138,12 +138,13 @@ pub mod SoftRaster.Internal.Texture {
             "scene3d: uv の無い形に法線マップの材質が付いている — 法線マップを当てずに描く（Mesh3d.withUvs か withBoxUvs で uv を付ける）")
 
     /// 鍵 key の知らせを 1 度だけ出す（文面は GL と同じ物を呼ぶ側が渡す）。3D の場面の知らせはどれもここを通す。
-    def warnSceneOnce(warnLog: TexWarnLog, key: String, line: String): Unit \ IO =
+    def warnSceneOnce(warnLog: TexWarnLog, key: String, line: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Set.memberOf(key, Ref.get(warnLog))) ()
         else {
             Ref.put(Set.insert(key, Ref.get(warnLog)), warnLog);
             Log.warn(line)
         }
+    }
 
     def warnTooManyMaterialTextures(warnLog: TexWarnLog, specName: String, count: Int32): Unit \ IO =
         if (count <= Scene3d.Backend.maxMaterialTextures()) ()

@@ -39,13 +39,14 @@ mod TestLwjglLoad {
         Assert.assertEq(expected = Nil, LoadProgress.Conformance.failureViolations(harness()))
 
     /// 赤 1 × 2 の PNG のバイト。
-    def redPng(): Vector[Int8] \ IO =
+    def redPng(): Vector[Int8] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let image = new BufferedImage(1, 2, BufferedImage.TYPE_INT_ARGB);
         image.setRGB(0, 0, -65536);
         image.setRGB(0, 1, -65536);
         let out = new ByteArrayOutputStream();
         discard ImageIO.write(image, "png", out);
         Array.toVector(out.toByteArray())
+    }
 
     @Test
     def testDecoderReadsPng(): Unit \ {Assert, IO} =

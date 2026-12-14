@@ -39,12 +39,12 @@ pub mod MultiMesh2d {
             Some({ position = { x = at(0), y = at(1) }, size = { x = at(2) - at(0), y = at(3) - at(1) } })
         }
 
-    def growFrom(acc: Array[Float64, r], xs: Vector[Float64], ys: Vector[Float64], i: Int32, n: Int32): Unit \ r =
+    def growFrom(acc: Array[Float64, r], xs: Vector[Float64], ys: Vector[Float64], i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) () else { growOne(acc, xs, ys, i); growFrom(acc, xs, ys, i + 1, n) }
 
     // WhyNot: 末尾を呼び出しで終えない — 匹の数だけ回る growFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
-    def growOne(acc: Array[Float64, r], xs: Vector[Float64], ys: Vector[Float64], i: Int32): Unit \ r =
+    def growOne(acc: Array[Float64, r], xs: Vector[Float64], ys: Vector[Float64], i: Int32): Unit \ Read[r] + Write[r] =
         let x = Vector.get(i, xs);
         let y = valueAt(ys, i, 0.0);
         Array.put(Float64.min(Array.get(0, acc), x), 0, acc);
@@ -76,12 +76,12 @@ pub mod MultiMesh2d {
             Array.get(0, acc)
         }
 
-    def maxFrom(acc: Array[Float64, r], v: Vector[Float64], i: Int32, n: Int32): Unit \ r =
+    def maxFrom(acc: Array[Float64, r], v: Vector[Float64], i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) () else { maxOne(acc, v, i); maxFrom(acc, v, i + 1, n) }
 
     // WhyNot: 末尾を呼び出しで終えない — maxFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
-    def maxOne(acc: Array[Float64, r], v: Vector[Float64], i: Int32): Unit \ r =
+    def maxOne(acc: Array[Float64, r], v: Vector[Float64], i: Int32): Unit \ Read[r] + Write[r] =
         Array.put(Float64.max(Array.get(0, acc), Float64.abs(Vector.get(i, v))), 0, acc);
         ()
 
@@ -97,12 +97,12 @@ pub mod MultiMesh2d {
         };
         MultiMesh2dData.MultiMesh2dData({ colors = Some(colors) | r })
 
-    def putColors(a: Array[Float64, r], colorOf: Int32 -> Color, i: Int32, n: Int32): Unit \ r =
+    def putColors(a: Array[Float64, r], colorOf: Int32 -> Color, i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) () else { putColor(a, colorOf, i); putColors(a, colorOf, i + 1, n) }
 
     // WhyNot: 末尾を呼び出しで終えない — 匹の数だけ回る putColors のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
-    def putColor(a: Array[Float64, r], colorOf: Int32 -> Color, i: Int32): Unit \ r =
+    def putColor(a: Array[Float64, r], colorOf: Int32 -> Color, i: Int32): Unit \ Write[r] =
         let c = colorOf(i);
         Array.put(c#r, i * 3, a);
         Array.put(c#g, i * 3 + 1, a);

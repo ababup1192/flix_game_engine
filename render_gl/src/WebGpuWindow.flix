@@ -61,7 +61,7 @@ pub mod WebGpuWindow {
             else attachSurface(gpu, window, cfg, redraw)
         }
 
-    def attachSurface(gpu: DawnWebGpu, window: Int64, cfg: Config, redraw: (Surface, Int32, Int32) -> Unit \ IO): Result[String, Window] \ IO =
+    def attachSurface(gpu: DawnWebGpu, window: Int64, cfg: Config, redraw: (Surface, Int32, Int32) -> Unit \ IO): Result[String, Window] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         try {
             let nsWindow = GLFWNativeCocoa.glfwGetCocoaWindow(window);
             let surface = gpu.createMacSurface(nsWindow);
@@ -74,12 +74,14 @@ pub mod WebGpuWindow {
             // WhyNot: Dawn の Suboptimal・Outdated を待たない — Dawn は大きさが変わっても SuccessOptimal を返し続ける。
             discard GLFW.glfwSetFramebufferSizeCallback(window, new GLFWFramebufferSizeCallbackI {
                 def invoke(_this: GLFWFramebufferSizeCallbackI, _cbWindow: Int64, width: Int32, height: Int32): Unit \ IO =
-                    if (width <= 0 or height <= 0) ()
-                    else {
-                        surface.configure(width, height, format, cfg#presentMode, surfaceUsage());
-                        Ref.put((width, height), size);
-                        Ref.put(Ref.get(resizes) + 1, resizes);
-                        redraw(surface, width, height)
+                    unsafe { Read[Global], Write[Global] } as IO {
+                        if (width <= 0 or height <= 0) ()
+                        else {
+                            surface.configure(width, height, format, cfg#presentMode, surfaceUsage());
+                            Ref.put((width, height), size);
+                            Ref.put(Ref.get(resizes) + 1, resizes);
+                            redraw(surface, width, height)
+                        }
                     }
             });
             Ok(WindowData.WindowData({ window = window, nsWindow = nsWindow, surface = surface, format = format,
@@ -89,12 +91,14 @@ pub mod WebGpuWindow {
                 GLFW.glfwDestroyWindow(window);
                 Err("ウィンドウの描き先を作れない: ${e.toString()}")
         }
+    }
 
-    def framebufferSizeOf(window: Int64): (Int32, Int32) \ IO =
+    def framebufferSizeOf(window: Int64): (Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let w = Array.empty(Static, 1);
         let h = Array.empty(Static, 1);
         GLFW.glfwGetFramebufferSize(window, w, h);
         (Array.get(0, w), Array.get(0, h))
+    }
 
     /// ウィンドウの描き先。
     pub def surfaceOf(win: Window): Surface =
@@ -107,22 +111,25 @@ pub mod WebGpuWindow {
         w#format
 
     /// 今の描き先の画素の大きさ。
-    pub def sizeOf(win: Window): (Int32, Int32) \ IO =
+    pub def sizeOf(win: Window): (Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let WindowData.WindowData(w) = win;
         Ref.get(w#size)
+    }
 
     /// 大きさが変わって描き先を作り直した回数。
-    pub def resizeCount(win: Window): Int32 \ IO =
+    pub def resizeCount(win: Window): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let WindowData.WindowData(w) = win;
         Ref.get(w#resizes)
+    }
 
     /// ウィンドウの大きさ（ポイント）。描き先の画素の大きさと比べると Retina の倍率が分かる。
-    pub def windowSizeOf(win: Window): (Int32, Int32) \ IO =
+    pub def windowSizeOf(win: Window): (Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let WindowData.WindowData(w) = win;
         let ww = Array.empty(Static, 1);
         let hh = Array.empty(Static, 1);
         GLFW.glfwGetWindowSize(w#window, ww, hh);
         (Array.get(0, ww), Array.get(0, hh))
+    }
 
     /// ウィンドウが載っている表示の倍率（NSWindow の backingScaleFactor）。macOS だけ（ほかの OS は Err）。
     pub def backingScaleOf(win: Window): Result[String, Float64] \ IO =

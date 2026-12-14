@@ -57,7 +57,7 @@ mod LwjglLoad {
     }
 
     /// リトルエンディアンで読んだ ABGR を ARGB にする（赤と青を入れ替える）。
-    def swapRedBlue(pixels: Array[Int32, r], i: Int32, n: Int32): Unit \ r =
+    def swapRedBlue(pixels: Array[Int32, r], i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) ()
         else {
             let abgr = Array.get(i, pixels);

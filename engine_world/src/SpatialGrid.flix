@@ -97,7 +97,7 @@ pub mod SpatialGrid {
 
     /// 物 i から n の手前までの升を cells へ書き、升ごとの数を starts の 1 つ後ろへ足す。
     def countCells(xs: Vector[Float64], ys: Vector[Float64], minX: Float64, minY: Float64, size: Float64, cols: Int32, rows: Int32,
-                   cells: Array[Int32, r], starts: Array[Int32, r], i: Int32, n: Int32): Unit \ r =
+                   cells: Array[Int32, r], starts: Array[Int32, r], i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) ()
         else {
             let cell = cellIndexOf(minY, size, rows, Vector.get(i, ys)) * cols + cellIndexOf(minX, size, cols, Vector.get(i, xs));
@@ -107,7 +107,7 @@ pub mod SpatialGrid {
         }
 
     /// 数を頭から足し込んで、升ごとの始まりにする。
-    def sumUp(starts: Array[Int32, r], cell: Int32): Unit \ r =
+    def sumUp(starts: Array[Int32, r], cell: Int32): Unit \ Read[r] + Write[r] =
         if (cell >= Array.length(starts)) ()
         else {
             Array.put(Array.get(cell, starts) + Array.get(cell - 1, starts), cell, starts);
@@ -115,7 +115,7 @@ pub mod SpatialGrid {
         }
 
     /// 物を入れた順に、自分の升の次の空きへ置く。
-    def placeOrder(cells: Array[Int32, r], cursor: Array[Int32, r], order: Array[Int32, r], i: Int32, n: Int32): Unit \ r =
+    def placeOrder(cells: Array[Int32, r], cursor: Array[Int32, r], order: Array[Int32, r], i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) ()
         else {
             let cell = Array.get(i, cells);

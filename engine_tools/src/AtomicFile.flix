@@ -38,11 +38,12 @@ pub mod AtomicFile {
         }
 
     /// dir の中の「prefix で始まり .tmp で終わる」ファイルを消す（前の書き出しが途中で止まった残り）。
-    def deleteLeftovers(dir: File, prefix: String): Unit \ IO =
+    def deleteLeftovers(dir: File, prefix: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let names = dir.list();
         if (Object.isNull(names)) ()
         else Array.forEach(name ->
             if (String.startsWith(prefix = prefix, name) and String.endsWith(suffix = ".tmp", name))
                 discard (new File(dir, name)).delete()
             else (), names)
+    }
 }

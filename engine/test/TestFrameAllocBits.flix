@@ -230,7 +230,7 @@ mod TestFrameAllocBits {
 
     /// xs の要素ごとに f を別のスレッドで回し、結果を xs の並びで返す（箱 1 つが数百 ms の重さなので、要素ごとに 1 本で足りる）。
     // WhyNot: render_gl の RenderGlTestCorpus.parMap を使わない — engine の層から LwjglLoad の pool は見えない。
-    def parMapEach(f: a -> b \ IO, xs: List[a]): List[b] \ IO =
+    def parMapEach(f: a -> b \ IO, xs: List[a]): List[b] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = List.length(xs);
         let out: Array[Option[b], Static] = Array.repeat(Static, n, None);
         region rc {
@@ -240,6 +240,7 @@ mod TestFrameAllocBits {
             case Some(v) => v
             case None    => bug!("TestFrameAllocBits.parMapEach: 仕事が結果を置かずに終わった")
         })
+    }
 
     /// 全部の箱と、点を足元にしたカプセル（半径 × 高さ 1.3・0.4・0・NaN・2.0・−1）で、新しい penetration と書き換える前の式のビットが同じ。
     @Test

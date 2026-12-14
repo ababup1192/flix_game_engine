@@ -33,7 +33,7 @@ mod Render3d.TestWebGpuShadowBoards {
         Render3d.WebGpuShadowBoards.sunBoardsOf(b, id, inputsAt(gen), Frustum.ofClipMatrix(Mat4.identity()), scene, Vec3.v3(1.0, 0.0, 0.0))
 
     /// 場面 id の動かない板の集まりの (板の中身の鍵の数, 控えに描く板の影の行の板の数)。
-    def heldOf(b: Boards, id: String): (Int32, Int32) \ IO =
+    def heldOf(b: Boards, id: String): (Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match Map.get(id, Ref.get(b#trackers)) |> Option.flatMap(t -> Ref.get(t#held)) {
             case None    => (0, 0)
             case Some(h) =>
@@ -42,6 +42,7 @@ mod Render3d.TestWebGpuShadowBoards {
                     |> List.map(row -> Render3d.SceneList.countAt(list, row)) |> List.sum;
                 (Set.size(h#keys), boardsIn)
         }
+    }
 
     /// 同じ持ち越した集まりの、板の並びの違う 2 つの場面（描き先の中の番号 0 と 1）を毎コマ描くと、見分けは場面ごとに分かれ、
     /// どちらの控えにもその場面の板だけが入る（1 つ目は 2 枚・2 つ目は 1 枚）。どちらの地図にも毎コマ描く板は残らず、集まりの鍵は違う。

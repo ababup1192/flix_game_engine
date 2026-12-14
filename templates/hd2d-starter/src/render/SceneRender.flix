@@ -148,7 +148,7 @@ mod SceneRender {
     /// 先の (x, y) の 1 画素の ARGB。acc は 4 チャンネルぶんの足し込み先（呼ぶ側が使い回す）。足す順は行 → 列の昇順。
     @DontInline
     def pixelArgb(src: Array[Int32, r], sw: Int32, rows: Axis, cols: Axis, y: Int32, x: Int32, area: Float64,
-                  acc: Array[Float64, r]): Int32 \ r =
+                  acc: Array[Float64, r]): Int32 \ Read[r] + Write[r] =
         List.range(0, 4) |> List.forEach(c -> Array.put(0.0, c, acc));
         sumRows(src, sw, rows, cols, Vector.get(y, rows#first), Vector.get(y + 1, rows#first),
                 Vector.get(x, cols#first), Vector.get(x + 1, cols#first), acc);
@@ -158,7 +158,7 @@ mod SceneRender {
         }, 0, List.range(0, 4))
 
     def sumRows(src: Array[Int32, r], sw: Int32, rows: Axis, cols: Axis, row: Int32, rowEnd: Int32, c0: Int32, c1: Int32,
-                acc: Array[Float64, r]): Unit \ r =
+                acc: Array[Float64, r]): Unit \ Read[r] + Write[r] =
         if (row >= rowEnd) ()
         else {
             sumCols(src, sw, Vector.get(row, rows#idx), Vector.get(row, rows#weight), cols, c0, c1, acc);
@@ -166,7 +166,7 @@ mod SceneRender {
         }
 
     def sumCols(src: Array[Int32, r], sw: Int32, rowIdx: Int32, rowWeight: Float64, cols: Axis, c: Int32, cEnd: Int32,
-                acc: Array[Float64, r]): Unit \ r =
+                acc: Array[Float64, r]): Unit \ Read[r] + Write[r] =
         if (c >= cEnd) ()
         else {
             let argb = Array.get(rowIdx * sw + Vector.get(c, cols#idx), src);

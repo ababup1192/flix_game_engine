@@ -33,7 +33,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
         (omega / a1, a2 * a3, a3, 1.0 / h, h)
 
     /// 世界の逆慣性 = R · diag(局所の逆慣性) · Rᵀ を向きから作り直す。
-    pub def refreshInertia(bs: Array[Float64, r], o: Int32): Unit \ r =
+    pub def refreshInertia(bs: Array[Float64, r], o: Int32): Unit \ Read[r] + Write[r] =
         let x = Array.get(o + 3, bs);
         let y = Array.get(o + 4, bs);
         let z = Array.get(o + 5, bs);
@@ -59,7 +59,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
 
     /// 1 刻み解く。返すのは点ごとの (法線の衝撃, 接線の衝撃の世界のベクトル 3) の貯め（stride 4）。
     pub def solveStep(rc: Region[r], sv: Solve[r], pts: Points, warm: Warm,
-                      step: { dt = Float64, gx = Float64, gy = Float64, gz = Float64, substeps = Int32, friction = Float64, restitution = Float64 }): Array[Float64, r] \ r =
+                      step: { dt = Float64, gx = Float64, gy = Float64, gz = Float64, substeps = Int32, friction = Float64, restitution = Float64 }): Array[Float64, r] \ Read[r] + Write[r] =
         let bs = sv#bs;
         let pab = sv#pab;
         let (_, _, ptK) = pts;
@@ -73,7 +73,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
         copyImpulses(ps, out, 0, m);
         out
 
-    def copyImpulses(ps: Array[Float64, r], out: Array[Float64, r], k: Int32, m: Int32): Unit \ r =
+    def copyImpulses(ps: Array[Float64, r], out: Array[Float64, r], k: Int32, m: Int32): Unit \ Read[r] + Write[r] =
         if (k >= m) ()
         else {
             let o = k * sStride();
@@ -102,13 +102,13 @@ pub mod PhysicsWorld3d.Internal.Solver {
         else -1
 
     /// 鍵を小さい順に並べた Vector。
-    pub def sortedKeys(rc: Region[r], keys: Vector[Int64]): Vector[Int64] \ r =
+    pub def sortedKeys(rc: Region[r], keys: Vector[Int64]): Vector[Int64] \ Read[r] + Write[r] =
         let arr = Vector.toArray(rc, keys);
-        unchecked_cast(Arrays.sort(arr) as _ \ r);
+        unchecked_cast(Arrays.sort(arr) as _ \ Read[r] + Write[r]);
         Array.toVector(arr)
 
     /// 組の鍵を小さい順に並べ、組ごとの 4 枠へ衝撃を置いた控え。manifolds = (組の鍵の列, (最初の点の番号, 点の数) の列)。
-    pub def warmOf(rc: Region[r], pts: Points, manifolds: (Vector[Int64], Vector[Int32]), impulses: Array[Float64, r]): Warm \ r =
+    pub def warmOf(rc: Region[r], pts: Points, manifolds: (Vector[Int64], Vector[Int32]), impulses: Array[Float64, r]): Warm \ Read[r] + Write[r] =
         let (mKeys, mSpans) = manifolds;
         let (_, ptI, _) = pts;
         let count = Vector.length(mKeys);
@@ -119,7 +119,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
         (sorted, Array.toVector(features), Array.toVector(slots))
 
     def fillWarm(src: (Vector[Int64], Vector[Int32], Vector[Int32], Vector[Int64]), dst: (Array[Int32, r], Array[Float64, r]),
-                 impulses: Array[Float64, r], i: Int32, count: Int32): Unit \ r =
+                 impulses: Array[Float64, r], i: Int32, count: Int32): Unit \ Read[r] + Write[r] =
         if (i >= count) ()
         else {
             let (mKeys, mSpans, ptI, sorted) = src;
@@ -131,7 +131,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
         }
 
     def copySlots(ptI: Vector[Int32], dst: (Array[Int32, r], Array[Float64, r]), impulses: Array[Float64, r],
-                  first: Int32, at: Int32, s: Int32, n: Int32): Unit \ r =
+                  first: Int32, at: Int32, s: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (s >= n) ()
         else {
             let (features, slots) = dst;
@@ -144,7 +144,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
         }
 
     def prepareAll(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], warm: Warm, pts: Points,
-                   friction: Float64, restitution: Float64, k: Int32, m: Int32): Unit \ r =
+                   friction: Float64, restitution: Float64, k: Int32, m: Int32): Unit \ Read[r] + Write[r] =
         if (k >= m) ()
         else {
             prepare(bs, ps, pab, warm, pts, friction, restitution, k);
@@ -153,7 +153,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
 
     /// 点 k の欄を詰める。
     def prepare(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], warm: Warm, pts: Points,
-                friction: Float64, restitution: Float64, k: Int32): Unit \ r =
+                friction: Float64, restitution: Float64, k: Int32): Unit \ Read[r] + Write[r] =
         let (ptF, ptI, ptK) = pts;
         let ia = Vector.get(k * 3, ptI);
         let ib = Vector.get(k * 3 + 1, ptI);
@@ -212,7 +212,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
         Array.put(ia, k * 2, pab); Array.put(ib, k * 2 + 1, pab); ()
 
     /// 方向 d の有効な逆質量（1 / (ma⁻¹ + mb⁻¹ + (r×d)ᵀ I⁻¹ (r×d) を両側）。
-    def massAlong(bs: Array[Float64, r], oa: Int32, ob: Int32, ps: Array[Float64, r], o: Int32, dx: Float64, dy: Float64, dz: Float64): Float64 \ r =
+    def massAlong(bs: Array[Float64, r], oa: Int32, ob: Int32, ps: Array[Float64, r], o: Int32, dx: Float64, dy: Float64, dz: Float64): Float64 \ Read[r] =
         let rax = Array.get(o + 9, ps);
         let ray = Array.get(o + 10, ps);
         let raz = Array.get(o + 11, ps);
@@ -229,13 +229,13 @@ pub mod PhysicsWorld3d.Internal.Solver {
         if (k > 0.0) 1.0 / k else 0.0
 
     /// cᵀ I⁻¹ c（体 o の世界の逆慣性）。
-    def quadratic(bs: Array[Float64, r], o: Int32, cx: Float64, cy: Float64, cz: Float64): Float64 \ r =
+    def quadratic(bs: Array[Float64, r], o: Int32, cx: Float64, cy: Float64, cz: Float64): Float64 \ Read[r] =
         cx * (Array.get(o + 14, bs) * cx + Array.get(o + 15, bs) * cy + Array.get(o + 16, bs) * cz)
         + cy * (Array.get(o + 15, bs) * cx + Array.get(o + 17, bs) * cy + Array.get(o + 18, bs) * cz)
         + cz * (Array.get(o + 16, bs) * cx + Array.get(o + 18, bs) * cy + Array.get(o + 19, bs) * cz)
 
     /// 接点での b の a に対する相対速度の d 成分。
-    def relativeAlong(bs: Array[Float64, r], oa: Int32, ob: Int32, ps: Array[Float64, r], o: Int32, dx: Float64, dy: Float64, dz: Float64): Float64 \ r =
+    def relativeAlong(bs: Array[Float64, r], oa: Int32, ob: Int32, ps: Array[Float64, r], o: Int32, dx: Float64, dy: Float64, dz: Float64): Float64 \ Read[r] =
         let rax = Array.get(o + 9, ps);
         let ray = Array.get(o + 10, ps);
         let raz = Array.get(o + 11, ps);
@@ -255,7 +255,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
 
     type alias Substep = { gx = Float64, gy = Float64, gz = Float64, soft = Soft }
 
-    def substepLoop(sv: Solve[r], ps: Array[Float64, r], m: Int32, sub: Substep, left: Int32): Unit \ r =
+    def substepLoop(sv: Solve[r], ps: Array[Float64, r], m: Int32, sub: Substep, left: Int32): Unit \ Read[r] + Write[r] =
         if (left <= 0) ()
         else {
             let soft = sub#soft;
@@ -269,7 +269,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
         }
 
     // WhyNot: 0 の成分を足さない — 速さの 0.0 に 0.0 を足すと -0.0 が +0.0 に変わり、指紋が重力の向きだけで分かれる。
-    def gravityFrom(bs: Array[Float64, r], dyn: Array[Bool, r], g: Substep, i: Int32, n: Int32): Unit \ r =
+    def gravityFrom(bs: Array[Float64, r], dyn: Array[Bool, r], g: Substep, i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) ()
         else {
             if (Array.get(i, dyn)) {
@@ -281,7 +281,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
             gravityFrom(bs, dyn, g, i + 1, n)
         }
 
-    def integrateFrom(bs: Array[Float64, r], dyn: Array[Bool, r], dt: Float64, i: Int32, n: Int32): Unit \ r =
+    def integrateFrom(bs: Array[Float64, r], dyn: Array[Bool, r], dt: Float64, i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) ()
         else {
             if (Array.get(i, dyn)) integrateOne(bs, dt, i * bStride()) else ();
@@ -290,7 +290,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
 
     // WhyNot: ジャイロの項（ω × Iω）を入れない — 箱の山では効かず、入れると陰的に解く要がある（Bullet の既定も入れない）。
     /// 位置と向きを進める。向きは q + ½·dt·(ω·q) を足して長さ 1 へ戻す（三角関数なし）。
-    def integrateOne(bs: Array[Float64, r], dt: Float64, o: Int32): Unit \ r =
+    def integrateOne(bs: Array[Float64, r], dt: Float64, o: Int32): Unit \ Read[r] + Write[r] =
         Array.put(Array.get(o, bs) + Array.get(o + 7, bs) * dt, o, bs);
         Array.put(Array.get(o + 1, bs) + Array.get(o + 8, bs) * dt, o + 1, bs);
         Array.put(Array.get(o + 2, bs) + Array.get(o + 9, bs) * dt, o + 2, bs);
@@ -324,7 +324,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
         refreshInertia(bs, o);
         ()
 
-    def warmAll(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], k: Int32, m: Int32): Unit \ r =
+    def warmAll(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], k: Int32, m: Int32): Unit \ Read[r] + Write[r] =
         if (k >= m) ()
         else {
             let o = k * sStride();
@@ -342,10 +342,10 @@ pub mod PhysicsWorld3d.Internal.Solver {
 
     /// count は 0 なら前から・1 なら後ろから 1 回（回ごとに入れ替える）。
     // WhyNot: いつも同じ順で解かない — 先に解いた側へ偏って、積んだ箱の塔が倒れた（2D の記録）。
-    def softRounds(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], soft: Soft, useBias: Bool, m: Int32, direction: Int32): Unit \ r =
+    def softRounds(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], soft: Soft, useBias: Bool, m: Int32, direction: Int32): Unit \ Read[r] + Write[r] =
         if (direction == 1) { solveBack(bs, ps, pab, soft, useBias, m - 1); () } else { solveAll(bs, ps, pab, soft, useBias, 0, m); () }
 
-    def solveBack(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], soft: Soft, useBias: Bool, k: Int32): Unit \ r =
+    def solveBack(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], soft: Soft, useBias: Bool, k: Int32): Unit \ Read[r] + Write[r] =
         if (k < 0) ()
         else {
             solveNormal(bs, ps, pab, soft, useBias, k);
@@ -353,7 +353,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
             solveBack(bs, ps, pab, soft, useBias, k - 1)
         }
 
-    def solveAll(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], soft: Soft, useBias: Bool, k: Int32, m: Int32): Unit \ r =
+    def solveAll(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], soft: Soft, useBias: Bool, k: Int32, m: Int32): Unit \ Read[r] + Write[r] =
         if (k >= m) ()
         else {
             solveNormal(bs, ps, pab, soft, useBias, k);
@@ -363,7 +363,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
 
     /// 点 k の法線（ばねで柔らかくした押し返し）を 1 回解く。
     // WhyNot: 離れを刻みの頭の離れに体の動きを足して出す — substep ごとにナローフェーズを回さない。
-    def solveNormal(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], soft: Soft, useBias: Bool, k: Int32): Unit \ r =
+    def solveNormal(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], soft: Soft, useBias: Bool, k: Int32): Unit \ Read[r] + Write[r] =
         let o = k * sStride();
         let oa = Array.get(k * 2, pab) * bStride();
         let ob = Array.get(k * 2 + 1, pab) * bStride();
@@ -411,7 +411,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
         ()
 
     /// 点 k の摩擦（法線の衝撃 × 摩擦係数の円で挟む）を 1 回解く。
-    def solveFriction(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], k: Int32): Unit \ r =
+    def solveFriction(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], k: Int32): Unit \ Read[r] + Write[r] =
         let o = k * sStride();
         let oa = Array.get(k * 2, pab) * bStride();
         let ob = Array.get(k * 2 + 1, pab) * bStride();
@@ -447,7 +447,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
         ()
 
     /// 跳ね返り（刻みの頭に bounceThreshold より速く近づいていて、押し返しが働いた点だけ）。
-    def restitutionAll(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], k: Int32, m: Int32): Unit \ r =
+    def restitutionAll(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], k: Int32, m: Int32): Unit \ Read[r] + Write[r] =
         if (k >= m) ()
         else {
             let o = k * sStride();
@@ -470,7 +470,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
         }
 
     /// 点 k に衝撃 J を掛ける（a から引き、b へ足す）。
-    def impulseAt(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], k: Int32, jx: Float64, jy: Float64, jz: Float64): Unit \ r =
+    def impulseAt(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], k: Int32, jx: Float64, jy: Float64, jz: Float64): Unit \ Read[r] + Write[r] =
         let o = k * sStride();
         let oa = Array.get(k * 2, pab) * bStride();
         let ob = Array.get(k * 2 + 1, pab) * bStride();
@@ -497,7 +497,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
         ()
 
     /// 体 o の角速度へ sgn · I⁻¹ · (トルクの衝撃) を足す。
-    def spin(bs: Array[Float64, r], o: Int32, sgn: Float64, tx: Float64, ty: Float64, tz: Float64): Unit \ r =
+    def spin(bs: Array[Float64, r], o: Int32, sgn: Float64, tx: Float64, ty: Float64, tz: Float64): Unit \ Read[r] + Write[r] =
         Array.put(Array.get(o + 10, bs) + sgn * (Array.get(o + 14, bs) * tx + Array.get(o + 15, bs) * ty + Array.get(o + 16, bs) * tz), o + 10, bs);
         Array.put(Array.get(o + 11, bs) + sgn * (Array.get(o + 15, bs) * tx + Array.get(o + 17, bs) * ty + Array.get(o + 18, bs) * tz), o + 11, bs);
         Array.put(Array.get(o + 12, bs) + sgn * (Array.get(o + 16, bs) * tx + Array.get(o + 18, bs) * ty + Array.get(o + 19, bs) * tz), o + 12, bs)

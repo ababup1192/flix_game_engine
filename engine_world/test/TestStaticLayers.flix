@@ -13,7 +13,7 @@ mod TestStaticLayers {
           item = RawDraw.polygon({ x = 0.0, y = 0.0 } :: { x = 4.0, y = 0.0 } :: { x = 4.0, y = 4.0 } :: Nil, Color.rgb(1.0, 1.0, 1.0), 0) } :: Nil
 
     /// world の 1 コマを流し、描き手が受けた静的層の依頼（id・key）と、知らせの並びを返す。
-    def layersOf(app: App[Int32, {}], world: Int32): (List[(String, String)], List[String]) \ IO =
+    def layersOf(app: App[Int32, {}], world: Int32): (List[(String, String)], List[String]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let buffer = Ref.fresh(Static, Nil);
         let ops = snd(RenderStub.frame(app, Display.desktop(design()), world, App.Internal.Paint.freshTileCache(), Scene3d.noPreload(),
                                        WarnSink.collecting(buffer)));
@@ -24,6 +24,7 @@ mod TestStaticLayers {
             })
             |> List.last |> Option.getWithDefault(Nil);
         (got, WarnSink.collected(buffer))
+    }
 
     /// withStaticLayer は id "" の層 1 つとして渡る。
     @Test

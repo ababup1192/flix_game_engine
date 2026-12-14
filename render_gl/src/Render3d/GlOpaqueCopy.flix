@@ -23,15 +23,19 @@ pub mod Render3d.GlOpaqueCopy {
     // WhyNot: Map にしない — 枠は数枠で、Map.remove の単相化が wasm を数 KB 増やす。
     pub type alias Cache = Ref[List[(String, Option[Targets])], Static]
 
-    pub def freshCache(): Cache \ IO = Ref.fresh(Static, Nil)
+    pub def freshCache(): Cache \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.fresh(Static, Nil)
+    }
 
     /// 奥に何も無い写し（色 0・距離 65504 の 1 画素）の置き場（0 は未作成）。写しを作らない時と、写しを作る前に描く物（持ち越した集まり）が読む。
     pub type alias EmptyCache = Ref[Option[Int32], Static]
 
-    pub def freshEmptyCache(): EmptyCache \ IO = Ref.fresh(Static, None)
+    pub def freshEmptyCache(): EmptyCache \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.fresh(Static, None)
+    }
 
     /// 奥に何も無い写しの絵（なければ作る）。half の 65504 = 0x7BFF。
-    pub def emptyCopyOf(gl: GlContext, cache: EmptyCache): Int32 \ IO =
+    pub def emptyCopyOf(gl: GlContext, cache: EmptyCache): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match Ref.get(cache) {
             case Some(t) => t
             case None    =>
@@ -47,6 +51,7 @@ pub mod Render3d.GlOpaqueCopy {
                 Ref.put(Some(tex), cache);
                 tex
         }
+    }
 
     /// 写しの絵 tex を copyTextureUnit() に貼る（0 は外す）。
     pub def bind(gl: GlContext, tex: Int32): Unit \ IO =
@@ -144,7 +149,7 @@ pub mod Render3d.GlOpaqueCopy {
         gl.deleteTexture(t#copy)
 
     /// 大きさ w × h の作業の絵（msaa = 標本つきの描き先の中継の形）。無ければ作る。作れない機種は 1 回知らせて None。
-    def targetsOf(gl: GlContext, state: State, w: Int32, h: Int32, msaa: Option[MsaaSource]): Option[Targets] \ IO =
+    def targetsOf(gl: GlContext, state: State, w: Int32, h: Int32, msaa: Option[MsaaSource]): Option[Targets] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let cache = state#screenPasses#copy;
         let key = keyOf(w, h, msaa);
         let held = Ref.get(cache);
@@ -163,6 +168,7 @@ pub mod Render3d.GlOpaqueCopy {
                 else ();
                 made
         }
+    }
 
     /// 場面の描き先の FBO source（DEPTH24_STENCIL8 の深度つき。msaa = 標本つきならその色の形式）の矩形 rect から写しの絵を作り、その絵（texture の番号）を返す（作れない機種は None）。
     /// proj = 射影の行列（列優先 16 個）。描き終えたら FBO を source・viewport を rect・scissor を scissor・深度とカリングを有効に戻す
@@ -224,7 +230,7 @@ pub mod Render3d.GlOpaqueCopy {
         gl.enable(GlConst.CULL_FACE)
 
     /// 作業の色と深度（stage）を、写しの pass で copy へ詰める。
-    def drawCopy(gl: GlContext, state: State, t: Targets, proj: Array[Float32, Static]): Unit \ IO =
+    def drawCopy(gl: GlContext, state: State, t: Targets, proj: Array[Float32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let prog = Render3d.GlScreenPasses.programOf(gl, state, Render3d.ScreenPasses.ScreenPassKind.OpaqueCopy);
         if (prog#program == 0) ()
         else {
@@ -255,4 +261,5 @@ pub mod Render3d.GlOpaqueCopy {
             gl.bindTexture(GlConst.TEXTURE_2D, 0);
             gl.useProgram(0)
         }
+    }
 }

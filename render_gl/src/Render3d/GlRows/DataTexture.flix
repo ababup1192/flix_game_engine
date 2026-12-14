@@ -19,9 +19,10 @@ pub mod Render3d.GlRows.DataTexture {
     }
 
     /// 空の置き場。
-    pub def freshTextures(): DataTextures \ IO =
+    pub def freshTextures(): DataTextures \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { texturesRef = Ref.fresh(Static, Map.empty()), slot = Array#{0, 0} @ Static, rowLimit = Array#{0} @ Static, bufferRef = Ref.fresh(Static, None),
           stream = Render3d.InstanceValues.freshStream(), scratch = Array.repeat(Static, Render3d.InstanceValues.floatsPerInstance(), 0.0f32) }
+    }
 
     // ── 決まりの数 ──
 
@@ -47,7 +48,7 @@ pub mod Render3d.GlRows.DataTexture {
         if (height >= rows) height else doubledUntil(rows, height * 2)
 
     /// 行の数の上限（その GL のテクスチャの高さの上限。1 回だけ読む）。
-    pub def rowLimit(gl: GlContext, textures: DataTextures): Int32 \ IO =
+    pub def rowLimit(gl: GlContext, textures: DataTextures): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let held = Array.get(0, textures#rowLimit);
         if (held > 0) held
         else {
@@ -55,9 +56,10 @@ pub mod Render3d.GlRows.DataTexture {
             Array.put(limit, 0, textures#rowLimit);
             limit
         }
+    }
 
     /// need 個の float が入る置き場（prepare ごとに使い回す）。
-    pub def bufferFor(gl: GlContext, textures: DataTextures, need: Int32): FloatBuffer \ IO =
+    pub def bufferFor(gl: GlContext, textures: DataTextures, need: Int32): FloatBuffer \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let buf = match Ref.get(textures#bufferRef) {
             case Some(held) => held
             case None       =>
@@ -68,11 +70,12 @@ pub mod Render3d.GlRows.DataTexture {
         if (RenderBuf.buffer(buf).capacity() < need) Ref.put(None, textures#stream#previous) else ();
         RenderBuf.ensure(gl, buf, need);
         RenderBuf.buffer(buf)
+    }
 
     /// 次のテクスチャを、今の unit に貼って返す（そのコマの順を 1 つ進める）。高さが足りなければ置き場を確保し直す。
     /// 確保し直した時は差分転送の同期番号も 0 に戻す。
     // WhyNot: 確保した高さを縮めない — 物の数は波で増減するので、縮めるとまた増えた時に遊びの途中で確保し直す。1 行 4 KB なので 1,000 体で 128 KB（回す 3 枚で 384 KB）で、持ち続ける代金の方が安い。
-    pub def takeTexture(gl: GlContext, textures: DataTextures, gen: Int64, height: Int32): DataTexture \ IO =
+    pub def takeTexture(gl: GlContext, textures: DataTextures, gen: Int64, height: Int32): DataTexture \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let slot = (Array.get(0, textures#slot), Array.get(1, textures#slot));
         Array.put(Int32.remainder(fst(slot) + 1, maxPreparesPerFrame()), 0, textures#slot);
         let held = Ref.get(textures#texturesRef);
@@ -89,10 +92,11 @@ pub mod Render3d.GlRows.DataTexture {
         };
         Ref.put(Map.insert(slot, texture, held), textures#texturesRef);
         texture
+    }
 
     /// NEAREST で読むテクスチャ（幅 textureWidth()・高さ height）を作り、今の unit に貼って返す。
     // WhyNot: LINEAR にしない — WebGL2 の RGBA32F は不完全なテクスチャになり、読むと 0 が返って形が消える。
-    pub def createTexture(gl: GlContext, gen: Int64, height: Int32): DataTexture \ IO =
+    pub def createTexture(gl: GlContext, gen: Int64, height: Int32): DataTexture \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let texId = gl.createTexture();
         gl.bindTexture(GlConst.TEXTURE_2D, texId);
         gl.texImageRgba32f(textureWidth(), height);
@@ -101,6 +105,7 @@ pub mod Render3d.GlRows.DataTexture {
         gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_WRAP_S, GlConst.CLAMP_TO_EDGE);
         gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_WRAP_T, GlConst.CLAMP_TO_EDGE);
         { texId = texId, height = height, lastUsed = gen, synced = Array#{0i64} @ Static }
+    }
 
     /// 場面を描く前に、その prepare のテクスチャを unit に貼る。None なら何もしない。
     // WhyNot: 上げる時に貼ったままに任せない — Prepared の draw と別の prepare の順は約束していない。貼り直しは場面ごとに 1 回で済む。
@@ -112,7 +117,7 @@ pub mod Render3d.GlRows.DataTexture {
         })
 
     /// 画面のコマの終わりに 1 回: 回す順を進め、しばらく使わなかったテクスチャを捨てる。
-    pub def endFrame(gl: GlContext, textures: DataTextures, gen: Int64): Unit \ IO =
+    pub def endFrame(gl: GlContext, textures: DataTextures, gen: Int64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.put(0, 0, textures#slot);
         Array.put(Int32.remainder(Array.get(1, textures#slot) + 1, ringSize()), 1, textures#slot);
         let held = Ref.get(textures#texturesRef);
@@ -122,4 +127,5 @@ pub mod Render3d.GlRows.DataTexture {
             Map.forEach((_slot, t) -> gl.deleteTexture(t#texId), idle);
             Ref.put(Map.difference(held, idle), textures#texturesRef)
         }
+    }
 }

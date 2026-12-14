@@ -82,7 +82,7 @@ pub mod SoftRaster.Internal.TexturedPolygon {
                     let tint = onceOutsideLoop(rc, (p#color#r, p#color#g, p#color#b, p#alpha));
                     let blend = onceOutsideLoop(rc, p#blend);
                     let designInv = onceOutsideLoop(rc, (if (design#x > 0.0) 1.0 / design#x else 0.0, if (design#y > 0.0) 1.0 / design#y else 0.0));
-                    forEachPixel(w * h, j -> {
+                    forEachPixel(w * h, j -> unsafe { Read[Global], Write[Global] } as IO {
                         let px = Int32.remainder(j, w) + x0;
                         let row = j / w;
                         let py = row + y0;

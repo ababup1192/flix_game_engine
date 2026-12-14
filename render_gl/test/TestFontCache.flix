@@ -113,7 +113,7 @@ mod TestFontCache {
     /// 用意する字の一覧を書き換えたら、前に生成した物を読み直さない。
     /// 読んでしまうと、足したはずの字が出ないまま気付けない。
     @Test
-    def testCharsetChangeChangesKey(): Unit \ IO + Assert =
+    def testCharsetChangeChangesKey(): Unit \ IO + Assert = unsafe { Read[Global], Write[Global] } as IO {
         let bytes: Array[Int8, Static] = Array#{1i8, 2i8, 3i8} @ Static;
         let a = RenderFontCache.keyOf(bytes, 12.0, Some(Set#{0x3042, 0x3044}));
         let b = RenderFontCache.keyOf(bytes, 12.0, Some(Set#{0x3042, 0x3046}));
@@ -122,6 +122,7 @@ mod TestFontCache {
         Assert.assertEq(expected = false, a == all);
         // 同じ一覧なら同じ印（毎回作り直しにならない）。
         Assert.assertEq(expected = a, RenderFontCache.keyOf(bytes, 12.0, Some(Set#{0x3044, 0x3042})))
+    }
 
     /// 走査は、そのゲームが出しうる字を拾い、取り込んだライブラリやビルド成果物には入らない。
     /// 入ると、このゲームが出さない字まで用意して起動が遅くなる。
@@ -166,9 +167,10 @@ mod TestFontCache {
 
     /// 途中で切れた byte 列は「無かったこと」にする（読み出しの途中で例外にしない）。
     @Test
-    def testDecodeRejectsTruncatedBytes(): Unit \ IO + Assert =
+    def testDecodeRejectsTruncatedBytes(): Unit \ IO + Assert = unsafe { Read[Global], Write[Global] } as IO {
         let bytes: Array[Int8, Static] = Array#{0x46i8, 0x47i8, 0x45i8} @ Static;
         Assert.assertEq(expected = true, Option.isEmpty(RenderFontCache.decode(bytes, "font_t")))
+    }
 
     /// 取ってない印は素直に「無い」。
     @Test

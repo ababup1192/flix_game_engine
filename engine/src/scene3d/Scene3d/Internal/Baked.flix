@@ -175,7 +175,7 @@ pub mod Scene3d.Internal.Baked {
     }
 
     /// toJson の字 text と絵 textures（images の順）からベイクした影を読む。形が合わない・値が範囲の外・絵の数か大きさが足りない・版が違えば Err。
-    pub def parse(text: String, textures: List[Texture3d.Texture3d]): Result[String, Baked] \ IO =
+    pub def parse(text: String, textures: List[Texture3d.Texture3d]): Result[String, Baked] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         tableOf(text) |> Result.flatMap(t -> {
             let needed = List.maximum(t#lights |> List.map(l -> l#channel)) |> Option.filter(c -> c >= 0) |> Option.map(c -> c / channelsPerTexture() + 1) |> Option.getWithDefault(0);
             let sized = List.take(needed, textures) |> List.forAll(tex -> Texture3d.width(tex) == t#atlasWidth and Texture3d.height(tex) == t#atlasHeight);
@@ -185,6 +185,7 @@ pub mod Scene3d.Internal.Baked {
                                           meshes = IdentityCache.fresh(), groups = IdentityCache.fresh(), frames = IdentityCache.fresh(),
                                           missing = Ref.fresh(Static, None) }))
         })
+    }
 
     // ── 灯り ──
 
@@ -317,13 +318,13 @@ pub mod Scene3d.Internal.Baked {
     // WhyNot: 集まりの参照を強い参照で控えない — 場面から外した集まりが Baked の生きている間ずっと残る。
     def missingOf(d: Data, scene: Scene3dCmd, parts: List[Part]): List[String] =
         let names = scene#instances |> List.map(i -> instanceFieldsOf(i)#name);
-        match unsafe IO { Ref.get(d#missing) } {
+        match unsafe Read[Global] { Ref.get(d#missing) } {
             case Some((was, wasNames, found)) if wasNames == names and isSameRefs(was, scene#groups) => found
             case _ =>
                 let present = parts |> List.flatMap(p -> p#names) |> List.toSet;
                 let found = Map.keysOf(d#table#objects) |> Set.toList |> List.filter(n -> not Set.memberOf(n, present));
                 let refs = scene#groups |> List.map(g -> unsafe IO { new WeakReference(unchecked_cast(g as Object)) });
-                unsafe IO { Ref.put(Some((refs, names, found)), d#missing); found }
+                unsafe Write[Global] { Ref.put(Some((refs, names, found)), d#missing); found }
         }
 
     def isSameRefs(was: List[WeakReference[Object]], groups: List[StaticGroup]): Bool = match (was, groups) {

@@ -53,14 +53,14 @@ pub mod Render.Internal.MultiMeshItem {
     // WhyNot: 末尾を呼び出しで終えないのは、匹でなく item の数だけ回るこのループを JIT の対象に保つため（docs/performance.md の 13 節）。
     @DontInline
     def scanGroups(items: List[Render.PlacedItem], idx: Int32, waiting: Map[Int32, List[(Int32, String)]],
-                   fallen: MutList[(String, Int32), rc]): Map[Int32, List[(Int32, String)]] \ rc =
+                   fallen: MutList[(String, Int32), rc]): Map[Int32, List[(Int32, String)]] \ Read[rc] + Write[rc] =
         match items {
             case Nil                => waiting
             case placed :: following => scanGroups(following, idx + 1, scanItem(placed#item, idx, waiting, fallen), fallen)
         }
 
     def scanItem(item: Render.Item, idx: Int32, waiting: Map[Int32, List[(Int32, String)]],
-                 fallen: MutList[(String, Int32), rc]): Map[Int32, List[(Int32, String)]] \ rc =
+                 fallen: MutList[(String, Int32), rc]): Map[Int32, List[(Int32, String)]] \ Read[rc] + Write[rc] =
         match item {
             case Render.Item.MultiMesh2d(g) => Map.insertWith((added, held) -> List.append(held, added), g#zIndex, (idx, textureOf(g)) :: Nil, waiting)
             case Render.Item.Sprite(s)      => dropWaiting(s#zIndex, waiting, fallen)
@@ -75,7 +75,7 @@ pub mod Render.Internal.MultiMeshItem {
 
     /// z で待っている群れを今の道へ落とす（待ちが空の間は Map を引かない）。
     def dropWaiting(z: Int32, waiting: Map[Int32, List[(Int32, String)]], fallen: MutList[(String, Int32), rc]):
-            Map[Int32, List[(Int32, String)]] \ rc =
+            Map[Int32, List[(Int32, String)]] \ Read[rc] + Write[rc] =
         if (Map.isEmpty(waiting)) waiting
         else match Map.get(z, waiting) {
             case None     => waiting
@@ -88,7 +88,7 @@ pub mod Render.Internal.MultiMeshItem {
     // WhyNot: 末尾を呼び出しで終えないのは scanGroups と同じ。
     @DontInline
     def splitKept(items: List[Render.PlacedItem], idx: Int32, keep: Set[Int32], fast: MutList[Fast, rc],
-                  rest: MutList[Render.PlacedItem, rc]): Unit \ rc =
+                  rest: MutList[Render.PlacedItem, rc]): Unit \ Read[rc] + Write[rc] =
         match items {
             case Nil                 => ()
             case placed :: following =>
@@ -160,14 +160,14 @@ pub mod Render.Internal.MultiMeshItem {
 
     def bakeFrom(outX: Array[Float64, r], outY: Array[Float64, r], xs: Vector[Float64], ys: Vector[Float64],
                  look: { step = Float64, at = Vec2.Vec2, newAt = Vec2.Vec2, scale = Float64, c = Float64, sn = Float64 },
-                 i: Int32, n: Int32): Unit \ r =
+                 i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) () else { bakeOne(outX, outY, xs, ys, look, i); bakeFrom(outX, outY, xs, ys, look, i + 1, n) }
 
     // WhyNot: 末尾を呼び出しで終えない — 匹の数だけ回る bakeFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
     def bakeOne(outX: Array[Float64, r], outY: Array[Float64, r], xs: Vector[Float64], ys: Vector[Float64],
                 look: { step = Float64, at = Vec2.Vec2, newAt = Vec2.Vec2, scale = Float64, c = Float64, sn = Float64 },
-                i: Int32): Unit \ r =
+                i: Int32): Unit \ Write[r] =
         let x = Vector.get(i, xs);
         let y = MultiMesh2d.valueAt(ys, i, 0.0);
         let px = look#at#x + look#scale * (x * look#c - y * look#sn);

@@ -80,9 +80,10 @@ mod Render3d.TextureTable3d {
     pub def retryFrames(): Int64 = 60i64
 
     /// 空の表。
-    pub def fresh(): Table \ IO =
+    pub def fresh(): Table \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { entries = Ref.fresh(Static, Map.empty()), free = Ref.fresh(Static, Nil), next = Array#{0} @ Static, retry = Ref.fresh(Static, Map.empty()),
           dropped = Ref.fresh(Static, Nil), checked = Render3d.ContentMatch.fresh() }
+    }
 
     /// 場面の絵 t を段の作り方 mipKey（mipKeyOf）で置く鍵（無ければ控えを作って番号を振る。GPU には作らない）。lastUsed を gen にする。
     /// 同じ鍵の控えの絵と画素が違えば、鍵に "#番号" を足した次の鍵を引く。
@@ -93,7 +94,7 @@ mod Render3d.TextureTable3d {
 
     /// 控えの絵が捨てられていて、前のコマから使っていない控えは、別の鍵へ退けて slot に t の控えを作り直す（画素を比べられない）。
     // WhyNot: 控えの絵が捨てられた控えを次の鍵へ飛ばすだけにしない — 絵を作り直しては手放すゲームで、鍵の列が長くなり続ける。
-    def sceneSlotAt(table: Table, gen: Int64, t: Texture3d.Texture3d, base: String, mipKey: String, key: String, next: Int32): TextureSlot \ IO =
+    def sceneSlotAt(table: Table, gen: Int64, t: Texture3d.Texture3d, base: String, mipKey: String, key: String, next: Int32): TextureSlot \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let slot = TextureSlot.Scene(key + ":" + mipKey);
         let entries = Ref.get(table#entries);
         match Map.get(slot, entries) {
@@ -104,8 +105,9 @@ mod Render3d.TextureTable3d {
                     putScene(table, gen, t, slot, Map.insert(TextureSlot.Scene("${key}!${Int32.toString(found#handle)}:${mipKey}"), found, Map.remove(slot, entries)))
                 else sceneSlotAt(table, gen, t, base, mipKey, "${base}#${Int32.toString(next)}", next + 1)
         }
+    }
 
-    def putScene(table: Table, gen: Int64, t: Texture3d.Texture3d, slot: TextureSlot, entries: Map[TextureSlot, Entry]): TextureSlot \ IO =
+    def putScene(table: Table, gen: Int64, t: Texture3d.Texture3d, slot: TextureSlot, entries: Map[TextureSlot, Entry]): TextureSlot \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let picture: Object = unchecked_cast(t as Object);
         Render3d.ContentMatch.keep(table#checked, picture);
         let entry = { handle = takeHandle(table), created = None, lastUsed = Array#{gen} @ Static,
@@ -113,6 +115,7 @@ mod Render3d.TextureTable3d {
         Ref.put(Map.insert(slot, entry, entries), table#entries);
         Ref.put(Map.remove(slot, Ref.get(table#retry)), table#retry);
         slot
+    }
 
     def isSamePicture(table: Table, e: Entry, t: Texture3d.Texture3d): Bool \ IO = match e#picture {
         case Some(w) => Render3d.ContentMatch.isSameWeak(table#checked, w, unchecked_cast(t as Object),
@@ -129,18 +132,21 @@ mod Render3d.TextureTable3d {
     pub def numberOf(table: Table, gen: Int64, slot: TextureSlot): Int32 \ IO = touch(table, gen, slot)#handle
 
     // WhyNot: 使った世代を書くのに Map.insert しない — 木の道を作り直し、毎コマ 行の数 × 絵の数だけ割り当てる。
-    def touch(table: Table, gen: Int64, slot: TextureSlot): Entry \ IO =
+    def touch(table: Table, gen: Int64, slot: TextureSlot): Entry \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let entries = Ref.get(table#entries);
         match Map.get(slot, entries) {
             case Some(found) => Array.put(gen, 0, found#lastUsed); found
             case None        => putEntry(table, entries, slot, { handle = takeHandle(table), created = None, lastUsed = Array#{gen} @ Static, picture = None })
         }
+    }
 
-    def putEntry(table: Table, entries: Map[TextureSlot, Entry], slot: TextureSlot, entry: Entry): Entry \ IO =
+    def putEntry(table: Table, entries: Map[TextureSlot, Entry], slot: TextureSlot, entry: Entry): Entry \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.put(Map.insert(slot, entry, entries), table#entries);
         entry
+    }
 
-    def takeHandle(table: Table): Int32 \ IO = match Ref.get(table#free) {
+    def takeHandle(table: Table): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        match Ref.get(table#free) {
         case h :: rest =>
             Ref.put(rest, table#free);
             h
@@ -149,12 +155,13 @@ mod Render3d.TextureTable3d {
             Array.put(h + 1, 0, table#next);
             h
     }
+    }
 
     /// 鍵 slot の絵の番号と作った物（lastUsed を gen にする）。作っていないか stamp が違えば、前の物を destroy で捨ててから make(番号) で作る。
     /// make が None（作れない）なら控えずに None を返し、retryFrames の間は make を呼ばずに None を返す。
     // WhyNot: 作れなかった絵を作った物として控えない — 控えると機種が後から絵を持っても、置き場から落ちるまで黒いまま。
     pub def ensure(table: Table, destroy: Int32 -> Unit \ IO, gen: Int64, slot: TextureSlot, stamp: String,
-                   make: Int32 -> Option[{ levels = Int32, bytes = Int64 }] \ IO): Option[(Int32, Created)] \ IO =
+                   make: Int32 -> Option[{ levels = Int32, bytes = Int64 }] \ IO): Option[(Int32, Created)] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let entry = touch(table, gen, slot);
         match entry#created {
             case Some(c) if c#stamp == stamp => Some((entry#handle, c))
@@ -174,37 +181,43 @@ mod Render3d.TextureTable3d {
                         None
                 }
         }
+    }
 
     /// 前に呼んでから捨てた番号（上限で捨てた絵と、番号を振っただけで古くなった物）を返し、控えを空にする。画面のコマの終わりに 1 回呼ぶ。
-    pub def takeDropped(table: Table): Set[Int32] \ IO =
+    pub def takeDropped(table: Table): Set[Int32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let dropped = List.toSet(Ref.get(table#dropped));
         Ref.put(Nil, table#dropped);
         dropped
+    }
 
     /// 番号 handles の絵の lastUsed の入れ物（表を一巡する）。
-    pub def lastUsedCellsOf(table: Table, handles: Set[Int32]): Vector[Array[Int64, Static]] \ IO =
+    pub def lastUsedCellsOf(table: Table, handles: Set[Int32]): Vector[Array[Int64, Static]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Set.isEmpty(handles)) Vector.empty()
         else Ref.get(table#entries) |> Map.valuesOf |> List.filter(e -> Set.memberOf(e#handle, handles)) |> List.map(e -> e#lastUsed) |> List.toVector
+    }
 
     /// 番号 handles の絵を今のコマ gen で使った物にする（表を一巡する。名前を引き直さずに持ち越した行の絵を使った物にする）。
-    pub def touchHandles(table: Table, gen: Int64, handles: Set[Int32]): Unit \ IO =
+    pub def touchHandles(table: Table, gen: Int64, handles: Set[Int32]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Set.isEmpty(handles)) ()
         else Ref.get(table#entries) |> Map.forEach((_, e) -> if (Set.memberOf(e#handle, handles)) Array.put(gen, 0, e#lastUsed) else ())
+    }
 
     /// 作った絵の鍵 → 控え。
-    pub def createdOf(table: Table): Map[TextureSlot, (Int32, Created, Int64)] \ IO =
+    pub def createdOf(table: Table): Map[TextureSlot, (Int32, Created, Int64)] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.get(table#entries) |> Map.filterMap(e -> e#created |> Option.map(c -> (e#handle, c, Array.get(0, e#lastUsed))))
+    }
 
     /// 置き場の上限 budget を超えた時だけ、今と前のコマで使っていない古い物から（先に上げた preloaded は後へ）destroy で捨て、捨てた鍵と、
     /// 捨てた後も上限を超えているかを返す（Pass の場面は画面のコマの 1 つ前の世代で描かれる）。作っていない番号で gen − 1 より前の物も外す。
     /// 場面の絵（TextureSlot.Scene）は枚数に数え、段つきの写しは大きさにだけ数える。画面のコマの終わりに 1 回呼ぶ。
-    pub def sweep(table: Table, destroy: Int32 -> Unit \ IO, gen: Int64, budget: Budget, preloaded: Set[TextureSlot]): (List[TextureSlot], Bool) \ IO =
+    pub def sweep(table: Table, destroy: Int32 -> Unit \ IO, gen: Int64, budget: Budget, preloaded: Set[TextureSlot]): (List[TextureSlot], Bool) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (hasNothingToSweep(Ref.get(table#entries), gen, budget)) (Nil, false)
         else sweepOver(table, destroy, gen, budget, preloaded)
+    }
 
     /// 上限の内で、外す古い番号（作っていない物）も無いか（数え方は Render3d.Material.budgetTotals と同じ）。
     // WhyNot: 毎コマ createdOf と budgetEntries の list を作ってから上限を比べない — 上限の内のコマ（ほとんど全部）で絵の数だけ割り当てる。
-    def hasNothingToSweep(entries: Map[TextureSlot, Entry], gen: Int64, budget: Budget): Bool \ IO =
+    def hasNothingToSweep(entries: Map[TextureSlot, Entry], gen: Int64, budget: Budget): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (n, size, stale) = Map.foldLeftWithKey((acc, slot, e) -> {
             let (count, bytes, anyStale) = acc;
             match e#created {
@@ -213,8 +226,9 @@ mod Render3d.TextureTable3d {
             }
         }, (0, 0i64, false), entries);
         not stale and n <= budget#count and size <= budget#size
+    }
 
-    def sweepOver(table: Table, destroy: Int32 -> Unit \ IO, gen: Int64, budget: Budget, preloaded: Set[TextureSlot]): (List[TextureSlot], Bool) \ IO =
+    def sweepOver(table: Table, destroy: Int32 -> Unit \ IO, gen: Int64, budget: Budget, preloaded: Set[TextureSlot]): (List[TextureSlot], Bool) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let entries = Ref.get(table#entries);
         let budgetEntries = createdOf(table) |> Map.toList |> List.map(ke -> {
             let (slot, (_, c, lastUsed)) = ke;
@@ -227,23 +241,26 @@ mod Render3d.TextureTable3d {
         Ref.put(Set.foldLeft((acc, slot) -> Map.remove(slot, acc), entries, dropped), table#entries);
         let victimSet = List.toSet(victims);
         (victims, isOverBudget(budget, List.filter(ke -> not Set.memberOf(fst(ke), victimSet), budgetEntries)))
+    }
 
     def isCounted(slot: TextureSlot): Bool = match slot {
         case TextureSlot.Scene(_) => true
         case TextureSlot.Copy(_)  => false
     }
 
-    def drop(table: Table, destroy: Int32 -> Unit \ IO, e: Entry): Unit \ IO =
+    def drop(table: Table, destroy: Int32 -> Unit \ IO, e: Entry): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Option.isEmpty(e#created)) () else destroy(e#handle);
         Ref.put(e#handle :: Ref.get(table#free), table#free);
         Ref.put(e#handle :: Ref.get(table#dropped), table#dropped)
+    }
 
     /// 表の絵を全部捨てる。
-    pub def release(table: Table, destroy: Int32 -> Unit \ IO): Unit \ IO =
+    pub def release(table: Table, destroy: Int32 -> Unit \ IO): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.get(table#entries) |> Map.forEach((_, e) -> if (Option.isEmpty(e#created)) () else destroy(e#handle));
         Ref.put(Map.empty(), table#entries);
         Ref.put(Nil, table#free);
         Ref.put(Nil, table#dropped);
         Array.put(0, 0, table#next);
         Ref.put(Map.empty(), table#retry)
+    }
 }

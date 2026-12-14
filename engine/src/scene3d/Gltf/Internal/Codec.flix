@@ -33,35 +33,35 @@ pub mod Gltf.Internal.Codec {
           f64s = MutList.toVector(w#f64s), i32s = MutList.toVector(w#i32s) }
     }
 
-    def putInt(w: Writer[r], v: Int32): Unit \ r = MutList.push(v, w#ints)
+    def putInt(w: Writer[r], v: Int32): Unit \ Read[r] + Write[r] = MutList.push(v, w#ints)
 
-    def putBool(w: Writer[r], v: Bool): Unit \ r = putInt(w, if (v) 1 else 0)
+    def putBool(w: Writer[r], v: Bool): Unit \ Read[r] + Write[r] = putInt(w, if (v) 1 else 0)
 
-    def putFloat(w: Writer[r], v: Float64): Unit \ r = MutList.push(v, w#floats)
+    def putFloat(w: Writer[r], v: Float64): Unit \ Read[r] + Write[r] = MutList.push(v, w#floats)
 
-    def putString(w: Writer[r], v: String): Unit \ r = MutList.push(v, w#strings)
+    def putString(w: Writer[r], v: String): Unit \ Read[r] + Write[r] = MutList.push(v, w#strings)
 
-    def putF64s(w: Writer[r], v: Vector[Float64]): Unit \ r = MutList.push(v, w#f64s)
+    def putF64s(w: Writer[r], v: Vector[Float64]): Unit \ Read[r] + Write[r] = MutList.push(v, w#f64s)
 
-    def putI32s(w: Writer[r], v: Vector[Int32]): Unit \ r = MutList.push(v, w#i32s)
+    def putI32s(w: Writer[r], v: Vector[Int32]): Unit \ Read[r] + Write[r] = MutList.push(v, w#i32s)
 
-    def putList(w: Writer[r], put: a -> Unit \ r, xs: List[a]): Unit \ r =
+    def putList(w: Writer[r], put: a -> Unit \ Read[r] + Write[r], xs: List[a]): Unit \ Read[r] + Write[r] =
         putInt(w, List.length(xs));
         List.forEach(put, xs)
 
-    def putOption(w: Writer[r], put: a -> Unit \ r, o: Option[a]): Unit \ r = match o {
+    def putOption(w: Writer[r], put: a -> Unit \ Read[r] + Write[r], o: Option[a]): Unit \ Read[r] + Write[r] = match o {
         case Some(v) => { putBool(w, true); put(v) }
         case None    => putBool(w, false)
     }
 
-    def putVec3(w: Writer[r], v: Vec3.Vec3): Unit \ r =
+    def putVec3(w: Writer[r], v: Vec3.Vec3): Unit \ Read[r] + Write[r] =
         putFloat(w, v#x);
         putFloat(w, v#y);
         putFloat(w, v#z)
 
-    def putMat4(w: Writer[r], m: Mat4.Mat4): Unit \ r = Mat4.toColumns(m) |> Vector.forEach(putFloat(w))
+    def putMat4(w: Writer[r], m: Mat4.Mat4): Unit \ Read[r] + Write[r] = Mat4.toColumns(m) |> Vector.forEach(putFloat(w))
 
-    def putPart(w: Writer[r], part: ParsedPart): Unit \ r =
+    def putPart(w: Writer[r], part: ParsedPart): Unit \ Read[r] + Write[r] =
         let a = Mesh3d.Internal.trustedPartsOf(part#givenTangents, part#mesh);
         putInt(w, part#node);
         putOption(w, putInt(w), part#material);
@@ -78,7 +78,7 @@ pub mod Gltf.Internal.Codec {
         putVec3(w, a#high);
         putOption(w, putInt(w), a#maxJoint)
 
-    def putSkinSpec(w: Writer[r], spec: SkinSpec): Unit \ r =
+    def putSkinSpec(w: Writer[r], spec: SkinSpec): Unit \ Read[r] + Write[r] =
         putList(w, putString(w), Vector.toList(spec#names));
         putI32s(w, spec#parents);
         putF64s(w, spec#rest |> Vector.flatMap(p -> Vector#{ p#translation#x, p#translation#y, p#translation#z,
@@ -87,7 +87,7 @@ pub mod Gltf.Internal.Codec {
         putOption(w, binds -> putF64s(w, Vector.flatMap(Mat4.toColumns, binds)), spec#inverseBinds);
         putMat4(w, spec#rootTransform)
 
-    def putClipSpec(w: Writer[r], spec: ClipSpec): Unit \ r =
+    def putClipSpec(w: Writer[r], spec: ClipSpec): Unit \ Read[r] + Write[r] =
         putString(w, spec#name);
         putList(w, ch -> {
             putInt(w, ch#joint);
@@ -108,7 +108,7 @@ pub mod Gltf.Internal.Codec {
         case AnimationClip3d.Path.Scale       => 2
     }
 
-    def putNode(w: Writer[r], node: Model3d.ModelNode): Unit \ r =
+    def putNode(w: Writer[r], node: Model3d.ModelNode): Unit \ Read[r] + Write[r] =
         putString(w, node#name);
         putOption(w, putInt(w), node#parent);
         putMat4(w, node#local);
@@ -116,7 +116,7 @@ pub mod Gltf.Internal.Codec {
         putOption(w, b -> { putVec3(w, b#min); putVec3(w, b#max) }, node#localBounds);
         putList(w, putInt(w), node#parts)
 
-    def putTextureInfo(w: Writer[r], t: TextureInfo): Unit \ r =
+    def putTextureInfo(w: Writer[r], t: TextureInfo): Unit \ Read[r] + Write[r] =
         putOption(w, putInt(w), t#index);
         putInt(w, t#texCoord);
         putOption(w, putTextureTransform(w), t#transform);
@@ -125,7 +125,7 @@ pub mod Gltf.Internal.Codec {
         putBool(w, t#clamp);
         putBool(w, t#mirrored)
 
-    def putTextureTransform(w: Writer[r], t: TextureTransform): Unit \ r =
+    def putTextureTransform(w: Writer[r], t: TextureTransform): Unit \ Read[r] + Write[r] =
         putFloat(w, t#offsetU);
         putFloat(w, t#offsetV);
         putFloat(w, t#rotation);
@@ -133,7 +133,7 @@ pub mod Gltf.Internal.Codec {
         putFloat(w, t#scaleV);
         putOption(w, putInt(w), t#texCoord)
 
-    def putMaterial(w: Writer[r], m: MaterialSpec): Unit \ r =
+    def putMaterial(w: Writer[r], m: MaterialSpec): Unit \ Read[r] + Write[r] =
         putOption(w, putString(w), m#name);
         putInt(w, alphaCode(m#alphaMode));
         putFloat(w, m#alphaCutoff);
@@ -162,7 +162,7 @@ pub mod Gltf.Internal.Codec {
         case Model3d.AlphaMode.Blend  => 2
     }
 
-    def putImage(w: Writer[r], image: ImageSource): Unit \ r = match image {
+    def putImage(w: Writer[r], image: ImageSource): Unit \ Read[r] + Write[r] = match image {
         case ImageSource.InBin(start, length) => { putInt(w, 0); putInt(w, start); putInt(w, length) }
         case ImageSource.Unreadable(e)        => { putInt(w, 1); putString(w, e) }
         case ImageSource.ExternalUri          => putInt(w, 2)
@@ -215,58 +215,58 @@ pub mod Gltf.Internal.Codec {
 
     /// 並び k（0 = ints …）の次の番号を返して 1 つ進める。並びの外なら broken を立てて -1。
     // WhyNot: Option で返さない — 1 つの束で数万回呼ばれ、読むたびの Option の割り当てがメインのスレッドに乗る。
-    def advance(rd: Reader[r], k: Int32, length: Int32): Int32 \ r =
+    def advance(rd: Reader[r], k: Int32, length: Int32): Int32 \ Read[r] + Write[r] =
         let at = Array.get(k, rd#cursors);
         Array.put(at + 1, k, rd#cursors);
         if (at < length) at else { Array.put(true, 0, rd#broken); -1 }
 
-    def getInt(rd: Reader[r]): Int32 \ r =
+    def getInt(rd: Reader[r]): Int32 \ Read[r] + Write[r] =
         let i = advance(rd, 0, Vector.length(rd#wire#ints));
         if (i >= 0) Vector.get(i, rd#wire#ints) else 0
 
-    def getBool(rd: Reader[r]): Bool \ r = getInt(rd) == 1
+    def getBool(rd: Reader[r]): Bool \ Read[r] + Write[r] = getInt(rd) == 1
 
     /// 0 から count − 1 までの番号を読む。外なら broken を立てて 0。
-    def getCode(rd: Reader[r], count: Int32): Int32 \ r =
+    def getCode(rd: Reader[r], count: Int32): Int32 \ Read[r] + Write[r] =
         let code = getInt(rd);
         if (code >= 0 and code < count) code else { Array.put(true, 0, rd#broken); 0 }
 
-    def getFloat(rd: Reader[r]): Float64 \ r =
+    def getFloat(rd: Reader[r]): Float64 \ Read[r] + Write[r] =
         let i = advance(rd, 1, Vector.length(rd#wire#floats));
         if (i >= 0) Vector.get(i, rd#wire#floats) else 0.0
 
-    def getString(rd: Reader[r]): String \ r =
+    def getString(rd: Reader[r]): String \ Read[r] + Write[r] =
         let i = advance(rd, 2, Vector.length(rd#wire#strings));
         if (i >= 0) Vector.get(i, rd#wire#strings) else ""
 
-    def getF64s(rd: Reader[r]): Vector[Float64] \ r =
+    def getF64s(rd: Reader[r]): Vector[Float64] \ Read[r] + Write[r] =
         let i = advance(rd, 3, Vector.length(rd#wire#f64s));
         if (i >= 0) Vector.get(i, rd#wire#f64s) else Vector.empty()
 
-    def getI32s(rd: Reader[r]): Vector[Int32] \ r =
+    def getI32s(rd: Reader[r]): Vector[Int32] \ Read[r] + Write[r] =
         let i = advance(rd, 4, Vector.length(rd#wire#i32s));
         if (i >= 0) Vector.get(i, rd#wire#i32s) else Vector.empty()
 
     /// 数を読み、その数だけ get で読む。負の数は 0 個として broken を立てる。
-    def getList(rd: Reader[r], get: Unit -> a \ r): List[a] \ r =
+    def getList(rd: Reader[r], get: Unit -> a \ Read[r] + Write[r]): List[a] \ Read[r] + Write[r] =
         let n = getInt(rd);
         if (n < 0) { Array.put(true, 0, rd#broken); Nil }
         else List.range(0, n) |> List.map(_ -> get())
 
-    def getOption(rd: Reader[r], get: Unit -> a \ r): Option[a] \ r =
+    def getOption(rd: Reader[r], get: Unit -> a \ Read[r] + Write[r]): Option[a] \ Read[r] + Write[r] =
         if (getBool(rd)) Some(get()) else None
 
-    def getVec3(rd: Reader[r]): Vec3.Vec3 \ r =
+    def getVec3(rd: Reader[r]): Vec3.Vec3 \ Read[r] + Write[r] =
         let x = getFloat(rd);
         let y = getFloat(rd);
         let z = getFloat(rd);
         Vec3.v3(x, y, z)
 
-    def getMat4(rd: Reader[r]): Mat4.Mat4 \ r =
+    def getMat4(rd: Reader[r]): Mat4.Mat4 \ Read[r] + Write[r] =
         let cells = List.range(0, 16) |> List.map(_ -> getFloat(rd)) |> List.toVector;
         mat4OfColumns(rd, cells)
 
-    def mat4OfColumns(rd: Reader[r], cells: Vector[Float64]): Mat4.Mat4 \ r = match Mat4.ofColumns(cells) {
+    def mat4OfColumns(rd: Reader[r], cells: Vector[Float64]): Mat4.Mat4 \ Write[r] = match Mat4.ofColumns(cells) {
         case Ok(m)  => m
         case Err(_) => { Array.put(true, 0, rd#broken); Mat4.identity() }
     }
@@ -274,7 +274,7 @@ pub mod Gltf.Internal.Codec {
     /// 運んだ part 1 つ（arrays = 形の中身）。
     type alias PartWire = { node = Int32, material = Option[Int32], givenTangents = Bool, arrays = Mesh3d.Internal.TrustedArrays }
 
-    def getPart(rd: Reader[r]): PartWire \ r =
+    def getPart(rd: Reader[r]): PartWire \ Read[r] + Write[r] =
         let node = getInt(rd);
         let material = getOption(rd, () -> getInt(rd));
         let givenTangents = getBool(rd);
@@ -293,7 +293,7 @@ pub mod Gltf.Internal.Codec {
                        uvs = uvs, tangents = tangents, uvs2 = uvs2, low = low, high = high, maxJoint = maxJoint };
         { node = node, material = material, givenTangents = givenTangents, arrays = arrays }
 
-    def getSkinSpec(rd: Reader[r]): SkinSpec \ r =
+    def getSkinSpec(rd: Reader[r]): SkinSpec \ Read[r] + Write[r] =
         let names = getList(rd, () -> getString(rd)) |> List.toVector;
         let parents = getI32s(rd);
         let restCells = getF64s(rd);
@@ -310,7 +310,7 @@ pub mod Gltf.Internal.Codec {
             Vector.range(0, Vector.length(cells) / 16) |> Vector.map(j -> mat4OfColumns(rd, Gltf.Internal.copyRange(j * 16, j * 16 + 16, cells))));
         { names = names, parents = parents, rest = rest, inverseBinds = inverseBinds, rootTransform = root }
 
-    def getClipSpec(rd: Reader[r]): ClipSpec \ r =
+    def getClipSpec(rd: Reader[r]): ClipSpec \ Read[r] + Write[r] =
         let name = getString(rd);
         let channels = getList(rd, () -> {
             let joint = getInt(rd);
@@ -329,7 +329,7 @@ pub mod Gltf.Internal.Codec {
     def pathOfCode(code: Int32): AnimationClip3d.Path =
         if (code == 1) AnimationClip3d.Path.Rotation else if (code == 2) AnimationClip3d.Path.Scale else AnimationClip3d.Path.Translation
 
-    def getNode(rd: Reader[r]): Model3d.ModelNode \ r =
+    def getNode(rd: Reader[r]): Model3d.ModelNode \ Read[r] + Write[r] =
         let name = getString(rd);
         let parent = getOption(rd, () -> getInt(rd));
         let local = getMat4(rd);
@@ -338,7 +338,7 @@ pub mod Gltf.Internal.Codec {
         let parts = getList(rd, () -> getInt(rd));
         { name = name, parent = parent, local = local, world = world, localBounds = localBounds, parts = parts }
 
-    def getTextureInfo(rd: Reader[r]): TextureInfo \ r =
+    def getTextureInfo(rd: Reader[r]): TextureInfo \ Read[r] + Write[r] =
         let index = getOption(rd, () -> getInt(rd));
         let texCoord = getInt(rd);
         let transform = getOption(rd, () -> getTextureTransform(rd));
@@ -348,7 +348,7 @@ pub mod Gltf.Internal.Codec {
         let mirrored = getBool(rd);
         { index = index, texCoord = texCoord, transform = transform, source = source, nearest = nearest, clamp = clamp, mirrored = mirrored }
 
-    def getTextureTransform(rd: Reader[r]): TextureTransform \ r =
+    def getTextureTransform(rd: Reader[r]): TextureTransform \ Read[r] + Write[r] =
         let offsetU = getFloat(rd);
         let offsetV = getFloat(rd);
         let rotation = getFloat(rd);
@@ -357,7 +357,7 @@ pub mod Gltf.Internal.Codec {
         let texCoord = getOption(rd, () -> getInt(rd));
         { offsetU = offsetU, offsetV = offsetV, rotation = rotation, scaleU = scaleU, scaleV = scaleV, texCoord = texCoord }
 
-    def getMaterial(rd: Reader[r]): MaterialSpec \ r =
+    def getMaterial(rd: Reader[r]): MaterialSpec \ Read[r] + Write[r] =
         let name = getOption(rd, () -> getString(rd));
         let alphaMode = alphaOfCode(getCode(rd, 3));
         let alphaCutoff = getFloat(rd);
@@ -389,7 +389,7 @@ pub mod Gltf.Internal.Codec {
     def alphaOfCode(code: Int32): Model3d.AlphaMode =
         if (code == 1) Model3d.AlphaMode.Mask else if (code == 2) Model3d.AlphaMode.Blend else Model3d.AlphaMode.Opaque
 
-    def getImage(rd: Reader[r]): ImageSource \ r =
+    def getImage(rd: Reader[r]): ImageSource \ Read[r] + Write[r] =
         let tag = getCode(rd, 4);
         if (tag == 0) { let start = getInt(rd); ImageSource.InBin(start, getInt(rd)) }
         else if (tag == 1) ImageSource.Unreadable(getString(rd))

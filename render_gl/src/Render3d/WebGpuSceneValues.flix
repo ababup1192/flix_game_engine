@@ -14,7 +14,7 @@ mod Render3d.WebGpuSceneValues {
     // WhyNot: 書く欄の組を場面ごとに変えない — buf は場面をまたいで使い回すので、ある場面だけ書いた欄には次の場面で前の値が残る。
     //   ここで書く欄は毎回すべて書き、書かない欄は作った時の 0 のまま読ませる。
     /// o = R3dScene の欄の位置（Render3d.UniformLayout.sceneOffsets を renderer を作る時に 1 回求めた物。毎回求めると欄の表を場面ごとに組み直す）。
-    pub def packSceneValues(buf: ByteBuffer, o: Map[SceneField, Int32], d: LightData): Unit \ IO =
+    pub def packSceneValues(buf: ByteBuffer, o: Map[SceneField, Int32], d: LightData): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let at = f -> offsetOf(o, f);
         putVec3(buf, at(SceneField.Ambient), d#ambient, 0);
         discard buf.putFloat(at(SceneField.Hemisphere), d#hemisphere);
@@ -56,6 +56,7 @@ mod Render3d.WebGpuSceneValues {
         putVec3Array(buf, at(SceneField.SpotColor), d#spotColor, sp);
         putScalarArray(buf, at(SceneField.SpotRange), d#spotRange, 1, sp);
         putScalarArray(buf, at(SceneField.SpotCone), d#spotCone, 2, sp)
+    }
 
     /// 影の地図を引く値 samplings（スポットと太陽が 1 つずつまで）を R3dScene の並びで buf へ詰める（GL の Render3d.Shadow.putShadow と putSunShadow が渡す欄と同じ値）。
     /// 地図の無い方は on の欄（uShadowOn・uSunShadowOn）を 0 にするだけで、ほかの欄は packSceneValues が書いた切る値か、前の場面の値のまま読まれない。packSceneValues の後に呼ぶ。
@@ -106,17 +107,19 @@ mod Render3d.WebGpuSceneValues {
         Mat4.toColumns(m) |> Vector.forEachWithIndex((i, v) -> discard buf.putFloat(at + 4 * i, RenderUtil.f32(v)))
 
     /// values の i 番目の vec3（3 個ずつ）を buf の at へ。
-    pub def putVec3(buf: ByteBuffer, at: Int32, values: Array[Float32, Static], i: Int32): Unit \ IO =
+    pub def putVec3(buf: ByteBuffer, at: Int32, values: Array[Float32, Static], i: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         discard buf.putFloat(at, Array.get(3 * i, values));
         discard buf.putFloat(at + 4, Array.get(3 * i + 1, values));
         discard buf.putFloat(at + 8, Array.get(3 * i + 2, values))
+    }
 
     /// 4 個の values を buf の at へ（vec4f の欄）。
-    def putVec4(buf: ByteBuffer, at: Int32, values: Array[Float32, Static]): Unit \ IO =
+    def putVec4(buf: ByteBuffer, at: Int32, values: Array[Float32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         discard buf.putFloat(at, Array.get(0, values));
         discard buf.putFloat(at + 4, Array.get(1, values));
         discard buf.putFloat(at + 8, Array.get(2, values));
         discard buf.putFloat(at + 12, Array.get(3, values))
+    }
 
     /// 3 個ずつの values の count 本を、16 バイト刻みの vec4 の配列として at から。
     def putVec3Array(buf: ByteBuffer, at: Int32, values: Array[Float32, Static], count: Int32): Unit \ IO = putVec3sFrom(buf, at, values, 0, count)
@@ -132,10 +135,11 @@ mod Render3d.WebGpuSceneValues {
     def putScalarArray(buf: ByteBuffer, at: Int32, values: Array[Float32, Static], width: Int32, count: Int32): Unit \ IO =
         putScalarsFrom(buf, at, values, width, 0, count * width)
 
-    def putScalarsFrom(buf: ByteBuffer, at: Int32, values: Array[Float32, Static], width: Int32, k: Int32, n: Int32): Unit \ IO =
+    def putScalarsFrom(buf: ByteBuffer, at: Int32, values: Array[Float32, Static], width: Int32, k: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (k >= n) ()
         else {
             discard buf.putFloat(at + 16 * (k / width) + 4 * Int32.remainder(k, width), Array.get(k, values));
             putScalarsFrom(buf, at, values, width, k + 1, n)
         }
+    }
 }

@@ -11,7 +11,7 @@ mod Render3d.VariantPrograms {
     use Render3d.ShaderLibrary.{optionalGlsl, recordVariant}
 
     /// 変種 v の頂点の色の（skinned なら骨つきの版の）プログラム。字が無い変種（ブラウザの表に無い）は 0 のプログラム（描かない）。
-    pub def litProgramOfVariant(gl: GlContext, state: State, frameVariant: ShaderVariant, skinned: Bool): ProgramUniforms \ IO =
+    pub def litProgramOfVariant(gl: GlContext, state: State, frameVariant: ShaderVariant, skinned: Bool): ProgramUniforms \ IO = unsafe { Read[Global], Write[Global] } as IO {
         // WhyNot: 場面の変種のまま頂点の色の frag を引かない — 頂点の色の物は 2 本目の uv を持たず、+smask の版は書き出しの表に記録しない（Render3d.ShaderLibrary.variantSourceKeys）。
         let v = Render3d.ProgramKey.litVariantOf(frameVariant);
         let key = variantKeyOf(v);
@@ -27,9 +27,10 @@ mod Render3d.VariantPrograms {
                 Ref.put(Map.insert((key, skinned), made, Ref.get(state#variantLitRef)), state#variantLitRef);
                 made
         }
+    }
 
     /// 変種 v の場面のビルボードのプログラム（billboardVariantOf の変種）。字が無い変種は 0 のプログラム（描かない）。
-    pub def billboardProgramFor(gl: GlContext, state: State, v: ShaderVariant): ProgramUniforms \ IO =
+    pub def billboardProgramFor(gl: GlContext, state: State, v: ShaderVariant): ProgramUniforms \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let bv = billboardVariantOf(v);
         let key = variantKeyOf(bv);
         if (key == "") programsOf(gl, state)#billboard
@@ -43,6 +44,7 @@ mod Render3d.VariantPrograms {
                 Ref.put(Map.insert(key, made, Ref.get(state#variantBillboardRef)), state#variantBillboardRef);
                 made
         }
+    }
 
     /// 頂点シェーダーと frag の字が両方あれば組んだプログラム（無ければ 0 のプログラム）。
     def compileOptional(gl: GlContext, vertex: Option[String], fragment: Option[String], label: String): ProgramUniforms \ IO = match (vertex, fragment) {

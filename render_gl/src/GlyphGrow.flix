@@ -39,7 +39,9 @@ mod RenderGlyphGrow {
     /// テクスチャ名 → 字を足せる状態。
     type alias Table = Map[String, Font]
 
-    pub def newTable(): Ref[Table, Static] \ IO = Ref.fresh(Static, Map.empty())
+    pub def newTable(): Ref[Table, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.fresh(Static, Map.empty())
+    }
 
     /// 用意し終わったフォントをテーブルに載せる。ここに載っていないフォントは字を足せない
     /// （字が消えるだけで、落ちはしない）。
@@ -47,12 +49,13 @@ mod RenderGlyphGrow {
     /// 詰め位置が付いてこないので、アトラスの中身から導く（最後の行の残りは使わないが、
     /// 空きは辺長ぶん潤沢にあるので惜しくない）。
     pub def register(table: Ref[Table, Static], atlas: FontAtlas,
-                     source: { path = String, texId = Int32 }): Unit \ IO =
+                     source: { path = String, texId = Int32 }): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let side = Float64.tryToInt32(atlas#textureSize) |> Option.getWithDefault(0);
         let font = { path = source#path, bakeSize = atlas#fontSize, side = side,
                      texId = source#texId, cx = 0, cy = freeRowTop(atlas, side),
                      rowH = 0, info = None, source = None };
         Ref.put(Map.insert(atlas#textureName, font, Ref.get(table)), table)
+    }
 
     /// 既に置いてある字の下端。ここから下が空いている。
     def freeRowTop(atlas: FontAtlas, side: Int32): Int32 =
@@ -79,13 +82,14 @@ mod RenderGlyphGrow {
 
     /// ensure の上げる所を差し替えた形（WebGPU の描き手は R8 の絵へ writeTexture で上げる）。
     pub def ensureWith(writer: Writer, table: Ref[Table, Static], atlas: FontAtlas,
-                       cps: Set[Int32]): FontAtlas \ IO =
+                       cps: Set[Int32]): FontAtlas \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let missing = cps |> Set.filter(cp -> Option.isEmpty(Map.get(cp, atlas#glyphs)));
         if (Set.isEmpty(missing)) atlas
         else match Map.get(atlas#textureName, Ref.get(table)) {
             case None       => atlas
             case Some(font) => growAll(writer, table, atlas, font, Set.toList(missing))
         }
+    }
 
     // ── 内部 ──────────────────────────────────────────────────
 
@@ -96,7 +100,7 @@ mod RenderGlyphGrow {
           finish = () -> gl.pixelStorei(GlConst.UNPACK_ALIGNMENT, 4) }
 
     def growAll(writer: Writer, table: Ref[Table, Static], atlas: FontAtlas, font0: Font,
-                cps: List[Int32]): FontAtlas \ IO =
+                cps: List[Int32]): FontAtlas \ IO = unsafe { Read[Global], Write[Global] } as IO {
         try {
             let font1 = ensureInfo(font0);
             (writer#begin)(font1#texId);
@@ -114,6 +118,7 @@ mod RenderGlyphGrow {
         } catch {
             case _: Exception => atlas
         }
+    }
 
     /// TTF を読み直して stb の字形情報を用意する。キャッシュから読んだアトラスには
     /// 字形情報が付いてこないので、字を足す必要が出たときに初めて開く。

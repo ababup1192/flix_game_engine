@@ -157,9 +157,10 @@ mod TestWgslDawn {
                      |> Result.mapErr(e -> "${path}: ${e}")
              })
 
-    def filesOf(dir: File): List[File] \ IO =
+    def filesOf(dir: File): List[File] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let entries = dir.listFiles();
         if (Object.isNull(entries)) Nil else Array.toList(entries)
+    }
 
     /// 3D の材質の変種（spec・emission・metallicRoughness）。
     def materialVariants(): List[(String, ShaderDoc.Spec, Option[Shade], Option[Shade])] =

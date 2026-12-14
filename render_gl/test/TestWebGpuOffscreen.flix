@@ -60,19 +60,21 @@ mod WebGpuOffscreen.TestWebGpuOffscreen {
         Assert.assertEq(expected = Err("no device here"), openOn(Err("no device here"), 8, 8))
 
     @Test
-    def testOpenTooLargeIsErrAndDestroysTheDevice(): Unit \ {Assert, IO} =
+    def testOpenTooLargeIsErrAndDestroysTheDevice(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let destroyed = Ref.fresh(Static, 0);
         let got = openOn(Ok(fakeGpu(16, destroyed)), 32, 8);
         Assert.assertEq(expected = (Err("描き先の大きさ 32x8 は 1〜16 の外"), 1), (got, Ref.get(destroyed)))
+    }
 
     @Test
-    def testOpenZeroWidthIsErrAndDestroysTheDevice(): Unit \ {Assert, IO} =
+    def testOpenZeroWidthIsErrAndDestroysTheDevice(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let destroyed = Ref.fresh(Static, 0);
         let got = openOn(Ok(fakeGpu(16, destroyed)), 0, 8);
         Assert.assertEq(expected = (Err("描き先の大きさ 0x8 は 1〜16 の外"), 1), (got, Ref.get(destroyed)))
+    }
 
     /// 2D の上限が largest で、destroy を数えるだけの device（ほかの関数は呼ばれない前提）。
-    def fakeGpu(largest: Int32, destroyed: Ref[Int32, Static]): WebGpu \ IO =
+    def fakeGpu(largest: Int32, destroyed: Ref[Int32, Static]): WebGpu \ IO = unsafe { Read[Global], Write[Global] } as IO {
         new WebGpu {
             def adapterInfo(_this: WebGpu): String = "fake"
             def limits(_this: WebGpu): Limits \ IO = new Limits(largest, 1, 1, 1, 1, 1, 1, 1, 1, 256, 256, 1i64, 1i64, 1i64)
@@ -80,7 +82,7 @@ mod WebGpuOffscreen.TestWebGpuOffscreen {
             def hasCoreFeaturesAndLimits(_this: WebGpu): Bool = false
             def errorCount(_this: WebGpu): Int32 = 0
             def lastError(_this: WebGpu): String = ""
-            def destroy(_this: WebGpu): Unit \ IO = Ref.put(Ref.get(destroyed) + 1, destroyed)
+            def destroy(_this: WebGpu): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(destroyed) + 1, destroyed) }
             def createBuffer(_this: WebGpu, _label: String, _size: Int64, _usage: Int32): Buffer = unused()
             def createTexture(_this: WebGpu, _label: String, _w: Int32, _h: Int32, _f: TextureFormat, _u: Int32, _m: Int32, _s: Int32): Texture = unused()
             def createTextureArray(_this: WebGpu, _label: String, _w: Int32, _h: Int32, _l: Int32, _f: TextureFormat, _u: Int32): Texture = unused()
@@ -100,6 +102,7 @@ mod WebGpuOffscreen.TestWebGpuOffscreen {
             def readBuffer(_this: WebGpu, _b: Buffer, _o: Int64, _s: Int32, _d: ByteBuffer): Unit = unused()
             def waitIdle(_this: WebGpu): Unit = unused()
         }
+    }
 
     def unused(): a = bug!("この偽の device では呼ばない")
 

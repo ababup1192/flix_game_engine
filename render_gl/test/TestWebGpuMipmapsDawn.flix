@@ -123,21 +123,22 @@ mod Render3d.WebGpuMipmaps.TestWebGpuMipmapsDawn {
 
     /// 写す口 images を付けた材質の置き場へ、Dawn で機種の側の絵 key（画素 tex）を上げた答え。
     /// levels = 上がればレベルごとに読み戻した ARGB の列・copied = copy へ渡った key の列・said = 標準エラーへ出た知らせ。
-    def uploadPlatform(gpu: WebGpu, images: Option[Render3d.WebGpuMaterials.PlatformImages], key: String, tex: ShaderEval.TexData): { levels = Option[List[Vector[Int32]]], copied = List[String], said = String } \ IO =
+    def uploadPlatform(gpu: WebGpu, images: Option[Render3d.WebGpuMaterials.PlatformImages], key: String, tex: ShaderEval.TexData): { levels = Option[List[Vector[Int32]]], copied = List[String], said = String } \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let materials = Render3d.WebGpuMaterials.create(gpu, Render3d.WebGpuMaterials.ValuesBinding.Uniform, Render3d.ShaderLibrary.withoutRecording(Render3dShaders.makeRuntimeProvider()));
         let keys = Ref.fresh(Static, Nil);
-        images |> Option.forEach(i -> Render3d.WebGpuMaterials.setPlatformImages({ copy = (k, texture) -> { Ref.put(k :: Ref.get(keys), keys); i#copy(k, texture) } | i }, materials));
+        images |> Option.forEach(i -> Render3d.WebGpuMaterials.setPlatformImages({ copy = (k, texture) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(k :: Ref.get(keys), keys); i#copy(k, texture) } | i }, materials));
         let encoder = gpu.createCommandEncoder("test platform image");
         let registered = { textureById = _ -> checked_ecast(None), encoding = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()) }, noteCopy = () -> checked_ecast(()) };
         let source = platformSource(key, tex);
         let name = Map.keysOf(source#own) |> Set.toList |> List.head |> Option.getWithDefault("");
         let found = Ref.fresh(Static, None);
-        let said = Render3d.FakeGl.stderrOf(() -> Ref.put(Render3d.WebGpuMaterials.ensureEnvironmentTexture(materials, source, registered, 1i64, name), found));
+        let said = Render3d.FakeGl.stderrOf(() -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Render3d.WebGpuMaterials.ensureEnvironmentTexture(materials, source, registered, 1i64, name), found) });
         gpu.submit(encoder.finish());
         Render3d.WebGpuMaterials.afterSubmit(materials);
         let levels = Ref.get(found) |> Option.map(match (texture, count) -> List.range(0, count) |> List.map(level -> readLevel(gpu, texture, level)));
         Render3d.WebGpuMaterials.release(materials);
         { levels = levels, copied = Ref.get(keys), said = said }
+    }
 
     /// tex の大きさの絵だけを持ち、レベル 0 へ tex の画素を書く口（頁の copyExternalImageToTexture の代わり）。
     def writingImages(gpu: WebGpu, tex: ShaderEval.TexData): Render3d.WebGpuMaterials.PlatformImages =

@@ -38,13 +38,14 @@ mod RenderFrame.TestRenderList {
         Map.get(name, registry()) |> Option.map(t -> GpuHandle.textureIdInt(t#id)) |> Option.getWithDefault(-1)
 
     /// 描き物を順に積んで run を閉じた RenderList（倍率 1・Pass の絵は無し・"missing" は知らせ済み）。
-    def listOf(drawables: List[DrawCmd.Drawable]): RenderList \ IO =
+    def listOf(drawables: List[DrawCmd.Drawable]): RenderList \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let st: Array[Int32, Static] = Array.empty(Static, stateSize());
         let list = newRenderList(FloatBuffer.allocate(instanceFloats() * Int32.max(1, List.length(drawables))), FloatBuffer.allocate(0));
         let warnLog = Ref.fresh(Static, Set#{"missing"});
         List.forEach(d -> emitSprite(st, list, 1.0, 1.0, registry(), Set.empty(), warnLog, d), drawables);
         closeSpriteRun(st, list);
         list
+    }
 
     /// 行 row の欄 col。
     def cell(list: RenderList, row: Int32, col: Int32): Int32 \ IO = cellAt(rowsOf(list), row, col)
@@ -163,7 +164,7 @@ mod RenderFrame.TestRenderList {
 
     /// 切り抜きが無いどうしは、run の鍵に残った矩形の数が違っても 1 行のまま。
     @Test
-    def testNoClipIgnoresLeftoverRect(): Unit \ {Assert, IO} =
+    def testNoClipIgnoresLeftoverRect(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let st: Array[Int32, Static] = Array.empty(Static, stateSize());
         let list = newRenderList(FloatBuffer.allocate(2 * instanceFloats()), FloatBuffer.allocate(0));
         let d = sprite("a", 0.0);
@@ -171,6 +172,7 @@ mod RenderFrame.TestRenderList {
         pushSpriteKeyed(st, list, 5, 0, 7, 8, 9, 10, 0, 1.0, 0.0, 8.0, 8.0, d, true, false);
         closeSpriteRun(st, list);
         Assert.assertEq(expected = 1, rowCountOf(list))
+    }
 
     // ── instances ──
 

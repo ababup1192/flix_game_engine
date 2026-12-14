@@ -170,10 +170,10 @@ pub mod LoadProgress {
         let n = List.length(xs);
         if (n == 0) Nil
         else {
-            let out: Array[Option[b], Static] = Array.repeat(Static, n, None);
-            let tasks = xs |> List.zipWithIndex |> List.map(e -> { let (i, x) = e; () -> Array.put(Some(f(x)), i, out) });
+            let out: Array[Option[b], Static] = unsafe { Read[Global], Write[Global] } as IO { Array.repeat(Static, n, None) };
+            let tasks = xs |> List.zipWithIndex |> List.map(e -> { let (i, x) = e; () -> unsafe { Read[Global], Write[Global] } as IO { Array.put(Some(f(x)), i, out) } });
             LoadProgress.runTasks(phase, tasks);
-            Array.toList(out) |> List.map(y -> match y {
+            unsafe { Read[Global], Write[Global] } as IO { Array.toList(out) } |> List.map(y -> match y {
                 case Some(v) => v
                 case None    => bug!("LoadProgress.parMapWithProgress: handler の runTasks が全部の仕事を回さずに戻った")
             })

@@ -30,7 +30,7 @@ pub mod ShaderEval.Internal {
 
     // ── TexBlurGroup の点の巡り（値の置き場 env[slot + j] が j 番目の shift の値）──
 
-    pub def isEverySlotEqual(k: Float64, slot: Int32, j: Int32, n: Int32, env: Array[Float64, r]): Bool \ r =
+    pub def isEverySlotEqual(k: Float64, slot: Int32, j: Int32, n: Int32, env: Array[Float64, r]): Bool \ Read[r] + Write[r] =
         if (j >= n) true
         else if (Array.get(slot + j, env) == k) isEverySlotEqual(k, slot, j + 1, n, env)
         else false
@@ -38,7 +38,7 @@ pub mod ShaderEval.Internal {
     /// amount の値が仲間で 1 つ違う時: 仲間ごとに blurTex（env[slot + j] にある自分の amount で）。
     pub def blurGroupPerAmount(w: Int32, h: Int32, pixels: Vector[Int32], shifts: Vector[Int32], repeat: Bool, taps: Int32,
                       points: Vector[Float64], u: Float64, v: Float64, rx: Float64, ry: Float64, slot: Int32, j: Int32,
-                      env: Array[Float64, r]): Unit \ r =
+                      env: Array[Float64, r]): Unit \ Read[r] + Write[r] =
         if (j >= Vector.length(shifts)) ()
         else {
             let k = Array.get(slot + j, env);
@@ -48,7 +48,7 @@ pub mod ShaderEval.Internal {
 
     /// amount の値が仲間で同じ時: 点を 1 回巡り、点ごとに全部の shift を足す（足す順は shift ごとに blurSum と同じ）。
     pub def blurGroupSharedAmount(w: Int32, h: Int32, pixels: Vector[Int32], shifts: Vector[Int32], repeat: Bool, taps: Int32,
-                      points: Vector[Float64], u: Float64, v: Float64, rx: Float64, ry: Float64, slot: Int32, env: Array[Float64, r]): Unit \ r =
+                      points: Vector[Float64], u: Float64, v: Float64, rx: Float64, ry: Float64, slot: Int32, env: Array[Float64, r]): Unit \ Read[r] + Write[r] =
         let n = Vector.length(shifts);
         putSlots(0.0, slot, 0, n, env);
         if (rx == 0.0 and ry == 0.0) addTap(w, h, pixels, shifts, repeat, u, v, slot, env)
@@ -57,15 +57,15 @@ pub mod ShaderEval.Internal {
             divideSlots(Int32.toFloat64(taps), slot, 0, n, env)
         }
 
-    def putSlots(value: Float64, slot: Int32, j: Int32, n: Int32, env: Array[Float64, r]): Unit \ r =
+    def putSlots(value: Float64, slot: Int32, j: Int32, n: Int32, env: Array[Float64, r]): Unit \ Read[r] + Write[r] =
         if (j >= n) () else { Array.put(value, slot + j, env); putSlots(value, slot, j + 1, n, env) }
 
-    def divideSlots(d: Float64, slot: Int32, j: Int32, n: Int32, env: Array[Float64, r]): Unit \ r =
+    def divideSlots(d: Float64, slot: Int32, j: Int32, n: Int32, env: Array[Float64, r]): Unit \ Read[r] + Write[r] =
         if (j >= n) () else { Array.put(Array.get(slot + j, env) / d, slot + j, env); divideSlots(d, slot, j + 1, n, env) }
 
     def blurGroupSum(w: Int32, h: Int32, pixels: Vector[Int32], shifts: Vector[Int32], repeat: Bool, taps: Int32,
                      points: Vector[Float64], u: Float64, v: Float64, rx: Float64, ry: Float64, slot: Int32, i: Int32,
-                     env: Array[Float64, r]): Unit \ r =
+                     env: Array[Float64, r]): Unit \ Read[r] + Write[r] =
         if (i >= taps) ()
         else {
             addTap(w, h, pixels, shifts, repeat, u + Vector.get(2 * i, points) * rx, v + Vector.get(2 * i + 1, points) * ry, slot, env);
@@ -75,7 +75,7 @@ pub mod ShaderEval.Internal {
     /// (u, v) を NEAREST の sampleTexAs と同じテクセルで読み、shift ごとの値を env[slot + j] に足す（テクセルは 1 回だけ引く）。
     /// 寸法が 0 の絵は 0 を足すのと同じなので何もしない。
     def addTap(w: Int32, h: Int32, pixels: Vector[Int32], shifts: Vector[Int32], repeat: Bool, u: Float64, v: Float64,
-               slot: Int32, env: Array[Float64, r]): Unit \ r =
+               slot: Int32, env: Array[Float64, r]): Unit \ Read[r] + Write[r] =
         if (w <= 0 or h <= 0) ()
         else {
             let su = if (repeat) wrapUnit(u) else u;
@@ -85,7 +85,7 @@ pub mod ShaderEval.Internal {
             addChannels(shifts, Vector.get(iy * w + ix, pixels), slot, 0, env)
         }
 
-    def addChannels(shifts: Vector[Int32], argb: Int32, slot: Int32, j: Int32, env: Array[Float64, r]): Unit \ r =
+    def addChannels(shifts: Vector[Int32], argb: Int32, slot: Int32, j: Int32, env: Array[Float64, r]): Unit \ Read[r] + Write[r] =
         if (j >= Vector.length(shifts)) ()
         else {
             Array.put(Array.get(slot + j, env) + channelOf(Vector.get(j, shifts), argb), slot + j, env);

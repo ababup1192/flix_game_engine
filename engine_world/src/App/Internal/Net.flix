@@ -14,7 +14,7 @@ pub mod App.Internal.Net {
                     case Some(bs) => drainIncoming(sid, rem - 1, bs :: acc)
                 }
             };
-            def execCmds(cmds: List[WebSocket.NetCommand]): Unit \ (rc + WebSocket.Client) = {
+            def execCmds(cmds: List[WebSocket.NetCommand]): Unit \ (Read[rc] + Write[rc] + WebSocket.Client) = {
                 match cmds {
                     case Nil => ()
                     case WebSocket.NetCommand.Connect(url) :: rest =>
@@ -36,7 +36,7 @@ pub mod App.Internal.Net {
                         execCmds(rest)
                 }
             };
-            let netSys: (App.Frame, w) -> w \ (rc + WebSocket.Client) = (frame, w) -> {
+            let netSys: (App.Frame, w) -> w \ (Read[rc] + Write[rc] + WebSocket.Client) = (frame, w) -> {
                 let sid = Ref.get(sockRef);
                 let st = if (sid <= 0) WebSocket.State.Closed else WebSocket.Client.state(sid);
                 let incoming = drainIncoming(sid, 256, Nil);
@@ -44,10 +44,10 @@ pub mod App.Internal.Net {
                 execCmds(cmds);
                 nextW
             };
-            let liftedApp: App.App[w, rc + WebSocket.Client] = unchecked_cast(app as App.App[w, rc + WebSocket.Client]);
+            let liftedApp: App.App[w, Read[rc] + Write[rc] + WebSocket.Client] = unchecked_cast(app as App.App[w, Read[rc] + Write[rc] + WebSocket.Client]);
             let wiredApp = App.addSystem(netSys, liftedApp);
-            let liftedHooks: App.Internal.DevTools.Hooks[w, rc + WebSocket.Client, efTools] =
-                unchecked_cast(hooks as App.Internal.DevTools.Hooks[w, rc + WebSocket.Client, efTools]);
+            let liftedHooks: App.Internal.DevTools.Hooks[w, Read[rc] + Write[rc] + WebSocket.Client, efTools] =
+                unchecked_cast(hooks as App.Internal.DevTools.Hooks[w, Read[rc] + Write[rc] + WebSocket.Client, efTools]);
             let downloads = LoadProgress.downloads();
             App.Internal.Runner.runLoop(wiredApp, liftedHooks, Some(downloads), (done, total) -> LoadProgress.report("preload3d", done, total));
             let finalSid = Ref.get(sockRef);

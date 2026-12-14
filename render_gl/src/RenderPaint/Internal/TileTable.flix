@@ -16,22 +16,25 @@ pub mod RenderPaint.Internal.TileTable {
     /// 作った buffer の番号 → 入る枚数。
     pub type alias Table = Ref[Map[Int32, Int32], Static]
 
-    pub def fresh(): Table \ IO = Ref.fresh(Static, Map.empty())
+    pub def fresh(): Table \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.fresh(Static, Map.empty())
+    }
 
     /// タイル 1 枚の float の数。
     pub def tileFloats(): Int32 = 10
 
     /// Game.initTileBuffer の中身: buffer を作って (番号, 枚数) を返す。
-    pub def init(alloc: TileAllocator, table: Table, instances: List[RenderType.TileInstance]): (GpuHandle.TileVao, Int32) \ IO =
+    pub def init(alloc: TileAllocator, table: Table, instances: List[RenderType.TileInstance]): (GpuHandle.TileVao, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let count = List.length(instances);
         let id = (alloc#create)(instanceFloats(instances), count);
         Ref.put(Map.insert(id, count, Ref.get(table)), table);
         (GpuHandle.wrapTileVao(id), count)
+    }
 
     /// Game.updateTileBuffer の中身: 作った buffer に入る枚数なら入れ直す。入らなければ同じ番号のまま大きくして入れる。
     /// 知らない番号なら作って返す。
     pub def update(alloc: TileAllocator, table: Table, handle: GpuHandle.TileVao,
-                   instances: List[RenderType.TileInstance]): (GpuHandle.TileVao, Int32) \ IO =
+                   instances: List[RenderType.TileInstance]): (GpuHandle.TileVao, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let id = GpuHandle.tileVaoInt(handle);
         let count = List.length(instances);
         match Map.get(id, Ref.get(table)) {
@@ -44,9 +47,10 @@ pub mod RenderPaint.Internal.TileTable {
                 (handle, count)
             case None => init(alloc, table, instances)
         }
+    }
 
     /// タイルの列を 1 枚 tileFloats() 個の float に並べる。
-    pub def instanceFloats(instances: List[RenderType.TileInstance]): Array[Float32, Static] \ IO =
+    pub def instanceFloats(instances: List[RenderType.TileInstance]): Array[Float32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let f32 = RenderUtil.f32;
         let data = Array.empty(Static, Int32.max(1, List.length(instances)) * tileFloats());
         discard List.foldLeft((i, inst) -> {
@@ -68,4 +72,5 @@ pub mod RenderPaint.Internal.TileTable {
             i + 1
         }, 0, instances);
         data
+    }
 }

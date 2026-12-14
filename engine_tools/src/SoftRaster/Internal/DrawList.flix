@@ -53,7 +53,7 @@ pub mod SoftRaster.Internal.DrawList {
     def planDraw(req: RasterReq, surfaces: List[SurfaceCmd],
                  extraFonts: Map[String, FontEntry], fontAntialias: FontAntialias,
                  extraImages: Map[String, PassImage],
-                 warnLog: TexWarnLog, cache: Option[TextureCache]): DrawPlan \ IO =
+                 warnLog: TexWarnLog, cache: Option[TextureCache]): DrawPlan \ IO = unsafe { Read[Global], Write[Global] } as IO {
         // 組み込みの放射テクスチャを土台に、ゲームのテクスチャ → extraImages の順で重ねる
         //（後から入れた方が勝つ。名前は `__` 予約なので実際に潰し合うことはない）。
         // GL 側は起動時に必ず GPU へ上げるため、描き出し側も配線ゼロで同じ名前が引けないと
@@ -113,15 +113,17 @@ pub mod SoftRaster.Internal.DrawList {
                 case None      => warnMissingPolyTexture(warnLog, name); acc
             }, Map.empty());
         { textures = textures, fonts = fctx, texEnv = texEnv, sceneTextures = sceneTextures, items = sorted, polyTextures = polyTextures }
+    }
 
     /// 絵つきの多角形の絵が無いことを、名前ごとに 1 度だけ知らせる（多角形は描かない）。
-    def warnMissingPolyTexture(warnLog: TexWarnLog, name: String): Unit \ IO =
+    def warnMissingPolyTexture(warnLog: TexWarnLog, name: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = "@poly-texture:" + name;
         if (Set.memberOf(key, Ref.get(warnLog))) ()
         else {
             Ref.put(Set.insert(key, Ref.get(warnLog)), warnLog);
             System.err.println("texture '${name}' が見つからない — 描かない（project.json の textures に同名の宣言があるか・コードで作った絵（PxSpriteAtlas など）なら、描く App に App.withSpriteAtlases か App.withGeneratedTextures を繋いだか確認）")
         }
+    }
 
     /// シェーダー面の画素の控え（cache が無ければ控えない）。pathOf はファイルの絵として読んだ名前だけ、その絵のパスを返す。
     // WhyNot: Pass の絵（extraImages）を読む面を控えない — Pass の画素はそのコマの命令で毎コマ描き直され、名前だけでは中身が決まらない。
@@ -250,7 +252,7 @@ pub mod SoftRaster.Internal.DrawList {
     /// drawAllInto の R32Float の描き先版。描くのは 3D の場面だけ（奥行きの絵の Pass。置き換えで赤に書く）。ほかの描き物は描かずに 1 回知らせる。
     pub def drawAllIntoR32(canvas: HdrCanvas, req: RasterReq, surfaces: List[SurfaceCmd],
                            extraFonts: Map[String, FontEntry], fontAntialias: FontAntialias,
-                           passImages: Map[String, PassImage], warnLog: TexWarnLog): Unit \ IO =
+                           passImages: Map[String, PassImage], warnLog: TexWarnLog): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let extraImages = withGenerated(req, passImages);
         let sf = Int32.toFloat64(req#scale);
         let plan = planDraw(req, surfaces, extraFonts, fontAntialias, extraImages, warnLog, None);
@@ -271,6 +273,7 @@ pub mod SoftRaster.Internal.DrawList {
             case RItem.RScene(c) => SoftRaster3d.Targets.drawSceneR32(canvas#rgba, (canvas#width, canvas#height), sf, plan#sceneTextures, c#scene#time, c)
             case _               => ()
         }, scenes)
+    }
 
     /// extraImages のうち R32Float の Pass の絵（3D の場面が画面の上の技の奥行きとして名前で読む）。
     def floatPassesOf(extraImages: Map[String, PassImage]): Map[String, ShaderEval.HdrTexture] =

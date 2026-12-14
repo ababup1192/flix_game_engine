@@ -2,10 +2,11 @@ mod Render3d.WebGpuRenderer.Internal.Upload.TestWebGpuInstanceUpload {
     use Render3d.WebGpuRenderer.Internal.Upload.{rotateUpload, sendMulti}
     import java.nio.ByteBuffer
 
-    def writes(data: ByteBuffer, bytes: Int32, old: ByteBuffer, valid: Int32): List[(Int32, Int32)] \ IO =
+    def writes(data: ByteBuffer, bytes: Int32, old: ByteBuffer, valid: Int32): List[(Int32, Int32)] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let log = MutList.empty(Static);
-        sendMulti(data, bytes, old, valid, (at, n) -> MutList.push((at, n), log));
+        sendMulti(data, bytes, old, valid, (at, n) -> unsafe { Read[Global], Write[Global] } as IO { MutList.push((at, n), log) });
         MutList.toList(log)
+    }
 
     /// 初回・再確保は全体。縮小後に増えた末尾は控えと一致していても送る。
     @Test
@@ -52,7 +53,7 @@ mod Render3d.WebGpuRenderer.Internal.Upload.TestWebGpuInstanceUpload {
 
     /// 前回の内容を保護し、転送が完了しなかった場合や通常の場面を挟んだ場合は引き継がない。
     @Test
-    def testRotate(): Unit \ {Assert, IO} =
+    def testRotate(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let cpu = Array#{ByteBuffer.allocate(8192)} @ Static;
         let spare = Array#{ByteBuffer.allocate(8192)} @ Static;
         let valid = Array#{8192} @ Static;
@@ -64,4 +65,5 @@ mod Render3d.WebGpuRenderer.Internal.Upload.TestWebGpuInstanceUpload {
         Array.put(8192, 0, valid);
         Assert.assertEq(expected = 0, rotateUpload(cpu, spare, valid, false));
         Assert.assertEq(expected = 0, rotateUpload(cpu, spare, valid, true))
+    }
 }

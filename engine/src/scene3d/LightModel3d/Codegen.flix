@@ -52,7 +52,7 @@ pub mod LightModel3d.Codegen {
     def envFor(shadowFunction: String): Env = { scalars = Map.empty(), vecs = Map.empty(), light = None, shadowFunction = shadowFunction }
 
     /// 名前 base に数え上げの数をつないだ新しい名前。光のループの中は数の前に l を入れ、外の名前と重ならない。
-    def freshName(fresh: Ref[(String, Int32), r], base: String): String \ r =
+    def freshName(fresh: Ref[(String, Int32), r], base: String): String \ Read[r] + Write[r] =
         let (scope, n) = Ref.get(fresh);
         Ref.put((scope, n + 1), fresh);
         "${base}_${scope}${n}"
@@ -76,7 +76,7 @@ pub mod LightModel3d.Codegen {
         not String.contains(substr = "(", code) and not String.contains(substr = " ", code)
 
     /// code が名前か数でなければ新しい名前に束ねる。
-    def bindIfNotAtomic(fresh: Ref[(String, Int32), r], code: (List[Stmt], String)): (List[Stmt], String) \ r =
+    def bindIfNotAtomic(fresh: Ref[(String, Int32), r], code: (List[Stmt], String)): (List[Stmt], String) \ Read[r] + Write[r] =
         let (stmts, e) = code;
         if (isAtomic(e)) code
         else {
@@ -84,7 +84,7 @@ pub mod LightModel3d.Codegen {
             (stmts ::: Stmt.Bind(name, e) :: Nil, name)
         }
 
-    def bindIfNotAtomic3(fresh: Ref[(String, Int32), r], code: (List[Stmt], (String, String, String))): (List[Stmt], (String, String, String)) \ r =
+    def bindIfNotAtomic3(fresh: Ref[(String, Int32), r], code: (List[Stmt], (String, String, String))): (List[Stmt], (String, String, String)) \ Read[r] + Write[r] =
         let (stmts, (x, y, z)) = code;
         let (sx, bx) = bindIfNotAtomic(fresh, (stmts, x));
         let (sy, by) = bindIfNotAtomic(fresh, (sx, y));
@@ -396,7 +396,7 @@ pub mod LightModel3d.Codegen {
             b == '(' and (Char.isLetter(a) or Char.isDigit(a) or a == '_')
         })
 
-    def condCode(t: Target, fresh: Ref[(String, Int32), r], env: Env, c: Cond): (List[Stmt], String) \ r = match c {
+    def condCode(t: Target, fresh: Ref[(String, Int32), r], env: Env, c: Cond): (List[Stmt], String) \ Read[r] + Write[r] = match c {
         case Cond.Greater(a, b) => binary(t, fresh, env, a, b, (x, y) -> "(${x} > ${y})")
         case Cond.AtLeast(a, b) => binary(t, fresh, env, a, b, (x, y) -> "(${x} >= ${y})")
         case Cond.And(l, r) =>
@@ -412,7 +412,7 @@ pub mod LightModel3d.Codegen {
             else (sl, "(${cl} ${op} ${cr})")
     }
 
-    def binary(t: Target, fresh: Ref[(String, Int32), r], env: Env, a: ScalarExpr, b: ScalarExpr, f: (String, String) -> String): (List[Stmt], String) \ r =
+    def binary(t: Target, fresh: Ref[(String, Int32), r], env: Env, a: ScalarExpr, b: ScalarExpr, f: (String, String) -> String): (List[Stmt], String) \ Read[r] + Write[r] =
         let (sa, ca) = scalarCode(t, fresh, env, a);
         let (sb, cb) = scalarCode(t, fresh, env, b);
         (sa ::: sb, f(ca, cb))
@@ -446,7 +446,7 @@ pub mod LightModel3d.Codegen {
         "(((${ax} * ${bx}) + (${ay} * ${by})) + (${az} * ${bz}))"
 
     /// 選ばない側を計算しない Select（どちらかの側に文があれば IfElse の文にする）。
-    def chooseScalar(t: Target, fresh: Ref[(String, Int32), r], cond: (List[Stmt], String), yes: (List[Stmt], String), no: (List[Stmt], String)): (List[Stmt], String) \ r =
+    def chooseScalar(t: Target, fresh: Ref[(String, Int32), r], cond: (List[Stmt], String), yes: (List[Stmt], String), no: (List[Stmt], String)): (List[Stmt], String) \ Read[r] + Write[r] =
         let (sc, c) = cond;
         let (sy, y) = yes;
         let (sn, n) = no;
@@ -456,7 +456,7 @@ pub mod LightModel3d.Codegen {
             (sc ::: Stmt.IfElse(c, name :: Nil, sy, y :: Nil, sn, n :: Nil) :: Nil, name)
         }
 
-    def scalarCode(t: Target, fresh: Ref[(String, Int32), r], env: Env, e: ScalarExpr): (List[Stmt], String) \ r = match e {
+    def scalarCode(t: Target, fresh: Ref[(String, Int32), r], env: Env, e: ScalarExpr): (List[Stmt], String) \ Read[r] + Write[r] = match e {
         case ScalarExpr.Num(x)        => (Nil, numLit(x))
         case ScalarExpr.In(input)     => (Nil, scalarInputCode(t, env, input))
         case ScalarExpr.LightField(f) => (Nil, scalarFieldCode(t, env, f))
@@ -516,12 +516,12 @@ pub mod LightModel3d.Codegen {
         case ScalarExpr.Ref(name) => (Nil, lookupScalar(env, name))
     }
 
-    def bindScalar(t: Target, fresh: Ref[(String, Int32), r], env: Env, name: String, v: ScalarExpr): (List[Stmt], String) \ r =
+    def bindScalar(t: Target, fresh: Ref[(String, Int32), r], env: Env, name: String, v: ScalarExpr): (List[Stmt], String) \ Read[r] + Write[r] =
         let (sv, cv) = scalarCode(t, fresh, env, v);
         let bindName = freshName(fresh, checkedLetName(name));
         (sv ::: Stmt.Bind(bindName, cv) :: Nil, bindName)
 
-    def bindVec3(t: Target, fresh: Ref[(String, Int32), r], env: Env, name: String, v: Vec3Expr): (List[Stmt], (String, String, String)) \ r =
+    def bindVec3(t: Target, fresh: Ref[(String, Int32), r], env: Env, name: String, v: Vec3Expr): (List[Stmt], (String, String, String)) \ Read[r] + Write[r] =
         let (sv, (x, y, z)) = vec3Code(t, fresh, env, v);
         let base = freshName(fresh, checkedLetName(name));
         let (nx, ny, nz) = ("${base}X", "${base}Y", "${base}Z");
@@ -536,12 +536,12 @@ pub mod LightModel3d.Codegen {
         let (bx, by, bz) = b;
         (f(ax, bx), f(ay, by), f(az, bz))
 
-    def pairwise(t: Target, fresh: Ref[(String, Int32), r], env: Env, a: Vec3Expr, b: Vec3Expr, f: (String, String) -> String): (List[Stmt], (String, String, String)) \ r =
+    def pairwise(t: Target, fresh: Ref[(String, Int32), r], env: Env, a: Vec3Expr, b: Vec3Expr, f: (String, String) -> String): (List[Stmt], (String, String, String)) \ Read[r] + Write[r] =
         let (sa, ca) = vec3Code(t, fresh, env, a);
         let (sb, cb) = vec3Code(t, fresh, env, b);
         (sa ::: sb, zip3(f, ca, cb))
 
-    def vec3Code(t: Target, fresh: Ref[(String, Int32), r], env: Env, e: Vec3Expr): (List[Stmt], (String, String, String)) \ r = match e {
+    def vec3Code(t: Target, fresh: Ref[(String, Int32), r], env: Env, e: Vec3Expr): (List[Stmt], (String, String, String)) \ Read[r] + Write[r] = match e {
         // WhyNot: 同じ木の成分を 1 つずつ書き下さない — Make(e, e, e) で e の計算（光のループならループごと）が成分の数だけ走る。
         case Vec3Expr.Make(a, b, c) =>
             let (sa, ca) = if (a == b or a == c) bindIfNotAtomic(fresh, scalarCode(t, fresh, env, a)) else scalarCode(t, fresh, env, a);
@@ -610,7 +610,7 @@ pub mod LightModel3d.Codegen {
     /// 外の名前のうち中の文が読む物は Stmt.Loop の captured に控える（GLSL は同じ関数の中なので名前のまま・CPU は引数で渡す）。
     /// 名前の数え始めは外と分ける。
     // WhyNot: ループの中の名前を外と続けて数えない — 同じ中身のループ（lightingModel と lightmapLightingModel の点光源）が同じ字になり、1 つの関数で済む。
-    def loopCode(t: Target, fresh: Ref[(String, Int32), r], env: Env, kind: LightKind, body: Vec3Expr): (List[Stmt], (String, String, String)) \ r =
+    def loopCode(t: Target, fresh: Ref[(String, Int32), r], env: Env, kind: LightKind, body: Vec3Expr): (List[Stmt], (String, String, String)) \ Read[r] + Write[r] =
         if (Option.nonEmpty(env#light)) bug!("LightModel3d: 光のループの中に光のループは置けない")
         else region inner {
             let innerFresh = Ref.fresh(inner, ("l", 0));
@@ -932,7 +932,7 @@ pub mod LightModel3d.Codegen {
         let missing = paramsOfVec3(e) |> Set.toList |> List.filter(p -> not Set.memberOf(p, declaredSet));
         if (List.isEmpty(missing)) declared else bug!("LightModel3d: ${name} の木が引数の並びに無い入力を読む（${List.length(missing)} 個）")
 
-    def flixEntry(rc: Region[r], hooks: CpuHooks, loops: Ref[List[(String, String, String)], r], entry: CpuEntry): String \ r =
+    def flixEntry(rc: Region[r], hooks: CpuHooks, loops: Ref[List[(String, String, String)], r], entry: CpuEntry): String \ Read[r] + Write[r] =
         let params = checkedParams(entry#name, entry#params, entry#model);
         let fresh = Ref.fresh(rc, ("", 0));
         let (stmts, (x, y, z)) = vec3Code(Target.Flix, fresh, envFor(hooks#shadowFunction), entry#model);
@@ -943,10 +943,10 @@ pub mod LightModel3d.Codegen {
 
     def indent(depth: Int32): String = String.repeat(depth * 4, " ")
 
-    def flixStmts(rc: Region[r], hooks: CpuHooks, loops: Ref[List[(String, String, String)], r], entry: CpuEntry, depth: Int32, stmts: List[Stmt]): String \ r =
+    def flixStmts(rc: Region[r], hooks: CpuHooks, loops: Ref[List[(String, String, String)], r], entry: CpuEntry, depth: Int32, stmts: List[Stmt]): String \ Read[r] + Write[r] =
         stmts |> List.map(s -> flixStmt(rc, hooks, loops, entry, depth, s)) |> List.join("")
 
-    def flixStmt(rc: Region[r], hooks: CpuHooks, loops: Ref[List[(String, String, String)], r], entry: CpuEntry, depth: Int32, s: Stmt): String \ r =
+    def flixStmt(rc: Region[r], hooks: CpuHooks, loops: Ref[List[(String, String, String)], r], entry: CpuEntry, depth: Int32, s: Stmt): String \ Read[r] + Write[r] =
         let pad = indent(depth);
         match s {
             case Stmt.Bind(name, e) => "${pad}let ${name} = ${e};\n"
@@ -974,7 +974,7 @@ pub mod LightModel3d.Codegen {
 
     /// 光のループの関数の名前（同じ中身のループが前にあれば、その名前）。
     def flixLoopDef(rc: Region[r], hooks: CpuHooks, loops: Ref[List[(String, String, String)], r], entry: CpuEntry, kind: LightKind,
-                    bodyStmts: List[Stmt], vals: List[String], params: List[Param], captured: List[String]): String \ r =
+                    bodyStmts: List[Stmt], vals: List[String], params: List[Param], captured: List[String]): String \ Read[r] + Write[r] =
         let suffix = match kind {
             case LightKind.Point => "Points"
             case LightKind.Spot  => "Spots"

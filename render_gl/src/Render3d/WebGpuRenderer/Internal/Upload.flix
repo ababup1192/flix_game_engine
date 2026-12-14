@@ -21,7 +21,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
 
     /// 前回の転送に使った領域を、次に詰める直前に控えへ回す。
     // WhyNot: 送信直後には入れ替えない。影と色のカリングがこの後も cpuInstances を読む。
-    def rotateUpload(cpu: Array[ByteBuffer, Static], spare: Array[ByteBuffer, Static], valid: Array[Int32, Static], multi: Bool): Int32 \ IO =
+    def rotateUpload(cpu: Array[ByteBuffer, Static], spare: Array[ByteBuffer, Static], valid: Array[Int32, Static], multi: Bool): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = Array.get(0, valid);
         Array.put(0, 0, valid);
         if (not multi or n == 0) 0
@@ -31,6 +31,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
             Array.put(prior, 0, spare);
             n
         }
+    }
 
     /// 場面の頂点の色の batch・骨つきの batch・材質の batch（半透明も）と、影の地図の batch（world と姿勢の行だけ）に 1 体ごとの値の番号を振って CPU の入れ物へ詰め、
     /// 計画の pass ごとの行の列と、uses の描き先への影の地図の pass と、詰めた値（送るのは呼ぶ側）を返す。source = 場面の絵を引く元（SceneList.sourceOf・host#textureOf）。
@@ -38,7 +39,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
     /// 控えに入れる動かない板を入れない（Render3d.WebGpuShadowBoards）。
     pub def numberInstances(r: Renderer, host: Host, source: TextureSource, members: MutList[MeshDraw, Static], plan: ScenePlan[SpanBatch], uses: List[ShadowMapUse],
                                 carried: List[Render3d.SceneList.SceneList], boardsId: String):
-            (ScenePasses, List[ShadowPass], Packed) \ IO =
+            (ScenePasses, List[ShadowPass], Packed) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let bytes = Render3d.InstanceValues.countOf(plan) * Render3dWgsl.instanceBytes();
         let staging = stagingOf(r);
         let multi = not List.isEmpty(plan#multis);
@@ -63,9 +64,10 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
         (buildScenePasses(ctx, numbered), Render3d.WebGpuRenderer.Simulations.withoutKeysOver(reservedNow, keyed),
          // countOf は確保量の上限。実際に番号を振った分だけ送る（影のみと compute の予約を含む）。
          { data = raw, bytes = Array.get(0, next) * Render3dWgsl.instanceBytes(), multi = multi, previousBytes = previousBytes, reserved = reservedNow })
+    }
 
     /// 場面の影の地図の pass（Render3d.ShadowMaps.buildPasses）。動かない板を見分ける場面（boardsId が空でない）は、太陽の地図の行に動く板だけを入れる。
-    def shadowPassesOf(r: Renderer, host: Host, ctx: Render3d.SceneList.Context, uses: List[ShadowMapUse], numbered: ScenePlan[Render3d.Batch.MeshBatch], boardsId: String): List[ShadowPass] \ IO =
+    def shadowPassesOf(r: Renderer, host: Host, ctx: Render3d.SceneList.Context, uses: List[ShadowMapUse], numbered: ScenePlan[Render3d.Batch.MeshBatch], boardsId: String): List[ShadowPass] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (List.isEmpty(uses) or boardsId == "") Render3d.ShadowMaps.buildPasses(ctx, uses, numbered)
         else {
             let RendererData.RendererData({gen = gen, materials = materials | _}) = r;
@@ -74,9 +76,10 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
                            place = values -> Render3d.WebGpuMaterials.createValuesOf(materials, "fge scene3d shadow boards", values), context = ctx, gen = Array.get(0, gen) };
             Render3d.ShadowMaps.buildPassesWith(ctx, uses, numbered, Render3d.WebGpuShadowBoards.sunBoardsOf(shadows#boards, boardsId, inputs))
         }
+    }
 
     /// bytes を書ける 1 体ごとの値の CPU の入れ物（足りなければ要る大きさか倍の大きい方へ作り直す）。
-    pub def cpuInstancesFor(r: Renderer, bytes: Int32): ByteBuffer \ IO =
+    pub def cpuInstancesFor(r: Renderer, bytes: Int32): ByteBuffer \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let {cpuInstances = cpuInstances | _} = stagingOf(r);
         let held = Array.get(0, cpuInstances);
         if (held.capacity() >= bytes) held
@@ -86,11 +89,12 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
             Array.put(grown, 0, cpuInstances);
             grown
         }
+    }
 
     /// bytes の 1 体ごとの値を buffer の空きへ書き、書いた位置（体の番号）を返す。空きに入らなければ積んだ pass を submit して頭から書き、
     /// 頭からでも入らなければ buffer を要る大きさか倍の大きい方へ作り直す。
     /// reserved の場所は compute の出口から写すので書かない（Render3d.WebGpuRenderer.Simulations）。
-    pub def sendInstances(r: Renderer, host: Host, packed: Packed): Int32 \ IO =
+    pub def sendInstances(r: Renderer, host: Host, packed: Packed): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let {data = data, bytes = bytes, reserved = reserved | _} = packed;
         let RendererData.RendererData({gpu = gpu | _}) = r;
         let {instanceUsed = instanceUsed, instances = instances | _} = frameStateOf(r);
@@ -106,20 +110,23 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
         if (bytes <= 0) ()
         else if (at == 0 and not Option.isEmpty(Ref.get(stream#previous)) and List.isEmpty(reserved)) {
             let unit = Render3dWgsl.instanceBytes();
-            Render3d.InstanceValues.sendChanges(stream, synced, (first, end) ->
-                gpu.writeBuffer(Array.get(0, instances), Int32.toInt64(first * unit), data, first * unit, (end - first) * unit))
+            Render3d.InstanceValues.sendChanges(stream, synced, (first, end) -> unsafe { Read[Global], Write[Global] } as IO {
+                gpu.writeBuffer(Array.get(0, instances), Int32.toInt64(first * unit), data, first * unit, (end - first) * unit)
+            })
         } else {
             Array.put(0i64, 0, synced);
             if (packed#multi and at == 0 and List.isEmpty(reserved) and bytes >= 8192 and data.capacity() <= 8 * 1024 * 1024) {
                 let staging = stagingOf(r);
                 let valid = if (bytes > capacity) 0 else packed#previousBytes;
-                sendMulti(data, bytes, Array.get(0, staging#multiSpare), valid, (start, size) ->
-                    gpu.writeBuffer(Array.get(0, instances), Int32.toInt64(start), data, start, size));
+                sendMulti(data, bytes, Array.get(0, staging#multiSpare), valid, (start, size) -> unsafe { Read[Global], Write[Global] } as IO {
+                    gpu.writeBuffer(Array.get(0, instances), Int32.toInt64(start), data, start, size)
+                });
                 Array.put(bytes, 0, staging#multiBytes)
             } else Render3d.WebGpuRenderer.Simulations.writeInstances(r, Array.get(0, instances), at, data, bytes, reserved)
         };
         Array.put(at + bytes, 0, instanceUsed);
         at / Render3dWgsl.instanceBytes()
+    }
 
     /// 先頭と末尾の一致するブロックを除いた範囲を一度で送る。拡張した末尾は比較せず必ず送る。
     // WhyNot: 行ごとに writeBuffer を分けない。全体が動くときは両端の比較だけで一括転送に戻す。
@@ -161,7 +168,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
     /// 1 回の prepare の姿勢 rows を CPU の入れ物へ詰める（頭の Render3dWgsl.poseHeaderBytes() に 1 行のジョイントの数）。姿勢が無ければ None。
     /// 行をもらえなかった姿勢があれば 1 回知らせる（GL の Render3d.GlRows.JointTexture.upload と同じ文）。
     /// 診断の JointUploads は GL と同じく prepare 1 回に 1 つ数える（submit の後に送り直した分は数えない）。
-    pub def packPoses(r: Renderer, rows: PoseRows): Option[Poses] \ IO =
+    pub def packPoses(r: Renderer, rows: PoseRows): Option[Poses] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({counts = counts, planner = planner | _}) = r;
         let {cpuPoses = cpuPoses | _} = stagingOf(r);
         if (rows#dropped > 0)
@@ -185,18 +192,20 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
             Render3d.Counts.count(counts, Render3d.Counts.Counter.JointUploads, 1);
             Some({ data = data, bytes = bytes, written = Ref.fresh(Static, None) })
         }
+    }
 
     /// 姿勢 p を今の encoder で送ってあるか。
-    pub def isWrittenNow(r: Renderer, p: Poses): Bool \ IO =
+    pub def isWrittenNow(r: Renderer, p: Poses): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let {epoch = epoch | _} = frameStateOf(r);
         let now = Array.get(0, epoch);
         Option.exists(w -> fst(w) == now, Ref.get(p#written))
+    }
 
     /// 姿勢 p の group 2（今の encoder で送ってなければ姿勢の buffer の空きへ送って作る）。呼ぶ前に needsFlush で空きを確かめておく。
     /// それでも入らない（buffer を使っていない時に 1 つの prepare で足りない）なら、buffer を要る大きさか倍の大きい方へ作り直す。
     // WhyNot: prepare の頭で 1 回だけ送らない — 場面の間で submit が入る（1 体ごとの値の buffer があふれる）と、次の prepare が同じ encoder の頭から書き、
     //   まだ submit していない後の場面の姿勢を上書きする。submit の後の最初の場面で送り直す。
-    pub def sendPoses(r: Renderer, p: Poses): BindGroup \ IO =
+    pub def sendPoses(r: Renderer, p: Poses): BindGroup \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({gpu = gpu | _}) = r;
         let {poseLayout = poseLayout | _} = bindingsOf(r);
         let {epoch = epochHolder, poseGroups = poseGroups, poses = poses, posesUsed = posesUsed | _} = frameStateOf(r);
@@ -221,6 +230,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
                 Ref.put(Some((now, group)), written);
                 group
         }
+    }
 
     pub def roundUp(n: Int32, step: Int32): Int32 = ((n + step - 1) / step) * step
 }

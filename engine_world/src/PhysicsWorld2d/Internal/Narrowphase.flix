@@ -14,7 +14,7 @@ pub mod PhysicsWorld2d.Internal.Narrowphase {
     // WhyNot: 点の List やタプル・Option を返さない — 返すたびに入れ物を作り、組の数 × 辺の数だけの割り当てがブラウザ版でそのまま時間に出る。
     pub type alias Scratch[r: Region] = (Array[Float64, r], Array[Int32, r], Array[Float64, r])
 
-    pub def newScratch(rc: Region[r]): Scratch[r] \ r = (Array.repeat(rc, 2 * contactStride(), 0.0), Array.repeat(rc, 3, 0), Array.repeat(rc, 6, 0.0))
+    pub def newScratch(rc: Region[r]): Scratch[r] \ Write[r] = (Array.repeat(rc, 2 * contactStride(), 0.0), Array.repeat(rc, 3, 0), Array.repeat(rc, 6, 0.0))
 
     /// 出し先の点の欄の stride。
     pub def contactStride(): Int32 = 5
@@ -29,13 +29,13 @@ pub mod PhysicsWorld2d.Internal.Narrowphase {
     }
 
     /// 形の world の頂点と法線を wv の頂点 v0 から書く（円は書かない）。
-    pub def writeWorldVertices(shape: Shape, px: Float64, py: Float64, c: Float64, s: Float64, wv: Array[Float64, r], v0: Int32): Unit \ r = match shape {
+    pub def writeWorldVertices(shape: Shape, px: Float64, py: Float64, c: Float64, s: Float64, wv: Array[Float64, r], v0: Int32): Unit \ Read[r] + Write[r] = match shape {
         case Shape.Circle(_) => ()
         case Shape.Polygon(xs, ys, nxs, nys) => writeVertices(xs, ys, nxs, nys, (px, py, c, s), wv, v0, 0); ()
     }
 
     def writeVertices(xs: Vector[Float64], ys: Vector[Float64], nxs: Vector[Float64], nys: Vector[Float64], p: Pose,
-                      wv: Array[Float64, r], v0: Int32, i: Int32): Unit \ r =
+                      wv: Array[Float64, r], v0: Int32, i: Int32): Unit \ Read[r] + Write[r] =
         if (i >= Vector.length(xs)) ()
         else {
             let (px, py, c, s) = p;
@@ -53,7 +53,7 @@ pub mod PhysicsWorld2d.Internal.Narrowphase {
 
     /// 体 a（頂点 va から na 個・中心 ax ay）と体 b の当たりを sc へ書く。点の数は countOf(sc)。
     pub def collideInto(sc: Scratch[r], wv: Array[Float64, r], a: Shape, va: Int32, na: Int32, ax: Float64, ay: Float64,
-                        b: Shape, vb: Int32, nb: Int32, bx: Float64, by: Float64): Unit \ r = {
+                        b: Shape, vb: Int32, nb: Int32, bx: Float64, by: Float64): Unit \ Read[r] + Write[r] = {
         // WhyNot: (a, b) の組で match しない — 組ごとにタプルを 1 つ作る。
         match a {
             case Shape.Circle(ra) => circleWith(sc, wv, ra, ax, ay, b, vb, nb, bx, by)
@@ -62,7 +62,7 @@ pub mod PhysicsWorld2d.Internal.Narrowphase {
         ()
     }
 
-    def circleWith(sc: Scratch[r], wv: Array[Float64, r], ra: Float64, ax: Float64, ay: Float64, b: Shape, vb: Int32, nb: Int32, bx: Float64, by: Float64): Unit \ r = {
+    def circleWith(sc: Scratch[r], wv: Array[Float64, r], ra: Float64, ax: Float64, ay: Float64, b: Shape, vb: Int32, nb: Int32, bx: Float64, by: Float64): Unit \ Read[r] + Write[r] = {
         match b {
             case Shape.Circle(rb) => circlesInto(sc, ra, ax, ay, rb, bx, by)
             case Shape.Polygon(_, _, _, _) => polygonCircleInto(sc, wv, vb, nb, ra, ax, ay, true)
@@ -70,7 +70,7 @@ pub mod PhysicsWorld2d.Internal.Narrowphase {
         ()
     }
 
-    def polygonWith(sc: Scratch[r], wv: Array[Float64, r], va: Int32, na: Int32, b: Shape, vb: Int32, nb: Int32, bx: Float64, by: Float64): Unit \ r = {
+    def polygonWith(sc: Scratch[r], wv: Array[Float64, r], va: Int32, na: Int32, b: Shape, vb: Int32, nb: Int32, bx: Float64, by: Float64): Unit \ Read[r] + Write[r] = {
         match b {
             case Shape.Circle(rb) => polygonCircleInto(sc, wv, va, na, rb, bx, by, false)
             case Shape.Polygon(_, _, _, _) => polygonsInto(sc, wv, va, na, vb, nb)
@@ -79,18 +79,18 @@ pub mod PhysicsWorld2d.Internal.Narrowphase {
     }
 
     /// sc に書いた点の数。
-    pub def countOf(sc: Scratch[r]): Int32 \ r = let (_, ints, _) = sc; Array.get(2, ints)
+    pub def countOf(sc: Scratch[r]): Int32 \ Read[r] = let (_, ints, _) = sc; Array.get(2, ints)
 
     /// sc に書いた点 k の欄 field（0 nx・1 ny・2 px・3 py・4 separation）。
-    pub def contactOf(sc: Scratch[r], k: Int32, field: Int32): Float64 \ r = let (pts, _, _) = sc; Array.get(k * contactStride() + field, pts)
+    pub def contactOf(sc: Scratch[r], k: Int32, field: Int32): Float64 \ Read[r] = let (pts, _, _) = sc; Array.get(k * contactStride() + field, pts)
 
     /// sc に書いた点 k の特徴の番号。
-    pub def featureOf(sc: Scratch[r], k: Int32): Int32 \ r = let (_, ints, _) = sc; Array.get(k, ints)
+    pub def featureOf(sc: Scratch[r], k: Int32): Int32 \ Read[r] = let (_, ints, _) = sc; Array.get(k, ints)
 
-    def setCount(sc: Scratch[r], n: Int32): Unit \ r = let (_, ints, _) = sc; Array.put(n, 2, ints)
+    def setCount(sc: Scratch[r], n: Int32): Unit \ Write[r] = let (_, ints, _) = sc; Array.put(n, 2, ints)
 
     /// 点 k を書く。flipped なら法線を返す向きに直す（位置はそのまま）。
-    def putContact(sc: Scratch[r], k: Int32, flipped: Bool, nx: Float64, ny: Float64, px: Float64, py: Float64, sep: Float64, feature: Int32): Unit \ r =
+    def putContact(sc: Scratch[r], k: Int32, flipped: Bool, nx: Float64, ny: Float64, px: Float64, py: Float64, sep: Float64, feature: Int32): Unit \ Write[r] =
         let (pts, ints, _) = sc;
         let o = k * contactStride();
         Array.put(if (flipped) -nx else nx, o, pts);
@@ -100,7 +100,7 @@ pub mod PhysicsWorld2d.Internal.Narrowphase {
         Array.put(sep, o + 4, pts);
         Array.put(feature, k, ints)
 
-    def circlesInto(sc: Scratch[r], ra: Float64, ax: Float64, ay: Float64, rb: Float64, bx: Float64, by: Float64): Unit \ r =
+    def circlesInto(sc: Scratch[r], ra: Float64, ax: Float64, ay: Float64, rb: Float64, bx: Float64, by: Float64): Unit \ Write[r] =
         let dx = bx - ax;
         let dy = by - ay;
         let d2 = dx * dx + dy * dy;
@@ -119,7 +119,7 @@ pub mod PhysicsWorld2d.Internal.Narrowphase {
         ()
 
     /// 多角形（頂点 v0 から n 個）と円（中心 cx cy・半径 rb）。flipped なら円の側が a（法線を返す向きに書く）。
-    def polygonCircleInto(sc: Scratch[r], wv: Array[Float64, r], v0: Int32, n: Int32, rb: Float64, cx: Float64, cy: Float64, flipped: Bool): Unit \ r =
+    def polygonCircleInto(sc: Scratch[r], wv: Array[Float64, r], v0: Int32, n: Int32, rb: Float64, cx: Float64, cy: Float64, flipped: Bool): Unit \ Read[r] + Write[r] =
         let (_, _, tmp) = sc;
         let face = shallowestFace(wv, v0, n, cx, cy, tmp, 0, 0, Float64.minValue());
         let s = Array.get(0, tmp);
@@ -148,7 +148,7 @@ pub mod PhysicsWorld2d.Internal.Narrowphase {
 
     /// 円の中心から一番離れた辺（同じ離れなら前の辺）。離れは tmp[0] へ。
     def shallowestFace(wv: Array[Float64, r], v0: Int32, n: Int32, cx: Float64, cy: Float64, tmp: Array[Float64, r],
-                       i: Int32, bestI: Int32, best: Float64): Int32 \ r =
+                       i: Int32, bestI: Int32, best: Float64): Int32 \ Read[r] + Write[r] =
         if (i >= n) { Array.put(best, 0, tmp); bestI }
         else {
             let o = (v0 + i) * 4;
@@ -158,7 +158,7 @@ pub mod PhysicsWorld2d.Internal.Narrowphase {
         }
 
     /// 円（中心 cx cy・半径 rb）が多角形の角 (vx, vy) に当たる点。
-    def cornerInto(sc: Scratch[r], cx: Float64, cy: Float64, rb: Float64, vx: Float64, vy: Float64, feature: Int32, flipped: Bool): Unit \ r =
+    def cornerInto(sc: Scratch[r], cx: Float64, cy: Float64, rb: Float64, vx: Float64, vy: Float64, feature: Int32, flipped: Bool): Unit \ Write[r] =
         let dx = cx - vx;
         let dy = cy - vy;
         let d = PortableMath.sqrt(dx * dx + dy * dy);
@@ -174,7 +174,7 @@ pub mod PhysicsWorld2d.Internal.Narrowphase {
 
     /// a の辺の法線のうち、b を一番離す辺（同じ離れなら前の辺）。margin を超えて離れた軸が見つかったらそこで止める。離れは tmp[0] へ。
     def maxSeparation(wv: Array[Float64, r], va: Int32, na: Int32, vb: Int32, nb: Int32, tmp: Array[Float64, r],
-                      i: Int32, bestI: Int32, best: Float64): Int32 \ r =
+                      i: Int32, bestI: Int32, best: Float64): Int32 \ Read[r] + Write[r] =
         if (i >= na or best > margin()) { Array.put(best, 0, tmp); bestI }
         else {
             let o = (va + i) * 4;
@@ -186,7 +186,7 @@ pub mod PhysicsWorld2d.Internal.Narrowphase {
 
     /// b の頂点のうち、辺 (法線 nx ny・頂点 vx vy) の一番内側の深さを tmp[1] へ。
     def deepestAlong(nx: Float64, ny: Float64, vx: Float64, vy: Float64, wv: Array[Float64, r], vb: Int32, nb: Int32, tmp: Array[Float64, r],
-                     k: Int32, m: Float64): Unit \ r =
+                     k: Int32, m: Float64): Unit \ Read[r] + Write[r] =
         if (k >= nb) Array.put(m, 1, tmp)
         else {
             let o = (vb + k) * 4;
@@ -194,7 +194,7 @@ pub mod PhysicsWorld2d.Internal.Narrowphase {
         }
 
     /// a の辺で離れなかった時だけ b の辺を見る。
-    def polygonsInto(sc: Scratch[r], wv: Array[Float64, r], va: Int32, na: Int32, vb: Int32, nb: Int32): Unit \ r =
+    def polygonsInto(sc: Scratch[r], wv: Array[Float64, r], va: Int32, na: Int32, vb: Int32, nb: Int32): Unit \ Read[r] + Write[r] =
         let (_, _, tmp) = sc;
         let edgeA = maxSeparation(wv, va, na, vb, nb, tmp, 0, 0, Float64.minValue());
         let sepA = Array.get(0, tmp);
@@ -209,7 +209,7 @@ pub mod PhysicsWorld2d.Internal.Narrowphase {
         ()
 
     /// 基準の多角形（頂点 vr から nr 個）の辺 edge に、相手（頂点 vi から ni 個）の一番向かい合う辺を切り取って当てる。flipped なら法線を返す向きに直す。
-    def clipInto(sc: Scratch[r], wv: Array[Float64, r], vr: Int32, nr: Int32, edge: Int32, vi: Int32, ni: Int32, flipped: Bool): Unit \ r =
+    def clipInto(sc: Scratch[r], wv: Array[Float64, r], vr: Int32, nr: Int32, edge: Int32, vi: Int32, ni: Int32, flipped: Bool): Unit \ Read[r] + Write[r] =
         let (_, _, tmp) = sc;
         let oe = (vr + edge) * 4;
         let nx = Array.get(oe + 2, wv);
@@ -239,7 +239,7 @@ pub mod PhysicsWorld2d.Internal.Narrowphase {
         ()
 
     /// 相手の辺のうち、法線 (nx, ny) と一番向かい合う辺（同じなら前の辺）。
-    def mostFacing(wv: Array[Float64, r], vi: Int32, ni: Int32, nx: Float64, ny: Float64, k: Int32, bestK: Int32, best: Float64): Int32 \ r =
+    def mostFacing(wv: Array[Float64, r], vi: Int32, ni: Int32, nx: Float64, ny: Float64, k: Int32, bestK: Int32, best: Float64): Int32 \ Read[r] + Write[r] =
         if (k >= ni) bestK
         else {
             let o = (vi + k) * 4;
@@ -249,7 +249,7 @@ pub mod PhysicsWorld2d.Internal.Narrowphase {
 
     /// 切り取った点 1 つを接触の点として足す（margin より離れていれば捨てる）。feature は (b が基準なら 1000000) + 基準の辺 × 10000 + 相手の辺 × 100 + 線分の端（0・1）。
     /// 切った点は外にあった端の番号のまま。
-    def clipPoint(sc: Scratch[r], nx: Float64, ny: Float64, rx1: Float64, ry1: Float64, flipped: Bool, feature: Int32, px: Float64, py: Float64): Unit \ r =
+    def clipPoint(sc: Scratch[r], nx: Float64, ny: Float64, rx1: Float64, ry1: Float64, flipped: Bool, feature: Int32, px: Float64, py: Float64): Unit \ Read[r] + Write[r] =
         let sep = nx * (px - rx1) + ny * (py - ry1);
         if (sep > margin()) ()
         else {
@@ -262,7 +262,7 @@ pub mod PhysicsWorld2d.Internal.Narrowphase {
         ()
 
     /// 線分（tmp の 2・3 と 4・5）を「n·p <= offset」の側に切る（2 点とも外なら false）。
-    def clipSegment(nx: Float64, ny: Float64, offset: Float64, tmp: Array[Float64, r]): Bool \ r =
+    def clipSegment(nx: Float64, ny: Float64, offset: Float64, tmp: Array[Float64, r]): Bool \ Read[r] + Write[r] =
         let x1 = Array.get(2, tmp);
         let y1 = Array.get(3, tmp);
         let x2 = Array.get(4, tmp);
@@ -291,7 +291,7 @@ pub mod PhysicsWorld2d.Internal.Narrowphase {
         }
     }
 
-    def worldVerticesOf(rc: Region[r], shape: Shape, p: Pose): (Array[Float64, r], Int32) \ r =
+    def worldVerticesOf(rc: Region[r], shape: Shape, p: Pose): (Array[Float64, r], Int32) \ Read[r] + Write[r] =
         let n = vertexCount(shape);
         let wv = Array.repeat(rc, n * 4, 0.0);
         let (px, py, c, s) = p;
@@ -319,7 +319,7 @@ pub mod PhysicsWorld2d.Internal.Narrowphase {
 
     /// 辺ごとに入る・出るを切り詰める（Cyrus-Beck）。acc は (入る距離, 出る距離, 入った辺の法線の x, y, まだ当たりうるか)。
     def rayPolygon(wv: Array[Float64, r], n: Int32, ray: (Float64, Float64, Float64, Float64), maxDist: Float64, i: Int32,
-                   acc: (Float64, Float64, Float64, Float64, Bool)): Option[(Float64, Float64, Float64)] \ r =
+                   acc: (Float64, Float64, Float64, Float64, Bool)): Option[(Float64, Float64, Float64)] \ Read[r] + Write[r] =
         let (lo, hi, bx, by, live) = acc;
         if (i >= n) { if (not live or lo < 0.0 or lo > hi) None else Some((lo, bx, by)) }
         else {
@@ -351,7 +351,7 @@ pub mod PhysicsWorld2d.Internal.Narrowphase {
         }
     }
 
-    def insideAll(wv: Array[Float64, r], n: Int32, px: Float64, py: Float64, i: Int32): Bool \ r =
+    def insideAll(wv: Array[Float64, r], n: Int32, px: Float64, py: Float64, i: Int32): Bool \ Read[r] + Write[r] =
         if (i >= n) true
         else {
             let o = i * 4;

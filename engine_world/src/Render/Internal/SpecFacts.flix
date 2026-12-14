@@ -27,16 +27,19 @@ pub mod Render.Internal.SpecFacts {
     /// 前のコマに引いた carried から始める表。
     pub def tableFrom(carried: Carried): Table = unsafe IO { tableFromIO(carried) }
 
-    def tableFromIO(carried: Carried): Table \ IO =
+    def tableFromIO(carried: Carried): Table \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let before: IdentityHashMap[JObject, JObject] = new IdentityHashMap();
         List.forEach(e -> { let (spec, facts) = e; discard before.put(unchecked_cast(spec as JObject), unchecked_cast(facts as JObject)) }, carried);
         { now = new IdentityHashMap(), before = before, used = Ref.fresh(Static, Nil) }
+    }
 
     /// このコマに引いた物（次のコマの tableFrom に渡す）。コマの最後の submitGpuItems の後で呼ぶ。
-    pub def carry(table: Table): Carried \ IO = Ref.get(table#used)
+    pub def carry(table: Table): Carried \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.get(table#used)
+    }
 
     /// spec の答え（表に無ければ求めて覚える）。
-    pub def factsOf(table: Table, spec: ShaderDoc.Spec): Facts = unsafe IO {
+    pub def factsOf(table: Table, spec: ShaderDoc.Spec): Facts = unsafe { IO, Read[Global], Write[Global] } {
         let key: JObject = unchecked_cast(spec as JObject);
         if (table#now.containsKey(key)) unchecked_cast(table#now.get(key) as Facts)
         else {

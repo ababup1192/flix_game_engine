@@ -50,9 +50,10 @@ mod TestZStack {
             |> Sort.sortStableBy(fst) |> List.map(snd)
 
     /// 知らせた文面を集める（同じ文は 1 回。compose は純粋なので、結果を評価し終えてから集めた物を読む）。
-    def collecting(f: App.ViewCtx -> a): (a, List[String]) \ IO =
+    def collecting(f: App.ViewCtx -> a): (a, List[String]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let buffer = Ref.fresh(Static, Nil);
         readAfter(buffer, f(ctxWith(WarnSink.deduplicating(WarnSink.collecting(buffer)))))
+    }
 
     def readAfter(buffer: Ref[List[String], Static], value: a): (a, List[String]) \ IO =
         (value, WarnSink.collected(buffer))

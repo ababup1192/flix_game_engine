@@ -60,13 +60,13 @@ mod Render3d.WebGpuRenderer.TestWebGpuPointShadowsDawn {
     def passesAndErrors(gpu: WebGpu, cmd: Scene3d.RenderCmd): (Int32, Int32) \ IO = passesAndErrorsWith(gpu, _ -> None, cmd)
 
     /// passesAndErrors の、ビルボードの絵の名前 → 登録した絵 textureOf を渡す版。
-    def passesAndErrorsWith(gpu: WebGpu, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture], cmd: Scene3d.RenderCmd): (Int32, Int32) \ IO =
+    def passesAndErrorsWith(gpu: WebGpu, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture], cmd: Scene3d.RenderCmd): (Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let layout = pasteLayout(gpu);
         let image = imageLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, image);
         let encoder = gpu.createCommandEncoder("test");
         let passes = Ref.fresh(Static, 0);
-        let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> Ref.put(Ref.get(passes) + 1, passes), flush = () -> checked_ecast(()),
+        let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(passes) + 1, passes) }, flush = () -> checked_ecast(()),
                            skip = (_, _) -> checked_ecast(()), textureOf = name -> checked_ecast(textureOf(name)), textureById = _ -> checked_ecast(None), groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
         discard prepare(renderer, host, dest(), cmd :: Nil);
         gpu.submit(encoder.finish());
@@ -75,6 +75,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuPointShadowsDawn {
         image.release();
         layout.release();
         (Ref.get(passes), errors)
+    }
 
     /// 影を落とす灯り 1 本の場面は、atlas の面 6 つの pass と場面の pass 1 つを積み、+ps・+pu・+ps+pu のどの変種でも device の誤りが無い。
     @Test
@@ -137,7 +138,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuPointShadowsDawn {
 
     /// 場面 cmd を同じ描き手で 2 コマ描いた時の、2 コマ目に pass を省いた面の数。versions = コマごとの板の絵の版・flipped = 絵がレンダーターゲットか・
     /// withGroup = 板の絵の group を持つか（持たなければ板の行は描けない）。
-    def secondFrameSkipped(gpu: WebGpu, cmd: Scene3d.RenderCmd, versions: List[String], flipped: Bool, withGroup: Bool): Int32 \ IO =
+    def secondFrameSkipped(gpu: WebGpu, cmd: Scene3d.RenderCmd, versions: List[String], flipped: Bool, withGroup: Bool): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let layout = pasteLayout(gpu);
         let image = imageLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, image);
@@ -160,6 +161,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuPointShadowsDawn {
         });
         Render3d.WebGpuRenderer.release(renderer);
         Ref.get(skipped)
+    }
 
     def withDawn(f: WebGpu -> Unit \ {Assert, IO}): Unit \ {Assert, IO} =
         match WebGpuDevice.runDawn(() -> WebGpuDevice.requestDevice()) {
@@ -224,7 +226,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuPointShadowsDawn {
                            groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
         discard prepare(renderer, host, dest(), cmd :: Nil);
         let staging = gpu.createBuffer("test shadow count", 4i64, Int32.bitwiseOr(BufferUsage.COPY_DST, BufferUsage.MAP_READ));
-        let slot = Array.get(0, Render3d.WebGpuRenderer.storesOf(renderer)#shadows#visibility#slots);
+        let slot = unsafe { Read[Global], Write[Global] } as IO { Array.get(0, Render3d.WebGpuRenderer.storesOf(renderer)#shadows#visibility#slots) };
         Option.forEach(s -> encoder.copyBufferToBuffer(s#args, 4i64, staging, 0i64, 4i64), slot);
         gpu.submit(encoder.finish());
         let count = Render3d.WebGpuRenderer.directBytes(4);

@@ -9,14 +9,15 @@ pub mod Render3d.WebGpuRenderer.Internal.HiZ {
 
     pub type alias Cache = Array[Option[Buffer], Static]
 
-    pub def release(cache: Cache): Unit \ IO =
+    pub def release(cache: Cache): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.forEach(slot -> Option.forEach(b -> b.destroy(), slot), cache)
+    }
 
     pub def bytes(width: Int32, height: Int32): Int64 =
         (Int32.toInt64((width + 31) / 32) * Int32.toInt64((height + 31) / 32) * 65i64 + 2i64) * 4i64
 
     // WhyNot: 同じ submit の前のカメラが使った buffer を resize しない。可視配列の先頭スロットに寿命を合わせる。
-    def reserve(c: Compute, cache: Cache, i: Int32, size: Int64): Buffer \ IO =
+    def reserve(c: Compute, cache: Cache, i: Int32, size: Int64): Buffer \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let oldSlot = Array.get(i, cache);
         let capacity = match oldSlot { case Some(b) => b.size() case None => 0i64 };
         match oldSlot {
@@ -27,8 +28,9 @@ pub mod Render3d.WebGpuRenderer.Internal.HiZ {
                 Array.put(Some(b), i, cache);
                 b
         }
+    }
 
-    pub def build(c: Compute, cache: Cache, i: Int32, groups: Ref[List[BindGroup], Static], encoder: CommandEncoder, depth: TextureView, width: Int32, height: Int32): Buffer \ IO =
+    pub def build(c: Compute, cache: Cache, i: Int32, groups: Ref[List[BindGroup], Static], encoder: CommandEncoder, depth: TextureView, width: Int32, height: Int32): Buffer \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let k: Kernel = { name = "fge Hi-Z", bindings = Access.DepthTexture :: Access.ReadWrite :: Nil, source = lazy String.unlines(reduceDepth()) };
         let buffer = reserve(c, cache, i, bytes(width, height));
         let built = Render3d.Internal.Compute.pipelineOf(c, k);
@@ -42,6 +44,7 @@ pub mod Render3d.WebGpuRenderer.Internal.HiZ {
         pass.dispatchWorkgroups((width + 31) / 32, (height + 31) / 32, 1);
         pass.end();
         buffer
+    }
 
     // WhyNot: 手前の深度だけで隠すと隙間の奥が欠ける。4×4 と 32×32 の各タイルで最も遠い値を残す。
     def reduceDepth(): List[String] =

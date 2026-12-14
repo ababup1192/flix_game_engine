@@ -2965,7 +2965,7 @@
 
 ## TaskPool — `engine_world/src/TaskPool.flix`
 - [0, n) を区間に分け、区間ごとに f(始め, 終わり)（終わりは含まない）を並べて呼び、全部終えてから戻る。n = 0 なら f を呼ばない。
-  `pub def forEachChunk(rc: Region[r], n: Int32, f: (Int32, Int32) -> Unit \ r): Unit \ r`
+  `pub def forEachChunk(rc: Region[r], n: Int32, f: (Int32, Int32) -> Unit \ { Read[r], Write[r] }): Unit \ { Read[r], Write[r] }`
 
 ## Terrain — `engine_world/src/Terrain.flix`
 - 表の1行(Surfaces.Entry の一般形)。spec = Material.Spec なので、

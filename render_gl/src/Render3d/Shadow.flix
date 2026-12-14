@@ -97,22 +97,23 @@ mod Render3d.Shadow {
 
     /// 鍵 key の影の描き先（無ければ寿命の表が作らせる。引けない鍵は None で、その地図は描かない）。
     // WhyNot: 引けない時に fbo 0 の描き先で続けない — 深度を画面の framebuffer へ描き、WebGPU の backend（描かずに飛ばす）と振る舞いが分かれる。
-    def shadowTarget(gl: GlContext, state: State, gen: Int64, key: Key): Option[ShadowTarget] \ IO =
+    def shadowTarget(gl: GlContext, state: State, gen: Int64, key: Key): Option[ShadowTarget] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { shadowMaps = shadowMaps, shadowTargetsRef = shadowTargetsRef | _ } = state;
         discard Render3d.ShadowMaps.ensure(shadowMaps, allocatorOf(gl, state), gen, key);
         Map.get(key, Ref.get(shadowTargetsRef))
+    }
 
     /// 寿命の表（Render3d.ShadowMaps）へ渡す、GL の影の描き先を作る・捨てる関数の組。
     def allocatorOf(gl: GlContext, state: State): Render3d.ShadowMaps.Allocator =
         let { counts = counts, shadowTargetsRef = shadowTargetsRef | _ } = state;
-        { create = key -> {
+        { create = key -> unsafe { Read[Global], Write[Global] } as IO {
               count(counts, Counter.TargetRebuilds, 1);
               let layers = Render3d.ShadowMaps.layerCountOf(key);
               let made = if (layers > 0) createLayeredShadowTarget(gl, state, fst(Render3d.ShadowMaps.extentOf(key)), layers)
                          else createShadowTarget(gl, Render3d.ShadowMaps.extentOf(key));
               Ref.put(Map.insert(key, made, Ref.get(shadowTargetsRef)), shadowTargetsRef)
           },
-          destroy = key -> {
+          destroy = key -> unsafe { Read[Global], Write[Global] } as IO {
               Map.get(key, Ref.get(shadowTargetsRef)) |> Option.forEach(t -> {
                   gl.deleteFramebuffer(t#fbo);
                   gl.deleteTexture(t#tex)
@@ -184,7 +185,7 @@ mod Render3d.Shadow {
 
     /// 影の地図 1 枚（atlas は面 1 つ）を描く。draw を積んだら真（積まない旗・プログラムの無い時は偽）。
     def drawShadowMap(gl: GlContext, state: State, gen: Int64, target: ShadowTarget, pass: ShadowPass,
-                      carried: { carried = List[Render3d.GlStatic.CarriedDraw], restore = Option[Int32], carriedKey = String }): Bool \ IO =
+                      carried: { carried = List[Render3d.GlStatic.CarriedDraw], restore = Option[Int32], carriedKey = String }): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let depth = programsOf(gl, state)#depth;
         let drawable = depth#program != 0 and not Render3d.GpuSpans.skipsShadowDraws();
         let frame = { list = pass#list, lightView = matrixArray(pass#map#view), identity = matrixArray(Mat4.identity()), bound = Array#{depth#program} @ Static };
@@ -205,6 +206,7 @@ mod Render3d.Shadow {
             if (Option.isEmpty(cached)) drawCarriedShadows(gl, state, gen, frame, carried) else ();
             drawShadowBillboards(gl, state, frame, pass)
         }
+    }
 
     /// 深度だけを LESS で描く状態にする。
     // WhyNot: 深度だけのプログラムを影のために別に組まない — 色の出力は描き先が無いので捨てられる。
@@ -237,7 +239,7 @@ mod Render3d.Shadow {
 
     /// 控え e へ動かない物だけを描く（深度を 1 で消し、控えの全体を viewport にする）。
     def drawStaticsInto(gl: GlContext, state: State, gen: Int64, e: Render3d.GlShadowCache.Entry, frame: ShadowFrame,
-                        carried: { carried = List[Render3d.GlStatic.CarriedDraw], restore = Option[Int32], carriedKey = String }): Unit \ IO =
+                        carried: { carried = List[Render3d.GlStatic.CarriedDraw], restore = Option[Int32], carriedKey = String }): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         gl.bindFramebuffer(GlConst.FRAMEBUFFER, e#target#fbo);
         clearWholeTarget(gl, e#target);
         beginDepthOnly(gl);
@@ -245,6 +247,7 @@ mod Render3d.Shadow {
         useMeshProgram(gl, depth, frame#lightView, frame#identity);
         Array.put(depth#program, 0, frame#bound);
         drawCarriedShadows(gl, state, gen, frame, carried)
+    }
 
     def clearWholeTarget(gl: GlContext, target: ShadowTarget): Unit \ IO =
         gl.viewport(0, 0, target#width, target#height);
@@ -268,7 +271,7 @@ mod Render3d.Shadow {
     // WhyNot: 影の地図のためのビルボードのプログラムを別に組まない — 色の段を捨てる描き先で、α で捨てる所まではビルボードのプログラムと同じ。
     // WhyNot: uSunMap を描いている地図の unit へ向けたままにしない — 読まない枝でも、描き先に付けた絵を sampler が指すと WebGL2 が feedback loop と見て draw を止める。
     /// 描く板の行があるのにビルボードのプログラムが無ければ偽（描けなかった）。
-    def drawShadowBillboards(gl: GlContext, state: State, frame: ShadowFrame, pass: ShadowPass): Bool \ IO =
+    def drawShadowBillboards(gl: GlContext, state: State, frame: ShadowFrame, pass: ShadowPass): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let list = pass#list;
         let first = firstBillboardRowOf(list);
         let end = firstBlendedRowOf(list);
@@ -288,6 +291,7 @@ mod Render3d.Shadow {
             drawBillboardRuns(gl, state, list, BatchBreak.ShadowPass);
             true
         }
+    }
 
     /// drawShadowRows の 1 回で行をまたいで変わらない物。bound = 今付いているプログラム（要素 1 つ）。
     type alias ShadowFrame = { list = SceneList, lightView = Array[Float32, Static], identity = Array[Float32, Static], bound = Array[Int32, Static] }
@@ -300,7 +304,7 @@ mod Render3d.Shadow {
         }
 
     /// 行 row を深度だけのプログラムで描く。骨つきの行は骨つきの版（Output.Depth と共用）で、曲がった形で影を落とす。描く物の無い行も形を今のコマで使った物として数える。
-    def drawShadowRow(gl: GlContext, state: State, gen: Int64, frame: ShadowFrame, row: Int32): Unit \ IO =
+    def drawShadowRow(gl: GlContext, state: State, gen: Int64, frame: ShadowFrame, row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let list = frame#list;
         let mesh = shadowProgramFor(gl, state, kindAt(list, row) == SceneRowKind.Skinned);
         if (mesh#program == 0) ()
@@ -315,6 +319,7 @@ mod Render3d.Shadow {
         };
         // WhyNot: 末尾を呼び出しで終えない — 行が物の数だけある場面で drawShadowRows のループが JIT から外れる（docs/performance.md の 13 節）。
         ()
+    }
 
     /// 骨つきの版は骨つきの行がある時だけ組む。
     def shadowProgramFor(gl: GlContext, state: State, skinned: Bool): ProgramUniforms \ IO =
@@ -329,7 +334,8 @@ mod Render3d.Shadow {
         gl.bindVertexArray(0)
 
     /// 描いた地図 target と、色の pass が引く値 sampling（Render3d.ShadowMaps.assign が頭打ちにした値）を塗りへ渡す形にする。
-    def castOf(target: ShadowTarget, sampling: ShadowSampling): Cast \ IO = match sampling {
+    def castOf(target: ShadowTarget, sampling: ShadowSampling): Cast \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        match sampling {
         case ShadowSampling.Point(atlas, slots) => Cast.Point(target#tex, atlas, slots)
         case ShadowSampling.Spot(s) =>
             Cast.Spot({ tex = target#tex, matrix = matrixArray(s#matrix), bias = s#bias, pcfRadius = s#pcfRadius, strength = s#strength, spotIndex = s#spotIndex })
@@ -339,6 +345,7 @@ mod Render3d.Shadow {
                        pcfRadius = s#pcfRadius, strength = s#strength,
                        forward = Array#{ RenderUtil.f32(f#x), RenderUtil.f32(f#y), RenderUtil.f32(f#z) } @ Static,
                        distance = s#distance, fadeWidth = s#fadeWidth, softnessScale = s#softnessScale })
+    }
     }
 
     /// 塗りの間だけ影の地図を影の unit（スポットは 7・太陽は 13・点光源の atlas は 14）に貼る（unit 0 へ戻して返す）。None なら何もしない。
@@ -365,7 +372,7 @@ mod Render3d.Shadow {
 
     /// 点光源の影の unit に blank の深度の 2d-array（1 × 1 × 1・初めて要る時に作る）を貼る。active な unit は点光源の影の unit のまま返す。
     // WhyNot: 何も貼らずに（テクスチャ 0 で）sampler を指さない — macOS の GL が起動のたびにログへ書く。2D の blank を貼らない — sampler2DArray と sampler2D が同じ unit を指す draw は INVALID_OPERATION。
-    pub def bindBlankPointShadow(gl: GlContext, state: State): Unit \ IO =
+    pub def bindBlankPointShadow(gl: GlContext, state: State): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { blankDepthArray = blankDepthArray | _ } = state;
         gl.activeTexture(GlConst.TEXTURE0 + pointShadowTextureUnit());
         let held = Array.get(0, blankDepthArray);
@@ -379,6 +386,7 @@ mod Render3d.Shadow {
             gl.texParameteri(GlConst.TEXTURE_2D_ARRAY, GlConst.TEXTURE_COMPARE_MODE, GlConst.NONE);
             Array.put(tex, 0, blankDepthArray)
         }
+    }
 
     pub def putShadow(gl: GlContext, locs: UniformLocations, shadow: Option[ShadowUse]): Unit \ IO =
         // WhyNot: 影のある場面でだけ uShadowMap を入れない — 影の無い場面で unit 0 のままになり、描き先の色テクスチャが unit 0 に残ると、

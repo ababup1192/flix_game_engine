@@ -120,7 +120,7 @@ pub mod SoftRaster3d.ScreenEffects {
         }
 
     /// mask の画素 (mx, my) を (sx, sy) の向きに奥行きを見てぼかした値（src = 前の回の mask）。
-    def blurAt(input: Input, mw: Int32, mh: Int32, src: Array[Float64, Static], sx: Int32, sy: Int32, mx: Int32, my: Int32): Float64 \ IO =
+    def blurAt(input: Input, mw: Int32, mh: Int32, src: Array[Float64, Static], sx: Int32, sy: Int32, mx: Int32, my: Int32): Float64 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let maskAt = (x: Int32, y: Int32) -> Array.get(Num.clampInt(0, mh - 1, y) * mw + Num.clampInt(0, mw - 1, x), src);
         let depthOfMask = (x: Int32, y: Int32) -> { let (cx, cy) = centerOf(input, mw, mh, x, y); depthAt(input, cx, cy) };
         let c = depthOfMask(mx, my);
@@ -137,9 +137,10 @@ pub mod SoftRaster3d.ScreenEffects {
             }, start);
             sum / total
         }
+    }
 
     /// 場面の SSAO の mask（mask → 横 → 縦。各回の後で 1/255 に丸める）。
-    pub def computeMask(input: Input): Mask \ IO =
+    pub def computeMask(input: Input): Mask \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (lw, lh) = input#layer;
         let (mw, mh) = ScreenEffects3d.maskSizeOf(input#ao, lw, lh);
         let f = frameOf(input);
@@ -150,4 +151,5 @@ pub mod SoftRaster3d.ScreenEffects {
         List.range(0, n) |> List.forEach(i -> Array.put(quantized(blurAt(input, mw, mh, first, 1, 0, Int32.remainder(i, mw), i / mw)), i, second));
         List.range(0, n) |> List.forEach(i -> Array.put(quantized(blurAt(input, mw, mh, second, 0, 1, Int32.remainder(i, mw), i / mw)), i, first));
         { width = mw, height = mh, values = Array.toVector(first), layer = input#layer, lightAffect = ScreenEffects3d.lightAffectOf(input#ao) }
+    }
 }

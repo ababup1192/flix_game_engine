@@ -44,13 +44,14 @@ mod RenderFrame.TestShapeRows {
         Map#{"tiles" => { id = GpuHandle.wrapTextureId(9), width = 16.0, height = 16.0 }}
 
     /// 並べた物を順に積んで run を閉じた RenderList（"missing" は知らせ済み）。
-    def listOf(items: List[Merged]): RenderList \ IO =
+    def listOf(items: List[Merged]): RenderList \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let st: Array[Int32, Static] = Array.empty(Static, stateSize());
         let list = newRenderList(FloatBuffer.allocate(instanceFloats() * 8), FloatBuffer.allocate(vertexFloats() * 64));
         let warnLog = Ref.fresh(Static, Set#{"missing"});
         List.forEach(item -> emitRowItem(st, list, 1.0, 1.0, registry(), Set.empty(), warnLog, item), items);
         closeRuns(st, list);
         list
+    }
 
     def cell(list: RenderList, row: Int32, col: Int32): Int32 \ IO = RenderFrame.TestRenderList.cellAt(rowsOf(list), row, col)
 
@@ -68,7 +69,9 @@ mod RenderFrame.TestShapeRows {
     def kindsOf(list: RenderList): List[Int32] \ IO = List.range(0, rowCountOf(list)) |> List.map(row -> cell(list, row, 0))
 
     /// values の [at, at + n)。
-    def valuesAt(list: RenderList, at: Int32, n: Int32): List[Float32] \ IO = List.range(at, at + n) |> List.map(i -> Array.get(i, valuesOf(list)))
+    def valuesAt(list: RenderList, at: Int32, n: Int32): List[Float32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        List.range(at, at + n) |> List.map(i -> Array.get(i, valuesOf(list)))
+    }
 
     // ── 多角形 ──
 
@@ -191,9 +194,10 @@ mod RenderFrame.TestShapeRows {
 
     /// values は初めに取った 64 個を超えても足せる（タイルの層 10 枚 = 6 + 80 個）。
     @Test
-    def testValuesGrowPastFirstRoom(): Unit \ {Assert, IO} =
+    def testValuesGrowPastFirstRoom(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let list = listOf(List.repeat(10, tile()));
         Assert.assertEq(expected = (10, viewValueFloats() + 80, 3.0f32), (rowCountOf(list), valueCountOf(list), Array.get(cell(list, 9, 11), valuesOf(list))))
+    }
 
     /// 空にした列の values は頭の identity の view だけ・頂点の書く位置は頭。
     @Test
@@ -204,7 +208,7 @@ mod RenderFrame.TestShapeRows {
 
     /// 3D の場面と面を描く口（場面は番号を drawn へ積み・面は何もしない）。
     def drawersInto(drawn: Ref[List[Int32], Static]): GlRows.RowDrawers =
-        { scene = i -> Ref.put(i :: Ref.get(drawn), drawn), surface = (_, _, _, _, _) -> checked_ecast(()) }
+        { scene = i -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(i :: Ref.get(drawn), drawn) }, surface = (_, _, _, _, _) -> checked_ecast(()) }
 
     // ── 3D の場面を貼る行 ──
 
@@ -231,25 +235,27 @@ mod RenderFrame.TestShapeRows {
 
     /// GL の backend は場面の行で、行の順に場面の番号を渡して描かせる。
     @Test
-    def testGlDrawsScenesInRowOrder(): Unit \ {Assert, IO} =
+    def testGlDrawsScenesInRowOrder(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let list = listOf(Merged.MScene3d(1) :: box() :: Merged.MScene3d(0) :: Nil);
         let drawn = Ref.fresh(Static, (Nil: List[Int32]));
         let st: Array[Int32, Static] = Array.empty(Static, stateSize());
         GlRows.drawRenderList(FakeGl.silent(), Array.empty(Static, 32), st, list, drawersInto(drawn));
         Assert.assertEq(expected = 1 :: 0 :: Nil, List.reverse(Ref.get(drawn)))
+    }
 
     /// 同じ箱・場面・同じ箱を GL の backend で流すと、場面を描く時点で draw call は 1（前の箱だけ）・終わりで 2（後の箱は場面で切れる）・kind の切れ目が 1。
     @Test
-    def testGlCountsSceneBetweenBoxes(): Unit \ {Assert, IO} =
+    def testGlCountsSceneBetweenBoxes(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let list = listOf(box() :: Merged.MScene3d(0) :: box() :: Nil);
         let st = newRunState(RenderDrawCounts.fresh());
         let drawsAtScene = Ref.fresh(Static, -1);
         GlRows.drawRenderList(FakeGl.silent(), Array.empty(Static, 32), st, list,
-                              { scene = _ -> Ref.put(Array.get(countBase() + RenderDrawCounts.drawCallsSlot(), st), drawsAtScene),
+                              { scene = _ -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Array.get(countBase() + RenderDrawCounts.drawCallsSlot(), st), drawsAtScene) },
                                 surface = (_, _, _, _, _) -> checked_ecast(()) });
         Assert.assertEq(expected = (1, 2, 1),
                         (Ref.get(drawsAtScene), Array.get(countBase() + RenderDrawCounts.drawCallsSlot(), st),
                          Array.get(countBase() + RenderDrawCounts.kindSlot(), st)))
+    }
 
     // ── 面の行 ──
 
@@ -275,10 +281,11 @@ mod RenderFrame.TestShapeRows {
 
     /// 値が 64 個を超える面（params 59 = 65 個）は 128 個取り、次の面は 64 + 128 = 192 から。取った残りは 0。
     @Test
-    def testLongSurfaceTakesTwoSteps(): Unit \ {Assert, IO} =
+    def testLongSurfaceTakesTwoSteps(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let long = Merged.MSurface({ params = List.repeat(59, 0.5) | surface() });
         let list = listOf(long :: plainSurface() :: Nil);
         Assert.assertEq(expected = (64, 192, 0.0f32), (cell(list, 0, 11), cell(list, 1, 11), Array.get(64 + 65, valuesOf(list))))
+    }
 
     /// 同じ絵の箱の間に面が入ると、箱の run は面の前で閉じる（箱・面・箱の 3 行）。
     @Test
@@ -286,18 +293,20 @@ mod RenderFrame.TestShapeRows {
         Assert.assertEq(expected = RenderFrame.TestRenderList.codeOf(ListRowKind.Sprite) :: RenderFrame.TestRenderList.codeOf(ListRowKind.Surface) :: RenderFrame.TestRenderList.codeOf(ListRowKind.Sprite) :: Nil, kindsOf(listOf(box() :: plainSurface() :: box() :: Nil)))
 
     /// 面の行の reads 1 つ分の (絵の番号, 補間, 上下逆)。
-    def readAt(list: RenderList, row: Int32, k: Int32): (Int32, Int32, Int32) \ IO =
+    def readAt(list: RenderList, row: Int32, k: Int32): (Int32, Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let base = (cell(list, row, 6) + k) * readFields();
         (Array.get(base, readsOf(list)), Array.get(base + 1, readsOf(list)), Array.get(base + 2, readsOf(list)))
+    }
 
     /// 読む絵は名前から番号へ引く（"tiles" = 9・Linear・上下逆の描き先）。無い名前は 0・Nearest。
     @Test
-    def testSurfaceReadsResolveNames(): Unit \ {Assert, IO} =
+    def testSurfaceReadsResolveNames(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let st: Array[Int32, Static] = Array.empty(Static, stateSize());
         let list = newRenderList(FloatBuffer.allocate(instanceFloats()), FloatBuffer.allocate(vertexFloats()));
         let item = surfaceWith(("tiles", ShaderDoc.FilterMode.Linear) :: ("missing", ShaderDoc.FilterMode.Nearest) :: Nil, Nil);
         emitRowItem(st, list, 1.0, 1.0, registry(), Set#{"tiles"}, Ref.fresh(Static, Set#{"shader tex missing"}), item);
         Assert.assertEq(expected = (2, (9, 1, 1), (0, 0, 0)), (cell(list, 0, 7), readAt(list, 0, 0), readAt(list, 0, 1)))
+    }
 
     /// mask つきの面は、mask の三角形（四角 = 6 頂点）を vertices へ書き、比べる値 1 を持つ。次の頂点はその後ろ。
     @Test
@@ -308,14 +317,15 @@ mod RenderFrame.TestShapeRows {
 
     /// 同じ箱・面・同じ箱を GL の backend で流すと、面を塗る時点で draw call は 1（前の箱だけ）・終わりで 3・kind の切れ目が 2（面と後の箱）。
     @Test
-    def testGlDrawsSurfaceInRowOrder(): Unit \ {Assert, IO} =
+    def testGlDrawsSurfaceInRowOrder(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let list = listOf(box() :: plainSurface() :: box() :: Nil);
         let st = newRunState(RenderDrawCounts.fresh());
         let drawsAtSurface = Ref.fresh(Static, -1);
         GlRows.drawRenderList(FakeGl.silent(), Array.empty(Static, 32), st, list,
                               { scene = _ -> checked_ecast(()),
-                                surface = (_, _, _, _, _) -> Ref.put(Array.get(countBase() + RenderDrawCounts.drawCallsSlot(), st), drawsAtSurface) });
+                                surface = (_, _, _, _, _) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Array.get(countBase() + RenderDrawCounts.drawCallsSlot(), st), drawsAtSurface) } });
         Assert.assertEq(expected = (1, 3, 2),
                         (Ref.get(drawsAtSurface), Array.get(countBase() + RenderDrawCounts.drawCallsSlot(), st),
                          Array.get(countBase() + RenderDrawCounts.kindSlot(), st)))
+    }
 }

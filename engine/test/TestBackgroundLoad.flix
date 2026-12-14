@@ -15,25 +15,27 @@ mod TestBackgroundLoad {
     }
 
     /// 道ごとの状態を states から引く偽の downloads（表に無い道は Loaded）。release した道は fge-web.js と同じく Queued と言う。
-    def fakeOf(states: List[(String, LoadProgress.LoadState)]): Fake \ IO =
+    def fakeOf(states: List[(String, LoadProgress.LoadState)]): Fake \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let table = Ref.fresh(Static, List.toMap(states));
         let requested = Ref.fresh(Static, Nil);
         let released = Ref.fresh(Static, Nil);
         let spent = Ref.fresh(Static, 0.0);
-        { downloads = { stateOf = path -> Map.getWithDefault(path, LoadProgress.LoadState.Loaded, Ref.get(table)),
+        { downloads = { stateOf = path -> unsafe { Read[Global], Write[Global] } as IO { Map.getWithDefault(path, LoadProgress.LoadState.Loaded, Ref.get(table)) },
                         missing = () -> checked_ecast(Set.empty()),
-                        request = paths -> Ref.put(List.append(Ref.get(requested), paths :: Nil), requested),
-                        release = paths -> {
+                        request = paths -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(List.append(Ref.get(requested), paths :: Nil), requested) },
+                        release = paths -> unsafe { Read[Global], Write[Global] } as IO {
                             Ref.put(List.append(Ref.get(released), paths :: Nil), released);
                             Ref.put(List.foldLeft((acc, path) -> Map.insert(path, LoadProgress.LoadState.Queued, acc), Ref.get(table), paths), table)
                         },
                         setBudget = _ -> checked_ecast(()),
-                        spentMs = () -> Ref.get(spent) | LoadProgress.localDownloads() },
+                        spentMs = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.get(spent) } | LoadProgress.localDownloads() },
           states = table, requested = requested, released = released, clock = Ref.fresh(Static, 0.0),
           decodeMs = Ref.fresh(Static, 100.0), spent = spent }
+    }
 
-    def setState(path: String, state: LoadProgress.LoadState, fake: Fake): Unit \ IO =
+    def setState(path: String, state: LoadProgress.LoadState, fake: Fake): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.put(Map.insert(path, state, Ref.get(fake#states)), fake#states)
+    }
 
     /// 鍵 a・b・c（道は <鍵>.glb の 1 本）。decode は字を大文字にし、時計を decodeMs 進める。鍵 bad は解けない。見込みは 100 ms。
     def groupOf(fake: Fake, keys: List[String]): BackgroundLoad.Group[String, String] =
@@ -42,7 +44,7 @@ mod TestBackgroundLoad {
     def groupWithPaths(fake: Fake, keys: List[String], pathsOf: String -> List[String]): BackgroundLoad.Group[String, String] =
         { name = "rooms", keys = keys, pathsOf = pathsOf,
           read = key -> checked_ecast(key),
-          decode = raw -> {
+          decode = raw -> unsafe { Read[Global], Write[Global] } as IO {
               Ref.put(Ref.get(fake#clock) + Ref.get(fake#decodeMs), fake#clock);
               if (raw == "bad") Err("壊れている") else Ok(String.toUpperCase(raw))
           },
@@ -64,12 +66,13 @@ mod TestBackgroundLoad {
 
     /// 1 コマ進める（優先順は既定の abc）。
     def stepOf(fake: Fake, budget: LoadProgress.DecodeBudget, priority: List[String], pending: BackgroundLoad.Pending): Option[(BackgroundLoad.Pending, List[(String, Result[String, String])])] \ {Fs.FileRead, IO} =
-        BackgroundLoad.Internal.step({ group = groupOf(fake, abc()), downloads = fake#downloads, nowMs = () -> Ref.get(fake#clock),
+        BackgroundLoad.Internal.step({ group = groupOf(fake, abc()), downloads = fake#downloads, nowMs = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.get(fake#clock) },
                                        budget = budget, priority = () -> priority, spentMs = 0.0 }, pending)
 
     /// 1 コマ進めた後の待ちの表（何も変わらなければ前の表）。
-    def nextPending(fake: Fake, budget: LoadProgress.DecodeBudget, pending: BackgroundLoad.Pending): BackgroundLoad.Pending \ {Fs.FileRead, IO} =
+    def nextPending(fake: Fake, budget: LoadProgress.DecodeBudget, pending: BackgroundLoad.Pending): BackgroundLoad.Pending \ {Fs.FileRead, IO} = unsafe { Read[Global], Write[Global] } as IO {
         stepOf(fake, budget, abc(), pending) |> Option.map(fst) |> Option.getWithDefault(pending)
+    }
 
     def statesOf(pending: BackgroundLoad.Pending): List[LoadProgress.LoadState] =
         abc() |> List.map(key -> BackgroundLoad.stateOf(key, pending))
@@ -95,11 +98,12 @@ mod TestBackgroundLoad {
 
     /// b が Queued・c が Downloading なら a だけ解き、b・c の道を既定の順で頼む
     @Test
-    def testStartRequestsTheKeysNotArrived(): Unit \ {Assert, Fs.FileRead, IO} =
+    def testStartRequestsTheKeysNotArrived(): Unit \ {Assert, Fs.FileRead, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let fake = fakeOf(("b.glb", LoadProgress.LoadState.Queued) :: ("c.glb", LoadProgress.LoadState.Downloading) :: Nil);
         let (decoded, pending) = started(fake, abc());
         Assert.assertEq(expected = (Set#{"a"}, LoadProgress.LoadState.Loaded :: LoadProgress.LoadState.Queued :: LoadProgress.LoadState.Downloading :: Nil, ("b.glb" :: "c.glb" :: Nil) :: Nil),
                         (Map.keysOf(decoded), statesOf(pending), Ref.get(fake#requested)))
+    }
 
     // ========================================================================
     // 1 コマ: 届いていない → 届いた → Loaded
@@ -191,12 +195,13 @@ mod TestBackgroundLoad {
 
     /// 起動で b・c を頼んだ後、優先順 c・b を 2 コマ続けて渡すと、頼むのは 1 回目のコマだけ
     @Test
-    def testPriorityIsSentOnlyWhenItChanges(): Unit \ {Assert, Fs.FileRead, IO} =
+    def testPriorityIsSentOnlyWhenItChanges(): Unit \ {Assert, Fs.FileRead, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let fake = fakeOf(("b.glb", LoadProgress.LoadState.Queued) :: ("c.glb", LoadProgress.LoadState.Queued) :: Nil);
         let (_, p0) = started(fake, abc());
         let p1 = stepOf(fake, LoadProgress.DecodeBudget.Paused, "c" :: "b" :: Nil, p0) |> Option.map(fst) |> Option.getWithDefault(p0);
         discard stepOf(fake, LoadProgress.DecodeBudget.Paused, "c" :: "b" :: Nil, p1);
         Assert.assertEq(expected = ("b.glb" :: "c.glb" :: Nil) :: ("c.glb" :: "b.glb" :: Nil) :: Nil, Ref.get(fake#requested))
+    }
 
     // ========================================================================
     // 失敗: store に Err を 1 回・解けない鍵を解き直さない
@@ -220,7 +225,7 @@ mod TestBackgroundLoad {
         let group = groupOf(fake, "bad" :: Nil);
         let (_, p0) = withFake(fake, () -> BackgroundLoad.start(group));
         setState("bad.glb", LoadProgress.LoadState.Downloaded, fake);
-        let spec = { group = group, downloads = fake#downloads, nowMs = () -> Ref.get(fake#clock),
+        let spec = { group = group, downloads = fake#downloads, nowMs = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.get(fake#clock) },
                      budget = LoadProgress.DecodeBudget.Covered(50.0), priority = () -> "bad" :: Nil, spentMs = 0.0 };
         let p1 = BackgroundLoad.Internal.step(spec, p0) |> Option.map(fst) |> Option.getWithDefault(p0);
         Assert.assertEq(expected = (LoadProgress.LoadState.Failed("壊れている"), None),
@@ -294,12 +299,13 @@ mod TestBackgroundLoad {
 
     /// 優先順が替わったコマに Failed の鍵があれば、機種へ取り直しを頼む（起動の頼みの後に b.glb）
     @Test
-    def testPriorityRequestsAFailedKeyAgain(): Unit \ {Assert, Fs.FileRead, IO} =
+    def testPriorityRequestsAFailedKeyAgain(): Unit \ {Assert, Fs.FileRead, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let fake = fakeOf(("b.glb", LoadProgress.LoadState.Queued) :: Nil);
         let (_, p0) = started(fake, abc());
         setState("b.glb", LoadProgress.LoadState.Failed("回線が切れた"), fake);
         discard stepOf(fake, LoadProgress.DecodeBudget.Paused, "b" :: "a" :: Nil, p0);
         Assert.assertEq(expected = ("b.glb" :: Nil) :: ("b.glb" :: Nil) :: Nil, Ref.get(fake#requested))
+    }
 
     // ========================================================================
     // 予算の続き: Covered の 2 本目・機種が使った ms・見込みの置き換え
@@ -312,16 +318,17 @@ mod TestBackgroundLoad {
 
     /// 機種がこのコマの登録に 100 ms 使っていれば、Idle(150) でも見込み 100 ms の鍵は始めない（1 コマで予算を 2 回使わない）
     @Test
-    def testIdleCountsTheMsSpentByThePlatform(): Unit \ {Assert, Fs.FileRead, IO} =
+    def testIdleCountsTheMsSpentByThePlatform(): Unit \ {Assert, Fs.FileRead, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let fake = fakeOf(("a.glb", LoadProgress.LoadState.Queued) :: Nil);
         let (_, p0) = started(fake, abc());
         setState("a.glb", LoadProgress.LoadState.Downloaded, fake);
         Ref.put(100.0, fake#spent);
         Assert.assertEq(expected = None, stepOf(fake, LoadProgress.DecodeBudget.Idle(150.0), abc(), p0) |> Option.flatMap(e -> List.head(snd(e))))
+    }
 
     /// Idle で解いた鍵の測った ms（40）が見込み（100 → 70）を置き換え、次のコマの Idle(75) で b を始められる
     @Test
-    def testIdleUpdatesTheEstimateForTheNextFrame(): Unit \ {Assert, Fs.FileRead, IO} =
+    def testIdleUpdatesTheEstimateForTheNextFrame(): Unit \ {Assert, Fs.FileRead, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let fake = fakeOf(("a.glb", LoadProgress.LoadState.Queued) :: ("b.glb", LoadProgress.LoadState.Queued) :: Nil);
         let (_, p0) = started(fake, abc());
         Ref.put(40.0, fake#decodeMs);
@@ -330,19 +337,21 @@ mod TestBackgroundLoad {
         setState("b.glb", LoadProgress.LoadState.Downloaded, fake);
         let p2 = nextPending(fake, LoadProgress.DecodeBudget.Idle(75.0), p1);
         Assert.assertEq(expected = (70.0, LoadProgress.LoadState.Loaded), (p1#costMs, BackgroundLoad.stateOf("b", p2)))
+    }
 
     /// 1 回だけ重かった（1000 ms）値は見込みの 3 倍（300 ms）で頭打ちにして平均に入れる（100 → 200）
     @Test
-    def testOneSlowDecodeIsCappedInTheEstimate(): Unit \ {Assert, Fs.FileRead, IO} =
+    def testOneSlowDecodeIsCappedInTheEstimate(): Unit \ {Assert, Fs.FileRead, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let fake = fakeOf(("a.glb", LoadProgress.LoadState.Queued) :: Nil);
         let (_, p0) = started(fake, abc());
         Ref.put(1000.0, fake#decodeMs);
         setState("a.glb", LoadProgress.LoadState.Downloaded, fake);
         Assert.assertEq(expected = 200.0, nextPending(fake, LoadProgress.DecodeBudget.Covered(50.0), p0)#costMs)
+    }
 
     /// 見込みが初めの値（100）の 2 倍を超えて Idle(50) で始めない間、estimateResetMs 待った後のコマで見込みを 100 へ戻す（解きはしない）
     @Test
-    def testIdleResetsAnInflatedEstimateWithoutDecoding(): Unit \ {Assert, Fs.FileRead, IO} =
+    def testIdleResetsAnInflatedEstimateWithoutDecoding(): Unit \ {Assert, Fs.FileRead, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let fake = fakeOf(("a.glb", LoadProgress.LoadState.Queued) :: Nil);
         let (_, started0) = started(fake, abc());
         let p0 = { costMs = 300.0 | started0 };
@@ -351,21 +360,23 @@ mod TestBackgroundLoad {
         Ref.put(Ref.get(fake#clock) + BackgroundLoad.Internal.estimateResetMs(), fake#clock);
         let p2 = nextPending(fake, LoadProgress.DecodeBudget.Idle(50.0), p1);
         Assert.assertEq(expected = (100.0, LoadProgress.LoadState.Downloaded), (p2#costMs, BackgroundLoad.stateOf("a", p2)))
+    }
 
     /// 既定の Idle(4) で見込み 200 ms の部屋が 3 つ届いていても、16 ms ごとに 6 秒回して解くのは 0 本（遊んでいる間に止まらない）
     @Test
-    def testDefaultIdleNeverDecodesAHeavyRoom(): Unit \ {Assert, Fs.FileRead, IO} =
+    def testDefaultIdleNeverDecodesAHeavyRoom(): Unit \ {Assert, Fs.FileRead, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let fake = fakeOf(("a.glb", LoadProgress.LoadState.Queued) :: ("b.glb", LoadProgress.LoadState.Queued) :: ("c.glb", LoadProgress.LoadState.Queued) :: Nil);
         let group = { costMs = 200.0 | groupOf(fake, abc()) };
         let (_, p0) = withFake(fake, () -> BackgroundLoad.start(group));
         List.forEach(k -> setState("${k}.glb", LoadProgress.LoadState.Downloaded, fake), abc());
-        let spec = { group = group, downloads = fake#downloads, nowMs = () -> Ref.get(fake#clock),
+        let spec = { group = group, downloads = fake#downloads, nowMs = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.get(fake#clock) },
                      budget = LoadProgress.DecodeBudget.Idle(4.0), priority = () -> abc(), spentMs = 0.0 };
         let last = List.range(0, 375) |> List.foldLeft((p, _) -> {
             Ref.put(Ref.get(fake#clock) + 16.0, fake#clock);
             BackgroundLoad.Internal.step(spec, p) |> Option.map(fst) |> Option.getWithDefault(p)
         }, p0);
         Assert.assertEq(expected = 0, abc() |> List.count(k -> BackgroundLoad.isLoaded(k, last)))
+    }
 
     /// 前の step（ほかのグループ）がこのコマで 100 ms 使っていれば、Idle(150) で見込み 100 ms の鍵は始めない
     @Test
@@ -373,7 +384,7 @@ mod TestBackgroundLoad {
         let fake = fakeOf(("a.glb", LoadProgress.LoadState.Queued) :: Nil);
         let (_, p0) = started(fake, abc());
         setState("a.glb", LoadProgress.LoadState.Downloaded, fake);
-        let spec = { group = groupOf(fake, abc()), downloads = fake#downloads, nowMs = () -> Ref.get(fake#clock),
+        let spec = { group = groupOf(fake, abc()), downloads = fake#downloads, nowMs = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.get(fake#clock) },
                      budget = LoadProgress.DecodeBudget.Idle(150.0), priority = () -> abc(), spentMs = 100.0 };
         Assert.assertEq(expected = None, BackgroundLoad.Internal.step(spec, p0) |> Option.flatMap(e -> List.head(snd(e))))
 
@@ -383,11 +394,11 @@ mod TestBackgroundLoad {
 
     /// a と b が同じ絵 wall.jpg を貼る。a を解いたコマでは a.glb だけ捨て、b を解いたコマで b.glb と wall.jpg を捨てる
     @Test
-    def testSharedPathIsReleasedAfterTheLastKey(): Unit \ {Assert, Fs.FileRead, IO} =
+    def testSharedPathIsReleasedAfterTheLastKey(): Unit \ {Assert, Fs.FileRead, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let fake = fakeOf(("a.glb", LoadProgress.LoadState.Queued) :: ("b.glb", LoadProgress.LoadState.Queued) :: Nil);
         let group = groupWithPaths(fake, "a" :: "b" :: Nil, key -> "${key}.glb" :: "wall.jpg" :: Nil);
         let (_, p0) = withFake(fake, () -> BackgroundLoad.start(group));
-        let step = (p: BackgroundLoad.Pending) -> BackgroundLoad.Internal.step({ group = group, downloads = fake#downloads, nowMs = () -> Ref.get(fake#clock),
+        let step = (p: BackgroundLoad.Pending) -> BackgroundLoad.Internal.step({ group = group, downloads = fake#downloads, nowMs = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.get(fake#clock) },
                                                                                budget = LoadProgress.DecodeBudget.Covered(50.0), priority = () -> "a" :: "b" :: Nil, spentMs = 0.0 }, p)
                                                    |> Option.map(fst) |> Option.getWithDefault(p);
         setState("a.glb", LoadProgress.LoadState.Downloaded, fake);
@@ -395,27 +406,29 @@ mod TestBackgroundLoad {
         setState("b.glb", LoadProgress.LoadState.Downloaded, fake);
         discard step(p1);
         Assert.assertEq(expected = ("a.glb" :: Nil) :: ("b.glb" :: "wall.jpg" :: Nil) :: Nil, Ref.get(fake#released))
+    }
 
     /// 生のバイトを捨てた道（a.glb）を別のグループが始めると、Failed にならず Waiting で取り直しを頼む
     @Test
-    def testReleasedPathIsWaitingForAnotherGroup(): Unit \ {Assert, Fs.FileRead, IO} =
+    def testReleasedPathIsWaitingForAnotherGroup(): Unit \ {Assert, Fs.FileRead, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let fake = fakeOf(Nil);
         discard started(fake, abc());
         let other = { name = "doors" | groupWithPaths(fake, "door" :: Nil, _ -> "a.glb" :: Nil) };
         let (_, pending) = withFake(fake, () -> BackgroundLoad.start(other));
         Assert.assertEq(expected = (BackgroundLoad.Readiness.Waiting, Some("a.glb" :: Nil)),
                         (BackgroundLoad.readiness("door" :: Nil, pending, 0.0, 20.0), List.last(Ref.get(fake#requested))))
+    }
 
     /// A が解いて a.glb を捨てた後、同じ道を待つ B（届いていたのに Queued へ戻った）は優先順が変わらなくても頼み直し、届けば Loaded になる
     @Test
-    def testRegressedKeyIsRequestedAndLoaded(): Unit \ {Assert, Fs.FileRead, IO} =
+    def testRegressedKeyIsRequestedAndLoaded(): Unit \ {Assert, Fs.FileRead, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let fake = fakeOf(("a.glb", LoadProgress.LoadState.Queued) :: Nil);
         let groupA = groupOf(fake, "a" :: Nil);
         let groupB = { name = "doors" | groupWithPaths(fake, "door" :: Nil, _ -> "a.glb" :: Nil) };
         let (_, a0) = withFake(fake, () -> BackgroundLoad.start(groupA));
         let (_, b0) = withFake(fake, () -> BackgroundLoad.start(groupB));
         let stepWith = (group: BackgroundLoad.Group[String, String], keys: List[String], budget: LoadProgress.DecodeBudget, p: BackgroundLoad.Pending) ->
-            BackgroundLoad.Internal.step({ group = group, downloads = fake#downloads, nowMs = () -> Ref.get(fake#clock),
+            BackgroundLoad.Internal.step({ group = group, downloads = fake#downloads, nowMs = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.get(fake#clock) },
                                            budget = budget, priority = () -> keys, spentMs = 0.0 }, p) |> Option.map(fst) |> Option.getWithDefault(p);
         setState("a.glb", LoadProgress.LoadState.Downloaded, fake);
         let b1 = stepWith(groupB, "door" :: Nil, LoadProgress.DecodeBudget.Paused, b0);
@@ -426,4 +439,5 @@ mod TestBackgroundLoad {
         let b3 = stepWith(groupB, "door" :: Nil, LoadProgress.DecodeBudget.Covered(50.0), b2);
         Assert.assertEq(expected = (Some("a.glb" :: Nil), LoadProgress.LoadState.Queued, LoadProgress.LoadState.Loaded),
                         (requestedAfterRelease, BackgroundLoad.stateOf("door", b2), BackgroundLoad.stateOf("door", b3)))
+    }
 }

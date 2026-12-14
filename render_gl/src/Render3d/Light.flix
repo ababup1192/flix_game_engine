@@ -5,15 +5,16 @@ mod Render3d.Light {
     use Render3d.Uniforms.{R3dUniform, UniformLocations, has, putChanged1f, putChanged1fv, putChanged1i, putChanged2fv, putChanged3fv, putChanged4f}
 
     /// 場面の PS1 風の値の uniform（色の段の数 2^bits − 1・ディザの表の番号・ディザの強さ・アフィンの割合）。GL の uPsx と WGSL の R3dLight の psx。
-    pub def psxValuesOf(scene: Scene3d.Scene3dCmd): Array[Float32, Static] \ IO =
+    pub def psxValuesOf(scene: Scene3d.Scene3dCmd): Array[Float32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let psx = scene#psx;
         Array#{ RenderUtil.f32(Int32.toFloat64(Int32.leftShift(1, Scene3d.Psx.colorDepthOf(psx)) - 1)), RenderUtil.f32(Int32.toFloat64(Scene3d.Psx.patternCode(psx#dither))),
                 RenderUtil.f32(Scene3d.Psx.ditherStrengthOf(psx)), RenderUtil.f32(Scene3d.Psx.affineOf(psx)) } @ Static
+    }
 
     /// 光を uniform の並びへ詰める（点光源・スポットは選んだ後の物）。PS1 風の値（psx・vertexSnap）も詰める。psxTarget（描き先の矩形）は 0 のままで、描き手が描き先を決めた所で入れる。光の color・ambient・かすみの色は線形の量へ戻してから詰める
     /// （hemisphere・intensity・range は線形の量のまま）。
     /// environmentLevels = 場面の環境マップの絵の段の数（環境マップが無い場面は 0。Render3d.Material.bindEnvironmentMap の答え）。
-    pub def lightDataOf(scene: Scene3d.Scene3dCmd, environmentLevels: Int32): LightData \ IO =
+    pub def lightDataOf(scene: Scene3d.Scene3dCmd, environmentLevels: Int32): LightData \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let toLinear = Texture3d.srgbToLinearColor;
         let env = { ambient = toLinear(scene#environment#ambient),
                     fog = scene#environment#fog |> Option.map(f -> { color = toLinear(f#color) | f }) | scene#environment };
@@ -59,13 +60,15 @@ mod Render3d.Light {
           envOn = environment#on, envBoxOn = environment#boxOn, envBoxMin = environment#boxMin, envBoxMax = environment#boxMax,
           envBoxCenter = environment#boxCenter, envLevels = environment#levels, envIntensity = environment#intensity,
           envSrgb = environmentSrgbOf(scene#environmentMap) }
+    }
 
     /// 空の太陽の uniform（uSkySunDir = 太陽への向きと glowPower・uSkySunDisk = 円盤の色と innerCos・uSkySunGlow = にじみの色と outerCos。値は LightModel3d.skySunValuesOf）。
-    pub def skySunUniformsOf(sky: Option[Scene3d.Sky3d]): { direction = Array[Float32, Static], disk = Array[Float32, Static], glow = Array[Float32, Static] } \ IO =
+    pub def skySunUniformsOf(sky: Option[Scene3d.Sky3d]): { direction = Array[Float32, Static], disk = Array[Float32, Static], glow = Array[Float32, Static] } \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let v = LightModel3d.skySunValuesOf(sky);
         let four = (a: Float64, b: Float64, c: Float64, w: Float64) -> Array#{ RenderUtil.f32(a), RenderUtil.f32(b), RenderUtil.f32(c), RenderUtil.f32(w) } @ Static;
         { direction = four(v#toSun#x, v#toSun#y, v#toSun#z, v#glowPower), disk = four(v#disk#r, v#disk#g, v#disk#b, v#innerCos),
           glow = four(v#glow#r, v#glow#g, v#glow#b, v#outerCos) }
+    }
 
     /// 空の太陽の 3 つの uniform を渡す（宣言していないプログラムは何も呼ばない。空と +sr の材質のプログラムが宣言する）。
     pub def putSkySun(gl: GlContext, locs: UniformLocations, direction: Array[Float32, Static], disk: Array[Float32, Static], glow: Array[Float32, Static]): Unit \ IO =
@@ -85,7 +88,7 @@ mod Render3d.Light {
         1.0 / Float64.max(scene#unitsPerMeter * scene#unitsPerMeter, 1.0e-12)
 
     /// 太陽の uniform（点から太陽への向きと color × intensity。式は Scene3d.Backend.sunTermsOf）。太陽が無い場面は両方 0（拡散も鏡面も 0 になる）。
-    def sunUniforms(scene: Scene3d.Scene3dCmd): { direction = Array[Float32, Static], color = Array[Float32, Static] } \ IO =
+    def sunUniforms(scene: Scene3d.Scene3dCmd): { direction = Array[Float32, Static], color = Array[Float32, Static] } \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let direction = Array.repeat(Static, 3, 0.0f32);
         let color = Array.repeat(Static, 3, 0.0f32);
         Scene3d.Backend.directionalLightOf(scene) |> Option.forEach(l -> {
@@ -94,10 +97,11 @@ mod Render3d.Light {
             fillVec3(color, 0, t#color)
         });
         { direction = direction, color = color }
+    }
 
     /// 環境マップの uniform（強さ・箱・段の数）。環境マップが無い場面は on = 0（箱の値は使われない）。
     def environmentUniforms(scene: Scene3d.Scene3dCmd, levels: Int32): { on = Int32, boxOn = Int32, boxMin = Array[Float32, Static], boxMax = Array[Float32, Static],
-                                                                      boxCenter = Array[Float32, Static], levels = Float32, intensity = Float32 } \ IO =
+                                                                      boxCenter = Array[Float32, Static], levels = Float32, intensity = Float32 } \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let boxMin = Array.repeat(Static, 3, 0.0f32);
         let boxMax = Array.repeat(Static, 3, 0.0f32);
         let boxCenter = Array.repeat(Static, 3, 0.0f32);
@@ -107,10 +111,11 @@ mod Render3d.Light {
         { on = if (Option.isEmpty(scene#environmentMap)) 0 else 1, boxOn = if (Option.isEmpty(box)) 0 else 1,
           boxMin = boxMin, boxMax = boxMax, boxCenter = boxCenter,
           levels = RenderUtil.f32(Int32.toFloat64(Int32.max(1, levels))), intensity = RenderUtil.f32(intensity) }
+    }
 
     def spotArrays(spots: List[Scene3d.SpotLight]): { position = Array[Float32, Static], direction = Array[Float32, Static],
                                                        color = Array[Float32, Static], range = Array[Float32, Static],
-                                                       cone = Array[Float32, Static] } \ IO =
+                                                       cone = Array[Float32, Static] } \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = Scene3d.maxSpotLights();
         let position = Array.repeat(Static, 3 * n, 0.0f32);
         let direction = Array.repeat(Static, 3 * n, 0.0f32);
@@ -127,13 +132,15 @@ mod Render3d.Light {
             Array.put(RenderUtil.f32(edge#innerCos), 2 * i + 1, cone)
         });
         { position = position, direction = direction, color = color, range = range, cone = cone }
+    }
 
     def colorVec(c: Color): Vec3.Vec3 = Vec3.v3(c#r, c#g, c#b)
 
-    def fillVec3(out: Array[Float32, Static], i: Int32, v: Vec3.Vec3): Unit \ IO =
+    def fillVec3(out: Array[Float32, Static], i: Int32, v: Vec3.Vec3): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.put(RenderUtil.f32(v#x), 3 * i, out);
         Array.put(RenderUtil.f32(v#y), 3 * i + 1, out);
         Array.put(RenderUtil.f32(v#z), 3 * i + 2, out)
+    }
 
     /// 場面の光をプログラムへ差す。前に差した値と同じ物は GL を呼ばない（ここで差す handle は putLights 以外から差さない）。
     pub def putLights(gl: GlContext, locs: UniformLocations, d: LightData): Unit \ IO =
@@ -169,10 +176,11 @@ mod Render3d.Light {
         putReflection(gl, locs, d)
 
     /// 光の値 d の aoValues を、場面の描き先の大きさ width × height と scene の SSAO の lightAffect にする（+ao の frag の uAo）。
-    pub def withScreenAo(width: Int32, height: Int32, scene: Scene3d.Scene3dCmd, d: LightData): LightData \ IO =
+    pub def withScreenAo(width: Int32, height: Int32, scene: Scene3d.Scene3dCmd, d: LightData): LightData \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let affect = scene#screenInputs |> Option.flatMap(s -> Scene3d.screenInputsFieldsOf(s)#ambientOcclusion)
                      |> Option.map(ScreenEffects3d.lightAffectOf) |> Option.getWithDefault(0.0);
         { aoValues = Array#{ Int32.toFloat32(width), Int32.toFloat32(height), RenderUtil.f32(affect), 0.0f32 } @ Static | d }
+    }
 
     /// 映り込みに使う空の 3 色と curve を渡す（metallic と roughness を持つ材質のプログラムだけが宣言している。無いプログラムは何も呼ばない）。
     // WhyNot: uZenith を宣言しないプログラムで残りの 11 個の handle を 1 つずつ引かない — 持たないプログラムが大半で、毎回 11 回の無駄な表引きになる。

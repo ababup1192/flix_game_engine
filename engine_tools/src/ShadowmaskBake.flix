@@ -233,7 +233,7 @@ pub mod ShadowmaskBake {
 
     /// 絵に値を置く。channel c の値は、その texel に届く灯りのうち channel が c の灯りの影の割合（どれも届かなければ 1）。
     def paint(config: Config, atlas: Scene3d.PointShadows.Atlas, maps: Vector[SoftRaster3d.Internal.Shadowmask.LightMaps],
-              lamps: Vector[Lamp], channels: Vector[Int32], height: Int32, faces: List[Face]): List[Image] \ IO =
+              lamps: Vector[Lamp], channels: Vector[Int32], height: Int32, faces: List[Face]): List[Image] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let pages = 1 + (Vector.maximum(channels) |> Option.getWithDefault(0)) / Scene3d.Internal.Baked.channelsPerTexture();
         let images = List.range(0, pages) |> List.map(_ -> { width = atlasWidth(), height = height, rgb = Array.repeat(Static, atlasWidth() * height, 0xFFFFFF) });
         let bakedBits = Vector.range(0, Vector.length(channels)) |> Vector.foldLeft((acc, k) -> if (Vector.get(k, channels) >= 0) Int32.bitwiseOr(acc, Int32.leftShift(1, k)) else acc, 0);
@@ -254,6 +254,7 @@ pub mod ShadowmaskBake {
             fillMargin(images, face)
         });
         images
+    }
 
     def forEachTexelAt(config: Config, face: Face, body: (Int32, Int32, (Float64, Float64, Float64), (Float64, Float64, Float64)) -> Unit \ ef): Unit \ ef =
         let n = Scene3d.Internal.BakedLayout.normalOf(face#island);
@@ -262,7 +263,7 @@ pub mod ShadowmaskBake {
                 body(i, j, Scene3d.Internal.BakedLayout.texelPointOf(config#texelSize, face#island, i, j), n)))
 
     /// 画素 (x, y) の channel の値 v（0..1）を置く。
-    def putChannel(images: List[Image], channel: Int32, width: Int32, x: Int32, y: Int32, v: Float64): Unit \ IO =
+    def putChannel(images: List[Image], channel: Int32, width: Int32, x: Int32, y: Int32, v: Float64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let per = Scene3d.Internal.Baked.channelsPerTexture();
         match List.nth(channel / per, images) {
             case None        => ()
@@ -273,9 +274,10 @@ pub mod ShadowmaskBake {
                 let old = Array.get(at, image#rgb);
                 Array.put(Int32.bitwiseOr(Int32.bitwiseAnd(old, Int32.bitwiseNot(Int32.leftShift(255, shift))), Int32.leftShift(byte, shift)), at, image#rgb)
         }
+    }
 
     /// 面の矩形の余白の画素を、縁の texel の値で埋める。
-    def fillMargin(images: List[Image], face: Face): Unit \ IO =
+    def fillMargin(images: List[Image], face: Face): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let m = margin();
         let w = face#island#w;
         let h = face#island#h;
@@ -288,6 +290,7 @@ pub mod ShadowmaskBake {
                     images |> List.forEach(image -> Array.put(Array.get((face#y + cy) * image#width + face#x + cx, image#rgb), (face#y + ry) * image#width + face#x + rx, image#rgb))
                 }
             }))
+    }
 
     /// 絵を PNG（アルファなし）で path へ書く（書けなければ Err）。
     // WhyNot: ImageIO.write に File を渡さない — 開けない道では ImageIO が stderr に stack trace を出してから false を返す。

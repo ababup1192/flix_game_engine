@@ -186,7 +186,7 @@ mod Render3d.TestMaterialIntern {
     // ── 描き手を 2 つ（GL・偽の GL）──
 
     /// 材質を作る関数 make で、置いた物の場面を frames コマ描いた (GL の呼び出しの名前, draw call の数, 組んだプログラムの数, remadeMaterials)。
-    def paintFrames(frames: Int32, make: Int32 -> List[Scene3d.Material3d]): (List[String], Int32, Int32, Int32) \ IO =
+    def paintFrames(frames: Int32, make: Int32 -> List[Scene3d.Material3d]): (List[String], Int32, Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let log = freshRecorded();
         let gl = recordingGl(log);
         let state = freshState();
@@ -200,6 +200,7 @@ mod Render3d.TestMaterialIntern {
         });
         (Ref.get(log#calls), counted |> List.map(c -> c#drawCalls) |> List.sum, counted |> List.map(c -> List.length(c#materialBuilds)) |> List.sum,
          counted |> List.map(c -> c#remadeMaterials) |> List.sum)
+    }
 
     /// 同じ材質の値を渡し続けた描き手と、同じ中身で毎コマ作り直した値を渡した描き手は、同じ GL の呼び出し・同じ draw call とプログラムの数になり、
     /// 作り直した方も remadeMaterials は 0。

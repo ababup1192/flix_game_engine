@@ -20,12 +20,13 @@ pub mod Render3d.WebGpuRenderer.Simulations {
     pub type alias Reserved = { id = String, first = Int32, count = Int32 }
 
     /// 受け口 hooks の入れ物（受け口の無い描き手は None）。
-    pub def freshSlots(hooks: Option[SimulationHooks]): Option[Slots] \ IO =
+    pub def freshSlots(hooks: Option[SimulationHooks]): Option[Slots] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         hooks |> Option.map(h -> { hooks = h, zeros = Ref.fresh(Static, Map.empty()) })
+    }
 
     /// cmds の見た目の仕事を compute の pass へ積み、宣言の MultiMesh を印に置き換えた cmds を返す（宣言の無い cmds は同じ値のまま）。
     /// 受け口の無い描き手（ブラウザの WebLayer.withProject3d）は描かずに 1 回知らせる。
-    pub def prepareSimulations(r: Renderer, host: Host, cmds: List[Scene3d.RenderCmd]): List[Scene3d.RenderCmd] \ IO =
+    pub def prepareSimulations(r: Renderer, host: Host, cmds: List[Scene3d.RenderCmd]): List[Scene3d.RenderCmd] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({planner = planner, gen = gen, simulations = simulations | _}) = r;
         if (not Render3d.Internal.SimulationHooks.hasSimulations(cmds)) cmds
         else match simulations {
@@ -44,9 +45,10 @@ pub mod Render3d.WebGpuRenderer.Simulations {
                     MultiMesh3d.Internal.asExternalInstances(zerosOf(slots, now, count), mm)
                 }, cmds)
         }
+    }
 
     /// count 体分の 0 の並び（数ごとに使い回す・endFrame で今のコマに使わなかった数を手放す）。
-    def zerosOf(slots: Slots, gen: Int64, count: Int32): Vector[Float64] \ IO =
+    def zerosOf(slots: Slots, gen: Int64, count: Int32): Vector[Float64] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (count <= 0) Vector.empty()
         else {
             let zeros = match Map.get(count, Ref.get(slots#zeros)) {
@@ -56,25 +58,28 @@ pub mod Render3d.WebGpuRenderer.Simulations {
             Ref.put(Map.insert(count, (zeros, gen), Ref.get(slots#zeros)), slots#zeros);
             zeros
         }
+    }
 
     /// 画面のコマの終わり: 受け口のコマを締め、世代 gen に使わなかった 0 の並びを手放す。
-    pub def endFrame(r: Renderer, gen: Int64): Unit \ IO =
+    pub def endFrame(r: Renderer, gen: Int64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({simulations = simulations | _}) = r;
         simulations |> Option.forEach(slots -> {
             slots#hooks#endFrame();
             Ref.put(Map.filter(match (_, used) -> used >= gen, Ref.get(slots#zeros)), slots#zeros)
         })
+    }
 
-    pub def release(r: Renderer): Unit \ IO =
+    pub def release(r: Renderer): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({simulations = simulations | _}) = r;
         simulations |> Option.forEach(slots -> {
             slots#hooks#release();
             Ref.put(Map.empty(), slots#zeros)
         })
+    }
 
     /// mm の体を next の番号から out へ詰めて番号を振った batch を返す。印（prepareSimulations が置き換えた物）は詰めずに場所だけ空け、reserved に足す。
     /// ほかは Render3d.InstanceValues.numberMultiMesh。
-    pub def numberMultiMesh(r: Renderer, out: FloatBuffer, next: Array[Int32, Static], reserved: MutList[Reserved, Static], mm: MultiMesh3d.MultiMesh3d): MeshBatch \ IO =
+    pub def numberMultiMesh(r: Renderer, out: FloatBuffer, next: Array[Int32, Static], reserved: MutList[Reserved, Static], mm: MultiMesh3d.MultiMesh3d): MeshBatch \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({gen = gen | _}) = r;
         let {scratch = scratch, multiCarry = multiCarry | _} = stagingOf(r);
         let count = MultiMesh3d.countOf(mm);
@@ -87,6 +92,7 @@ pub mod Render3d.WebGpuRenderer.Simulations {
                 { head = { fields = Scene3d.instanceFieldsOf(MultiMesh3d.headOf(mm)), pose = None, poseRow = 0, culled = false }, count = count, first = first }
             case _ => Render3d.InstanceValues.numberMultiMesh(out, scratch, Int32.maxValue(), next, multiCarry, Array.get(0, gen), mm)
         }
+    }
 
     /// data の頭から bytes を buffer の at（バイト）へ書く。reserved の場所（写すので CPU の値は要らない）は飛ばす。reserved は番号の若い順（numberMultiMesh が詰めた順）。
     pub def writeInstances(r: Renderer, buffer: Buffer, at: Int32, data: ByteBuffer, bytes: Int32, reserved: List[Reserved]): Unit \ IO =

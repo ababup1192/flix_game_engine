@@ -17,7 +17,7 @@ pub mod PhysicsWorld3d.Internal.Snapshot {
         let u = Int32.bitwiseAnd(v, 255);
         Int32.tryToInt8(if (u >= 128) u - 256 else u) |> Option.getWithDefault(0i8)
 
-    def writeI32(v: Int32, buf: Array[Int8, r], pos: Int32): Int32 \ r =
+    def writeI32(v: Int32, buf: Array[Int8, r], pos: Int32): Int32 \ Write[r] =
         Array.put(byteOf(Int32.logicalRightShift(dist = 24, v)), pos, buf);
         Array.put(byteOf(Int32.logicalRightShift(dist = 16, v)), pos + 1, buf);
         Array.put(byteOf(Int32.logicalRightShift(dist = 8, v)), pos + 2, buf);
@@ -28,7 +28,7 @@ pub mod PhysicsWorld3d.Internal.Snapshot {
         let u = Int64.tryToInt32(Int64.bitwiseAnd(v, 255i64)) |> Option.getWithDefault(0);
         Int32.tryToInt8(if (u >= 128) u - 256 else u) |> Option.getWithDefault(0i8)
 
-    def writeI64(v: Int64, buf: Array[Int8, r], pos: Int32): Int32 \ r =
+    def writeI64(v: Int64, buf: Array[Int8, r], pos: Int32): Int32 \ Write[r] =
         Array.put(byteOf64(Int64.logicalRightShift(dist = 56, v)), pos, buf);
         Array.put(byteOf64(Int64.logicalRightShift(dist = 48, v)), pos + 1, buf);
         Array.put(byteOf64(Int64.logicalRightShift(dist = 40, v)), pos + 2, buf);
@@ -39,29 +39,29 @@ pub mod PhysicsWorld3d.Internal.Snapshot {
         Array.put(byteOf64(v), pos + 7, buf);
         pos + 8
 
-    def writeF64(x: Float64, buf: Array[Int8, r], pos: Int32): Int32 \ r =
+    def writeF64(x: Float64, buf: Array[Int8, r], pos: Int32): Int32 \ Write[r] =
         writeI64(Double.doubleToLongBits(x + 0.0), buf, pos)
 
-    def writeInt32Vec(vs: Vector[Int32], buf: Array[Int8, r], pos: Int32): Int32 \ r =
+    def writeInt32Vec(vs: Vector[Int32], buf: Array[Int8, r], pos: Int32): Int32 \ Read[r] + Write[r] =
         let n = Vector.length(vs);
-        def loop(i: Int32, p: Int32): Int32 \ r =
+        def loop(i: Int32, p: Int32): Int32 \ Read[r] + Write[r] =
             if (i >= n) p else loop(i + 1, writeI32(Vector.get(i, vs), buf, p));
         loop(0, pos)
 
-    def writeInt64Vec(vs: Vector[Int64], buf: Array[Int8, r], pos: Int32): Int32 \ r =
+    def writeInt64Vec(vs: Vector[Int64], buf: Array[Int8, r], pos: Int32): Int32 \ Read[r] + Write[r] =
         let n = Vector.length(vs);
-        def loop(i: Int32, p: Int32): Int32 \ r =
+        def loop(i: Int32, p: Int32): Int32 \ Read[r] + Write[r] =
             if (i >= n) p else loop(i + 1, writeI64(Vector.get(i, vs), buf, p));
         loop(0, pos)
 
-    def writeFloat64Vec(vs: Vector[Float64], buf: Array[Int8, r], pos: Int32): Int32 \ r =
+    def writeFloat64Vec(vs: Vector[Float64], buf: Array[Int8, r], pos: Int32): Int32 \ Read[r] + Write[r] =
         let n = Vector.length(vs);
-        def loop(i: Int32, p: Int32): Int32 \ r =
+        def loop(i: Int32, p: Int32): Int32 \ Read[r] + Write[r] =
             if (i >= n) p else loop(i + 1, writeF64(Vector.get(i, vs), buf, p));
         loop(0, pos)
 
-    def writeFlags(isDyn: Vector[Bool], isSph: Vector[Bool], asleep: Vector[Bool], buf: Array[Int8, r], pos: Int32, n: Int32): Int32 \ r =
-        def loop(i: Int32, p: Int32): Int32 \ r =
+    def writeFlags(isDyn: Vector[Bool], isSph: Vector[Bool], asleep: Vector[Bool], buf: Array[Int8, r], pos: Int32, n: Int32): Int32 \ Read[r] + Write[r] =
+        def loop(i: Int32, p: Int32): Int32 \ Read[r] + Write[r] =
             if (i >= n) p
             else {
                 let b0 = if (Vector.get(i, isDyn)) 1 else 0;
@@ -175,7 +175,7 @@ pub mod PhysicsWorld3d.Internal.Snapshot {
         if (count < 0 or pos + count * 4 > Vector.length(bytes)) Err("invalid Int32 vector length")
         else Ok(region rc {
             let out = Array.repeat(rc, count, 0);
-            def loop(i: Int32, p: Int32): Int32 \ rc =
+            def loop(i: Int32, p: Int32): Int32 \ Read[rc] + Write[rc] =
                 if (i >= count) p
                 else {
                     let b0 = ubyteAt(p, bytes);
@@ -197,7 +197,7 @@ pub mod PhysicsWorld3d.Internal.Snapshot {
         if (count < 0 or pos + count * 8 > Vector.length(bytes)) Err("invalid Int64 vector length")
         else Ok(region rc {
             let out = Array.repeat(rc, count, 0i64);
-            def loop(i: Int32, p: Int32): Int32 \ rc =
+            def loop(i: Int32, p: Int32): Int32 \ Read[rc] + Write[rc] =
                 if (i >= count) p
                 else {
                     let hi = Int32.bitwiseOr(
@@ -220,7 +220,7 @@ pub mod PhysicsWorld3d.Internal.Snapshot {
         if (count < 0 or pos + count * 8 > Vector.length(bytes)) Err("invalid Float64 vector length")
         else region rc {
             let out = Array.repeat(rc, count, 0.0);
-            def loop(i: Int32, p: Int32): Result[String, Int32] \ rc =
+            def loop(i: Int32, p: Int32): Result[String, Int32] \ Read[rc] + Write[rc] =
                 if (i >= count) Ok(p)
                 else {
                     let hi = Int32.bitwiseOr(
@@ -248,7 +248,7 @@ pub mod PhysicsWorld3d.Internal.Snapshot {
             let dyn = Array.repeat(rc, count, false);
             let sph = Array.repeat(rc, count, false);
             let slp = Array.repeat(rc, count, false);
-            def loop(i: Int32, p: Int32): Int32 \ rc =
+            def loop(i: Int32, p: Int32): Int32 \ Read[rc] + Write[rc] =
                 if (i >= count) p
                 else {
                     let f = ubyteAt(p, bytes);

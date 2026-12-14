@@ -49,11 +49,13 @@ mod Render3d.Material {
         })
 
     /// 材質を描く間に付けた物の控え。0 = 今のプログラム・1 = 貼った材質の絵の unit の数・2 = 法線マップを貼ったら 1・3 = lightmap を貼ったら 1。
-    pub def freshBound(): Array[Int32, Static] \ IO = Array#{0, 0, 0, 0} @ Static
+    pub def freshBound(): Array[Int32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array#{0, 0, 0, 0} @ Static
+    }
 
     /// entry のプログラムが今の物と違えば付け替え、この pass でまだなら（ready に無ければ）場面の値（目・光・影・時刻・出す物）を入れる。
     pub def useMaterial(gl: GlContext, state: State, camera: CameraData, pass: MaterialPass, bound: Array[Int32, Static],
-                        ready: Render3d.GlRows.PassPrograms, entry: MaterialEntry): Unit \ IO =
+                        ready: Render3d.GlRows.PassPrograms, entry: MaterialEntry): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let program = entry#uniforms#program;
         if (program == Array.get(0, bound)) ()
         else {
@@ -64,11 +66,12 @@ mod Render3d.Material {
                 useMaterialProgram(gl, state, camera, pass, entry#uniforms)
             }
         }
+    }
 
     /// 材質 m（頭の物 head）の cutout・params・絵・法線マップ・lightmap を、今付いている entry のプログラムへ入れ、貼った unit を bound に控える。
     /// 絵は場面の控え held から引く（無ければ引いて置く）。
     pub def bindMaterial(gl: GlContext, state: State, gen: Int64, source: TextureSource, held: HeldTextures, bound: Array[Int32, Static], entry: MaterialEntry,
-                         m: Scene3d.MaterialFields, head: MeshDraw): Unit \ IO =
+                         m: Scene3d.MaterialFields, head: MeshDraw): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let locs = entry#uniforms#locs;
         put1f(gl, locs, R3dUniform.Cutout, RenderUtil.f32(Scene3d.Backend.cutoutUniformOf(m)));
         putClearcoat(gl, locs, m);
@@ -86,6 +89,7 @@ mod Render3d.Material {
         Array.put(Int32.max(units, Array.get(1, bound)), 1, bound);
         if (entry#normalMapped) Array.put(1, 2, bound) else ();
         if (entry#lightmapped) Array.put(1, 3, bound) else ()
+    }
 
     /// クリアコートの版のプログラムに uClearcoat を入れる（宣言していないプログラムは何もしない）。
     def putClearcoat(gl: GlContext, locs: Render3d.Uniforms.UniformLocations, m: Scene3d.MaterialFields): Unit \ IO =
@@ -106,7 +110,7 @@ mod Render3d.Material {
         }
 
     /// 流れる法線マップの版のプログラムに uNormalLayerOffsets・uNormalLayerParams を入れる（時刻は場面の time。宣言していないプログラムは何もしない）。
-    def putNormalLayers(gl: GlContext, state: State, locs: Render3d.Uniforms.UniformLocations, m: Scene3d.MaterialFields): Unit \ IO =
+    def putNormalLayers(gl: GlContext, state: State, locs: Render3d.Uniforms.UniformLocations, m: Scene3d.MaterialFields): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (not Render3d.Uniforms.has(R3dUniform.NormalLayerOffsets, locs)) ()
         else {
             let { timeHolder = timeHolder | _ } = state;
@@ -115,6 +119,7 @@ mod Render3d.Material {
             put4f(gl, locs, R3dUniform.NormalLayerOffsets, at(0), at(1), at(2), at(3));
             put4f(gl, locs, R3dUniform.NormalLayerParams, at(4), at(5), at(6), at(7))
         }
+    }
 
     /// drawMesh を、look#coverage なら alpha to coverage を付けて（cutout を discard でなく出す α を標本の数に使って抜き、書く α は 1。GL_SAMPLE_ALPHA_TO_ONE）・
     /// look#doubleSided ならカリングを切って呼ぶ（呼んだ後に戻す）。
@@ -134,8 +139,9 @@ mod Render3d.Material {
         } else ()
 
     /// bound に控えた、絵を貼った unit の sampler を外して unit 0 へ戻す。
-    pub def releaseBound(gl: GlContext, bound: Array[Int32, Static]): Unit \ IO =
+    pub def releaseBound(gl: GlContext, bound: Array[Int32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         releaseMaterialUnits(gl, Array.get(1, bound), Array.get(2, bound) == 1, Array.get(3, bound) == 1)
+    }
 
     /// unit 0〜count−1（と、normalMap が真なら法線マップの unit・lightmap が真なら lightmap の unit）の sampler を外して unit 0 へ戻す。どれも貼っていなければ何もしない。
     // WhyNot: 貼ったテクスチャまでは外さない — ビルボードと 2D の面は描く前に自分のテクスチャを貼り直すが、sampler は貼り直さず unit の物を読む。
@@ -148,7 +154,7 @@ mod Render3d.Material {
             gl.activeTexture(GlConst.TEXTURE0)
         }
 
-    def useMaterialProgram(gl: GlContext, state: State, camera: CameraData, pass: MaterialPass, p: ProgramUniforms): Unit \ IO =
+    def useMaterialProgram(gl: GlContext, state: State, camera: CameraData, pass: MaterialPass, p: ProgramUniforms): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let locs = p#locs;
         useMeshProgram(gl, p, camera#view, camera#proj);
         putLights(gl, locs, camera#lights);
@@ -163,6 +169,7 @@ mod Render3d.Material {
                 put1i(gl, locs, R3dUniform.DepthOut, 1);
                 putDepthRange(gl, locs, dr)
         }
+    }
 
     /// lightmap を lightmap の unit に貼り、段の数・色空間・強さ・atlas の矩形を入れる（Clamp・段つきの Linear で読む）。lightmap を読まないプログラムは何もしない。
     /// 名前が場面の textures に無い絵は 0（黒）で読み、名前ごとに 1 回知らせる（材質の絵と同じ道）。
@@ -290,8 +297,9 @@ mod Render3d.Material {
     // WhyNot: 鍵を (名前, TextureUse) の Flix の値にしない — java.util.HashMap は Java の equals と hashCode で比べ、Flix の値の等しさと合う保証が無い。
     pub type alias HeldTextures = Array[HashMap[String, Object], Static]
 
-    pub def freshHeldTextures(): HeldTextures \ IO =
+    pub def freshHeldTextures(): HeldTextures \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array#{ new HashMap(), new HashMap(), new HashMap(), new HashMap() } @ Static
+    }
 
     /// 使い方の HeldTextures の並びの番号。
     def heldUseOf(textureUse: Texture3d.TextureUse): Int32 = match textureUse {
@@ -303,7 +311,7 @@ mod Render3d.Material {
 
     /// resolveTextureAs を、場面の控え held に名前と使い方が有ればその物、無ければ引いて held に置く形。
     pub def resolveHeldAs(gl: GlContext, state: State, gen: Int64, source: TextureSource, held: HeldTextures, label: String, name: String,
-                          textureUse: Texture3d.TextureUse): BoundTexture \ IO =
+                          textureUse: Texture3d.TextureUse): BoundTexture \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let byName = Array.get(heldUseOf(textureUse), held);
         let found = byName.get(name);
         if (not Objects.isNull(found)) unchecked_cast(found as BoundTexture)
@@ -312,6 +320,7 @@ mod Render3d.Material {
             discard byName.put(name, unchecked_cast(bound as Object));
             bound
         }
+    }
 
     /// プログラム entry と材質 m で頭の物 head の batch を描く時に貼る絵の (知らせの中の呼び名, 名前, 使い方)（材質の絵・法線マップ・lightmap。描く時の知らせと同じ呼び名・同じ段の鍵）。
     pub def materialTextureNames(entry: MaterialEntry, m: Scene3d.MaterialFields, head: MeshDraw): List[TextureRead] =
@@ -346,7 +355,7 @@ mod Render3d.Material {
     def mipCopyOf(gl: GlContext, state: State, gen: Int64, name: String, average: Mip.Average, t: RegisteredTexture): BoundTexture \ IO =
         let { counts = counts, textureIdsRef = textureIdsRef, textures3d = textures3d | _ } = state;
         let slot = TextureSlot.Copy(mipCopyKey(gl, name, average));
-        let make = (handle: Int32) -> {
+        let make = (handle: Int32) -> unsafe { Read[Global], Write[Global] } as IO {
             count(counts, Counter.MipCopies, 1);
             let w = Float64.tryToInt32(Float64.round(t#width)) |> Option.getWithDefault(1);
             let h = Float64.tryToInt32(Float64.round(t#height)) |> Option.getWithDefault(1);
@@ -363,23 +372,24 @@ mod Render3d.Material {
     def copyStamp(t: RegisteredTexture): String = "${t#texId}:${t#version}"
 
     /// 表の番号 handle の GL のテクスチャ（作ってあれば。無ければ透明な黒）。
-    def textureIdOf(gl: GlContext, state: State, handle: Int32): Int32 \ IO =
+    def textureIdOf(gl: GlContext, state: State, handle: Int32): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { textureIdsRef = textureIdsRef | _ } = state;
         match Map.get(handle, Ref.get(textureIdsRef)) {
             case Some(texId) => texId
             case None        => blankTextureId(gl, state)
         }
+    }
 
     /// 絵の表（Render3d.TextureTable3d）へ渡す、GL のテクスチャを捨てる関数。
     def destroyTexture(gl: GlContext, state: State): Int32 -> Unit \ IO =
         let { textureIdsRef = textureIdsRef | _ } = state;
-        handle -> {
+        handle -> unsafe { Read[Global], Write[Global] } as IO {
             Map.get(handle, Ref.get(textureIdsRef)) |> Option.forEach(texId -> gl.deleteTexture(texId));
             Ref.put(Map.remove(handle, Ref.get(textureIdsRef)), textureIdsRef)
         }
 
     /// 登録の絵 source（width × height）の段つきの写しを上げる。GPU が段を作る機種は GPU の中で写し、写せなければ読み戻して上げる。
-    def mipCopyUpload(gl: GlContext, state: State, average: Mip.Average, source: Int32, width: Int32, height: Int32): MippedUpload \ IO =
+    def mipCopyUpload(gl: GlContext, state: State, average: Mip.Average, source: Int32, width: Int32, height: Int32): MippedUpload \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let copied = if (gl.prefersGpuMipmap()) uploadGpuMipped(gl, state, width, height, () -> gl.copyTextureLevel0(source, width, height)) else None;
         match copied {
             case Some(up) => up
@@ -388,6 +398,7 @@ mod Render3d.Material {
                 gl.readTextureArgb(source, width, height, pixels);
                 uploadArgbMipped(gl, state, average, width, height, Array.toVector(pixels))
         }
+    }
 
     def mipCopyKey(gl: GlContext, name: String, average: Mip.Average): String \ IO = name + ":" + mipKeyOf(gl, average)
 
@@ -468,7 +479,7 @@ mod Render3d.Material {
 
     /// 見つからない絵の代わりに貼る 1 × 1 の透明な黒（初めて要る時に作る）。
     // WhyNot: テクスチャ 0 を貼らない — 完全でないテクスチャの読みはドライバ次第で α が 1 になり、CPU の 0 と食い違う。
-    pub def blankTextureId(gl: GlContext, state: State): Int32 \ IO =
+    pub def blankTextureId(gl: GlContext, state: State): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { blankTexture = blankTexture | _ } = state;
         let held = Array.get(0, blankTexture);
         if (held != 0) held
@@ -477,10 +488,11 @@ mod Render3d.Material {
             Array.put(made, 0, blankTexture);
             made
         }
+    }
 
     /// wrap と補間と段の有無の組の sampler（初めて要る時に作る）。段つきの Nearest は NEAREST_MIPMAP_LINEAR（段の切り替わりの筋を出さない）・
     /// Linear は LINEAR_MIPMAP_LINEAR（CPU の Mip の読み方と同じ）。段の無い絵（レンダーターゲット・代わりの絵）は段なしで読む。
-    def materialSampler(gl: GlContext, state: State, wrap: Scene3d.Wrap, filter: ShaderDoc.FilterMode, mipped: Bool): Int32 \ IO =
+    def materialSampler(gl: GlContext, state: State, wrap: Scene3d.Wrap, filter: ShaderDoc.FilterMode, mipped: Bool): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let linear = filter == ShaderDoc.FilterMode.Linear;
         let index = (if (mipped) 4 else 0) + (if (wrap == Scene3d.Wrap.Clamp) 2 else 0) + (if (linear) 1 else 0);
         let { materialSamplers = materialSamplers | _ } = state;
@@ -502,6 +514,7 @@ mod Render3d.Material {
             Array.put(sampler, index, materialSamplers);
             sampler
         }
+    }
 
     // ── 場面の絵の置き場 ──
 
@@ -510,7 +523,7 @@ mod Render3d.Material {
     def texture3dBound(gl: GlContext, state: State, gen: Int64, average: Mip.Average, t: Texture3d.Texture3d): BoundTexture \ IO =
         let { counts = counts, textureIdsRef = textureIdsRef, textures3d = textures3d | _ } = state;
         let slot = TextureTable3d.sceneSlotOf(textures3d, gen, t, mipKeyOf(gl, average));
-        let make = (handle: Int32) -> {
+        let make = (handle: Int32) -> unsafe { Read[Global], Write[Global] } as IO {
             count(counts, Counter.Texture3dUploads, 1);
             match uploadTexture3d(gl, state, average, t) {
                 case Some(up) =>
@@ -578,7 +591,7 @@ mod Render3d.Material {
     /// 場面の絵と段つきの写しを、置き場の上限を超えた時だけ、今と前のコマで使っていない古い物から捨てる（画面のコマの終わりに 1 回）。
     /// 今と前のコマで使う物だけで上限を超えていたら 1 回だけ知らせる（Pass の場面は画面のコマの 1 つ前の世代で描かれる）。
     // WhyNot: しばらく使わなかった絵を捨てない — たまにしか出ない物の絵を出すたびに CPU で段を作り直し、そのコマが跳ねる。
-    pub def sweepTextures3d(gl: GlContext, state: State, gen: Int64): Unit \ IO =
+    pub def sweepTextures3d(gl: GlContext, state: State, gen: Int64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { preloadRef = preloadRef, textureCountBudget = textureCountBudget, textureByteBudget = textureByteBudget,
               textures3d = textures3d, planner = planner | _ } = state;
         let preloaded = Ref.get(preloadRef)#textures;
@@ -590,6 +603,7 @@ mod Render3d.Material {
             Render3d.ScenePlan.warnOnce(planner, "@budget", "scene3d: 場面の絵（Texture3d と材質の段つきの写し）が ${textureCountBudget} 枚か"
                 + " ${Int64.toString(textureByteBudget / 1048576i64)} MB を超えて使われている — 絵を減らすか小さくするか、project.json の scene3dTextureBudgetCount / scene3dTextureBudgetMB を上げる")
         else ()
+    }
 
 
     // ── 材質のプログラムの置き場 ──
@@ -603,7 +617,7 @@ mod Render3d.Material {
         let key = materialKey(m, kind);
         lookupMaterialAt(gl, state, gen, m, kind, key, key, 1)
 
-    def lookupMaterialAt(gl: GlContext, state: State, gen: Int64, m: Scene3d.MaterialFields, kind: ProgramKind, base: String, key: String, next: Int32): MaterialEntry \ IO =
+    def lookupMaterialAt(gl: GlContext, state: State, gen: Int64, m: Scene3d.MaterialFields, kind: ProgramKind, base: String, key: String, next: Int32): MaterialEntry \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { materialsRef = materialsRef, planner = planner | _ } = state;
         let keep = (found: MaterialEntry, built: Render3d.MaterialCacheCheck.Built) -> {
             let entry = { built = built, lastUsed = gen | found };
@@ -624,11 +638,12 @@ mod Render3d.Material {
                 Ref.put(Map.insert(key, entry, Ref.get(materialsRef)), materialsRef);
                 entry
         }
+    }
 
     /// 材質のプログラムを組み、組んだ理由 reason と一緒に診断へ控える。読む絵の組が Scene3d.Backend.maxMaterialTextures() を超える材質は、
     /// 後ろの組を 0 にして組み、1 回知らせる。
     def buildMaterial(gl: GlContext, state: State, gen: Int64, m: Scene3d.MaterialFields, kind: ProgramKind,
-                      reason: FrameDiagnostics.BuildReason): MaterialEntry \ IO =
+                      reason: FrameDiagnostics.BuildReason): MaterialEntry \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { materialStreak = materialStreak, counts = counts, shaders = shaders | _ } = state;
         Array.put(1, 2, materialStreak);
         let readCount = List.length(Scene3d.Backend.materialTexReadsOf(m));
@@ -665,6 +680,7 @@ mod Render3d.Material {
         { built = Render3d.MaterialCacheCheck.makeBuilt(m), paramNames = glsl#paramNames, texReads = glsl#texReads, normalMapped = kind#normalMap,
           lightmapped = kind#lightmap, coverage = kind#coverage,
           uniforms = uniforms, lastUsed = gen }
+    }
 
     /// uTexN を unit N へ、uNormalMap を法線マップの unit へ向ける（プログラムごとに 1 回。組めなかったプログラムと、
     /// 絵も法線マップも無い材質は何もしない）。
@@ -678,7 +694,7 @@ mod Render3d.Material {
             (if (opaqueCopy) (R3dUniform.OpaqueCopy, Render3d.GlOpaqueCopy.copyTextureUnit()) :: Nil else Nil) :: Nil))
 
     /// 同じ鍵で木の違う材質の置き場が thrashLimit() を超えたら、鍵ごとに 1 回知らせる。
-    def warnMaterialThrash(state: State, key: String, name: String): Unit \ IO =
+    def warnMaterialThrash(state: State, key: String, name: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { thrashWarnedRef = thrashWarnedRef | _ } = state;
         let warned = Ref.get(thrashWarnedRef);
         if (Set.memberOf(key, warned)) ()
@@ -687,13 +703,14 @@ mod Render3d.Material {
             Log.warn("scene3d: 中身の違う材質の鍵（ShaderGen.hashMaterial）に ${Int32.toString(thrashLimit())} を超える材質がぶつかった（'${name}'）"
                 + " — そのたびにプログラムを組んでいる。spec か emission の数に NaN があれば直す（NaN は自分とも等しくない）。無ければ engine の不具合")
         }
+    }
 
     /// 1 つの鍵に並べる、木の違う材質のプログラムの数の目安（超えたら知らせる）。
     // WhyNot: 64 bit の鍵の偶然のぶつかりで知らせない — 2 つ目からは "#番号" の鍵で正しく描ける。目安を超えるのは、毎コマ自分と等しくない木（NaN）を作る時。
     def thrashLimit(): Int32 = 8
 
     /// 引退した材質のプログラムを消し、使われない材質を LRU で追い出す（画面のコマの終わりに 1 回。捨てる物は materialEvictions）。
-    pub def sweepMaterials(gl: GlContext, state: State, gen: Int64): Unit \ IO =
+    pub def sweepMaterials(gl: GlContext, state: State, gen: Int64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { retiredMaterialsRef = retiredMaterialsRef, materialsRef = materialsRef, preloadRef = preloadRef | _ } = state;
         Ref.get(retiredMaterialsRef) |> List.forEach(program -> gl.deleteProgram(program));
         Ref.put(Nil, retiredMaterialsRef);
@@ -706,6 +723,7 @@ mod Render3d.Material {
                 if (e#uniforms#program == 0) () else gl.deleteProgram(e#uniforms#program)));
             Ref.put(List.foldLeft((acc, key) -> Map.remove(key, acc), cache, victims), materialsRef)
         }
+    }
 
     /// entries = (鍵, プログラムの番号, 最後に使った世代)。追い出す材質の鍵。今と前のコマで使った材質
     /// （Pass の場面は画面のコマの 1 つ前の世代で描かれる）と、先に上げた preloaded は選ばない。

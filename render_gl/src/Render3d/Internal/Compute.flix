@@ -42,12 +42,15 @@ pub mod Render3d.Internal.Compute {
     /// n 個を 1 本ずつ受け持つ時の workgroup の数。
     pub def groupsFor(n: Int32): Int32 = (Int32.max(n, 0) + workgroupSize() - 1) / workgroupSize()
 
-    pub def create(gpu: WebGpu): Compute \ IO = { gpu = gpu, built = Ref.fresh(Static, Map.empty()) }
+    pub def create(gpu: WebGpu): Compute \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        { gpu = gpu, built = Ref.fresh(Static, Map.empty()) }
+    }
 
     /// 作った pipeline と layout を全部手放す。この後 c は使えない。
-    pub def release(c: Compute): Unit \ IO =
+    pub def release(c: Compute): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Map.forEach((_, b) -> { b#pipeline.release(); b#layout.release() }, Ref.get(c#built));
         Ref.put(Map.empty(), c#built)
+    }
 
     def addBinding(desc: BindGroupLayoutDesc, a: Access, i: Int32): Unit \ IO =
         let stage = ShaderStage.COMPUTE;
@@ -63,7 +66,7 @@ pub mod Render3d.Internal.Compute {
         kernels |> List.forEach(k -> discard pipelineOf(c, k))
 
     /// kernel の pipeline（置き場に無ければその場で作る・作るのは高いので buildPipelines で先に作っておく）。
-    pub def pipelineOf(c: Compute, k: Kernel): Built \ IO =
+    pub def pipelineOf(c: Compute, k: Kernel): Built \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match Map.get(k#name, Ref.get(c#built)) {
             case Some(b) => b
             case None =>
@@ -77,6 +80,7 @@ pub mod Render3d.Internal.Compute {
                 Ref.put(Map.insert(k#name, b, Ref.get(c#built)), c#built);
                 b
         }
+    }
 
     /// kernel の group 0 に buffers（binding 0, 1, … の順・各 buffer の頭から全部）を差した bind group。
     pub def bindGroupOf(c: Compute, k: Kernel, buffers: List[Buffer]): BindGroup \ IO =

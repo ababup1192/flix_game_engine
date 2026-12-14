@@ -43,14 +43,14 @@ pub mod ImageData {
 
     /// 行 y 以上 height 未満を埋める。
     /// WhyNot: 番号の Vector を作って map しない — 画素の数だけ Vector と余りと割り算が増え、ブラウザ版（wasm）で時間に出る。自分への末尾再帰は JIT を妨げない。
-    def generateRows[r: Eff](y: Int32, height: Int32, width: Int32, f: (Int32, Int32) -> Int32, pixels: Array[Int32, r]): Unit \ r =
+    def generateRows[r: Region](y: Int32, height: Int32, width: Int32, f: (Int32, Int32) -> Int32, pixels: Array[Int32, r]): Unit \ Write[r] =
         if (y >= height) ()
         else {
             generateSpan(y, 0, width, f, pixels);
             generateRows(y + 1, height, width, f, pixels)
         }
 
-    def generateSpan[r: Eff](y: Int32, x: Int32, width: Int32, f: (Int32, Int32) -> Int32, pixels: Array[Int32, r]): Unit \ r =
+    def generateSpan[r: Region](y: Int32, x: Int32, width: Int32, f: (Int32, Int32) -> Int32, pixels: Array[Int32, r]): Unit \ Write[r] =
         if (x >= width) ()
         else {
             Array.put(f(x, y), y * width + x, pixels);

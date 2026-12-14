@@ -322,12 +322,13 @@ mod TestRemoteDebug {
         App.game({ init = 0, update = (_, w) -> w, view = (_, _) -> Nil, reloads = Nil }) |> App.withMixer(_ -> duckMixer())
 
     /// 要求 raw を handleRemote の /duck の道へ渡し、(下げているバス, 答えの字) を返す。held は要求の前から下げているバス。
-    def duckAsk(app: App.App[Int32, {}], raw: String, held: Set[String]): (Set[String], String) \ IO =
+    def duckAsk(app: App.App[Int32, {}], raw: String, held: Set[String]): (Set[String], String) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let replies = Ref.fresh(Static, Nil);
         let ctx = { world = 0, anno = Annotate.initial(), history = Nil, rewind = App.Internal.RewindHistory.empty(), hold = false, ducked = held,
                     stepState = App.freshStepState(), record = Nil };
-        let next = App.RemoteDebug.remoteDuck(app, text -> Ref.put(text :: Ref.get(replies), replies), App.RemoteDebug.parseRequest(raw), ctx);
+        let next = App.RemoteDebug.remoteDuck(app, text -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(text :: Ref.get(replies), replies) }, App.RemoteDebug.parseRequest(raw), ctx);
         (next#ducked, String.intercalate("", Ref.get(replies)))
+    }
 
     @Test
     def testDuckDropsEveryBusByDefault(): Unit \ {Assert, IO} =
@@ -513,13 +514,13 @@ mod TestRemoteDebug {
         Assert.assertTrue(String.contains({ substr = "\"role\":\"dialogue\"" }, json) and String.contains({ substr = "\"role\":\"entity\"" }, json))
 
     @Test
-    def testDocSeqMonotonicAndNoteFrameCostPublishedInState(): Unit \ {Assert, IO} =
+    def testDocSeqMonotonicAndNoteFrameCostPublishedInState(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         App.RemoteDebug.resetDocCostForTest();
         let app = App.game({ init = "a", update = (_, w) -> w, view = (_, _) -> Nil, reloads = Nil })
             |> App.watchFile("docs/test.json", _ -> match Fs.FileRead.read("docs/test.json") { case Ok(s) => s case Err(_) => "b" })
             |> App.withStatusLine(w -> "v=${w}");
         let replies = Ref.fresh(Static, Nil);
-        let reply = s -> Ref.put(s :: Ref.get(replies), replies);
+        let reply = s -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(s :: Ref.get(replies), replies) };
         let ctx0 = { world = "a", anno = Annotate.initial(), history = Nil, rewind = App.Internal.RewindHistory.empty(),
                      hold = false, ducked = Set#{}, stepState = App.freshStepState(), record = Nil };
         let req1 = App.RemoteDebug.parseRequest("POST /doc?path=docs/test.json\n{\"k\":1}");
@@ -535,6 +536,7 @@ mod TestRemoteDebug {
         let hasSeq2 = List.exists(s -> String.contains({ substr = "seq=2 " }, s), out);
         let hasCost = String.contains({ substr = "docCost=2:37" }, status);
         Assert.assertTrue(hasSeq1 and hasSeq2 and hasCost)
+    }
 
     @Test
     def testInputSpansTokenCoalescesHeldKeysAndMouse(): Unit \ Assert =

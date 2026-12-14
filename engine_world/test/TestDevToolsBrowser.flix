@@ -62,17 +62,17 @@ mod App.DevTools.TestBrowser {
 
     @Test
     def testBrowserWithTouchNotifiesOnlyOnChange(): Unit \ {Assert, IO} =
-        let calls = Ref.fresh(Static, Nil);
+        let calls = unsafe { Read[Global], Write[Global] } as IO { Ref.fresh(Static, Nil) };
         let app = App.make("village") |> App.withTouchPreset(w -> w);
-        let App.DevToolsFactory.DevToolsFactory(makeHooks) = App.DevTools.browserWithTouch(Nil, name -> Ref.put(name :: Ref.get(calls), calls));
+        let App.DevToolsFactory.DevToolsFactory(makeHooks) = App.DevTools.browserWithTouch(Nil, name -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(name :: Ref.get(calls), calls) });
         let hooks = makeHooks(app);
         let (_, st0) = run { App.Internal.DevTools.hookOpen(hooks, (_, _) -> checked_ecast(Ok(("village", None)))) } with Fs.FileRead.runWithIO;
         let timing = { frame = 1i64, start = 0i64, updateNs = 0i64, renderNs = 0i64, pressed = Set#{}, reloaded = false };
         let st1 = App.Internal.DevTools.hookEndFrame(hooks, st0, timing, None, "village");
         let st2 = App.Internal.DevTools.hookEndFrame(hooks, st1, timing, None, "village");
         let _st3 = App.Internal.DevTools.hookEndFrame(hooks, st2, timing, None, "race");
-        let port = { due = _ -> false, send = _ -> (), take = _ -> None, reply = _ -> () };
-        let App.DevToolsFactory.DevToolsFactory(makeTel) = App.DevTools.browserWithTelemetryAndTouch(Nil, port, _ -> ());
+        let port = { due = _ -> checked_ecast(false), send = _ -> checked_ecast(()), take = _ -> checked_ecast(None), reply = _ -> checked_ecast(()) };
+        let App.DevToolsFactory.DevToolsFactory(makeTel) = App.DevTools.browserWithTelemetryAndTouch(Nil, port, _ -> checked_ecast(()));
         let _telHooks = makeTel(app);
-        Assert.assertEq(expected = "village" :: "race" :: Nil, List.reverse(Ref.get(calls)))
+        Assert.assertEq(expected = "village" :: "race" :: Nil, List.reverse(unsafe { Read[Global], Write[Global] } as IO { Ref.get(calls) }))
 }
