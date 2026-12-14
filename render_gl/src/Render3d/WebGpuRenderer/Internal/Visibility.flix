@@ -48,7 +48,12 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
           masks = gpu.createBuffer("fge masks", Int32.toInt64(((n + 31) / 32) * 8), storage),
           args = gpu.createBuffer("fge indirect", 36i64, Int32.bitwiseOr(storage, Int32.bitwiseOr(BufferUsage.INDIRECT, Int32.bitwiseOr(BufferUsage.COPY_SRC, BufferUsage.COPY_DST)))) }
 
-    def take(state: State, count: Int32): Slot \ IO =
+    // mark と scatter は 32 体で 1 workgroup。WebGPU の 1 次元の上限を超えたら通常描画を使う。
+    def maxInstances(): Int32 = 32 * 65535
+
+    pub def supportsCount(n: Int32): Bool = n >= 1024 and n <= maxInstances()
+
+    def take(state: State, input: Buffer, count: Int32): Slot \ IO =
         let i = Array.get(0, state#used);
         Array.put(i + 1, 0, state#used);
         match Array.get(i, state#slots) {
@@ -56,7 +61,12 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
             case old =>
                 let n = match old {
                     case None => count
-                    case Some(slot) => destroy(slot); Int32.min(65536, Int32.max(2 * slot#capacity, count))
+                    case Some(slot) =>
+                        // 入力は storage の上限を検査済み。倍増で出力だけが上限を超えるのを防ぐ。
+                        let available = input.size() / Int32.toInt64(Render3dWgsl.instanceBytes());
+                        let limit = Int64.clampToInt32(min = count, max = maxInstances(), available);
+                        destroy(slot);
+                        Int32.min(limit, Int32.max(2 * slot#capacity, count))
                 };
                 let made = allocate(state#compute#gpu, n);
                 Array.put(Some(made), i, state#slots);
@@ -69,7 +79,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
         compactWith(state, encoder, camera, input, first, n, indices, 0, None)
 
     pub def compactWith(state: State, encoder: CommandEncoder, camera: Buffer, input: Buffer, first: Int32, n: Int32, indices: Int32, lodCount: Int32, depth: Option[Buffer]): Slot \ IO =
-        let slot = take(state, n);
+        let slot = take(state, input, n);
         let blocks = (n + 31) / 32;
         let data = state#header;
         discard data.putInt(0, indices).putInt(4, 0).putInt(8, 0).putInt(12, 0).putInt(16, 0).putInt(20, first).putInt(24, n).putInt(28, blocks).putInt(32, lodCount);
@@ -106,7 +116,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
     def eligible(staged: StagedPass, row: Int32, meshes: Map[Int32, Render3d.WebGpuRows.MeshBuffers]): Option[Render3d.WebGpuRows.MeshBuffers] \ IO =
         let list = staged#list;
         let n = countAt(list, row);
-        if (firstInstanceAt(list, row) < staged#firstMulti or n < 1024 or n > 65536) None
+        if (firstInstanceAt(list, row) < staged#firstMulti or not supportsCount(n)) None
         else if (Option.exists(m -> m#blend or Option.nonEmpty(m#worldPositionOffset), materialAt(list, row))) None
         else Map.get(meshAt(list, row), meshes) |> Option.filter(mesh ->
             mesh#indexCount > 0 and Int32.toInt64(n) * Int32.toInt64(mesh#vertexCount) >= 3000000i64)
@@ -143,7 +153,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
             let data = Array.get(0, stagingOf(r)#cpuInstances);
             let meshes = Ref.get(storesOf(r)#meshStore);
             let list = staged#list;
-            let frustum = Scene3d.frustumOf(staged#scene);
+            let frustum = staged#frustum;
             let depth = if (split < 0) None else Some(HiZ.build(state#compute, state#pyramids, Array.get(0, state#used), state#groups,
                                                                encoder(), onto#depth, target#width, target#height));
             collect(state, Int32.max(0, split), firstBillboardRowOf(list), Map.empty(), row -> {

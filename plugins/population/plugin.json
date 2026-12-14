@@ -1,0 +1,12 @@
+{
+  "name": "population",
+  "summary": "3Dの装飾用。直線移動・往復・上下動。位置、回転、縮尺、色、位相を指定できる。Plugin.Population",
+  "code": "copy",
+  "uses": [
+    "core",
+    "3d"
+  ],
+  "requires": [],
+  "engine": "",
+  "usage": "use Plugin.Population。初期化時に let sample = Population.animate({mesh=m, material=mat, count=n, place=i -> Population.at(positionOf(i)), color=colorOf, motion=Population.Motion.Drift(velocity), bob=None}) を保存。周回は Motion.Loop(変位, Hz)、往復は Motion.Shuttle(変位, Hz)。View で multiMeshes = sample(seconds) :: scene#multiMeshes。"
+}

@@ -85,7 +85,7 @@ pub mod Render3d.WebGpuMaterials {
     pub type alias PlatformImages = { has = (String, Int32, Int32) -> Bool \ IO, copy = (String, Texture) -> Bool \ IO }
 
     /// 状態。programs = materialKey → 組んだ program（組めなければ None）と組んだ時の材質の木（鍵の同じ木の違う材質は鍵に "#番号" を足した所）・current = 今の prepare の問い合わせの順の program（行の欄 1 が引く）・
-    /// vertexModules = (uv つきか, lightmap つきか, 骨つきか, PS1 風か, 風で揺らすか) → 材質の頂点シェーダー・pipelines = MaterialPipelineKey → pipeline・
+    /// vertexModules = 頂点シェーダーのソース → モジュール・pipelines = MaterialPipelineKey → pipeline・
     /// textures = 絵の表・store = 絵の表の番号 → 絵・samplers = [Repeat Nearest, Repeat Linear, Clamp Nearest, Clamp Linear]・blank = 無い絵の代わり（1 × 1 の透明な黒）・
     /// values = 値の buffer（要素 1 つ・足りなければ作り直す）・valuesUsed = 今の encoder で使ったバイト数・groups = 今の encoder の group 1（submit の後に手放す）・
     /// bound = 今の pass で最後に付けた (pipeline の鍵の番号, 行の値の位置)・warned = 知らせ済みの材質の名前・
@@ -97,7 +97,7 @@ pub mod Render3d.WebGpuMaterials {
             programs = Ref[Map[String, ProgramSlot], Static],
             nextId = Array[Int32, Static],
             current = Ref[Vector[Option[Program]], Static],
-            vertexModules = Ref[Map[(Bool, Bool, Bool, Bool, Bool), ShaderModule], Static],
+            vertexModules = Ref[Map[String, ShaderModule], Static],
             pipelines = Ref[Map[MaterialPipelineSlot, RenderPipeline], Static],
             textures = TextureTable3d.Table,
             store = Ref[Map[Int32, GpuTexture], Static],
@@ -351,7 +351,8 @@ pub mod Render3d.WebGpuMaterials {
         let fragment = Render3d.ShaderLibrary.materialWgsl(s#shaders, kind, fields#cutout, wgsl);
         let vertex = Render3d.ShaderLibrary.optionalWgsl(s#shaders, vertexKeyOf(kind#uv, Render3d.ProgramKey.readsUv2(kind), kind#skinned, kind#variant#psx, kind#wind, kind#vertexTint));
         match (fragment, vertex) {
-            case (Some(f), Some(vs)) => compileModule(m, spec#name, kind, wgsl, valuesDeclared(s#binding, f), valuesDeclared(s#binding, vs))
+            case (Some(f), Some(vs)) => compileModule(m, spec#name, kind, wgsl, valuesDeclared(s#binding, f),
+                valuesDeclared(s#binding, Render3d.ShaderLibrary.withMotion(true,fields,vs)))
             case _                  => None
         }
 
@@ -860,11 +861,10 @@ pub mod Render3d.WebGpuMaterials {
                 made
         }
 
-    /// program p の材質の頂点シェーダー（uv つきの版か・lightmap つきの版か・骨つきの版か・PS1 風の版か・風の版かの鍵で控える。無ければ作る）。
+    /// program p の材質の頂点シェーダー。頂点の入力が同じでも移動の式が違えばモジュールを分ける。
     def vertexModuleOf(m: Materials, p: Program): ShaderModule \ IO =
         let MaterialsData.MaterialsData(s) = m;
-        let k = p#kind;
-        let key = (k#uv, Render3d.ProgramKey.readsUv2(k) and not k#skinned, k#skinned, k#variant#psx, k#wind);
+        let key = p#vertexSource;
         match Map.get(key, Ref.get(s#vertexModules)) {
             case Some(found) => found
             case None =>

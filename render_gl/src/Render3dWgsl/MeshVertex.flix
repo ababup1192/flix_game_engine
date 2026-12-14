@@ -72,21 +72,21 @@ mod Render3dWgsl.MeshVertex {
         "};\n" +
         ShaderGen.Wgsl.clipFromGlSource() +
         "@vertex fn vs_main(v: R3dVertexIn) -> R3dMaterialOut {\n" +
-        instancePrelude() +
+        (if (wind) instanceBindings("var") + Render3d.ShaderLibrary.motionPlaceholder() else instancePrelude()) +
         (if (skinned or psx or wind) "" else rejectOutside("R3dMaterialOut")) +
         skinPrelude(skinned) +
         (if (wind)
             "    let localPosition = " + local#position + ";\n" +
             "    var world = model * localPosition;\n" +
             "    let r3d_rest = world.xyz;\n" +
-            "    let r3d_waves = r3dDraw.uWindShape.w > 0.5;\n" +
+            "    let r3d_waves = r3dDraw.uWindShape.w == 1.0;\n" +
             // WhyNot: select で選ばない — WGSL の select は両方の式を求め、風の物も頂点ごとに 4 本の波を回す。
             "    var r3d_offset: vec3f;\n" +
             "    var r3d_normal = (normalMatrix * vec4f(" + local#normal + ", 0.0)).xyz;\n" +
             "    if (r3d_waves) {\n" +
             "        r3d_offset = r3d_waveOffset(r3d_rest, v.aColor, sg.uTime, r3dDraw.uWindWave, r3dDraw.uWindShape);\n" +
             "        r3d_normal = r3d_waveNormal(r3d_rest, v.aColor, sg.uTime, r3dDraw.uWindWave, r3dDraw.uWindShape);\n" +
-            "    } else {\n" +
+            "    } else if (r3dDraw.uWindShape.w == 0.0) {\n" +
             "        r3d_offset = r3d_windOffset(localPosition.xyz, r3d_rest, v.aColor, sg.uTime, r3dDraw.uWindWave, r3dDraw.uWindShape);\n" +
             "    }\n" +
             "    world = vec4f(world.xyz + r3d_offset, world.w);\n"
@@ -191,7 +191,9 @@ mod Render3dWgsl.MeshVertex {
         "    }\n"
 
     /// main の頭: 1 体ごとの値から model と法線の行列を組む。
-    def instancePrelude(): String =
-        "    let model = mat4x4f(v.model0, v.model1, v.model2, v.model3);\n" +
-        "    let normalMatrix = mat4x4f(vec4f(v.normal0.xyz, 0.0), vec4f(v.normal1.xyz, 0.0), vec4f(v.normal2.xyz, 0.0), vec4f(0.0, 0.0, 0.0, 1.0));\n"
+    def instancePrelude(): String = instanceBindings("let")
+
+    def instanceBindings(binding: String): String =
+        "    " + binding + " model = mat4x4f(v.model0, v.model1, v.model2, v.model3);\n" +
+        "    " + binding + " normalMatrix = mat4x4f(vec4f(v.normal0.xyz, 0.0), vec4f(v.normal1.xyz, 0.0), vec4f(v.normal2.xyz, 0.0), vec4f(0.0, 0.0, 0.0, 1.0));\n"
 }

@@ -189,7 +189,8 @@ mod Render3d.ScenePlan {
 
     /// prepare の中で分け終えた場面 1 つ。mainPass = 場面の置いた物を場面の描き先へ描く pass（影の地図の pass は含まない）・shadowPlans = 影の地図を描く材料（影を落とす光ごとに 1 つ。無ければ空。スポットの次に太陽）・
     /// multis = 場面の multiMeshes（1 つにつき 1 本の draw。番号を振る時に場面の pass と影の地図の pass へ足す・Render3d.InstanceValues.mapBatchesWithMultiMeshes）。
-    pub type alias ScenePlan[b] = { cmd = Scene3d.RenderCmd, mainPass = ScenePassSpec, draws = SceneDraws[b], shadowPlans = List[ShadowPlan[b]], multis = List[Render3d.MultiMeshPlan.Planned] }
+    /// frustum = 通常のメッシュ・ビルボード・MultiMesh が共有する、このカメラの視錐台。影の判定には各光源の視錐台を使う。
+    pub type alias ScenePlan[b] = { cmd = Scene3d.RenderCmd, frustum = Frustum.Frustum, mainPass = ScenePassSpec, draws = SceneDraws[b], shadowPlans = List[ShadowPlan[b]], multis = List[Render3d.MultiMeshPlan.Planned] }
 
     /// 材質を backend に聞く 1 つ（材質とプログラムの版）。聞く並びの番号が、そのまま材質の表の番号（MaterialBatch#handle）になる。
     pub type alias MaterialRequest = (Scene3d.MaterialFields, ProgramKind)
@@ -198,7 +199,7 @@ mod Render3d.ScenePlan {
     pub type alias Group = { batch = SpanBatch, surface = Option[MaterialRequest], handle = Int32 }
 
     /// 置いた物を batch の候補に分け終えた場面 1 つ。shadowPlans = 影の地図の batch（姿勢の行はまだ振っていない）・multis = 場面の multiMeshes の材質を聞いた物。
-    pub type alias GroupedScene = { cmd = Scene3d.RenderCmd, mainPass = ScenePassSpec, groups = List[Group], shadowPlans = List[ShadowPlan[SpanBatch]], multis = List[Render3d.MultiMeshPlan.Grouped] }
+    pub type alias GroupedScene = { cmd = Scene3d.RenderCmd, frustum = Frustum.Frustum, mainPass = ScenePassSpec, groups = List[Group], shadowPlans = List[ShadowPlan[SpanBatch]], multis = List[Render3d.MultiMeshPlan.Grouped] }
 
     /// 1 回の prepare の計画の答え。members = batch の描く物（batch ごとに続けて並ぶ・SpanBatch の start が指す）・requests = backend に聞く材質（聞いた順）。
     pub type alias Grouped = { scenes = List[GroupedScene], requests = Vector[MaterialRequest], members = MutList[MeshDraw, Static] }
@@ -446,7 +447,7 @@ mod Render3d.ScenePlan {
         let multis = Render3d.MultiMeshPlan.groupedOf(planner, tables, materialWantedIn(mainPass), coverage, variant, Scene3d.Internal.ScreenInputs.reflectionsOff(scene), scene#multiMeshes);
         noteSsrUnits(planner, scene, drawn);
         Render3d.MultiMeshPlan.noteSpreadHint(planner, scene);
-        { cmd = cmd, mainPass = mainPass, groups = groups, shadowPlans = shadowPlansOf(planner, tables, scene, drawn), multis = multis }
+        { cmd = cmd, frustum = frustum, mainPass = mainPass, groups = groups, shadowPlans = shadowPlansOf(planner, tables, scene, drawn), multis = multis }
 
     /// instances を候補に分ける。候補の並びは、(形, batch の鍵) が初めて来た順・その中は材質の絵の名前の並びが初めて来た順（Render3d.Batch.groupInOrder と
     /// groupByTextures の並びと同じ）。batch の鍵が無い物は 1 体の候補。
@@ -1093,7 +1094,7 @@ mod Render3d.ScenePlan {
             let draws = sceneDrawsOf(planner, orders, s);
             withPoseRows(rows, grouped#members, draws);
             s#shadowPlans |> List.forEach(sp -> sp#skinned |> List.forEach(spanPoseRows(rows, grouped#members)));
-            { cmd = s#cmd, mainPass = s#mainPass, draws = draws, shadowPlans = s#shadowPlans, multis = List.map(Render3d.MultiMeshPlan.plannedOf(orders), s#multis) }
+            { cmd = s#cmd, frustum = s#frustum, mainPass = s#mainPass, draws = draws, shadowPlans = s#shadowPlans, multis = List.map(Render3d.MultiMeshPlan.plannedOf(orders), s#multis) }
         });
         (plans, Ref.get(rows))
 
@@ -1136,7 +1137,7 @@ mod Render3d.ScenePlan {
     def sceneDrawsOf(planner: Planner, orders: Vector[Int32], s: GroupedScene): SceneDraws[SpanBatch] =
         let (vertexColored, materials) = splitGroups(s#groups, orders);
         let (skinned, plain) = List.partition(b -> isSkinned(b#head), vertexColored);
-        let billboards = billboardDrawsOf(s#cmd#scene);
+        let billboards = billboardDrawsOf(s);
         match s#mainPass {
             case ScenePassSpec.Color =>
                 let (blended, solid) = List.partition(d -> d#material#blend, materials);
@@ -1148,9 +1149,9 @@ mod Render3d.ScenePlan {
 
     /// 場面のビルボード（来た順）。視錐台は置いた物の間引きと同じ Scene3d.frustumOf。
     // WhyNot: 視錐台の外のビルボードを列から外さない — GL は絵が見つからない知らせを間引く前に出すので、外した物の知らせが消える。
-    def billboardDrawsOf(scene: Scene3d.Scene3dCmd): List[BillboardDraw] =
-        let frustum = Scene3d.frustumOf(scene);
-        scene#billboards |> List.map(b -> { fields = Scene3d.billboardFieldsOf(b), culled = Scene3d.isBillboardOutsideFrustum(frustum, b) })
+    def billboardDrawsOf(grouped: GroupedScene): List[BillboardDraw] =
+        let frustum = grouped#frustum;
+        grouped#cmd#scene#billboards |> List.map(b -> { fields = Scene3d.billboardFieldsOf(b), culled = Scene3d.isBillboardOutsideFrustum(frustum, b) })
 
     /// 材質の batch の描く順。backend の順の番号で並べる。DrawMode.OneByOne は来た順のまま（並べ替えの影響も on と off の差に出す）。
     pub def materialsInOrder(planner: Planner, batches: List[MaterialBatch[SpanBatch]]): List[MaterialBatch[SpanBatch]] =

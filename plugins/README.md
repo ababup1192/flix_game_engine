@@ -25,6 +25,9 @@
 
 ## 一覧
 
+- `daylight` — 3Dの屋外照明。配色を変更でき、背景と影の設定は保持。
+- `population` — 装飾用の群れの移動と浮遊。位置、回転、縮尺、色と個体数を渡し、Viewでは時刻だけを更新。
+
 - `vitals` — 体力と無敵時間
 - `grid-move` — 升目の移動と箱押し
 - `grid-pick` — 升目のカーソル・範囲・経路
@@ -41,6 +44,48 @@
 - `rig2d` — Live2D 不要・外部 JAR 不要の純粋 Flix 2D 立ち絵リグ（マルチレイヤー FK/LBS・3D 軸回転プロジェクタ・3×3 ベジェ曲面ワープ・減衰バネ物理・自動瞬き／リップシンク・スロット差し替え）。デモは `examples/rig2d-demo/`
 - `netplay-core` — 決定論マルチプレイ共通プロトコル（FrameBatch / Snapshot バイナリワイヤ・seq 検証・drop 計測・純粋中継器）。JVM / TeaVM Wasm 両対応
 - `netplay-server` — GPU ゼロの汎用決定論マルチプレイサーバー（RFC 6455 WebSocket・固定刻みループ・Snapshot 配信・FrameBatch 一斉配信・slow drop・/health）。`requires: ["netplay-core"]`。見本・コピー元は `examples/netplay-demo/`
+
+## 3Dで同じメッシュを動かす
+
+`bin/fge plugin add population` で追加する。例は始点から8mを4秒ごとに往復する装飾。`Population.Motion.Loop` は終点から始点へ瞬間移動するので、両端を隠せるときに使う。物理や当たり判定が必要な物はゲームの状態から位置を決める。
+
+```flix
+use Plugin.Population
+use fge::{Color, Mesh3d, MultiMesh3d, Scene3d, Vec3}
+
+def patrol(mesh: Mesh3d.Mesh3d, n: Int32): MultiMesh3d.Animation[Float64] =
+    Population.animate({
+        mesh = mesh, count = n,
+        material = Scene3d.emissiveMaterial(Color.rgb8(255, 192, 80), 1.4),
+        place = i -> Population.at(Vec3.v3(-4.0, 1.0, Int32.toFloat64(i) * 0.4)),
+        color = _ -> Color.rgb(1.0, 1.0, 1.0),
+        motion = Population.Motion.Shuttle(Vec3.v3(8.0, 0.0, 0.0), 0.25),
+        bob = Some({amplitude = 0.08, frequency = 0.5})
+    })
+```
+
+3Dスターターでは `Level.build` で `patrol(mesh, n)` を一度だけ呼び、戻り値を `Built` の `sample` に保存する。
+`SceneView.sceneOf` では `{multiMeshes = v#level#sample(v#t) :: scene#multiMeshes | scene}` の形で既存のリストに加える。
+既定は同時発進。`{phase = 0.25, scale = 1.5 | Population.at(p)}` で移動を1/4周進め、1.5倍にする。
+上下動は `bob = None` で外せる。上下動の位相は配置の `bobPhase` で独立に指定できる。
+風や波で頂点を動かす材質と併用すると同じ式をCPUで計算する。書き出しの前に `bin/fge run` で実際の場面を通し、`web/shader-variants.json` を更新する。このPluginには v0.133.0 以降の MultiMesh3d.animated が必要。
+
+## 3Dの屋外照明と背景を組み合わせる
+
+`bin/fge plugin add daylight` で追加する。2D用の fge.Daylight との混同を避けるため、次の例ではフルネームを使う。
+
+```flix
+let dawn = Plugin.Daylight.preset(Plugin.Daylight.Time.Dawn);
+let light = Plugin.Daylight.lighting({ambient = Color.rgb8(96, 105, 165) | dawn});
+scene |> light
+```
+
+設定を読むときに `light` を保存し、毎フレームは場面に適用する。平行光の色・強さと環境光・hemisphereを更新する。
+影の設定、霧、トゥーンの段数、点光源は維持する。既存の空、背景色、背景用の環境マップがある場合は空を追加しない。
+既存の空に太陽があれば、その方向を `ray` より優先する。別の処理が平行光や環境光を変更する場合は、最後の設定が優先される。
+天候による色の変化は `lighting` に渡す設定にまとめると、適用順に依存しない。
+
+開発時の再検査はリポジトリの根で `bash testdata/plugin-composition/check.sh <依存を取得済みの3Dゲーム>`。一時ディレクトリで単独2通りと併用を確認し、指定したゲームには書き込まない。
 
 ## ノベルとしてそろえる
 

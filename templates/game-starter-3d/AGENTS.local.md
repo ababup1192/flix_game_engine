@@ -36,6 +36,12 @@ sync で AGENTS.md に入るので、重複して書かない。書いたらこ�
   種類は `float`・`int`・`text`・`textList`・`bool`・`hex`（Color）・`choice`。並べるのは `DocSpec.make("名前", List#{ 欄… })`。色は `DocSpec.colorOf(spec, rec, key): Option[Color]`。
 - Doc を足す手順: `bin/fge doc new <名前> 'key:型[=既定][[min,max]][@ラベル]'…`（src/doc/<Name>Doc.flix と src/Res.flix の 3 行を書く）→ `bin/fge task doc-schema`（JSON と schema）。choice・record は書かれた Doc に手で足す。
 
+## 3D の場面を作り替えるとき
+
+- 最初にお題の数・動き・視点を確認し、完成時に起動画面と照合する。タイトルは project.json と assets/*.game.json、空・光・霧・後処理は assets/*.look.json が優先。Doc の defaults だけを変えても既存の JSON は変わらない。
+- 形を作る前に `bin/fge plugin list` を見る。空と太陽は daylight、大量に同じ物を動かすときは population。どちらも `bin/fge plugin add 名前` でゲームへ写せる。水は `bin/fge guide Water3d`。
+- 動く群れは Level.build で `Population.animate` の戻り値を一度作って Built に持たせる。SceneView.sceneOf で `multiMeshes = v#level#sample(v#t) :: scene#multiMeshes` を場面に渡す。個体数、色、位置はゲームで決める。静的な地形と動く物を一つのメッシュに結合すると個別に動かせない。
+
 ## 絵の道
 
 - 出来た画面は `bin/fge render <場面名>` の PNG を Read で見る。画面を操作する道具（computer-use）は読み込まない。

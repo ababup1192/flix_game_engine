@@ -77,6 +77,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Lifecycle {
           cpuScene = directBytes(WebGpuSceneValues.sceneValueBytes()), cpuCamera = directBytes(Render3dWgsl.cameraBytes()), cpuPaste = directBytes(16),
           stream = Render3d.InstanceValues.freshStream(), synced = Array#{0i64} @ Static,
           cpuInstances = Array#{directBytes(initialInstances() * Render3dWgsl.instanceBytes())} @ Static,
+          multiSpare = Array#{directBytes(4)} @ Static, multiBytes = Array#{0} @ Static,
           cpuPoses = Array#{directBytes(initialPoseBytes())} @ Static,
           scratch = Array.repeat(Static, Render3dWgsl.instanceBytes() / 4, 0.0f32),
           multiCarry = Render3d.InstanceValues.freshMultiCarry() }

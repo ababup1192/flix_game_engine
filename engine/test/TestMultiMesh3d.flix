@@ -1,5 +1,6 @@
 // 同じ形をたくさん置く物（MultiMesh3d）の作り方・境界・材質・1 体ずつへの作り直しと、場面の描く物の数え方（Scene3d.instancesOf・hasDrawnInstance）。
 mod TestMultiMesh3d {
+    import java.lang.IllegalStateException
     import java.lang.Object
     import java.util.Objects
 
@@ -12,6 +13,119 @@ mod TestMultiMesh3d {
         Mat4.mul(Mat4.translate(Vec3.v3(f * 2.0 - 5.0, 0.5 * f, 3.0 - f)), Mat4.mul(Mat4.rotateY(0.7 * f), Mat4.scale(Vec3.v3(1.0 + 0.1 * f, 0.5, 2.0))))
 
     def crowd(n: Int32): MultiMesh3d.MultiMesh3d = MultiMesh3d.build(box(), n, worldAt)
+
+    /// 個体とフレームの最後の入力まで使い、どちらが上限を超えても値の欠落を許さない。
+    @Test
+    def testMotionInputLimitsPreserveMatrices(): Unit \ Assert = region rc {
+        let zero = MultiMesh3d.Signal.F(0.0);
+        let one = MultiMesh3d.Signal.F(1.0);
+        let verifyInputs = (n,m) -> {
+            let make = MultiMesh3d.animated(rc, {mesh=box(), count=1, material=glass(), seed=_ -> 10.0, color=_ -> Color.rgb(1.0,1.0,1.0)},
+                (item, frame) -> {
+                    let fixed = Vector.range(0,n) |> Vector.map(i -> item(x -> x + Int32.toFloat64(i)));
+                    let changing = Vector.range(0,m) |> Vector.map(i -> frame(t -> t - Int32.toFloat64(i)));
+                    pickLast -> {
+                        let x = if (pickLast) Vector.get(n-1,fixed) else Vector.foldLeft((a,b) -> a+b,zero,fixed);
+                        let y = if (pickLast) Vector.get(m-1,changing) else Vector.foldLeft((a,b) -> a+b,zero,changing);
+                        {position=(x,y,x+y),rotation=(zero,zero,zero),scale=(one,one,one)}
+                    }
+                });
+            let last = make(true)(7.0);
+            Assert.assertTrue(Option.isEmpty(MultiMesh3d.Backend.blocksOf(last)#cpuMotion));
+            let x = 9.0 + Int32.toFloat64(n);
+            let y = 8.0 - Int32.toFloat64(m);
+            let expectedAt = (a,b) -> MultiMesh3d.fieldsOf(MultiMesh3d.build(box(),1,_ -> Mat4.translate(Vec3.v3(a,b,a+b))))#transforms;
+            Assert.assertEq(expected=expectedAt(x,y),MultiMesh3d.fieldsOf(last)#transforms);
+            let mm = make(false)(7.0);
+            Assert.assertEq(expected=expectedAt((x+10.0)*Int32.toFloat64(n)*0.5,(y+7.0)*Int32.toFloat64(m)*0.5),MultiMesh3d.fieldsOf(mm)#transforms);
+            let backend = MultiMesh3d.Backend.blocksOf(mm);
+            Assert.assertEq(expected=n <= 9 and m <= 4,Option.isEmpty(backend#cpuMotion) and Option.isEmpty(backend#bounds));
+            Assert.assertEq(expected=n > 9 or m > 4,Option.nonEmpty(backend#cpuMotion))
+        };
+        verifyInputs(9,4);
+        verifyInputs(10,4);
+        verifyInputs(9,5)
+    }
+
+    /// 時刻と操作だけが変わる時は seed のブロックを共有し、CPU からは動いた行列を読める。
+    @Test
+    def testAnimatedInstancesShareSeeds(): Unit \ {Assert, IO} = region rc {
+        let zero = MultiMesh3d.Signal.F(0.0);
+        let one = MultiMesh3d.Signal.F(1.0);
+        let animate = MultiMesh3d.animated(rc, {mesh=box(), count=257, material=glass(), color=_ -> Color.rgb(0.8,0.7,0.6),
+            seed=i -> {x=Int32.toFloat64(i), y=2.0, z=3.0}}, (item, frame) -> {
+                let x = item(s -> s#x);
+                let y = item(s -> s#y);
+                let z = item(s -> s#z);
+                let time = frame(f -> f#time);
+                let turn = frame(f -> f#turn);
+                moving -> {position=(if (moving) x+time else x,y,z),
+                    rotation=(zero,if (moving) turn else zero,zero), scale=(one,one,one+one)}
+            });
+        let sample = animate(true);
+        let first = sample({time=0.0,turn=0.0});
+        let next = sample({time=4.0,turn=0.5});
+        let last = mm -> unchecked_cast(Vector.get(1,MultiMesh3d.Backend.blocksOf(mm)#transforms)#rows as Object);
+        let expectedMesh = MultiMesh3d.build(box(),257,i -> Mat4.trs(Vec3.v3(Int32.toFloat64(i)+4.0,2.0,3.0),Vec3.v3(0.0,0.5,0.0),Vec3.v3(1.0,1.0,2.0)));
+        Assert.assertEq(expected=(true,true,false,MultiMesh3d.fieldsOf(expectedMesh)#transforms),
+            (Objects.equals(last(first),last(next)),Option.isEmpty(MultiMesh3d.Backend.blocksOf(next)#bounds),
+             MultiMesh3d.Backend.blocksOf(next)#castShadows,MultiMesh3d.fieldsOf(next)#transforms));
+        let shadow = MultiMesh3d.withCastShadows(true, next);
+        Assert.assertTrue(Option.nonEmpty(MultiMesh3d.Backend.blocksOf(shadow)#cpuMotion));
+        Assert.assertEq(expected = MultiMesh3d.fieldsOf(next)#transforms, MultiMesh3d.fieldsOf(shadow)#transforms);
+        let fixed = animate(false);
+        let a = fixed({time=0.0,turn=0.0});
+        let b = fixed({time=3.0,turn=0.8});
+        Assert.assertTrue(Objects.equals(last(a),last(b)) and not Option.isEmpty(MultiMesh3d.Backend.blocksOf(a)#bounds))
+    }
+
+    /// 境目をまたぐ範囲を更新しても元の行列は変わらず、範囲外のブロックは参照を共有する。
+    @Test
+    def testPatchAcrossBlocks(): Unit \ {Assert, IO} =
+        let base = crowd(1025);
+        let world = (i: Int32) -> Mat4.translate(Vec3.v3(0.0, Int32.toFloat64(i), -5.0));
+        let updated = base |> MultiMesh3d.withTransformsIn({ start = 511, end = 513 }, world);
+        let expectedMesh = MultiMesh3d.build(box(), 1025, i -> if (i == 511 or i == 512) world(i) else worldAt(i));
+        let rows = (mm: MultiMesh3d.MultiMesh3d) -> MultiMesh3d.fieldsOf(mm)#transforms;
+        let block = (mm: MultiMesh3d.MultiMesh3d, i: Int32) -> unchecked_cast(Vector.get(i, MultiMesh3d.Backend.blocksOf(mm)#transforms)#rows as Object);
+        Assert.assertTrue(Objects.equals(block(base, 0), block(updated, 0)));
+        Assert.assertTrue(Objects.equals(block(base, 3), block(updated, 3)));
+        Assert.assertTrue(Objects.equals(block(base, 4), block(updated, 4)));
+        Assert.assertEq(expected = rows(crowd(1025)), rows(base));
+        Assert.assertEq(expected = (rows(expectedMesh), boundsOf(expectedMesh)), (rows(updated), boundsOf(updated)))
+
+    /// ブロックを 3 等分した余りが 0・1・2 のときも、行列の順序と境界が逐次更新と一致する。
+    @Test
+    def testFullUpdatePreservesBlockOrderAndBounds(): Unit \ Assert =
+        foreach (n <- 8192 :: 8448 :: 8449 :: Nil) {
+            let base = MultiMesh3d.build(box(), n, _ -> worldAt(0));
+            let serial = base |> MultiMesh3d.withTransformsIn({ start = 1, end = n }, worldAt);
+            let full = base |> MultiMesh3d.withTransforms(worldAt);
+            let rows = (mm: MultiMesh3d.MultiMesh3d) -> MultiMesh3d.fieldsOf(mm)#transforms;
+            Assert.assertEq(expected = (rows(serial), boundsOf(serial)), (rows(full), boundsOf(full)))
+        }
+
+    /// 先頭の区間で失敗しても呼び出し元が元の例外を受け取る。
+    @Test
+    def testParallelBuildPropagatesFailure(): Unit \ {Assert, IO} =
+        let failure = new IllegalStateException("worldOf");
+        let world = i -> if (i == 0) unsafe IO { throw failure } else worldAt(i);
+        let caught = try { Ok(MultiMesh3d.build(box(), 8192, world)) } catch {
+            case e: IllegalStateException => Err(e)
+        };
+        Assert.assertTrue(match caught {
+            case Err(e) => Objects.equals(e, failure)
+            case Ok(_) => false
+        })
+
+    /// 最後の 1 体を外へ動かし、元へ戻すと全体の境界も元へ戻る。
+    @Test
+    def testLastBlockShrinks(): Unit \ {Assert, IO} =
+        let base = crowd(513);
+        let far = base |> MultiMesh3d.withTransformsIn({ start = 512, end = 999 }, _ -> Mat4.translate(Vec3.v3(50000.0, 0.0, 0.0)));
+        let back = far |> MultiMesh3d.withTransformsIn({ start = 512, end = 513 }, worldAt);
+        Assert.assertTrue(boundsOf(far) != boundsOf(base));
+        Assert.assertEq(expected = (513, boundsOf(base)), (MultiMesh3d.countOf(back), boundsOf(back)))
 
     def glass(): Scene3d.Material3d =
         Scene3d.material({ name = "glass", cycleRate = 0.0, bindings = Nil,
@@ -40,6 +154,16 @@ mod TestMultiMesh3d {
             p#x >= b#min#x and p#y >= b#min#y and p#z >= b#min#z and p#x <= b#max#x and p#y <= b#max#y and p#z <= b#max#z;
         let held = MultiMesh3d.fieldsOf(mm)#bounds |> Option.map(b -> List.forAll(inside(b), corners));
         Assert.assertEq(expected = Some(true), held)
+
+    /// 原点から離れた形を反転・拡縮しても、境界の中心は形の中心を変換した点になる。
+    @Test
+    def testBoundsWithOffsetCenter(): Unit \ Assert =
+        let points = Vec3.v3(2.0, 4.0, 10.0) :: Vec3.v3(4.0, 4.0, 10.0) :: Vec3.v3(4.0, 8.0, 14.0) :: Nil;
+        let mesh = Mesh3d.fromPolygons({ points = points, color = Color.rgb(1.0, 1.0, 1.0) } :: Nil);
+        let world = Mat4.trs(Vec3.v3(10.0, 20.0, 30.0), Vec3.v3(0.0, 0.0, 0.0), Vec3.v3(1.0, -2.0, 2.0));
+        // 中心 (3, 6, 12) は (13, 8, 54) に移り、半径は 3 × 3 = 9。
+        let mm = MultiMesh3d.build(mesh, 1, _ -> world);
+        Assert.assertEq(expected = Some((4.0, -1.0, 45.0, 22.0, 17.0, 63.0)), boundsOf(mm))
 
     /// 半透明の材質は、blend を落とした材質で持ち、頼まれた事を残す。不透明の材質はそのまま。
     @Test
@@ -95,6 +219,35 @@ mod TestMultiMesh3d {
         let opened = (mm: MultiMesh3d.MultiMesh3d) -> Scene3d.instancesOf({ multiMeshes = mm :: Nil | Scene3d.scene(camera, Vec2.v2(64.0, 64.0)) });
         Assert.assertEq(expected = (List.repeat(1, false), List.repeat(3, false), List.repeat(3, false), List.repeat(3, true)),
                         (castsOf(MultiMesh3d.headOf(quiet) :: Nil), castsOf(MultiMesh3d.toInstances(quiet)), castsOf(opened(quiet)), castsOf(MultiMesh3d.toInstances(crowd(3)))))
+
+    def boundsOf(mm: MultiMesh3d.MultiMesh3d): Option[(Float64, Float64, Float64, Float64, Float64, Float64)] =
+        MultiMesh3d.fieldsOf(mm)#bounds |> Option.map(b -> (b#min#x, b#min#y, b#min#z, b#max#x, b#max#y, b#max#z))
+
+    /// 色を共有したまま影と材質の指定を保ち、境界は移動先に合わせて作り直す。
+    @Test
+    def testTransformUpdateRetainsStyle(): Unit \ {Assert, IO} =
+        let mm = crowd(4) |> MultiMesh3d.withColors(i -> Color.rgb(0.2, Int32.toFloat64(i), 1.0))
+            |> MultiMesh3d.withMaterial(glass()) |> MultiMesh3d.withCastShadows(false);
+        let changed = mm |> MultiMesh3d.withTransforms(_ -> Mat4.identity());
+        let colorsOf = (m: MultiMesh3d.MultiMesh3d) -> Option.getWithDefault(Vector.empty(), MultiMesh3d.fieldsOf(m)#colors);
+        let r = MultiMesh3d.fieldsOf(changed);
+        let expected = MultiMesh3d.build(box(), 4, _ -> Mat4.identity());
+        Assert.assertTrue(Objects.equals(unchecked_cast(colorsOf(mm) as Object), unchecked_cast(colorsOf(changed) as Object)));
+        Assert.assertEq(expected = (MultiMesh3d.fieldsOf(expected)#transforms, boundsOf(expected), false, true, Some(false)),
+            (r#transforms, boundsOf(changed), r#castShadows, r#blendRequested, Option.map(m -> Scene3d.materialFieldsOf(m)#blend, r#material)))
+
+    /// 範囲の外は評価しない。部分更新を重ねて境界を広げた後、元の境界に戻せる。
+    @Test
+    def testTransformRange(): Unit \ Assert =
+        let base = crowd(5);
+        let move = (i: Int32) -> if (i == 3 or i == 4) worldAt(100 + i) else bug!("unexpected index");
+        let far = base |> MultiMesh3d.withTransformsIn({start = 3, end = 10}, move);
+        let restored = far |> MultiMesh3d.withTransformsIn({start = 3, end = 5}, worldAt)
+            |> MultiMesh3d.withTransformsIn({start = -1, end = 0}, move)
+            |> MultiMesh3d.withTransformsIn({start = 2, end = 1}, move);
+        let rows = (m: MultiMesh3d.MultiMesh3d) -> (MultiMesh3d.fieldsOf(m)#transforms, boundsOf(m));
+        let expected = MultiMesh3d.build(box(), 5, i -> if (i < 3) worldAt(i) else move(i));
+        Assert.assertEq(expected = (rows(crowd(5)), rows(expected), rows(crowd(5))), (rows(base), rows(far), rows(restored)))
 
     /// withCastShadows を掛け直しても transforms と colors の参照は変わらない（描き手の控えの鍵）。
     @Test

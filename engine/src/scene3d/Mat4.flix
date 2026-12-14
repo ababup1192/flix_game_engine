@@ -138,6 +138,22 @@ pub mod Mat4 {
             }))
         }
 
+    /// 平行移動・回転・拡縮から行列を作る。回転はラジアンで Z → X → Y の順（Transform3d と同じ）。
+    // WhyNot: 群れの体ごとに行列を掛け合わせると中間の行列や行ベクトルの方が計算より重くなる。
+    // 回転・拡縮を呼び出し側で組み立てた時に、JIT が中間の Vec3 を省けるようにする。
+    @Inline
+    pub def trs(at: Vec3.Vec3, rotation: Vec3.Vec3, scale: Vec3.Vec3): Mat4 =
+        let yaw = rotation#y; let pitch = rotation#x; let roll = rotation#z;
+        let cy = Num.cos(yaw); let sy = Num.sin(yaw);
+        let cx = Num.cos(pitch); let sx = Num.sin(pitch);
+        let cz = Num.cos(roll); let sz = Num.sin(roll);
+        let x = scale#x; let y = scale#y; let z = scale#z;
+        ofRows(Vector#{
+            (cy * cz + sy * sx * sz) * x, (sy * sx * cz - cy * sz) * y, sy * cx * z, at#x,
+            cx * sz * x, cx * cz * y, (0.0 - sx) * z, at#y,
+            (cy * sx * sz - sy * cz) * x, (sy * sz + cy * sx * cz) * y, cy * cx * z, at#z,
+            0.0, 0.0, 0.0, 1.0 })
+
     /// 平行移動。
     pub def translate(v: Vec3.Vec3): Mat4 =
         ofRows(Vector#{ 1.0, 0.0, 0.0, v#x,

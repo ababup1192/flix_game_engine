@@ -111,6 +111,22 @@ mod Render3d.TestMultiMeshPlan {
         let (p, _) = numbered({ spotLights = spot :: Nil | withMulti(crowdAt(4, -20.0), sceneOf(Nil)) });
         Assert.assertEq(expected = (Nil, (4 :: Nil) :: Nil), (counts(p#draws#plain), p#shadowPlans |> List.map(s -> counts(s#plain))))
 
+    /// 同じ群れを同じフレームで 2 台のカメラから見る。原点の群れは z = -5 から見え、同じ向きの z = 10 からは見えない。
+    @Test
+    def testMultiMeshUsesEachScenesFrustum(): Unit \ {Assert, IO} =
+        let front = withMulti(crowd(5), sceneOf(Nil));
+        let behind = { camera = { eye = Vec3.v3(0.0, 0.0, 10.0) | front#camera } | front };
+        let planner = freshPlanner(Render3d.DrawMode.Instanced);
+        let grouped = groupScenes(planner, caps(), 1, cmdOf(front) :: cmdOf(behind) :: Nil);
+        let (plans, _) = planScenes(planner, caps(), Vector#{}, grouped);
+        let (visible, hidden) = match plans {
+            case first :: second :: Nil => (first, second)
+            case _ => bug!("expected two scene plans")
+        };
+        let (_, frontCount) = numberedOf(grouped, visible);
+        let (_, behindCount) = numberedOf(grouped, hidden);
+        Assert.assertEq(expected = (5, 0), (frontCount, behindCount))
+
     /// どの pass の視錐台にも掛からない群れは詰めない（番号が進まない）。
     @Test
     def testInvisibleMultiMeshIsNotPacked(): Unit \ {Assert, IO} =
@@ -133,6 +149,39 @@ mod Render3d.TestMultiMeshPlan {
         let out = FloatBuffer.allocate(32 * n);
         discard numberMultiMesh(out, Array.repeat(Static, 32, 0.0f32), n, Array#{0} @ Static, carry, gen, mm);
         List.range(0, 32 * n) |> List.map(i -> out.get(i))
+
+    /// キャッシュが有効でも境目の行列だけが変わり、色は元の群れの添字を参照する。
+    @Test
+    def testPatchKeepsTintIndex(): Unit \ {Assert, IO} =
+        let base = crowd(515) |> MultiMesh3d.withColors(i -> if (i == 256) Color.rgb(1.0, 0.0, 0.0) else Color.rgb(0.0, 1.0, 0.0));
+        let carry = freshMultiCarry();
+        let packed = (gen: Int64, mm: MultiMesh3d.MultiMesh3d) -> {
+            let out = FloatBuffer.allocate(515 * 32);
+            discard numberMultiMesh(out, Array.repeat(Static, 32, 0.0f32), 515, Array#{0} @ Static, carry, gen, mm);
+            out
+        };
+        let first = packed(1i64, base);
+        Assert.assertEq(expected = (1.0f32, 0.0f32), (first.get(256 * 32 + 28), first.get(512 * 32 + 28)));
+        discard packed(2i64, base);
+        let changed = base |> MultiMesh3d.withTransformsIn({ start = 255, end = 257 }, i -> Mat4.translate(Vec3.v3(0.0, Int32.toFloat64(i), 0.0)));
+        let third = packed(3i64, changed);
+        Assert.assertEq(expected = (255.0f32, 256.0f32, 0.0f32), (third.get(255 * 32 + 13), third.get(256 * 32 + 13), third.get(257 * 32 + 13)));
+        Assert.assertEq(expected = (1.0f32, 0.0f32), (third.get(256 * 32 + 28), third.get(512 * 32 + 28)))
+
+    /// 大きい配列を再利用して一部だけ詰めた後、上限を解除しても末尾に前の群れの値が残らない。
+    @Test
+    def testCarryCapacityGrowth(): Unit \ {Assert, IO} =
+        let base = crowd(270);
+        let carry = freshMultiCarry();
+        Ref.put(Array.repeat(Static, 256 * 32, -99.0f32) :: Array.repeat(Static, 256 * 32, -99.0f32) :: Nil, carry#free);
+        let packed = (gen: Int64, n: Int32) -> {
+            let out = FloatBuffer.allocate(n * 32);
+            discard numberMultiMesh(out, Array.repeat(Static, 32, 0.0f32), n, Array#{0} @ Static, carry, gen, base);
+            out
+        };
+        discard packed(1i64, 258);
+        discard packed(2i64, 258);
+        Assert.assertEq(expected = 26.9f32, packed(3i64, 270).get(269 * 32 + 12))
 
     /// GPU の境界は形の原点から測る。離れた位置の体でも原点から 1 の頂点を落とさない。
     @Test
@@ -204,6 +253,17 @@ mod Render3d.TestMultiMeshPlan {
         let frames = List.range(1, 6) |> List.map(gen -> (packedAt(carry, Int32.toInt64(gen), a), packedAt(carry, Int32.toInt64(gen), b)));
         let fresh = (packedAt(freshMultiCarry(), 1i64, a), packedAt(freshMultiCarry(), 1i64, b));
         Assert.assertEq(expected = List.repeat(5, fresh), frames)
+
+    /// 行列が毎コマ変わっても、共有した色と新しい色はその場で線形化した結果に一致する。
+    @Test
+    def testMovingMultiMeshKeepsLinearTints(): Unit \ {Assert, IO} =
+        let base = crowd(3) |> MultiMesh3d.withColors(i -> Color.rgb(0.01, 0.3, Int32.toFloat64(i)));
+        let carry = freshMultiCarry();
+        List.range(1, 7) |> List.forEach(gen -> {
+            let mm = base |> MultiMesh3d.withTransforms(i -> Mat4.translate(Vec3.v3(0.0, Int32.toFloat64(i), Int32.toFloat64(gen))));
+            let changed = if (gen == 4) mm |> MultiMesh3d.withColors(_ -> Color.rgb(0.8, 0.5, 0.1)) else mm;
+            Assert.assertEq(expected = packedAt(freshMultiCarry(), 1i64, changed), packedAt(carry, Int32.toInt64(gen), changed))
+        })
 
     /// withCastShadows を毎コマ掛け直す使い方でも、transforms の参照が同じなので控えは外れず（鍵 1 つ）、並びは毎回詰めた物と同じ。
     @Test

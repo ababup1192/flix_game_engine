@@ -10,6 +10,51 @@ mod Render3d.TestWindVertex {
 
     def windOf(strength: Float64): Scene3d.Wind = { strength = strength | Scene3d.defaultWind() }
 
+    /// 時刻だけでプログラムは増えない。同じ材質を使う別の軌道と風を取り違えない。
+    @Test
+    def testMotionProgramsShareOnlyTheSamePath(): Unit \ Assert = region rc {
+        let zero = MultiMesh3d.Signal.F(0.0);
+        let one = MultiMesh3d.Signal.F(1.0);
+        let animate = MultiMesh3d.animated(rc, {mesh=card(), count=1, material=solidMaterial(),color=_ -> Color.rgb(1.0,1.0,1.0),
+            seed=_ -> 0.0}, (item, frame) -> {
+                let x = item(s -> s);
+                let t = frame(f -> f);
+                offset -> {position=(if (offset) x+t else t,zero,zero),rotation=(zero,zero,zero),scale=(one,one,one)}
+            });
+        let fields = (offset,t) -> {
+            let mm = animate(offset)(t);
+            Scene3d.materialFieldsOf(Option.getWithDefault(solidMaterial(),MultiMesh3d.Backend.blocksOf(mm)#material))
+        };
+        let key = m -> Render3d.ProgramKey.materialKey(m,kindOf(m));
+        let a = fields(false,0.0);
+        let b = fields(false,1.0);
+        let c = fields(true,0.0);
+        let gl = Render3dGlsl.materialVertexSourceOf({skinned=false,uv=false,lightmap=false}, false,true);
+        let web = Render3dWgsl.materialVertexSourceOf(false,false,false,false,true);
+        Assert.assertTrue(key(a)==key(b) and key(a)!=key(c) and key(a)!=key(windFields(1.0))
+            and Scene3d.Internal.Wind.uniformOf(a)!=Scene3d.Internal.Wind.uniformOf(b)
+            and not String.contains(substr=Render3d.ShaderLibrary.motionPlaceholder(), Render3d.ShaderLibrary.withMotion(false,a,gl))
+            and String.contains(substr="r3d_position, 1.0", Render3d.ShaderLibrary.withMotion(false,a,gl))
+            and String.contains(substr="r3d_position, 1.0", Render3d.ShaderLibrary.withMotion(true,a,web)))
+    }
+
+    /// 風の uniform は上書きしない。個体の動きだけ CPU で解いて風を残す。
+    @Test
+    def testAnimatedWindKeepsVertexOffset(): Unit \ Assert = region rc {
+        let material = Scene3d.withWind(windOf(0.7),solidMaterial());
+        let zero = MultiMesh3d.Signal.F(0.0);
+        let one = MultiMesh3d.Signal.F(1.0);
+        let make = MultiMesh3d.animated(rc, {mesh=card(), count=1, material=material, color=_ -> Color.rgb(1.0,1.0,1.0), seed=i -> i},
+            (_, frame) -> {
+                let t = frame(x -> x);
+                _ -> {position=(t,zero,zero),rotation=(zero,zero,zero),scale=(one,one,one)}
+            });
+        let r = MultiMesh3d.fieldsOf(make(())(4.0));
+        let mat = Scene3d.materialFieldsOf(Option.getWithDefault(solidMaterial(),r#material));
+        Assert.assertTrue(Option.nonEmpty(r#cpuMotion) and Vector.get(3,r#transforms) == 4.0
+            and Scene3d.Internal.Wind.uniformOf(mat) == Scene3d.Internal.Wind.uniformOf(windFields(0.7)))
+    }
+
     def windFields(strength: Float64): Scene3d.MaterialFields = Scene3d.materialFieldsOf(Scene3d.withWind(windOf(strength), solidMaterial()))
 
     def card(): Mesh3d.Mesh3d =

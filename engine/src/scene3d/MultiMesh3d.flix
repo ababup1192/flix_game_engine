@@ -6,39 +6,179 @@
 /// 向かない物（engine の docs/scene3d.md の「描く量」）: 1 体ずつ選ぶ・光らせる物・透けて重なる大きな板（不透明で描く）・骨で動く物（バインドポーズで描く）・
 /// マップ全体に散らばった 1 つ（区画ごとに分ける）・動かない物（staticGroup）。
 pub mod MultiMesh3d {
+    import java.lang.Throwable
+
+    type alias Fields[t] = { mesh = Mesh3d.Mesh3d, transforms = t, colors = Option[Vector[Float64]],
+                             material = Option[Scene3d.Material3d], blendRequested = Bool, bounds = Option[Mesh3d.Bounds],
+                             cpuMotion = Option[String],
+                             simulation = Option[Simulation3d.Simulation3d[Simulation3d.Elements]], castShadows = Bool }
+    type alias Block = { first = Int32, rows = Vector[Float64], bounds = Option[Mesh3d.Bounds] }
 
     /// 中身（描き手と engine_tools 専用。ゲームは build・withColors・withMaterial で作る）。
     /// mesh = 形・transforms = 1 体 12 個（行優先の 3×4 = 基底の行 3 つ、各行の 4 つ目が平行移動。Godot の MultiMesh の buffer と同じ並び）・
     /// colors = 1 体 3 個（sRGB の rgb。頂点の色に掛ける。None なら白）・material = 材質（半透明は withMaterial で落としてある）・
     /// blendRequested = withMaterial に半透明の材質を渡されたか（描き手が知らせる）・bounds = 群れ全体の world の境界（頂点の無い形と 0 体は None）・
     /// simulation = 体の変換を描き手が見た目の仕事（Simulation3d）から求める時の宣言（その時 transforms は空か、描き手が置き換えた物）・
+    /// cpuMotion = 動きの計算を CPU に切り替えた理由（描画時の診断用）・
     /// castShadows = 影の地図（太陽・スポット・点光源）に描くか（既定 真。withCastShadows）。
-    pub type alias MultiMeshFields = { mesh = Mesh3d.Mesh3d, transforms = Vector[Float64], colors = Option[Vector[Float64]],
-                                       material = Option[Scene3d.Material3d], blendRequested = Bool, bounds = Option[Mesh3d.Bounds],
-                                       simulation = Option[Simulation3d.Simulation3d[Simulation3d.Elements]], castShadows = Bool }
+    pub type alias MultiMeshFields = Fields[Vector[Float64]]
 
-    enum MultiMeshData { case MultiMeshData(MultiMeshFields) }
+    enum MultiMeshData { case MultiMeshData(Fields[Vector[Block]]) }
 
     pub type alias MultiMesh3d = MultiMeshData
+
+    enum Slot with Eq, Order { case Particle(Int32), Frame(Int32) }
+
+    /// 動きを表すスカラー式。F は定数、+ - * は演算子で書ける。入力は animated から受け取る。
+    pub enum Signal with Eq, Order {
+        case Input(Slot), F(Float64)
+        case Add(Signal, Signal), Sub(Signal, Signal), Mul(Signal, Signal)
+        case Sin(Signal), Cos(Signal), Abs(Signal), Fract(Signal)
+        case Min(Signal, Signal), Max(Signal, Signal), Mix(Signal, Signal, Signal)
+    }
+
+    instance Add[Signal] { pub def add(a: Signal, b: Signal): Signal = Signal.Add(a,b) }
+    instance Sub[Signal] { pub def sub(a: Signal, b: Signal): Signal = Signal.Sub(a,b) }
+    instance Mul[Signal] { pub def mul(a: Signal, b: Signal): Signal = Signal.Mul(a,b) }
+
+    /// 位置・回転（ラジアンで Z → X → Y）・拡縮の式。それぞれ (x,y,z)。
+    pub type alias Motion = { position = (Signal, Signal, Signal), rotation = (Signal, Signal, Signal), scale = (Signal, Signal, Signal) }
+
+    /// 初期値またはフレームから、式で使う値を選ぶ。登録は初期化時だけ。
+    pub type alias Input[a: Type, r: Eff] = (a -> Float64) -> Signal \ r
+
+    /// 毎フレーム、ゲームの状態を渡して現在の群れを得る。
+    pub type alias Animation[f] = f -> MultiMesh3d
+
+    /// 影を落とさない群れを作る。初期値とフレームの値を選び、動きの種類ごとに式を返す。種類が 1 つなら () を使う。
+    /// 固定の式は初回だけ計算する。動く式は GPU を優先し、風・波の併用や入力が多い場合は同じ式を CPU で計算する。
+    @DontInline
+    pub def animated(rc: Region[r], setup: { mesh = Mesh3d.Mesh3d, count = Int32, seed = Int32 -> s,
+            color = Int32 -> Color, material = Scene3d.Material3d },
+            describe: (Input[s, r], Input[f, r]) -> (k -> Motion) \ r): (k -> Animation[f]) \ r =
+        let particles = Ref.fresh(rc, Nil);
+        let frames = Ref.fresh(rc, Nil);
+        let motion = describe(
+            read -> { let i = List.length(Ref.get(particles)); Ref.put(read :: Ref.get(particles), particles); Signal.Input(Slot.Particle(i)) },
+            read -> { let i = List.length(Ref.get(frames)); Ref.put(read :: Ref.get(frames), frames); Signal.Input(Slot.Frame(i)) });
+        let fixed = List.toVector(List.reverse(Ref.get(particles)));
+        let changing = List.toVector(List.reverse(Ref.get(frames)));
+        // WhyNot: 純粋な初期化やシェーダー生成がラムダにインライン化されると、全体を毎フレーム作り直す。
+        let shared = Ref.get(Ref.fresh(rc, if (MultiMesh3d.Internal.Motion.fits(fixed, changing))
+            Some(MultiMesh3d.Internal.Motion.prepare(setup, fixed, changing)) else None));
+        mode -> region programs {
+            let layout = Ref.get(Ref.fresh(programs, MultiMesh3d.Internal.Motion.layout(motion(mode), fixed, changing)));
+            let prepared = Ref.get(Ref.fresh(programs, match shared {
+                case Some(p) => p
+                case None => MultiMesh3d.Internal.Motion.prepare(setup,layout#fixed,layout#changing)
+            }));
+            let expr = layout#expr;
+            let readers = layout#changing;
+            let MultiMeshData.MultiMeshData(r) = prepared#base;
+            if (Vector.isEmpty(readers)) {
+                let still = Ref.get(Ref.fresh(programs, MultiMesh3d.Internal.Motion.evaluate(prepared, expr, _ -> 0.0)));
+                _ -> still
+            } else if (Option.nonEmpty(prepared#reason)) {
+                frame -> region inputs {
+                    let values = Ref.get(Ref.fresh(inputs, Vector.map(read -> read(frame), readers)));
+                    let MultiMeshData.MultiMeshData(cpu) = MultiMesh3d.Internal.Motion.evaluate(prepared, expr, i -> Vector.get(i,values));
+                    MultiMeshData.MultiMeshData({cpuMotion = prepared#reason | cpu})
+                }
+            } else {
+                let program = Ref.get(Ref.fresh(programs, MultiMesh3d.Internal.Motion.compile(expr)));
+                frame -> {
+                    let values = MultiMesh3d.Internal.Motion.uniforms(readers, frame, program);
+                    let material = Option.map(m -> Scene3d.Internal.Wind.withMotion(values,m), r#material);
+                    // WhyNot: seed の行列は描画位置ではないので、ここで視錐台の外と判定しない。
+                    MultiMeshData.MultiMeshData({material=material, bounds=None | r})
+                }
+            }
+        }
 
     /// mesh を n 体、i 体目を worldOf(i) の行列で置く（行列の下の行は読まない）。群れ全体の境界もここで出す。
     pub def build(mesh: Mesh3d.Mesh3d, n: Int32, worldOf: Int32 -> Mat4.Mat4): MultiMesh3d =
         let count = Int32.max(0, n);
-        let (transforms, bounds) = region rc {
-            let a = Array.repeat(rc, count * 12, 0.0);
-            putFrom(a, worldOf, 0, count);
-            let acc = Array#{ Float64.maxValue(), Float64.maxValue(), Float64.maxValue(), Float64.minValue(), Float64.minValue(), Float64.minValue() } @ rc;
-            (Array.toVector(a), boundsOf(mesh, a, acc, count))
-        };
-        MultiMeshData.MultiMeshData({ mesh = mesh, transforms = transforms, colors = None, material = None, blendRequested = false, bounds = bounds, simulation = None, castShadows = true })
+        let blocks = buildBlocks(mesh, count, worldOf);
+        MultiMeshData.MultiMeshData({ mesh = mesh, transforms = blocks, colors = None, material = None, blendRequested = false, cpuMotion = None, bounds = combinedBounds(blocks), simulation = None, castShadows = true })
 
-    def putFrom(a: Array[Float64, r], worldOf: Int32 -> Mat4.Mat4, i: Int32, n: Int32): Unit \ r =
-        if (i >= n) () else { putOne(a, worldOf, i); putFrom(a, worldOf, i + 1, n) }
+    /// 全体の行列だけを更新する。色・材質・影の設定は元の群れから引き継ぐ。
+    pub def withTransforms(worldOf: Int32 -> Mat4.Mat4, mm: MultiMesh3d): MultiMesh3d =
+        withTransformsIn({ start = 0, end = countOf(mm) }, worldOf, mm)
+
+    /// [start, end) に入る体だけ worldOf に元の添字を渡す。範囲外は無視する。
+    /// 範囲と重なるブロックだけ行列と境界を作り直す。元の群れは変えない。
+    pub def withTransformsIn(range: { start = Int32, end = Int32 }, worldOf: Int32 -> Mat4.Mat4, mm: MultiMesh3d): MultiMesh3d =
+        let n = countOf(mm);
+        let start = Int32.max(0, range#start);
+        let end = Int32.min(n, range#end);
+        if (start >= end) mm else {
+            let MultiMeshData.MultiMeshData(r) = resolved(mm, Some("初期化後に行列を上書き"));
+            let blocks = if (start == 0 and end == n) buildBlocks(r#mesh, n, worldOf)
+                else Vector.map(b -> {
+                    let count = Vector.length(b#rows) / 12;
+                    let lo = Int32.max(0, start - b#first);
+                    let hi = Int32.min(count, end - b#first);
+                    if (lo >= hi) b
+                    else buildBlock(r#mesh, b#first, count, worldOf, if (lo == 0 and hi == count) None else Some((b#rows, lo, hi)))
+                }, r#transforms);
+            MultiMeshData.MultiMeshData({ transforms = blocks, bounds = combinedBounds(blocks) | r })
+        }
+
+    // WhyNot: 以前の境界に足すだけでは端の体が内側へ移動しても境界が縮まらない。
+    def buildBlocks(mesh: Mesh3d.Mesh3d, count: Int32, worldOf: Int32 -> Mat4.Mat4): Vector[Block] =
+        let size = 256;
+        let n = (count + size - 1) / size;
+        let blockAt = i -> buildBlock(mesh, i * size, Int32.min(size, count - i * size), worldOf, None);
+        // WhyNot: 小さい群れまで分割すると並列化の費用が勝つ。大きい群れでも区間を増やすほど合計 CPU 時間が増える。
+        if (count < 8192) Vector.range(0, n) |> Vector.map(blockAt)
+        else {
+            // WhyNot: par の途中で例外が外へ出ると呼び手が結果を待ち続ける。純粋な計算で起きた例外だけを合流後に投げ直す。
+            let part = (start, end) -> try { Ok(Vector.range(start, end) |> Vector.map(blockAt)) } catch {
+                case e: Throwable => Err(e)
+            };
+            let unwrap = result -> match result {
+                case Ok(blocks) => blocks
+                case Err(e) => unsafe IO { throw e }
+            };
+            // WhyNot: Flix 0.80 の par は末尾の式をほかの結果を待った後で評価するため、そこに大きな区間を置くと直列になる。
+            let k = n / 3;
+            par (xs <- part(0, k); ys <- part(k, 2 * k); zs <- part(2 * k, 3 * k); rest <- part(3 * k, n))
+            yield Vector.append(Vector.append(unwrap(xs), unwrap(ys)), Vector.append(unwrap(zs), unwrap(rest)))
+        }
+
+    def buildBlock(mesh: Mesh3d.Mesh3d, first: Int32, count: Int32, worldOf: Int32 -> Mat4.Mat4, patch: Option[(Vector[Float64], Int32, Int32)]): Block =
+        region rc {
+            let (a, start, end) = match patch {
+                case None => (Array.repeat(rc, count * 12, 0.0), 0, count)
+                case Some((rows, lo, hi)) => (Vector.toArray(rc, rows), lo, hi)
+            };
+            putFrom(a, worldOf, first, start, end);
+            let acc = Array#{ Float64.maxValue(), Float64.maxValue(), Float64.maxValue(), Float64.minValue(), Float64.minValue(), Float64.minValue() } @ rc;
+            let bounds = boundsOf(mesh, a, acc, count);
+            // WhyNot: ここで再度コピーしない。どちらの分岐もこの region 専用の新しい配列で、以降は書かない。
+            { first = first, rows = unchecked_cast(a as Vector[Float64]), bounds = bounds }
+        }
+
+    // WhyNot: 元の群れの箱を広げるだけでは、端にあった体が内側へ動いても箱が縮まない。
+    def combinedBounds(blocks: Vector[Block]): Option[Mesh3d.Bounds] =
+        Vector.foldLeft((acc, block) -> match (acc, block#bounds) {
+            case (None, b) => b
+            case (a, None) => a
+            case (Some(a), Some(b)) =>
+                let lo = a#min; let hi = a#max;
+                let l = b#min; let h = b#max;
+                Some({ min = Vec3.v3(Float64.min(lo#x, l#x), Float64.min(lo#y, l#y), Float64.min(lo#z, l#z)),
+                       max = Vec3.v3(Float64.max(hi#x, h#x), Float64.max(hi#y, h#y), Float64.max(hi#z, h#z)) })
+        }, None, blocks)
+
+    // WhyNot: worldOf を putOne に渡すと、特殊化したループでも体ごとにクロージャを作る。
+    def putFrom(a: Array[Float64, r], worldOf: Int32 -> Mat4.Mat4, first: Int32, i: Int32, n: Int32): Unit \ r =
+        if (i >= n) () else { putOne(a, worldOf(first + i), i); putFrom(a, worldOf, first, i + 1, n) }
 
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る putFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
-    def putOne(a: Array[Float64, r], worldOf: Int32 -> Mat4.Mat4, i: Int32): Unit \ r =
-        let m = Mat4.asRows(worldOf(i));
+    def putOne(a: Array[Float64, r], world: Mat4.Mat4, i: Int32): Unit \ r =
+        let m = Mat4.asRows(world);
         let o = i * 12;
         let put = (k: Int32) -> Array.put(Vector.get(k, m), o + k, a);
         put(0); put(1); put(2); put(3); put(4); put(5); put(6); put(7); put(8); put(9); put(10); put(11);
@@ -56,24 +196,30 @@ pub mod MultiMesh3d {
         if (n == 0 or Mesh3d.vertexCount(mesh) == 0) None
         else {
             let (c, radius) = centerAndRadiusOf(Mesh3d.bounds(mesh));
-            growFrom(acc, a, c, radius, 0, n);
+            // WhyNot: 中心はブロック内で共通。体ごとに 3 行ぶんのレコード参照を繰り返さない。
+            growFrom(acc, a, c#x, c#y, c#z, radius, 0, n);
             let at = (k: Int32) -> Array.get(k, acc);
             Some({ min = Vec3.v3(at(0), at(1), at(2)), max = Vec3.v3(at(3), at(4), at(5)) })
         }
 
-    def growFrom(acc: Array[Float64, r], a: Array[Float64, r], c: Vec3.Vec3, radius: Float64, i: Int32, n: Int32): Unit \ r =
-        if (i >= n) () else { growOne(acc, a, c, radius, i); growFrom(acc, a, c, radius, i + 1, n) }
+    def growFrom(acc: Array[Float64, r], a: Array[Float64, r], cx: Float64, cy: Float64, cz: Float64, radius: Float64, i: Int32, n: Int32): Unit \ r =
+        if (i >= n) () else {
+            growOne(acc, a, cx, cy, cz, radius, i);
+            growFrom(acc, a, cx, cy, cz, radius, i + 1, n)
+        }
 
     // WhyNot: 末尾を呼び出しで終えない — growFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
-    def growOne(acc: Array[Float64, r], a: Array[Float64, r], c: Vec3.Vec3, radius: Float64, i: Int32): Unit \ r =
+    def growOne(acc: Array[Float64, r], a: Array[Float64, r], cx: Float64, cy: Float64, cz: Float64, radius: Float64, i: Int32): Unit \ r =
         let o = i * 12;
         let m = (k: Int32) -> Array.get(o + k, a);
-        let sq = (k: Int32) -> m(k) * m(k);
-        let reach = radius * Num.sqrt(sq(0) + sq(1) + sq(2) + sq(4) + sq(5) + sq(6) + sq(8) + sq(9) + sq(10));
-        let x = m(0) * c#x + m(1) * c#y + m(2) * c#z + m(3);
-        let y = m(4) * c#x + m(5) * c#y + m(6) * c#z + m(7);
-        let z = m(8) * c#x + m(9) * c#y + m(10) * c#z + m(11);
+        let xx = m(0); let xy = m(1); let xz = m(2);
+        let yx = m(4); let yy = m(5); let yz = m(6);
+        let zx = m(8); let zy = m(9); let zz = m(10);
+        let reach = radius * Num.sqrt(xx*xx + xy*xy + xz*xz + yx*yx + yy*yy + yz*yz + zx*zx + zy*zy + zz*zz);
+        let x = xx * cx + xy * cy + xz * cz + m(3);
+        let y = yx * cx + yy * cy + yz * cz + m(7);
+        let z = zx * cx + zy * cy + zz * cz + m(11);
         let low = (k: Int32, v: Float64) -> Array.put(Float64.min(Array.get(k, acc), v - reach), k, acc);
         let high = (k: Int32, v: Float64) -> Array.put(Float64.max(Array.get(k, acc), v + reach), k, acc);
         low(0, x); low(1, y); low(2, z); high(3, x); high(4, y); high(5, z);
@@ -82,21 +228,28 @@ pub mod MultiMesh3d {
     /// i 体目の色を colorOf(i) にする（sRGB。頂点の色に掛ける。instances の withTint と同じ意味）。
     pub def withColors(colorOf: Int32 -> Color, mm: MultiMesh3d): MultiMesh3d =
         let MultiMeshData.MultiMeshData(r) = mm;
-        let n = Vector.length(r#transforms) / 12;
-        let colors = Vector.range(0, n * 3) |> Vector.map(k -> {
-            let c = colorOf(k / 3);
-            match Int32.modulo(k, 3) {
-                case 0 => c#r
-                case 1 => c#g
-                case _ => c#b
-            }
-        });
+        let n = countOf(mm);
+        let colors = region rc {
+            let rgb = Array.repeat(rc, n * 3, 0.0);
+            putColors(rgb, colorOf, 0, n);
+            Array.toVector(rgb)
+        };
         MultiMeshData.MultiMeshData({ colors = Some(colors) | r })
+
+    // WhyNot: RGB ごとに色関数を呼ぶと同じ体の色を 3 回計算する。
+    def putColors(rgb: Array[Float64, r], colorOf: Int32 -> Color, i: Int32, n: Int32): Unit \ r =
+        if (i >= n) () else {
+            let color = colorOf(i);
+            Array.put(color#r, i * 3, rgb);
+            Array.put(color#g, i * 3 + 1, rgb);
+            Array.put(color#b, i * 3 + 2, rgb);
+            putColors(rgb, colorOf, i + 1, n)
+        }
 
     /// 材質を付ける。半透明の材質は不透明として描く（中の 1 体ずつを奥から手前に並べられないため）。描き手は初めて描くコマに 1 回知らせる。
     // WhyNot: 半透明を描き手の側で落とさない — 計画と CPU の描き手（toInstances）の 2 か所で落とすことになり、片方の直し忘れで絵が食い違う。
     pub def withMaterial(m: Scene3d.Material3d, mm: MultiMesh3d): MultiMesh3d =
-        let MultiMeshData.MultiMeshData(r) = mm;
+        let MultiMeshData.MultiMeshData(r) = resolved(mm, Some("初期化後に材質を上書き"));
         let blend = Scene3d.materialFieldsOf(m)#blend;
         MultiMeshData.MultiMeshData({ material = Some(if (blend) Scene3d.withAlphaBlend(false, m) else m), blendRequested = blend | r })
 
@@ -104,16 +257,36 @@ pub mod MultiMesh3d {
     /// 影を落とさなくてよい遠い草のように、影の地図の draw と頂点を減らしたい群れに使う。引数の順は `Scene3d.withInstanceCastShadows` と同じ。
     // WhyNot: 体ごとの欄にしない — 群れ単位で足り、体ごとの欄は 1 体 12 float の並びを伸ばす。transforms・colors の参照は変えない（描き手の控えの鍵）。
     pub def withCastShadows(on: Bool, mm: MultiMesh3d): MultiMesh3d =
-        let MultiMeshData.MultiMeshData(r) = mm;
+        let MultiMeshData.MultiMeshData(r) = if (on) resolved(mm, Some("影の投影を有効化")) else mm;
         MultiMeshData.MultiMeshData({ castShadows = on | r })
 
-    /// 中身を読む（描き手と engine_tools 専用）。
-    pub def fieldsOf(mm: MultiMesh3d): MultiMeshFields =
+    // WhyNot: CPU の描き出しや、材質・行列を上書きする時に内部の seed を行列として見せない。
+    def resolved(mm: MultiMesh3d, reason: Option[String]): MultiMesh3d =
         let MultiMeshData.MultiMeshData(r) = mm;
-        r
+        match Option.flatMap(m -> Scene3d.Internal.Wind.motionOf(Scene3d.materialFieldsOf(m)), r#material) {
+            case None => mm
+            case Some(frame) =>
+                let rows = Vector.flatten(Vector.map(b -> b#rows,r#transforms));
+                let blocks = buildBlocks(r#mesh,countOf(mm),i -> MultiMesh3d.Internal.Motion.matrixAt(frame,rows,12*i));
+                MultiMeshData.MultiMeshData({transforms=blocks,bounds=combinedBounds(blocks),cpuMotion=reason,
+                    material=Option.map(Scene3d.withoutWorldPositionOffset,r#material) | r})
+        }
+
+    /// 連続した行列を読む（CPU の描き出しと engine_tools 専用）。描画時は Backend.blocksOf を使う。
+    pub def fieldsOf(mm: MultiMesh3d): MultiMeshFields =
+        let MultiMeshData.MultiMeshData(r) = resolved(mm, None);
+        let blocks = r#transforms;
+        let rows = if (Vector.length(blocks) == 1) Vector.get(0, blocks)#rows
+                   else Vector.flatten(Vector.map(b -> b#rows, blocks));
+        { transforms = rows | r }
 
     /// 置く体の数。
-    pub def countOf(mm: MultiMesh3d): Int32 = Vector.length(fieldsOf(mm)#transforms) / 12
+    pub def countOf(mm: MultiMesh3d): Int32 =
+        let MultiMeshData.MultiMeshData(r) = mm;
+        if (Vector.isEmpty(r#transforms)) 0 else {
+            let last = Vector.get(Vector.length(r#transforms) - 1, r#transforms);
+            last#first + Vector.length(last#rows) / 12
+        }
 
     /// i 体目の色（colors が無いか足りなければ白・描き手と engine_tools 専用）。
     pub def colorAt(colors: Option[Vector[Float64]], i: Int32): Color = match colors {
@@ -123,11 +296,11 @@ pub mod MultiMesh3d {
 
     /// 体を原点に置いた 1 体（描き手と engine_tools 専用。材質のプログラム・絵の名前・先に用意する物を 1 体で決める時に使う）。
     pub def headOf(mm: MultiMesh3d): Scene3d.Instance3d =
-        let r = fieldsOf(mm);
+        let MultiMeshData.MultiMeshData(r) = mm;
         applyMaterialAndShadows(r, Scene3d.meshInstance(r#mesh, Mat4.identity()))
 
     // WhyNot: headOf と toInstances に同じ式を 2 つ書かない — toInstances は headOf を通らず、片方の直し忘れで CPU と GPU の描き手の絵が食い違う。
-    def applyMaterialAndShadows(r: MultiMeshFields, placed: Scene3d.Instance3d): Scene3d.Instance3d =
+    def applyMaterialAndShadows(r: Fields[t], placed: Scene3d.Instance3d): Scene3d.Instance3d =
         let shadowed = Scene3d.withInstanceCastShadows(r#castShadows, placed);
         match r#material {
             case Some(m) => Scene3d.withMaterial(m, shadowed)

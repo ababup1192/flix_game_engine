@@ -22,17 +22,25 @@ pub mod Frustum {
 
     /// clip の行列（projectionMatrix × viewMatrix）の行から 6 つの面を取り出す（左・右・下・上・near・far）。
     pub def ofClipMatrix(clip: Mat4.Mat4): Frustum =
-        let c = Mat4.toColumns(clip);
-        let row = (i: Int32) -> (Vector.get(i, c), Vector.get(4 + i, c), Vector.get(8 + i, c), Vector.get(12 + i, c));
-        let (w0, w1, w2, w3) = row(3);
-        let planeOf = (sign: Float64, r: (Float64, Float64, Float64, Float64)) -> {
-            let (a, b, cc, dd) = r;
-            normalized(w0 + sign * a, w1 + sign * b, w2 + sign * cc, w3 + sign * dd)
-        };
-        let planes = planeOf(1.0, row(0)) :: planeOf(-1.0, row(0)) :: planeOf(1.0, row(1)) :: planeOf(-1.0, row(1))
-            :: planeOf(1.0, row(2)) :: planeOf(-1.0, row(2)) :: Nil;
-        FrustumData.FrustumData(
-            planes |> List.flatMap(p -> p#nx :: p#ny :: p#nz :: p#d :: marginOf(p) :: Nil) |> List.toVector)
+        region rc {
+            // WhyNot: 列優先への転置と、面ごとのリストを連結してから Vector に変換する割り当てを避ける。
+            let rows = Mat4.asRows(clip);
+            let planes = Array.repeat(rc, 6 * planeStride(), 0.0);
+            let put = (index: Int32, row: Int32, sign: Float64) -> {
+                let at = (col: Int32) -> Vector.get(12 + col, rows) + sign * Vector.get(row * 4 + col, rows);
+                let p = normalized(at(0), at(1), at(2), at(3));
+                let offset = index * planeStride();
+                Array.put(p#nx, offset, planes);
+                Array.put(p#ny, offset + 1, planes);
+                Array.put(p#nz, offset + 2, planes);
+                Array.put(p#d, offset + 3, planes);
+                Array.put(marginOf(p), offset + 4, planes)
+            };
+            put(0, 0, 1.0); put(1, 0, -1.0);
+            put(2, 1, 1.0); put(3, 1, -1.0);
+            put(4, 2, 1.0); put(5, 2, -1.0);
+            FrustumData.FrustumData(Array.toVector(planes))
+        }
 
     // WhyNot: 長さ 0 の面で割らない — 潰れた行列（fovY 0 など）の面は全部の点を内側と見なす（間引かない）。
     def normalized(a: Float64, b: Float64, c: Float64, d: Float64): Plane =

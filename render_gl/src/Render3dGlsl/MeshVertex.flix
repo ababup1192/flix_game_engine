@@ -165,6 +165,7 @@ mod Render3dGlsl.MeshVertex {
         "out vec3 vColor;\n" +
         "void main() {\n" +
         instancePrelude() +
+        (if (parts#wind) Render3d.ShaderLibrary.motionPlaceholder() else "") +
         (if (parts#wind or parts#psx or parts#prelude != "") "" else rejectOutside()) +
         (if (parts#vertexTint) "    vTint = instanceTint.rgb * aTint;\n" else "") +
         parts#prelude +
@@ -172,8 +173,8 @@ mod Render3dGlsl.MeshVertex {
             "    vec4 localPosition = " + parts#position + ";\n" +
             "    vec4 world = model * localPosition;\n" +
             "    vec3 r3d_rest = world.xyz;\n" +
-            "    bool r3d_waves = uWindShape.w > 0.5;\n" +
-            "    vec3 r3d_offset = r3d_waves ? r3d_waveOffset(r3d_rest, aColor, uTime, uWindWave, uWindShape)\n" +
+            "    bool r3d_waves = uWindShape.w == 1.0;\n" +
+            "    vec3 r3d_offset = uWindShape.w == 2.0 ? vec3(0.0) : r3d_waves ? r3d_waveOffset(r3d_rest, aColor, uTime, uWindWave, uWindShape)\n" +
             "                                : r3d_windOffset(localPosition.xyz, r3d_rest, aColor, uTime, uWindWave, uWindShape);\n" +
             "    world.xyz += r3d_offset;\n" +
             "    vOffset = r3d_offset;\n"

@@ -1001,6 +1001,8 @@
   `pub def ofColumns(v: Vector[Float64]): Result[String, Mat4]`
 - 逆行列。行列式がほぼ 0（1e-12 未満）なら None。
   `pub def inverse(m: Mat4): Option[Mat4]`
+- 平行移動・回転・拡縮から行列を作る。回転はラジアンで Z → X → Y の順（Transform3d と同じ）。
+  `pub def trs(at: Vec3.Vec3, rotation: Vec3.Vec3, scale: Vec3.Vec3): Mat4`
 - 平行移動。
   `pub def translate(v: Vec3.Vec3): Mat4`
 - 軸ごとの倍率。
@@ -1169,17 +1171,31 @@
 
 ## MultiMesh3d — `engine/src/scene3d/MultiMesh3d.flix`
 - 中身（描き手と engine_tools 専用。ゲームは build・withColors・withMaterial で作る）。
-  `pub type alias MultiMeshFields = { mesh = Mesh3d.Mesh3d, transforms = Vector[Float64], colors = Option[Vector[Float64]], material = Option[Scene3d.Material3d], blendRequested = Bool, bounds = Option[Mesh3d.Bounds], simulation = Option[Simulation3d.Simulation3d[Simulation3d.Elements]], castShadows = Bool }`
+  `pub type alias MultiMeshFields = Fields[Vector[Float64]]`
 - `pub type alias MultiMesh3d = MultiMeshData`
+- 動きを表すスカラー式。F は定数、+ - * は演算子で書ける。入力は animated から受け取る。
+  `pub enum Signal with Eq, Order { case Input(Slot), F(Float64) case Add(Signal, Signal), Sub(Signal, Signal), Mul(Signal, Signal) case Sin(Signal), Cos(Signal), Abs(Signal), Fract(Signal) case Min(Signal, Signal), Max(Signal, Signal), Mix(Signal, Signal, Signal) }`
+- 位置・回転（ラジアンで Z → X → Y）・拡縮の式。それぞれ (x,y,z)。
+  `pub type alias Motion = { position = (Signal, Signal, Signal), rotation = (Signal, Signal, Signal), scale = (Signal, Signal, Signal) }`
+- 初期値またはフレームから、式で使う値を選ぶ。登録は初期化時だけ。
+  `pub type alias Input[a: Type, r: Eff] = (a -> Float64) -> Signal \ r`
+- 毎フレーム、ゲームの状態を渡して現在の群れを得る。
+  `pub type alias Animation[f] = f -> MultiMesh3d`
+- 影を落とさない群れを作る。初期値とフレームの値を選び、動きの種類ごとに式を返す。種類が 1 つなら () を使う。
+  `pub def animated(rc: Region[r], setup: { mesh = Mesh3d.Mesh3d, count = Int32, seed = Int32 -> s, color = Int32 -> Color, material = Scene3d.Material3d }, describe: (Input[s, r], Input[f, r]) -> (k -> Motion) \ r): (k -> Animation[f]) \ r`
 - mesh を n 体、i 体目を worldOf(i) の行列で置く（行列の下の行は読まない）。群れ全体の境界もここで出す。
   `pub def build(mesh: Mesh3d.Mesh3d, n: Int32, worldOf: Int32 -> Mat4.Mat4): MultiMesh3d`
+- 全体の行列だけを更新する。色・材質・影の設定は元の群れから引き継ぐ。
+  `pub def withTransforms(worldOf: Int32 -> Mat4.Mat4, mm: MultiMesh3d): MultiMesh3d`
+- [start, end) に入る体だけ worldOf に元の添字を渡す。範囲外は無視する。
+  `pub def withTransformsIn(range: { start = Int32, end = Int32 }, worldOf: Int32 -> Mat4.Mat4, mm: MultiMesh3d): MultiMesh3d`
 - i 体目の色を colorOf(i) にする（sRGB。頂点の色に掛ける。instances の withTint と同じ意味）。
   `pub def withColors(colorOf: Int32 -> Color, mm: MultiMesh3d): MultiMesh3d`
 - 材質を付ける。半透明の材質は不透明として描く（中の 1 体ずつを奥から手前に並べられないため）。描き手は初めて描くコマに 1 回知らせる。
   `pub def withMaterial(m: Scene3d.Material3d, mm: MultiMesh3d): MultiMesh3d`
 - 群れが影の地図（太陽・スポット・点光源）に描かれるかを決める（既定 真）。偽の群れは色の pass・奥行きには今どおり描く。
   `pub def withCastShadows(on: Bool, mm: MultiMesh3d): MultiMesh3d`
-- 中身を読む（描き手と engine_tools 専用）。
+- 連続した行列を読む（CPU の描き出しと engine_tools 専用）。描画時は Backend.blocksOf を使う。
   `pub def fieldsOf(mm: MultiMesh3d): MultiMeshFields`
 - 置く体の数。
   `pub def countOf(mm: MultiMesh3d): Int32`
@@ -1191,6 +1207,12 @@
   `pub def textureNamesOf(mm: MultiMesh3d): List[String]`
 - 1 体ずつの置いた物に作り直した並び（CPU の描き手と描き出しの鍵が使う。来た順）。全部の体を作るので、毎コマ呼ぶ道（GL・WebGPU の描き手）では使わない。
   `pub def toInstances(mm: MultiMesh3d): List[Scene3d.Instance3d]`
+
+## MultiMesh3d.Backend — `engine/src/scene3d/MultiMesh3d/Backend.flix`
+- 頂点シェーダーに組み込む動きの式。フレームごとの値は uniform で渡す。
+  `pub def motionSource(wgsl: Bool, m: Scene3d.MaterialFields): Option[String]`
+- 描き手が行列を連結せずに読むためのブロックと描画設定。
+  `pub def blocksOf(mm: MultiMesh3d.MultiMesh3d): MultiMesh3d.Fields[Vector[MultiMesh3d.Block]]`
 
 ## Noise — `engine/src/core/Noise.flix`
 - 格子点 (x, y) と seed から決まる 32 bit の hash（PCG）。同じ入力は PC でもブラウザでも同じ値。
@@ -1724,7 +1746,7 @@
 - 高さ場（ShaderDoc.Field）から GPU で画面空間微分法線を計算するプロシージャルバンプ（strength = 凹凸の強さ）。
   `pub type alias BumpField = { height = ShaderDoc.Field, strength = Float64 }`
 - 頂点シェーダーが world の頂点を動かす量（Unreal の材質の World Position Offset）。Wind = 風で揺らす・Waves = Gerstner 波で揺らし、法線も波から出す。
-  `pub enum WorldPositionOffset { case Wind(Wind) case Waves(Waves) }`
+  `pub enum WorldPositionOffset { case Wind(Wind) case Waves(Waves) case Motion(MultiMesh3d.Internal.Motion.Frame) }`
 - Gerstner 波の組（水面・海）。1 組の基準の値から向き・長さ・高さの違う 4 本の波を導いて重ねる（Scene3d.Internal.Wind.waveRows の比）。
   `pub type alias Waves = { direction = Vec2.Vec2, wavelength = Float64, amplitude = Float64, speed = Float64, choppiness = Float64, vertexColorWeight = Bool }`
 - 揺れの重み（0 = 動かない・1 = strength まで動く）。Height(h) = 形の座標（world の行列を掛ける前・骨つきは曲げた後）の y を h で割って 0..1 に丸めた値

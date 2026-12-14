@@ -144,4 +144,9 @@ pub mod Render3d.ProgramKey {
             + (if (kind#metallicRoughness) "+mr" else "") + (if (kind#screenAoOnBlend) "+ab" else "") + (if (kind#materialOcclusion) "+occ" else "") + (if (kind#wind) "+wind" else "") + (if (kind#normalLayers) "+nl" else "") + (if (kind#opaqueCopy) "+oc" else "") + (if (kind#screenReflections) "+sr" else "") + (if (kind#transmissionFresnel) "+tf" else "") + (if (kind#clearcoat) "+cc" else "") + (if (kind#bumpField) "+bf" else "") + (if (kind#vertexTint) "+vt" else "")
             + variantKeyOf(kind#variant)
             + ":" + Int64.toString(force m#shaderHash)
+            + (if (kind#wind) motionKey(m) else "")
+
+    /// 同じ材質でも動きの式が異なれば別の頂点プログラム。時刻・操作は uniform のみ。
+    pub def motionKey(m: Scene3d.MaterialFields): String =
+        Option.getWithDefault("", MultiMesh3d.Backend.motionSource(false, m))
 }

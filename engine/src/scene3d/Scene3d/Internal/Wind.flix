@@ -27,10 +27,20 @@ pub mod Scene3d.Internal.Wind {
         let len = Num.sqrt(d#x * d#x + d#y * d#y);
         if (len > 0.0) (d#x / len, d#y / len) else (0.0, 0.0)
 
-    /// 描き手が uWindWave・uWindShape に入れる値（valuesOf か waveValuesOf の 8 つ・変形の無い材質は 0 が 8 つ）。値の違う材質を 1 回の draw に混ぜない比べにも使う。
+    /// 動きは風・波と同じ頂点処理の uniform を使う。式の異なる群れは別のプログラムにする。
+    pub def withMotion(frame: MultiMesh3d.Internal.Motion.Frame, m: Scene3d.Material3d): Scene3d.Material3d =
+        Scene3d.MaterialData.MaterialData({worldPositionOffset=Some(Scene3d.WorldPositionOffset.Motion(frame)) | Scene3d.materialFieldsOf(m)})
+
+    pub def motionOf(m: Scene3d.MaterialFields): Option[MultiMesh3d.Internal.Motion.Frame] = match m#worldPositionOffset {
+        case Some(Scene3d.WorldPositionOffset.Motion(frame)) => Some(frame)
+        case _ => None
+    }
+
+    /// 描き手が uWindWave・uWindShape に入れる値。値の違う材質を 1 回の draw に混ぜない比べにも使う。
     pub def uniformOf(m: Scene3d.MaterialFields): Vector[Float64] = match m#worldPositionOffset {
         case Some(Scene3d.WorldPositionOffset.Wind(w))  => valuesOf(w)
         case Some(Scene3d.WorldPositionOffset.Waves(w)) => waveValuesOf(w)
+        case Some(Scene3d.WorldPositionOffset.Motion(f)) => Vector#{f#time,f#control#x,f#control#y,f#control#z,0.0,0.0,0.0,2.0}
         case None                                       => Vector.repeat(8, 0.0)
     }
 
@@ -39,7 +49,7 @@ pub mod Scene3d.Internal.Wind {
     pub def isOffset(m: Scene3d.MaterialFields): Bool = Option.nonEmpty(m#worldPositionOffset) or force m#readsOffset
 
     /// 値の並び v が波の値か（8 つ目が種類）。
-    pub def isWaves(v: Vector[Float64]): Bool = Vector.get(7, v) > 0.5
+    pub def isWaves(v: Vector[Float64]): Bool = Vector.get(7, v) == 1.0
 
     /// 1 本の波の比（一番長い波に対する、向きの回す角（度）・波長の比・とがりの比）。4 本を重ねる。GPU の頂点シェーダーも同じ表から字を作る。
     // WhyNot: 波長の比を整数比にしない — 4 本の繰り返しが揃って同じ模様が大きな格子に見える。向きも左右に振り分け、1 方向へ流れる縞にしない。

@@ -13,9 +13,12 @@ pub mod Transform3d {
 
     /// 形の座標 → world の行列。
     pub def toMat4(t: Transform3d): Mat4.Mat4 =
-        (Mat4.translate(Vec3.add(t#at, t#pivot)) :: Mat4.rotateY(t#yaw) :: Mat4.rotateX(t#pitch) :: Mat4.rotateZ(t#roll) ::
-         Mat4.scale(t#scale) :: Mat4.translate(Vec3.mul(t#pivot, -1.0)) :: Nil)
-            |> List.foldLeft(Mat4.mul, Mat4.identity())
+        let rotation = Vec3.v3(t#pitch, t#yaw, t#roll);
+        let pivot = t#pivot;
+        if (pivot#x == 0.0 and pivot#y == 0.0 and pivot#z == 0.0)
+            Mat4.trs(t#at, rotation, t#scale)
+        else
+            Mat4.mul(Mat4.trs(Vec3.add(t#at, pivot), rotation, t#scale), Mat4.translate(Vec3.mul(pivot, -1.0)))
 
     /// 親の行列の下に子を置いた行列（親 × 子）。鎖 → 枠 → 蝋燭のように何段でも重ねられる。
     pub def toWorld(parent: Mat4.Mat4, child: Transform3d): Mat4.Mat4 =
