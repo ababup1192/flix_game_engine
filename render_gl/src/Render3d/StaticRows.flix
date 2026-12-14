@@ -409,9 +409,12 @@ mod Render3d.StaticRows {
     def startBuildOf(planner: Planner, coverage: Bool, boxed: SceneOf, g: Scene3d.StaticGroup): Build[a] \ IO =
         Build.Build(startJobOf(planner, coverage, boxed, g), Ref.fresh(Static, None))
 
+    def isAutoGroup(name: String): Bool = String.startsWith({ prefix = "fge.auto." }, name)
+
     def startJobOf(planner: Planner, coverage: Bool, boxed: SceneOf, g: Scene3d.StaticGroup): Job \ IO =
         let (items, perFrame) = Scene3d.groupInstancesOf(untintedOf(g)) |> List.partition(isCarriedItem);
-        let combining = isCombining(planner);
+        // WhyNot: 自動切り替え時に頂点へ変換を焼き込むと丸めと初回の負荷が変わる。
+        let combining = isCombining(planner) and not isAutoGroup(Scene3d.staticGroupFieldsOf(g)#name);
         let drawn = if (combining) Nil else items;
         Job.Job({ source = List.toVector(items), keys = MutList.empty(Static), plan = Ref.fresh(Static, Vector.empty()), combined = MutList.empty(Static), coverage = coverage,
           items = Ref.fresh(Static, List.toVector(drawn)), meshes = Ref.fresh(Static, distinctMeshesOf(drawn)), perFrame = perFrame, scene = boxed,
@@ -672,7 +675,8 @@ mod Render3d.StaticRows {
                 settle(cache, f#name, variant, retireOf(steps));
                 e#payload
             case None =>
-                let shown = shownWhileBuilding(held, variant, items);
+                // WhyNot: 別のシーンで同名の自動区画が描かれていても、その内容を手動グループの代わりに表示しない。
+                let shown = if (isAutoGroup(f#name)) None else shownWhileBuilding(held, variant, items);
                 let work = shown |> Option.flatMap(_ -> workFor(planner, cache, gen, g, variant, coverage, scene, retireOf(steps)));
                 match (shown, work) {
                     case (Some(e), Some(w)) => stepOrShow(planner, cache, gen, f, variant, steps, deadline, e, w)
@@ -755,7 +759,11 @@ mod Render3d.StaticRows {
             case Some(e) =>
                 Array.put(gen, 0, e#lastUsed);
                 Some(e#payload)
-            case None => stepAhead(planner, cache, gen, g, variant, coverage, scene, steps, deadline)
+            case None =>
+                // WhyNot: 自動の準備は通常描画と同じコマ。全区画で先読み予算の一部だけを使う。
+                let auto = isAutoGroup(f#name);
+                let limit = if (auto) deadline - frameBudgetNs() + 1000000i64 else deadline;
+                stepAhead(planner, cache, gen, g, variant, coverage, scene, steps, limit)
         }
 
     /// prepareAhead の、控えに無い集まり g の作りかけ（無ければ始める）を deadline まで進める形。
@@ -769,7 +777,10 @@ mod Render3d.StaticRows {
                 case Some(work) => work
                 case None       => startFirstWork(planner, cache, gen, g, variant, coverage, scene, retireOf(steps))
             };
-            if (not hasRoomFor(cache#clock, w#build, deadline)) None
+            // WhyNot: 重い仕事の通常の開始条件は自動準備の予算を超える。先頭の1件は進め、次の重い仕事は次のコマに回す。
+            let auto = isAutoGroup(f#name);
+            let room = if (auto) (cache#clock)() < deadline else hasRoomFor(cache#clock, w#build, deadline);
+            if (not room) None
             else {
                 Array.put(gen, 0, w#lastStep);
                 match stepBuildWith(w#planner, steps, w#build, cache#clock, deadline) {

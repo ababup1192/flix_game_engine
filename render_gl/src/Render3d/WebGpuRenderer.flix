@@ -436,7 +436,7 @@ pub mod Render3d.WebGpuRenderer {
             case None =>
                 // WhyNot: compute を影の地図の pass の後に積まない — 影の pass も群れの 1 体ごとの値を読むので、splitScenes より前に積んで宣言を印へ置き換える。
                 let split = timed(counts, Phase.Split, () -> splitScenes(r, host, dest, Render3d.WebGpuRenderer.Simulations.prepareSimulations(r, host, cmds)));
-                timed(counts, Phase.Draw, () -> drawScenes(r, host, dest, split))
+                timed(counts, Phase.Draw, () -> drawScenes(r, host, dest, split, cmds))
         }
 
     // ── 奥行きの書き出しの場面を、このコマに描いた同じ色の場面の深度から作る ──
@@ -508,8 +508,11 @@ pub mod Render3d.WebGpuRenderer {
     type alias SplitScenes = { plans = List[((ScenePlan[SpanBatch], List[ShadowMapUse]), List[Carried])], inputs = PrepareInputs }
 
     /// 場面 cmds の持ち越した集まりを引き、置いた物を分けて材質を解き、計画を立てて姿勢を詰める。
-    def splitScenes(r: Renderer, host: Host, dest: Dest, cmds: List[Scene3d.RenderCmd]): SplitScenes \ IO =
-        let RendererData.RendererData({planner = planner | _}) = r;
+    def splitScenes(r: Renderer, host: Host, dest: Dest, original: List[Scene3d.RenderCmd]): SplitScenes \ IO =
+        let RendererData.RendererData({planner = planner, gen = gen | _}) = r;
+        let ready = (scene, g) -> WebGpuStatic.prepareAhead(storesOf(r)#statics, staticBuilderOf(r, host), scene, g);
+        let cmds = if (planner#drawMode != Render3d.DrawMode.Instanced) original else
+            List.map(Render3d.ScenePlan.StaticPlacement.prepare(planner#placement, Array.get(0,gen), ready), original);
         // WhyNot: alpha to one を持つと答えない — 答えると計画が cutout を alpha to coverage の版にし、その版は描けない（Render3d.WebGpuMaterials の頭）。
         let caps: PlanCaps = { alphaToOne = false, poseRowLimit = poseRowLimit() };
         let carried: List[List[Carried]] = carriedOfCmds(r, host, cmds);
@@ -545,8 +548,8 @@ pub mod Render3d.WebGpuRenderer {
         let shadowUses: List[List[ShadowMapUse]] = Render3d.ShadowMaps.assign(planner, shadows#table, Array.get(0, genHolder), List.map((plan: ScenePlan[SpanBatch]) -> plan#shadowPlans, planned));
         { plans = List.zip(List.zip(planned, shadowUses), carried), inputs = { members = grouped#members, poses = packPoses(r, rows) } }
 
-    def drawScenes(r: Renderer, host: Host, dest: Dest, split: SplitScenes): Prepared \ IO =
-        split#plans |> List.mapWithIndex((i, pc) -> prepareScene(r, host, dest, split#inputs, i, pc)) |> List.toVector
+    def drawScenes(r: Renderer, host: Host, dest: Dest, split: SplitScenes, original: List[Scene3d.RenderCmd]): Prepared \ IO =
+        List.zip(split#plans,original) |> List.mapWithIndex((i, pair) -> prepareScene(r, host, dest, split#inputs, i, fst(pair), snd(pair)#scene)) |> List.toVector
 
     /// 持ち越す集まりの行を作る材料（Render3d.WebGpuStatic）。
     def staticBuilderOf(r: Renderer, host: Host): WebGpuStatic.Builder \ IO =
@@ -571,7 +574,7 @@ pub mod Render3d.WebGpuRenderer {
 
     /// 場面 1 つを描いて貼る物を返す（描かない場面・場面の矩形か scissor が空なら None）。pc = (場面の計画と、その影の地図の描き先（Render3d.ShadowMaps.assign の答え）, 場面の持ち越した集まり)。
     def prepareScene(r: Renderer, host: Host, dest: Dest, inputs: PrepareInputs, index: Int32,
-                     pc: ((ScenePlan[SpanBatch], List[ShadowMapUse]), List[Carried])): Option[Paste] \ IO =
+                     pc: ((ScenePlan[SpanBatch], List[ShadowMapUse]), List[Carried]), source: Scene3d.Scene3dCmd): Option[Paste] \ IO =
         let ((plan, uses), carried) = pc;
         let cmd = plan#cmd;
         let vp = dest#viewport;
@@ -587,7 +590,7 @@ pub mod Render3d.WebGpuRenderer {
                 case Scene3d.Resolution.Design => (Int32.max(1, Num.floorInt(cmd#scene#size#x + 0.5)), Int32.max(1, Num.floorInt(cmd#scene#size#y + 0.5)), 1)
             };
             let target = targetOf(r, host, (dest#key, index), { width = width, height = height, format = dest#format, samples = samples });
-            drawInto(r, host, target, inputs, plan, uses, carried, { key = (dest#key, index), rect = rect });
+            drawInto(r, host, target, inputs, plan, uses, carried, { key = (dest#key, index), rect = rect, source = source });
             Uniforms.writePaste(r, target, topLeftOf(dest#height, rect));
             noteWritten(r, (dest#key, index));
             Some({ group = target#pasteGroup, scissor = topLeftOf(dest#height, scissor), key = (dest#key, index) })
@@ -630,7 +633,7 @@ pub mod Render3d.WebGpuRenderer {
     // WhyNot: 列の頭の pass だけ消して残りを前の中身から描く形（GL は場面の頭で 1 回だけ消す）にしない — 場面の描き先へ書く pass は今は場面 1 つに 1 つ（影の地図は描き先が違い、列の外）。
     /// placed = 描き先の鍵（持ち越した集まりの bundle と SSAO の mask を描き先ごとに分ける）と、場面の矩形（GL の左下が原点・奥行きの Pass の中の同じ場所）。
     def drawInto(r: Renderer, host: Host, target: SceneTarget, inputs: PrepareInputs, plan: ScenePlan[SpanBatch], uses: List[ShadowMapUse],
-                 carried: List[Carried], placed: { key = (Int32, Int32), rect = PixelBox }): Unit \ IO =
+                 carried: List[Carried], placed: { key = (Int32, Int32), rect = PixelBox, source = Scene3d.Scene3dCmd }): Unit \ IO =
         let RendererData.RendererData({planner = planner | _}) = r;
         let {screen = screen | _} = storesOf(r);
         let (keyA, keyB) = placed#key;
@@ -641,17 +644,18 @@ pub mod Render3d.WebGpuRenderer {
         encodeShadows(r, host, staged, carried, boardsId);
         let scene = plan#cmd#scene;
         let variant = passVariantOf(scene);
-        let aoView = if (variant#ambientOcclusion) Some(Render3d.WebGpuRenderer.Group0.encodeScreenMask(r, host, target, placed, scene)) else None;
+        let aoView = if (variant#ambientOcclusion) Some(Render3d.WebGpuRenderer.Group0.encodeScreenMask(r, host, target, { key = placed#key, rect = placed#rect }, scene)) else None;
         let sceneGroup = sceneGroupOf(r, target, List.map(st -> st#pass, staged#shadows), staged#environment, variant, aoView, staged#baked);
         Scene3d.Backend.skyWarning(scene) |> Option.forEach(line -> Render3d.ScenePlan.warnOnce(planner, "@sky+background", line));
         Scene3d.Internal.SkyIrradiance.warningsOf(scene) |> List.forEach(kl -> Render3d.ScenePlan.warnOnce(planner, fst(kl), snd(kl)));
-        let {key = placedKey, rect = rect} = placed;
+        let {key = placedKey, rect = rect | _} = placed;
         if (Option.nonEmpty(aoView) and Render3d.ScreenPasses.isShown(scene))
             Render3d.WebGpuScreenPasses.encodeShow(screen, host, placedKey, (rect#x, rect#y, rect#width, rect#height), (target#width, target#height),
                                           target#color.defaultView(), target#format, scene)
         else {
-            encodePasses(r, host, target, staged, { carried = carried, targetKey = "${keyA}:${keyB}", scene = scene, frustum = plan#frustum, variant = variant, sceneGroup = sceneGroup });
-            noteDrawnColor(r, "${keyA}:${keyB}", target, scene)
+            let visible = Render3d.ScenePlan.StaticPlacement.visible(planner#placement, scene, carried);
+            encodePasses(r, host, target, staged, { carried = visible, targetKey = "${keyA}:${keyB}", scene = scene, frustum = plan#frustum, variant = variant, sceneGroup = sceneGroup });
+            noteDrawnColor(r, "${keyA}:${keyB}", target, placed#source)
         }
 
     /// 色の場面 scene を target へ描いたと控える（同じコマの奥行きの書き出しが深度を読む・depthFromColorAll）。

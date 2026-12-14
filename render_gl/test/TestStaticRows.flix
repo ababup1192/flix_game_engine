@@ -32,6 +32,108 @@ mod Render3d.TestStaticRows {
     def glass(): Scene3d.Instance3d =
         Scene3d.meshInstance(plainTriangle(), Mat4.identity()) |> Scene3d.withMaterial(materialOf(0.2) |> Scene3d.withAlphaBlend(true))
 
+    def placed(cache: Render3d.ScenePlan.StaticPlacement.Cache, frame: Int64, ready: Bool, items: List[Scene3d.Instance3d]): Scene3d.Scene3dCmd \ IO =
+        let cmd = { at = Vec2.zero(), clip = None, scene = sceneOf(items) };
+        Render3d.ScenePlan.StaticPlacement.prepare(cache,frame,(_,_) -> checked_ecast(if (ready) Some(Vector.empty()) else None),cmd)#scene
+
+    def copies(n: Int32, item: Scene3d.Instance3d): List[Scene3d.Instance3d] =
+        Vector.range(0,n) |> Vector.map(_ -> item) |> Vector.toList
+
+    @Test
+    def testAutoPreparationSharesTimeAndFinishes(): Unit \ {Assert, IO} =
+        let planner = freshPlanner(Render3d.DrawMode.Instanced);
+        let now = virtualClock();
+        let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
+        let cache = clockedCache(now);
+        let g = boxes("fge.auto.1.0");
+        let ahead = (frame, group) -> Option.nonEmpty(Render3d.StaticRows.prepareAhead(planner, cache, frame, group, "", false, sceneOf(Nil), steps));
+        discard ahead(1i64, g);
+        discard ahead(1i64, boxes("fge.auto.1.1"));
+        Assert.assertEq(expected = (4000000i64, 1), (Ref.get(now), buildingCountOf(cache)));
+        List.forEach(i -> discard ahead(Int32.toInt64(i), g), List.range(2, 32));
+        Assert.assertTrue(ahead(32i64, g))
+
+    @Test
+    def testPlacementWaitsForSeparateFramesAndReadyRows(): Unit \ {Assert, IO} =
+        let cache = Render3d.ScenePlan.StaticPlacement.fresh();
+        let items = copies(80,boxAt(1.0));
+        let frames = (1i64,true) :: (1i64,true) :: (2i64,true) :: (3i64,false) :: (4i64,true) :: Nil;
+        let counts = frames |> List.map(match (frame,ready) -> List.length(placed(cache,frame,ready,items)#instances));
+        Assert.assertEq(expected = 80 :: 80 :: 80 :: 80 :: 0 :: Nil, counts)
+
+    @Test
+    def testPlacementDropsStaleRowsOnMoveOrDeletion(): Unit \ {Assert, IO} =
+        let cache = Render3d.ScenePlan.StaticPlacement.fresh();
+        let item = boxAt(1.0);
+        let items = copies(80,item);
+        discard placed(cache,1i64,true,items);
+        discard placed(cache,2i64,true,items);
+        let stable = placed(cache,3i64,true,copies(80,item));
+        let moved = placed(cache,4i64,true,List.append(copies(40,item),boxAt(2.0) :: copies(39,item)));
+        let shortened = placed(cache,5i64,true,copies(79,item));
+        Assert.assertEq(expected = (1,0,80,0,79), (List.length(stable#groups),List.length(moved#groups),List.length(moved#instances),
+            List.length(shortened#groups),List.length(shortened#instances)))
+
+    @Test
+    def testPlacementKeepsTransparentAndDitheredOrder(): Unit \ {Assert, IO} =
+        let cache = Render3d.ScenePlan.StaticPlacement.fresh();
+        let items = (glass() |> Scene3d.withName("a")) :: List.append(copies(64,boxAt(1.0)),
+            (boxAt(1.0) |> Scene3d.withDitherOpacity(0.5) |> Scene3d.withName("b")) :: (glass() |> Scene3d.withName("c")) :: Nil);
+        discard placed(cache,1i64,true,items);
+        discard placed(cache,2i64,true,items);
+        let scene = placed(cache,3i64,true,items);
+        Assert.assertEq(expected = "a" :: "b" :: "c" :: Nil, List.map(i -> Scene3d.instanceFieldsOf(i)#name,scene#instances))
+
+    @Test
+    def testPlacementReusesBackgroundAcrossActorCountChanges(): Unit \ {Assert, IO} =
+        let cache = Render3d.ScenePlan.StaticPlacement.fresh();
+        let street = copies(80, boxAt(1.0));
+        let a = glass() |> Scene3d.withName("a");
+        let b = glass() |> Scene3d.withName("b");
+        discard placed(cache, 1i64, true, a :: street);
+        discard placed(cache, 2i64, true, a :: street);
+        discard placed(cache, 3i64, true, a :: street);
+        let more = placed(cache, 4i64, true, a :: b :: street);
+        let fewer = placed(cache, 5i64, true, street);
+        let names = more#instances |> List.map(i -> Scene3d.instanceFieldsOf(i)#name);
+        Assert.assertEq(expected = ("a" :: "b" :: Nil, 1, 0, 1),
+                        (names, List.length(more#groups), List.length(fewer#instances), List.length(fewer#groups)))
+
+    @Test
+    def testPlacementTracksConsecutiveShiftsAtLimit(): Unit \ {Assert, IO} =
+        let cache = Render3d.ScenePlan.StaticPlacement.fresh();
+        let street = copies(64, boxAt(1.0));
+        let actors = n -> List.append(copies(n, glass()), street);
+        discard placed(cache, 1i64, true, street);
+        discard placed(cache, 2i64, true, street);
+        discard placed(cache, 3i64, true, street);
+        let frames = (4i64, 8) :: (5i64, 16) :: (6i64, 8) :: (7i64, 0) :: (8i64, 9) :: Nil;
+        let counts = frames |> List.map(match (gen, n) -> List.length(placed(cache, gen, true, actors(n))#instances));
+        Assert.assertEq(expected = 8 :: 16 :: 8 :: 0 :: 73 :: Nil, counts)
+
+    @Test
+    def testShiftedBackgroundWithEditedMiddleStaysDynamic(): Unit \ {Assert, IO} =
+        let cache = Render3d.ScenePlan.StaticPlacement.fresh();
+        let item = boxAt(1.0);
+        let street = copies(80, item);
+        discard placed(cache, 1i64, true, street);
+        discard placed(cache, 2i64, true, street);
+        discard placed(cache, 3i64, true, street);
+        let edited = glass() :: List.append(copies(40, item), boxAt(2.0) :: List.drop(41, street));
+        let scene = placed(cache, 4i64, true, edited);
+        Assert.assertEq(expected = (81, 0), (List.length(scene#instances), List.length(scene#groups)))
+
+    @Test
+    def testPlacementCullsOnlyColorCells(): Unit \ {Assert, IO} =
+        let cache = Render3d.ScenePlan.StaticPlacement.fresh();
+        let far = Scene3d.meshInstance(plainTriangle(), Mat4.translate(Vec3.v3(1000.0,0.0,0.0)));
+        let items = List.append(copies(128,boxAt(1.0)),copies(128,far));
+        discard placed(cache,1i64,true,items);
+        discard placed(cache,2i64,true,items);
+        let scene = placed(cache,3i64,true,items);
+        let visible = Render3d.ScenePlan.StaticPlacement.visible(cache,scene,1 :: 2 :: Nil);
+        Assert.assertEq(expected = (2,1 :: Nil), (List.length(scene#groups),visible))
+
     def town(): Scene3d.StaticGroup =
         Scene3d.staticGroup("town", ("a", boxAt(1.0)) :: ("b", boxAt(2.0)) :: ("c", boxAt(3.0)) :: Nil)
 
@@ -227,6 +329,13 @@ mod Render3d.TestStaticRows {
     def answersOver(steps: BuildSteps[Int32], cache: Render3d.StaticRows.Cache[Int32], gens: List[(Int64, Scene3d.StaticGroup)]): List[Int32] \ IO =
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         gens |> List.map(match (gen, g) -> ensureWith(planner, cache, gen, g, steps))
+
+    @Test
+    def testAutoNameDoesNotReusePreviousSceneWhileBuilding(): Unit \ {Assert, IO} =
+        let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
+        let cell = x -> Scene3d.staticGroup("fge.auto.0.0", ("a", boxAt(x)) :: ("b", boxAt(2.0)) :: Nil);
+        let answers = answersOver(steps, clockedCache(now), (1i64, cell(1.0)) :: (2i64, cell(3.0)) :: Nil);
+        Assert.assertEq(expected = 1 :: 2 :: Nil, answers)
 
     /// staticGroup を作り直した集まりは、作り終えるまで前の控えの物を返し、作り終えたコマから新しい物を返す。
     @Test

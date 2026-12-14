@@ -25,11 +25,12 @@ mod Render3d.TestCrowdHints {
 
     def has(key: String, said: String): Bool = String.contains(substr = key, said)
 
-    /// 形 30 種の町を instances に置くと staticGroup の知らせだけが鳴り、文は動かない物と動く物の 2 択（同じ形の知らせは鳴らない）。
     @Test
-    def testTownRingsStaticGroupOnly(): Unit \ {Assert, IO} =
+    def testTownHintDoesNotRequireManualGrouping(): Unit \ {Assert, IO} =
         let said = saidOver(staticHintScenes(), sceneOf(placedOf(2100, 30)));
-        Assert.assertEq(expected = (true, true, false), (has("Scene3d.staticGroup", said), has("MultiMesh3d.build で 1 つにする（engine", said), has("同じ形と材質の物が", said)))
+        Assert.assertEq(expected = (true, true, true, false, false),
+            (has("Scene3d.placeMany", said), has("MultiMesh3d.animated", said), has("MultiMesh3d.build", said),
+             has("Scene3d.staticGroup", said), has("同じ形と材質の物が", said)))
 
     /// 同じ形の物を 2,000 体 instances に置き続けると、同じ形の知らせが鳴る。
     @Test
