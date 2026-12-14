@@ -17,7 +17,7 @@ mod TestPlatform {
     @Test
     def testRunTasksInPlaceReturnsTheTaskValue(): Unit \ Assert + IO =
         let got = Platform.runTasksInPlace(() -> {
-            Platform.Tasks.startTask(() -> { let held = Ref.fresh(Static, "42"); unchecked_cast(Ref.get(held) as JObject) });
+            Platform.Tasks.startTask(() -> unsafe { Read[Global], Write[Global] } as IO { let held = Ref.fresh(Static, "42"); unchecked_cast(Ref.get(held) as JObject) });
             unchecked_cast(Platform.Tasks.finishTask() as String)
         });
         Assert.assertEq(expected = "42", got)

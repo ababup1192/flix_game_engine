@@ -295,12 +295,13 @@ mod Render3d.TestPointShadowVariants {
         Assert.assertEq(expected = (32, 32, 6) :: Nil, atlasArrays(log))
 
     @Test
-    def testAtlasFacesAttachTheirLayerAndDrawIntoTheWholeLayer(): Unit \ {Assert, IO} =
+    def testAtlasFacesAttachTheirLayerAndDrawIntoTheWholeLayer(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = freshRecorded();
         paint(recordingGl(log), freshState(), cmdOf(lampScene(lamp() :: Nil)) :: Nil);
         let faces = Ref.get(log#viewports) |> List.reverse |> List.filter(v -> { let (_, _, w, _) = v; w == 32 });
         // 先頭の 0 は描き先を作る時に付ける layer 0。
         Assert.assertEq(expected = (0 :: 1 :: 2 :: 3 :: 4 :: 5 :: Nil, List.repeat(6, (0, 0, 32, 32))), (List.drop(1, List.reverse(Ref.get(log#attachedLayers))), faces))
+    }
 
     @Test
     def testEveryAtlasFaceIsCleared(): Unit \ {Assert, IO} =
@@ -324,8 +325,9 @@ mod Render3d.TestPointShadowVariants {
         Assert.assertEq(expected = 2, List.length(atlasArrays(log)))
 
     /// atlas の 2d-array（点光源の影が無い間に貼る 1 × 1 × 1 の blank は除く）。
-    def atlasArrays(log: Render3d.FakeGl.Recorded): List[(Int32, Int32, Int32)] \ IO =
+    def atlasArrays(log: Render3d.FakeGl.Recorded): List[(Int32, Int32, Int32)] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.get(log#depthArrays) |> List.reverse |> List.filter(a -> { let (_, _, layers) = a; layers > 1 })
+    }
 
     @Test
     def testShrunkAtlasWarnsOnce(): Unit \ {Assert, IO} =

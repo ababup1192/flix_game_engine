@@ -85,10 +85,11 @@ mod Render3d.TestGlShadowCache {
 
     // 絵が見つからなくて描けない板の入る面は、次のコマも描き直す（描けた面だけ省く）。
     @Test
-    def testBoardWithoutTextureIsNotCarried(): Unit \ {Assert, IO} =
+    def testBoardWithoutTextureIsNotCarried(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let plain = passCountsOf(sceneWithBoard(false) :: sceneWithBoard(false) :: Nil) |> List.last |> Option.getWithDefault((0, 0));
         let out = Ref.fresh(Static, (0, 0));
-        discard Render3d.FakeGl.stderrOf(() -> Ref.put(passCountsOf(sceneWithBoard(true) :: sceneWithBoard(true) :: Nil) |> List.last |> Option.getWithDefault((0, 0)), out));
+        discard Render3d.FakeGl.stderrOf(() -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(passCountsOf(sceneWithBoard(true) :: sceneWithBoard(true) :: Nil) |> List.last |> Option.getWithDefault((0, 0)), out) });
         let missing = Ref.get(out);
         Assert.assertEq(expected = (true, true), (snd(plain) == 6, snd(missing) < 6 and fst(missing) >= 1))
+    }
 }

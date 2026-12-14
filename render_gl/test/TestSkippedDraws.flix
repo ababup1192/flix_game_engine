@@ -4,12 +4,13 @@ mod TestSkippedDraws {
 
     /// 同じ種類を何度足しても、回数は足した数の合計になる。
     @Test
-    def testCountsAddUpPerKind(): Unit \ {Assert, IO} =
+    def testCountsAddUpPerKind(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let c = SkippedDraws.fresh();
         discard SkippedDraws.add(c, "3D の影", 2);
         discard SkippedDraws.add(c, "3D の影", 3);
         discard SkippedDraws.add(c, "3D の空", 1);
         Assert.assertEq(expected = Some(5i64), Map.get("3D の影", Ref.get(c#counts)))
+    }
 
     /// 初めての種類だけ true（知らせは種類ごとに 1 回）。
     @Test
@@ -21,10 +22,11 @@ mod TestSkippedDraws {
 
     /// 0 回は種類として残らない（表に 0 回の行を出さない）。
     @Test
-    def testZeroCountIsNotAKind(): Unit \ {Assert, IO} =
+    def testZeroCountIsNotAKind(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let c = SkippedDraws.fresh();
         discard SkippedDraws.add(c, "3D の空", 0);
         Assert.assertTrue(Map.isEmpty(Ref.get(c#counts)))
+    }
 
     /// 表は reportFrame のコマで 1 回だけ返る（その後のコマでは返らない）。
     @Test

@@ -64,7 +64,7 @@ mod TestTaskPool {
 
     // 後ろの区間（spawn した側）の投げた Java の例外が、呼んだ所へそのままの型で出る。
     @Test
-    def testExceptionFromSpawnedChunkReachesTheCaller(): Unit \ { Assert, IO } =
+    def testExceptionFromSpawnedChunkReachesTheCaller(): Unit \ { Assert, IO } = unsafe { Read[Global], Write[Global] } as IO {
         let caught = Ref.fresh(Static, false);
         // WhyNot: テストを回すスレッドで直に呼ばない — 子の例外は親のスレッドへの割り込みで届き、その割り込みが region を出た後に遅れて着くと、
         // 同じスレッドで次に回るテストが InterruptedException で落ちる。使い捨てのスレッドに受けさせる。
@@ -72,6 +72,7 @@ mod TestTaskPool {
             spawn Ref.put(caughtFromSpawnedChunk(), caught) @ rc
         };
         Assert.assertTrue(Ref.get(caught))
+    }
 
     // 区間 1〜8 のどれでも、順に流した時（区間 1 つ）と 5 コマ後の x がビット単位で同じ。
     @Test

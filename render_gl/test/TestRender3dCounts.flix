@@ -53,14 +53,15 @@ mod Render3d.TestCounts {
         Assert.assertEq(expected = (0, Nil), (c#meshUploads, c#cpuPhases))
 
     @Test
-    def testNestedPhaseIsNotCountedTwice(): Unit \ {Assert, IO} =
+    def testNestedPhaseIsNotCountedTwice(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let now = Ref.fresh(Static, 0i64);
-        let s = { clock = () -> Ref.get(now) | Render3d.Counts.freshHolders() };
+        let s = { clock = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.get(now) } | Render3d.Counts.freshHolders() };
         let work = (ns: Int64) -> Ref.put(Ref.get(now) + ns, now);
         Render3d.Counts.timed(s, Phase.Draw, () -> { work(300i64); Render3d.Counts.timed(s, Phase.Split, () -> work(2000000i64)) });
         let c = Render3d.Counts.takeCounts(s);
         let ns = (name: String) -> List.find(p -> fst(p) == name, c#cpuPhases) |> Option.map(snd) |> Option.getWithDefault(0i64);
         Assert.assertEq(expected = (2000000i64, 300i64), (ns("split"), ns("draw")))
+    }
 
     @Test
     def testMaterialBuildsAreTakenInOrder(): Unit \ {Assert, IO} =
@@ -135,15 +136,16 @@ mod Render3d.TestCounts {
 
     // 同じ集まりの値を続けて渡すと分ける関数は 1 回しか走らず、別の値の集まりは分け直す。
     @Test
-    def testSameGroupIsSplitOnceThenHitsTheCache(): Unit \ {Assert, IO} =
+    def testSameGroupIsSplitOnceThenHitsTheCache(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let cache = IdentityCache.fresh();
         let runs = Ref.fresh(Static, 0);
-        let split = (_: Scene3d.StaticGroup) -> { Ref.put(Ref.get(runs) + 1, runs); (7, 3) };
+        let split = (_: Scene3d.StaticGroup) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(runs) + 1, runs); (7, 3) };
         let g = town();
         let first = Render3d.StaticRows.cachedSplit(cache, split, g);
         let again = Render3d.StaticRows.cachedSplit(cache, split, g);
         discard Render3d.StaticRows.cachedSplit(cache, split, town());
         Assert.assertEq(expected = ((7, 3), (7, 3), 2), (first, again, Ref.get(runs)))
+    }
 
     // GL の描き手を通した内訳は、場面だけから出した内訳と同じ（WebGPU も同じ関数を通る）。
     @Test

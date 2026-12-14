@@ -265,6 +265,10 @@ N はゲームが決める。エンジンは N を知らない（今のテンプ
   境界の内側だけ（engine のリポジトリでは `make lint ONLY=f32` が検査する）
 - ゲームのモジュールの名前が engine のモジュールと同じ（ゲームの `Camera3d` と engine の `Camera3d` など）でも、engine は `mount = "fge"` で
   `fge::` の下にあるので重ならない。同じファイルで両方を使う時だけ、engine の方を別の名前で入れる（`use fge::{Camera3d => EngineCamera}`）
+- **Region と `Read[r]` / `Write[r]`（Flix 0.81+ / 0.82）**:
+  - リージョン変数の kind 注釈は `[r: Region]`（`[r: Eff]` は E3497）。
+  - リージョンへのアクセス効果は `\ r` ではなく `\ Read[r]`・`\ Write[r]`・`\ Read[r] + Write[r]` で書く（配列確保も `Write[r]`。`pub` 関数は読み書きを正確に分け、非 `pub` は必要な方だけを残す）。
+  - `Static`（`Global`）リージョンや Java 配列の読み書きは `IO` ではなく `Read[Global]` / `Write[Global]`。公開 API は `\ IO` を維持し、内部で `unsafe { Read[Global], Write[Global] } as IO { ... }` で包む（多相エフェクト `ef` を持つ関数は全体ではなく `Static` 操作だけ局所的に包む。純粋関数内の Java 配列は `unsafe { IO, Read[Global] } { ... }`）。
 
 ## 迷ったら引く
 

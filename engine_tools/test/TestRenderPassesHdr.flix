@@ -157,10 +157,11 @@ mod TestRenderPassesHdr {
         Assert.assertEq(expected = (2.0, 2.0, 2.0, 1.0), hdrPixel(cleared, 3, 3))
 
     /// dst = (1, 1, 1, α 0.5) に src = (0.5, 0.5, 0.5, α 0.5) を blend で混ぜた (r, α)。
-    def blendedOverHalf(blend: DrawCmd.BlendMode): (Float64, Float64) \ IO =
+    def blendedOverHalf(blend: DrawCmd.BlendMode): (Float64, Float64) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let px = Array#{1.0, 1.0, 1.0, 0.5} @ Static;
         SoftRaster.blendPixelF(blend, 0.5, 0.5, 0.5, 0.5, px, 0);
         (Array.get(0, px), Array.get(3, px))
+    }
 
     // blendPixelF の Normal は glBlendFunc と同じ: rgb = 0.25 + 0.5 = 0.75・α = 0.25 + 0.25 = 0.5。
     @Test

@@ -58,7 +58,7 @@ mod Render3d.TestJointTexture {
 
     /// 間引いた物には行を配らず、描く物には配る。
     @Test
-    def testCulledDrawGetsNoRow(): Unit \ {Assert, IO} =
+    def testCulledDrawGetsNoRow(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let rows = Ref.fresh(Static, noRows(1024));
         let draw = (x: Float64, culled: Bool) ->
             { fields = Scene3d.instanceFieldsOf(Scene3d.meshInstance(Mesh3d.fromPolygons(Nil), Mat4.identity())), pose = Some(poseAt(x)), poseRow = 0, culled = culled };
@@ -66,6 +66,7 @@ mod Render3d.TestJointTexture {
         let first = withPoseRow(rows, draw(2.0, false));
         let second = withPoseRow(rows, draw(3.0, false));
         Assert.assertEq(expected = (0, 0, 1, 2), (hidden#poseRow, first#poseRow, second#poseRow, Ref.get(rows)#used))
+    }
 
     /// 同じ姿勢の値は同じ値・中身の同じ別々の値は同じ値と見なさない（中身の比べは鍵の後）。
     @Test
@@ -111,15 +112,16 @@ mod Render3d.TestJointTexture {
 
     /// 姿勢が無い prepare はテクスチャを作らず、GL を 1 つも呼ばない。
     @Test
-    def testNoPosesCreatesNoTexture(): Unit \ {Assert, IO} =
+    def testNoPosesCreatesNoTexture(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = freshRecorded();
         let state = freshState();
         let texture = upload(recordingGl(log), state, 1i64, noRows(4096));
         Assert.assertEq(expected = (None, Nil, 0), (texture, Ref.get(log#calls), Render3d.Counts.takeCounts(state#counts)#jointUploads))
+    }
 
     /// 16 行のテクスチャの次のコマで 17 行を上げても、テクスチャを 32 行に確保し直してから全部の行を 1 回で上げる（0 行目も 16 行目も読める）。
     @Test
-    def testGrowthKeepsEarlierRows(): Unit \ {Assert, IO} =
+    def testGrowthKeepsEarlierRows(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = freshRecorded();
         let gl = recordingGl(log);
         let state = freshState();
@@ -131,10 +133,11 @@ mod Render3d.TestJointTexture {
         let (rowCount, xs) = List.head(Ref.get(log#uploaded)) |> Option.getWithDefault((0, Nil));
         Assert.assertEq(expected = (32 :: 16 :: Nil, 17, Some(0.0f32), Some(16.0f32), 1),
             (Ref.get(log#allocated), rowCount, List.head(xs), List.last(xs), Map.size(Ref.get(state#joints#texturesRef))))
+    }
 
     /// 高さが足りるテクスチャは確保し直さない。
     @Test
-    def testEnoughHeightIsNotReallocated(): Unit \ {Assert, IO} =
+    def testEnoughHeightIsNotReallocated(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = freshRecorded();
         let gl = recordingGl(log);
         let state = freshState();
@@ -144,18 +147,20 @@ mod Render3d.TestJointTexture {
         Render3d.GlRows.DataTexture.endFrame(gl, state#joints, 3i64);
         discard upload(gl, state, 4i64, rowsOfCount(2));
         Assert.assertEq(expected = 16 :: Nil, Ref.get(log#allocated))
+    }
 
     /// endFrame を通らない塗り直しが続いても、テクスチャは 1 コマの順の上限（16）で止まる。
     @Test
-    def testPrepareOrderWrapsWithoutEndFrame(): Unit \ {Assert, IO} =
+    def testPrepareOrderWrapsWithoutEndFrame(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let gl = recordingGl(freshRecorded());
         let state = freshState();
         List.range(0, 40) |> List.forEach(_ -> discard upload(gl, state, 1i64, rowsOfCount(1)));
         Assert.assertEq(expected = 16, Map.size(Ref.get(state#joints#texturesRef)))
+    }
 
     /// 上限 2 行に 3 つの違う姿勢が来たら、2 行だけ上げる。幅は行をもらえなかった 3 本の姿勢の分まであり、知らせは 1 回だけ。
     @Test
-    def testDroppedPosesUploadRowsWithinLimitAndWarnOnce(): Unit \ {Assert, IO} =
+    def testDroppedPosesUploadRowsWithinLimitAndWarnOnce(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = freshRecorded();
         let gl = recordingGl(log);
         let state = freshState();
@@ -168,6 +173,7 @@ mod Render3d.TestJointTexture {
         });
         Assert.assertEq(expected = (Some(2), Some(12), 2),
             (List.head(Ref.get(log#uploaded)) |> Option.map(fst), List.head(Ref.get(log#uploadWidths)), List.length(String.split(regex = "最後の行の姿勢", warned))))
+    }
 
     /// 上げる呼び出しは GlCallLog の控えに 1 行ずつ出る。
     @Test
@@ -181,7 +187,7 @@ mod Render3d.TestJointTexture {
 
     /// 同じコマの prepare は別のテクスチャ・次のコマも別のテクスチャで、3 コマ回ると 1 コマ目のテクスチャへ戻る（prepare 2 回 × 3 枚 = 6 枚）。
     @Test
-    def testTexturesRotatePerPrepareAndFrame(): Unit \ {Assert, IO} =
+    def testTexturesRotatePerPrepareAndFrame(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let gl = recordingGl(freshRecorded());
         let state = freshState();
         let frame = (gen: Int64) -> {
@@ -196,23 +202,25 @@ mod Render3d.TestJointTexture {
         let four = frame(4i64);
         Assert.assertEq(expected = (true, true, true, 6),
             (fst(one) != snd(one), fst(one) != fst(two), one == four, Map.size(Ref.get(state#joints#texturesRef))))
+    }
 
     /// しばらく使わなかったテクスチャは捨てる。
     @Test
-    def testIdleTexturesAreDeleted(): Unit \ {Assert, IO} =
+    def testIdleTexturesAreDeleted(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = freshRecorded();
         let gl = recordingGl(log);
         let state = freshState();
         discard upload(gl, state, 1i64, rowsOfCount(1));
         Render3d.GlRows.DataTexture.endFrame(gl, state#joints, 1000i64);
         Assert.assertEq(expected = (0, true), (Map.size(Ref.get(state#joints#texturesRef)), List.memberOf("deleteTexture", Ref.get(log#calls))))
+    }
 
     // ── 1 回の prepare につき 1 回（Render3d.prepareNumbered を通して）──
 
     /// 同じコマに Pass の描き先の場面・Design の場面・影を落とす場面の prepare が 3 回あると、上げるのは 3 回で、テクスチャも 3 枚。
     /// 同じ姿勢を 4 体描いても増えない。draw は Pass・Design・影の場面の色・影の地図の 1 本ずつで、どれも 4 体。影の地図を描いた後は描き先を Pass の番号へ戻さず画面へ戻す。
     @Test
-    def testEachPrepareUploadsOnce(): Unit \ {Assert, IO} =
+    def testEachPrepareUploadsOnce(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = freshRecorded();
         let gl = recordingGl(log);
         let state = freshState();
@@ -224,10 +232,11 @@ mod Render3d.TestJointTexture {
         Assert.assertEq(expected = (3, 3, 3, 4 :: 4 :: 4 :: 4 :: Nil, 1, Some(0)),
             (Render3d.Counts.takeCounts(state#counts)#jointUploads, List.length(Ref.get(log#uploaded)), Map.size(Ref.get(state#joints#texturesRef)),
              Ref.get(log#instanceCounts), timesCalled("texImageDepth24", log), List.head(Ref.get(log#targets))))
+    }
 
     /// prepare A → prepare B → A の draw の順でも、A の draw は A のテクスチャを貼ってから描く。
     @Test
-    def testDrawBindsItsOwnPrepareTexture(): Unit \ {Assert, IO} =
+    def testDrawBindsItsOwnPrepareTexture(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = freshRecorded();
         let gl = recordingGl(log);
         let state = freshState();
@@ -236,6 +245,7 @@ mod Render3d.TestJointTexture {
         first#draw(viewport(), 0);
         let binds = Ref.get(log#jointBinds);
         Assert.assertEq(expected = (3, true, true), (List.length(binds), List.head(binds) == List.last(binds), List.nth(1, binds) != List.head(binds)))
+    }
 
     /// 大きさの無い Design の場面は描き先を作らず、何も描かない。
     @Test
@@ -259,22 +269,24 @@ mod Render3d.TestJointTexture {
 
     /// 1 回の prepare の 2 つの場面が同じ姿勢なら、行は 1 つで上げるのも 1 回。
     @Test
-    def testScenesOfOnePrepareShareRows(): Unit \ {Assert, IO} =
+    def testScenesOfOnePrepareShareRows(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = freshRecorded();
         let gl = recordingGl(log);
         let state = freshState();
         let pose = poseAt(1.0);
         paint(gl, state, cmdOf(sceneOf(skinnedAt(pose) :: Nil)) :: cmdOf(sceneOf(skinnedAt(pose) :: Nil)) :: Nil);
         Assert.assertEq(expected = (1, Some(1)), (Render3d.Counts.takeCounts(state#counts)#jointUploads, List.head(Ref.get(log#uploaded)) |> Option.map(fst)))
+    }
 
     /// 骨の無い場面の prepare はテクスチャを作らない。
     @Test
-    def testPrepareWithoutPosesUploadsNothing(): Unit \ {Assert, IO} =
+    def testPrepareWithoutPosesUploadsNothing(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = freshRecorded();
         let gl = recordingGl(log);
         let state = freshState();
         paint(gl, state, cmdOf(sceneOf(Nil)) :: Nil);
         Assert.assertEq(expected = (0, Nil), (Render3d.Counts.takeCounts(state#counts)#jointUploads, Ref.get(log#allocated)))
+    }
 
 
 }

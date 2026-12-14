@@ -41,13 +41,14 @@ mod Render3d.TestMultiMeshPlan {
 
     /// plan に 0 番から番号を振った場面と、振った体の数（番号の次）。
     @DontInline
-    def numberedOf(grouped: Render3d.ScenePlan.Grouped, plan: ScenePlan[Render3d.Batch.SpanBatch]): (ScenePlan[MeshBatch], Int32) \ IO =
+    def numberedOf(grouped: Render3d.ScenePlan.Grouped, plan: ScenePlan[Render3d.Batch.SpanBatch]): (ScenePlan[MeshBatch], Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let out = FloatBuffer.allocate(32 * 4096);
         let scratch = Array.repeat(Static, 32, 0.0f32);
         let next = Array#{0} @ Static;
         let carry = freshMultiCarry();
         let mapped = mapBatchesWithMultiMeshes(numberSpan(out, scratch, 4096, next, grouped#members), numberMultiMesh(out, scratch, 4096, next, carry, 1i64), plan);
         (mapped, Array.get(0, next))
+    }
 
     def counts(bs: List[MeshBatch]): List[Int32] = List.map(b -> b#count, bs)
 
@@ -65,14 +66,15 @@ mod Render3d.TestMultiMeshPlan {
 
     /// 半透明を頼まれた MultiMesh は、不透明の材質の batch で描く（半透明の列に入らない）。
     @Test
-    def testBlendRequestDrawsOpaque(): Unit \ {Assert, IO} =
+    def testBlendRequestDrawsOpaque(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let glass = red() |> Scene3d.withAlphaBlend(true);
         let lists = Ref.fresh(Static, (0, 0));
-        let said = stderrOf(() -> {
+        let said = stderrOf(() -> unsafe { Read[Global], Write[Global] } as IO {
             let (p, _) = numbered(withMulti(crowd(3) |> MultiMesh3d.withMaterial(glass), sceneOf(Nil)));
             Ref.put((List.length(p#draws#opaque), List.length(p#draws#blended)), lists)
         });
         Assert.assertEq(expected = ((1, 0), true), (Ref.get(lists), String.contains(substr = "不透明として描く", said)))
+    }
 
     /// 骨の重みを持つ形の MultiMesh は、バインドポーズで描くと 1 回知らせる。
     @Test
@@ -144,15 +146,16 @@ mod Render3d.TestMultiMeshPlan {
     // ── 持ち越し ──
 
     // mm を世代 gen で詰めた 32 × 体の数の並び。
-    def packedAt(carry: MultiCarry, gen: Int64, mm: MultiMesh3d.MultiMesh3d): List[Float32] \ IO =
+    def packedAt(carry: MultiCarry, gen: Int64, mm: MultiMesh3d.MultiMesh3d): List[Float32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = MultiMesh3d.countOf(mm);
         let out = FloatBuffer.allocate(32 * n);
         discard numberMultiMesh(out, Array.repeat(Static, 32, 0.0f32), n, Array#{0} @ Static, carry, gen, mm);
         List.range(0, 32 * n) |> List.map(i -> out.get(i))
+    }
 
     /// キャッシュが有効でも境目の行列だけが変わり、色は元の群れの添字を参照する。
     @Test
-    def testPatchKeepsTintIndex(): Unit \ {Assert, IO} =
+    def testPatchKeepsTintIndex(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let base = crowd(515) |> MultiMesh3d.withColors(i -> if (i == 256) Color.rgb(1.0, 0.0, 0.0) else Color.rgb(0.0, 1.0, 0.0));
         let carry = freshMultiCarry();
         let packed = (gen: Int64, mm: MultiMesh3d.MultiMesh3d) -> {
@@ -167,10 +170,11 @@ mod Render3d.TestMultiMeshPlan {
         let third = packed(3i64, changed);
         Assert.assertEq(expected = (255.0f32, 256.0f32, 0.0f32), (third.get(255 * 32 + 13), third.get(256 * 32 + 13), third.get(257 * 32 + 13)));
         Assert.assertEq(expected = (1.0f32, 0.0f32), (third.get(256 * 32 + 28), third.get(512 * 32 + 28)))
+    }
 
     /// 大きい配列を再利用して一部だけ詰めた後、上限を解除しても末尾に前の群れの値が残らない。
     @Test
-    def testCarryCapacityGrowth(): Unit \ {Assert, IO} =
+    def testCarryCapacityGrowth(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let base = crowd(270);
         let carry = freshMultiCarry();
         Ref.put(Array.repeat(Static, 256 * 32, -99.0f32) :: Array.repeat(Static, 256 * 32, -99.0f32) :: Nil, carry#free);
@@ -182,23 +186,26 @@ mod Render3d.TestMultiMeshPlan {
         discard packed(1i64, 258);
         discard packed(2i64, 258);
         Assert.assertEq(expected = 26.9f32, packed(3i64, 270).get(269 * 32 + 12))
+    }
 
     /// GPU の境界は形の原点から測る。離れた位置の体でも原点から 1 の頂点を落とさない。
     @Test
-    def testMultiMeshExtentCoversOriginOffset(): Unit \ {Assert, IO} =
+    def testMultiMeshExtentCoversOriginOffset(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let mm = crowdAt(2, 100000.0);
         let out = FloatBuffer.allocate(64);
         discard numberMultiMesh(out, Array.repeat(Static, 32, 0.0f32), 2, Array#{0} @ Static, freshMultiCarry(), 1i64, mm);
         Assert.assertEq(expected = true, out.get(27) >= 1.0f32 and out.get(59) >= 1.0f32)
+    }
 
     /// MultiMesh の体の 31 個目（画素の模様で残す割合）はどの体も 1（前に scratch に残った値を使わない）。
     @Test
-    def testMultiMeshDitherOpacityIsOne(): Unit \ {Assert, IO} =
+    def testMultiMeshDitherOpacityIsOne(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let n = 3;
         let mm = crowd(n);
         let out = FloatBuffer.allocate(32 * n);
         discard numberMultiMesh(out, Array.repeat(Static, 32, 0.5f32), n, Array#{0} @ Static, freshMultiCarry(), 1i64, mm);
         Assert.assertEq(expected = List.repeat(n, 1.0f32), List.range(0, n) |> List.map(i -> out.get(32 * i + 31)))
+    }
 
     /// 同じ値を続けて渡すと 3 コマ目からは控えを写すが、並びは毎回詰めた物と同じ。
     @Test
@@ -267,10 +274,11 @@ mod Render3d.TestMultiMeshPlan {
 
     /// withCastShadows を毎コマ掛け直す使い方でも、transforms の参照が同じなので控えは外れず（鍵 1 つ）、並びは毎回詰めた物と同じ。
     @Test
-    def testCarrySurvivesReapplyingCastShadowsEveryFrame(): Unit \ {Assert, IO} =
+    def testCarrySurvivesReapplyingCastShadowsEveryFrame(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let base = crowd(3) |> MultiMesh3d.withColors(i -> Color.rgb(0.1 * Int32.toFloat64(i), 0.2, 0.3));
         let carry = freshMultiCarry();
         let runs = List.range(1, 6) |> List.map(gen -> packedAt(carry, Int32.toInt64(gen), base |> MultiMesh3d.withCastShadows(false)));
         let fresh = packedAt(freshMultiCarry(), 1i64, base);
         Assert.assertEq(expected = (List.repeat(5, fresh), 1), (runs, Array.get(0, carry#maps).size()))
+    }
 }

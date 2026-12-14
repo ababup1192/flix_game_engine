@@ -17,10 +17,10 @@ mod Render3d.TestPreload {
     // ── 上げる所（GL の呼び出しを捨てる偽物の上で）──
 
     /// 何も描かない GL。create で始まる呼び出しは連番を返し、ほかは 1 と偽（hasAlphaToOne だけ alphaToOne）と 1 × 1 の絵の入れ物を返す。
-    def fakeGlWith(alphaToOne: Bool): GlContext \ IO =
+    def fakeGlWith(alphaToOne: Bool): GlContext \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let next = Ref.fresh(Static, 1);
         let answers = new InvocationHandler {
-            def invoke(_this: InvocationHandler, _proxy: Object, method: Method, _args: Array[Object, Static]): Object \ IO =
+            def invoke(_this: InvocationHandler, _proxy: Object, method: Method, _args: Array[Object, Static]): Object \ IO = unsafe { Read[Global], Write[Global] } as IO {
                 let name = method.getName();
                 match method.getReturnType().getName() {
                     case "int" if String.startsWith(prefix = "create", name) =>
@@ -31,9 +31,11 @@ mod Render3d.TestPreload {
                     case "java.nio.IntBuffer" => checked_cast(IntBuffer.allocate(1))
                     case _         => checked_cast(null)
                 }
+            }
         };
         let recording = (new RecordingGl(unchecked_cast(null as GlContext))).getClass();
         unchecked_cast(Proxy.newProxyInstance(recording.getClassLoader(), recording.getInterfaces(), answers) as GlContext)
+    }
 
     def fakeGl(): GlContext \ IO = fakeGlWith(false)
 
@@ -113,13 +115,14 @@ mod Render3d.TestPreload {
 
     /// 控えの鍵は置き場の鍵と同じで、プログラムは置き場の番号と同じ（違うと追い出しで守れない）。
     @Test
-    def testMarksMatchTheCacheKeys(): Unit \ {Assert, IO} =
+    def testMarksMatchTheCacheKeys(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let state = stateAfter(false, cmdReading(Texture3d.name(texture()), texture() :: Nil));
         let marks = Ref.get(state#preloadRef);
         Assert.assertEq(expected = (Map.keysOf(Render3d.MeshTable.createdOf(state#meshes)),
                                     Map.keysOf(sceneTextures(state)),
                                     Map.valuesOf(Ref.get(state#materialsRef)) |> List.map(e -> e#uniforms#program) |> List.toSet),
                         (marks#meshes, marks#textures, marks#programs))
+    }
 
     def cutoutCmd(): Scene3d.PreloadCmd =
         let material = Scene3d.texturedMaterial("wall", ShaderDoc.FilterMode.Linear) |> Scene3d.withCutout(true);
@@ -127,9 +130,10 @@ mod Render3d.TestPreload {
 
     /// cutout の材質は、alpha to one のある GL では 2 版、無い GL では 1 版を組み、どれも控える。
     @Test
-    def testCutoutBuildsBothVersionsOnlyWithAlphaToOne(): Unit \ {Assert, IO} =
+    def testCutoutBuildsBothVersionsOnlyWithAlphaToOne(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let programs = (on: Bool) -> Set.size(Ref.get(stateAfter(on, cutoutCmd())#preloadRef)#programs);
         Assert.assertEq(expected = (2, 1), (programs(true), programs(false)))
+    }
 
     def oneJointSkin(): Skin3d.Skin3d = match Skin3d.make({ names = Vector#{ "root" }, parents = Vector#{ -1 },
                                                             rest = Vector#{ { translation = Vec3.zero(), rotation = Quat.identity(), scale = Vec3.one() } },
@@ -152,24 +156,27 @@ mod Render3d.TestPreload {
 
     /// 姿勢を付けて渡した物は、骨つきの版のプログラムまで組む。
     @Test
-    def testPosedInstanceBuildsSkinnedPrograms(): Unit \ {Assert, IO} =
+    def testPosedInstanceBuildsSkinnedPrograms(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let cmd = Scene3d.preloadCmd("skin", () -> skinnedInstance() :: Nil);
         Assert.assertTrue(Option.nonEmpty(Ref.get(stateAfter(false, cmd)#skinnedRef)))
+    }
 
     /// variants に +ps と +pu を渡すと、その版の頂点の色のプログラムまで組み、既定の版だけの宣言では変種を組まない（同じ変種を 2 回書いても 1 つ）。
     @Test
-    def testVariantsBuildVariantPrograms(): Unit \ {Assert, IO} =
+    def testVariantsBuildVariantPrograms(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let ps = { pointShadows = true, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false };
         let pu = { pointShadows = false, physicalUnits = true, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false };
         let withVariants = { variants = ps :: pu :: ps :: Nil | cmdWith("v", 1.0) };
         Assert.assertEq(expected = (2, 0), (Map.size(Ref.get(stateAfter(false, withVariants)#variantLitRef)), Map.size(Ref.get(stateAfter(false, cmdWith("d", 1.0))#variantLitRef))))
+    }
 
     /// 置く物があれば頂点の色のプログラムも組み、何も置かない宣言では組まない。
     @Test
-    def testBasePrograms(): Unit \ {Assert, IO} =
+    def testBasePrograms(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let empty = Scene3d.preloadCmd("none", () -> Nil);
         Assert.assertEq(expected = (true, false),
                         (Option.nonEmpty(Ref.get(stateAfter(false, cmdWith("a", 1.0))#programsRef)), Option.nonEmpty(Ref.get(stateAfter(false, empty)#programsRef))))
+    }
 
     /// 枚数の上限 1 で先に上げた絵の方が古い時、コマの終わりに捨てるのはもう 1 枚の絵（endFrame まで通す）。
     @Test

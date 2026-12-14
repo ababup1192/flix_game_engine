@@ -40,7 +40,7 @@ mod Render3d.TestStaticRows {
         Vector.range(0,n) |> Vector.map(_ -> item) |> Vector.toList
 
     @Test
-    def testAutoPreparationSharesTimeAndFinishes(): Unit \ {Assert, IO} =
+    def testAutoPreparationSharesTimeAndFinishes(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let now = virtualClock();
         let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
@@ -52,6 +52,7 @@ mod Render3d.TestStaticRows {
         Assert.assertEq(expected = (4000000i64, 1), (Ref.get(now), buildingCountOf(cache)));
         List.forEach(i -> discard ahead(Int32.toInt64(i), g), List.range(2, 32));
         Assert.assertTrue(ahead(32i64, g))
+    }
 
     @Test
     def testPlacementWaitsForSeparateFramesAndReadyRows(): Unit \ {Assert, IO} =
@@ -141,16 +142,20 @@ mod Render3d.TestStaticRows {
     def countingSteps(builds: Ref[Int32, Static], retire: Int32 -> Unit \ IO): BuildSteps[Int32] \ IO =
         { tables = freshTables(), resolve = requests -> Vector.map(_ -> 0, requests),
           prepareMesh = _ -> (), prepareMaterial = _ -> (),
-          place = _ -> { Ref.put(Ref.get(builds) + 1, builds); Ref.get(builds) }, uploadCount = _ -> 0, uploadAt = (_, _) -> (), retire = retire }
+          place = _ -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(builds) + 1, builds); Ref.get(builds) }, uploadCount = _ -> 0, uploadAt = (_, _) -> (), retire = retire }
 
     /// 試しの仮想の時計（ナノ秒）。経った時間は advanceMs だけが進める。
     // WhyNot: 作るのが遅い所を Thread.sleep で作らない — 眠りは実時間を使うだけで、予算の判定は時計の差しか見ない。
-    def virtualClock(): Ref[Int64, Static] \ IO = Ref.fresh(Static, 0i64)
+    def virtualClock(): Ref[Int64, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.fresh(Static, 0i64)
+    }
 
-    def advanceMs(now: Ref[Int64, Static], ms: Int64): Unit \ IO = Ref.put(Ref.get(now) + ms * 1000000i64, now)
+    def advanceMs(now: Ref[Int64, Static], ms: Int64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.put(Ref.get(now) + ms * 1000000i64, now)
+    }
 
     /// 仮想の時計 now で時刻を読む控え。
-    def clockedCache(now: Ref[Int64, Static]): Render3d.StaticRows.Cache[Int32] \ IO = { clock = () -> Ref.get(now) | freshCache() }
+    def clockedCache(now: Ref[Int64, Static]): Render3d.StaticRows.Cache[Int32] \ IO = { clock = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.get(now) } | freshCache() }
 
     /// 形 1 つごとに仮想の時計を 4 ms 進める作る仕事（作るのが遅い機械）。
     def slowSteps(builds: Ref[Int32, Static], retire: Int32 -> Unit \ IO, now: Ref[Int64, Static]): BuildSteps[Int32] \ IO =
@@ -166,13 +171,14 @@ mod Render3d.TestStaticRows {
         ensure(planner, cache, gen, g, "", false, sceneOf(Nil), steps)
 
     /// 集まり g を世代 gens の順に lookup し、作った回数を返す。
-    def buildsOver(gens: List[(Int64, Scene3d.StaticGroup)]): Int32 \ IO =
+    def buildsOver(gens: List[(Int64, Scene3d.StaticGroup)]): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let cache = frozenCache();
         let builds = Ref.fresh(Static, 0);
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let steps = countingSteps(builds, _ -> ());
         gens |> List.forEach(match (gen, g) -> discard ensureWith(planner, cache, gen, g, steps));
         Ref.get(builds)
+    }
 
     // ── 前のコマの行を使うか ──
 
@@ -203,35 +209,37 @@ mod Render3d.TestStaticRows {
 
     /// 同じ名前で外す組の違う集まりを 1 コマに 2 つ描くと、両方を控え（今のコマで使った物は手放さない）、次のコマからは作り直さない。
     @Test
-    def testSameNameTwoGroupsInOneFrameAreBothKept(): Unit \ {Assert, IO} =
+    def testSameNameTwoGroupsInOneFrameAreBothKept(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let g = town();
         let tinted = Scene3d.withoutItems(Set#{"b"}, g);
         let retired = Ref.fresh(Static, 0);
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let builds = Ref.fresh(Static, 0);
-        let steps = countingSteps(builds, _ -> Ref.put(Ref.get(retired) + 1, retired));
+        let steps = countingSteps(builds, _ -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(retired) + 1, retired) });
         List.range(1, 4) |> List.forEach(gen -> (g :: tinted :: Nil) |> List.forEach(x -> discard ensureWith(planner, cache, Int32.toInt64(gen), x, steps)));
         Assert.assertEq(expected = (2, 0, 2), (Ref.get(builds), Ref.get(retired), sizeOf(cache)))
+    }
 
     /// 作り直す時は、前の物を destroy に渡す。
     @Test
-    def testRebuildDestroysOldPayload(): Unit \ {Assert, IO} =
+    def testRebuildDestroysOldPayload(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let destroyed = Ref.fresh(Static, Nil);
-        let steps = countingSteps(Ref.fresh(Static, 0), p -> Ref.put(p :: Ref.get(destroyed), destroyed));
+        let steps = countingSteps(Ref.fresh(Static, 0), p -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(p :: Ref.get(destroyed), destroyed) });
         discard ensureWith(planner, cache, 1i64, town(), steps);
         discard ensureWith(planner, cache, 2i64, town(), steps);
         Assert.assertEq(expected = 1 :: Nil, Ref.get(destroyed))
+    }
 
     /// しばらく描かなかった集まりは sweep が destroy して外し、描いた集まりは残す。
     @Test
-    def testSweepDropsIdleGroups(): Unit \ {Assert, IO} =
+    def testSweepDropsIdleGroups(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let destroyed = Ref.fresh(Static, Nil);
-        let destroy = (p: Int32) -> Ref.put(p :: Ref.get(destroyed), destroyed);
+        let destroy = (p: Int32) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(p :: Ref.get(destroyed), destroyed) };
         let steps = countingSteps(Ref.fresh(Static, 0), destroy);
         let kept = town();
         discard ensureWith(planner, cache, 1i64, Scene3d.staticGroup("gone", ("x", boxAt(1.0)) :: Nil), steps);
@@ -239,30 +247,33 @@ mod Render3d.TestStaticRows {
         discard ensureWith(planner, cache, 10i64, kept, steps);
         sweep(cache, 10i64, 5i64, destroy);
         Assert.assertEq(expected = (1 :: Nil, 1), (Ref.get(destroyed), sizeOf(cache)))
+    }
 
     /// 同じ名前の集まりを上限のコマ数続けて作り直すと、その名前の知らせの鍵が控えられる（鍵があれば 2 回目は出ない）。
     // WhyNot: 標準エラーの字を数えない — 同じ JVM で並んで走る試しも System.err を差し替えるので、知らせが別の試しの入れ物へ入って揺れる。
     @Test
-    def testRebuildStreakWarnsOnce(): Unit \ {Assert, IO} =
+    def testRebuildStreakWarnsOnce(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let steps = countingSteps(Ref.fresh(Static, 0), _ -> ());
         discard stderrOf(() -> List.range(1, 70) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), town(), steps)));
         Assert.assertTrue(Set.memberOf("@staticGroup:town", Ref.get(planner#sceneWarnedRef)))
+    }
 
     /// 作り直しが続かなければ知らせない。
     @Test
-    def testSteadyGroupDoesNotWarn(): Unit \ {Assert, IO} =
+    def testSteadyGroupDoesNotWarn(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let g = town();
         let steps = countingSteps(Ref.fresh(Static, 0), _ -> ());
         List.range(1, 40) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), g, steps));
         Assert.assertFalse(Set.memberOf("@staticGroup:town", Ref.get(planner#sceneWarnedRef)))
+    }
 
     /// 外す物が 5 コマに 1 回替わる（170 コマで 34 回の作り直し・続いたコマは無い）と、items の値は同じままの作り直しとして知らせる。
     @Test
-    def testScatteredRebuildsWarn(): Unit \ {Assert, IO} =
+    def testScatteredRebuildsWarn(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let steps = countingSteps(Ref.fresh(Static, 0), _ -> ());
@@ -271,10 +282,11 @@ mod Render3d.TestStaticRows {
         let groupAt = (gen: Int32) -> if (Int32.remainder(gen / 5, 2) == 0) g else hidden;
         discard stderrOf(() -> List.range(1, 171) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), groupAt(gen), steps)));
         Assert.assertTrue(Set.memberOf("@static-group-rebuild-hint", Ref.get(planner#sceneWarnedRef)))
+    }
 
     /// withGroupTint に毎コマ違う色を渡しても、作り直さず、どちらの知らせも出さず、作り直しの数（remadeGroups）も 0。
     @Test
-    def testTintEveryFrameNeitherRebuildsNorWarns(): Unit \ {Assert, IO} =
+    def testTintEveryFrameNeitherRebuildsNorWarns(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let builds = Ref.fresh(Static, 0);
@@ -285,10 +297,11 @@ mod Render3d.TestStaticRows {
         let warned = Ref.get(planner#sceneWarnedRef);
         let remade = Render3d.ScenePlan.withRemadeCounts(planner, FrameDiagnostics.emptyScene3dCounts())#remadeGroups;
         Assert.assertEq(expected = (1, false, false, 0), (Ref.get(builds), Set.memberOf("@static-group-rebuild-hint", warned), Set.memberOf("@staticGroup:town", warned), remade))
+    }
 
     /// 外す組だけを毎コマ替えると、items の値は同じままの作り直しとして知らせ、items の値を作り直した時の知らせは出さない。
     @Test
-    def testRemovedEveryFrameWarnsSameItemsRebuild(): Unit \ {Assert, IO} =
+    def testRemovedEveryFrameWarnsSameItemsRebuild(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let steps = countingSteps(Ref.fresh(Static, 0), _ -> ());
@@ -297,10 +310,11 @@ mod Render3d.TestStaticRows {
         discard stderrOf(() -> List.range(1, 40) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), hiddenAt(gen), steps)));
         let warned = Ref.get(planner#sceneWarnedRef);
         Assert.assertEq(expected = (true, false), (Set.memberOf("@static-group-rebuild-hint", warned), Set.memberOf("@staticGroup:town", warned)))
+    }
 
     /// items の値は同じまま作り直した数が、診断の数（remadeGroups）に入り、引き取ると 0 に戻る。
     @Test
-    def testSameItemsRebuildsAreCounted(): Unit \ {Assert, IO} =
+    def testSameItemsRebuildsAreCounted(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let steps = countingSteps(Ref.fresh(Static, 0), _ -> ());
@@ -310,10 +324,11 @@ mod Render3d.TestStaticRows {
         let first = Render3d.ScenePlan.withRemadeCounts(planner, FrameDiagnostics.emptyScene3dCounts())#remadeGroups;
         let second = Render3d.ScenePlan.withRemadeCounts(planner, FrameDiagnostics.emptyScene3dCounts())#remadeGroups;
         Assert.assertEq(expected = (3, 0), (first, second))
+    }
 
     /// 区画を時々載せ替える程度（300 コマに 6 回）の作り直しは知らせない。
     @Test
-    def testOccasionalSwapsDoNotWarn(): Unit \ {Assert, IO} =
+    def testOccasionalSwapsDoNotWarn(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let steps = countingSteps(Ref.fresh(Static, 0), _ -> ());
@@ -322,6 +337,7 @@ mod Render3d.TestStaticRows {
         let groupAt = (gen: Int32) -> if (Int32.remainder(gen / 50, 2) == 0) g else hidden;
         List.range(1, 301) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), groupAt(gen), steps));
         Assert.assertFalse(Set.memberOf("@static-group-rebuild-hint", Ref.get(planner#sceneWarnedRef)))
+    }
 
     // ── 少しずつ作る ──
 
@@ -331,62 +347,68 @@ mod Render3d.TestStaticRows {
         gens |> List.map(match (gen, g) -> ensureWith(planner, cache, gen, g, steps))
 
     @Test
-    def testAutoNameDoesNotReusePreviousSceneWhileBuilding(): Unit \ {Assert, IO} =
+    def testAutoNameDoesNotReusePreviousSceneWhileBuilding(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
         let cell = x -> Scene3d.staticGroup("fge.auto.0.0", ("a", boxAt(x)) :: ("b", boxAt(2.0)) :: Nil);
         let answers = answersOver(steps, clockedCache(now), (1i64, cell(1.0)) :: (2i64, cell(3.0)) :: Nil);
         Assert.assertEq(expected = 1 :: 2 :: Nil, answers)
+    }
 
     /// staticGroup を作り直した集まりは、作り終えるまで前の控えの物を返し、作り終えたコマから新しい物を返す。
     @Test
-    def testRemadeGroupShowsPreviousUntilBuilt(): Unit \ {Assert, IO} =
+    def testRemadeGroupShowsPreviousUntilBuilt(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
         let next = town();
         let answers = answersOver(steps, clockedCache(now), (1i64, town()) :: List.map(gen -> (Int32.toInt64(gen), next), List.range(2, 8)));
         Assert.assertEq(expected = (1, 1, 2), (List.head(answers) |> Option.getWithDefault(0), List.nth(1, answers) |> Option.getWithDefault(0),
                                                List.last(answers) |> Option.getWithDefault(0)))
+    }
 
     /// 作り直しの間も前の控えを手放さず、作り終えたコマで手放す。
     @Test
-    def testPreviousIsRetiredWhenRebuildFinishes(): Unit \ {Assert, IO} =
+    def testPreviousIsRetiredWhenRebuildFinishes(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let retired = Ref.fresh(Static, Nil);
-        let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), p -> Ref.put(p :: Ref.get(retired), retired), now);
+        let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), p -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(p :: Ref.get(retired), retired) }, now);
         let next = town();
         let cache = clockedCache(now);
         let answers = answersOver(steps, cache, (1i64, town()) :: (2i64, next) :: Nil);
         let whileBuilding = Ref.get(retired);
         discard answersOver(steps, cache, List.map(gen -> (Int32.toInt64(gen), next), List.range(3, 8)));
         Assert.assertEq(expected = (1 :: 1 :: Nil, Nil, 1 :: Nil, 0), (answers, whileBuilding, Ref.get(retired), buildingCountOf(cache)))
+    }
 
     /// 同じ items の値で外した鍵だけが替わった集まりは、前の控えを描かずにそのコマで作る。
     @Test
-    def testRemovedKeysBuildInOneFrame(): Unit \ {Assert, IO} =
+    def testRemovedKeysBuildInOneFrame(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
         let g = town();
         Assert.assertEq(expected = 1 :: 2 :: Nil, answersOver(steps, clockedCache(now), (1i64, g) :: (2i64, Scene3d.withoutItems(Set#{"b"}, g)) :: Nil))
+    }
 
     /// 作り終える前に毎コマ別の値へ替わり続けると、始め直しの上限の後はそのコマで作る。
     @Test
-    def testEndlessRemakesBuildInOneFrame(): Unit \ {Assert, IO} =
+    def testEndlessRemakesBuildInOneFrame(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
         let answers = answersOver(steps, clockedCache(now), List.range(1, 7) |> List.map(gen -> (Int32.toInt64(gen), town())));
         Assert.assertEq(expected = 1 :: 1 :: 1 :: 1 :: 2 :: 3 :: Nil, answers)
+    }
 
     /// 作るのが遅くても、毎コマ別の値を渡し続ければ作り直しの知らせが出る。
     @Test
-    def testSlowEndlessRemakesStillWarn(): Unit \ {Assert, IO} =
+    def testSlowEndlessRemakesStillWarn(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
         let cache = clockedCache(now);
         discard stderrOf(() -> List.range(1, 40) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), town(), steps)));
         Assert.assertTrue(Set.memberOf("@staticGroup:town", Ref.get(planner#sceneWarnedRef)))
+    }
 
     /// 同じ集まりの色の場面の行を作り直しても、奥行きの書き出しの場面の前の控えは手放さない（その場面はまだ前の控えを描く）。
     @Test
-    def testRebuildKeepsOtherVariantEntry(): Unit \ {Assert, IO} =
+    def testRebuildKeepsOtherVariantEntry(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let retired = Ref.fresh(Static, Nil);
-        let steps = countingSteps(Ref.fresh(Static, 0), p -> Ref.put(p :: Ref.get(retired), retired));
+        let steps = countingSteps(Ref.fresh(Static, 0), p -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(p :: Ref.get(retired), retired) });
         let cache = frozenCache();
         let g = town();
         discard ensure(planner, cache, 1i64, g, "color", false, sceneOf(Nil), steps);
@@ -394,41 +416,45 @@ mod Render3d.TestStaticRows {
         let next = town();
         discard ensure(planner, cache, 2i64, next, "color", false, sceneOf(Nil), steps);
         Assert.assertEq(expected = (1 :: Nil, 2), (Ref.get(retired), sizeOf(cache)))
+    }
 
     /// clearWhere は、isBroken が真の控えの物だけを手放して外し、ほかの控えの物は残す。
     @Test
-    def testClearWhereKeepsUnbrokenEntries(): Unit \ {Assert, IO} =
+    def testClearWhereKeepsUnbrokenEntries(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let retired = Ref.fresh(Static, Nil);
-        let retire = (p: Int32) -> Ref.put(p :: Ref.get(retired), retired);
+        let retire = (p: Int32) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(p :: Ref.get(retired), retired) };
         let steps = countingSteps(Ref.fresh(Static, 0), retire);
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let cache = frozenCache();
         discard List.map(name -> ensureWith(planner, cache, 1i64, boxes(name), steps), "a" :: "b" :: "c" :: Nil);
         Render3d.StaticRows.clearWhere(cache, p -> p == 2, retire);
         Assert.assertEq(expected = (2 :: Nil, 2), (Ref.get(retired), sizeOf(cache)))
+    }
 
     /// clearWhere は、まだ置いていない作りかけ（番号を持たない）を残す。
     @Test
-    def testClearWhereKeepsWorkBeforePlace(): Unit \ {Assert, IO} =
+    def testClearWhereKeepsWorkBeforePlace(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
         let cache = clockedCache(now);
         discard Render3d.StaticRows.prepareAhead(planner, cache, 1i64, boxes("a"), "", false, sceneOf(Nil), steps);
         Render3d.StaticRows.clearWhere(cache, _ -> true, _ -> ());
         Assert.assertEq(expected = 1, buildingCountOf(cache))
+    }
 
     /// 予算の残りが半分に満たない時は、頂点の多い形を作る仕事を次のコマへ回す（頂点の少ない形は作る）。
     @Test
-    def testHeavyMeshWaitsForTheNextFrameWhenLittleIsLeft(): Unit \ {Assert, IO} =
+    def testHeavyMeshWaitsForTheNextFrameWhenLittleIsLeft(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         // Instanced ではつなぐ段が先に予算を使い、形を作る段まで届かない
         let planner = freshPlanner(Render3d.DrawMode.OneByOne);
         let made = Ref.fresh(Static, 0);
-        let steps = { prepareMesh = (_: Mesh3d.Mesh3d) -> Ref.put(Ref.get(made) + 1, made) | countingSteps(Ref.fresh(Static, 0), _ -> ()) };
+        let steps = { prepareMesh = (_: Mesh3d.Mesh3d) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(made) + 1, made) } | countingSteps(Ref.fresh(Static, 0), _ -> checked_ecast(())) };
         let big = Scene3d.meshInstance(Mesh3d.withBoxUvs(1.0, gridMesh(50)), Mat4.identity());
         let g = Scene3d.staticGroup("g", ("small", boxAt(1.0)) :: ("big", big) :: Nil);
         let b = startBuild(planner, false, sceneOf(Nil), g);
-        discard stepBuild(planner, steps, b, () -> 0i64, 2000000i64);
+        discard stepBuild(planner, steps, b, () -> checked_ecast(0i64), 2000000i64);
         Assert.assertEq(expected = 1, Ref.get(made))
+    }
 
     /// 1 辺 n 個の四角を並べた形（頂点 4 × n × n）。
     def gridMesh(n: Int32): Mesh3d.Mesh3d =
@@ -440,13 +466,13 @@ mod Render3d.TestStaticRows {
 
     /// 置き終えて絵を上げている途中の作りかけも、clear が置いた物を 1 回だけ手放して外す。
     @Test
-    def testClearRetiresPlacedWork(): Unit \ {Assert, IO} =
+    def testClearRetiresPlacedWork(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let retired = Ref.fresh(Static, Nil);
-        let retire = (p: Int32) -> Ref.put(p :: Ref.get(retired), retired);
+        let retire = (p: Int32) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(p :: Ref.get(retired), retired) };
         let builds = Ref.fresh(Static, 0);
         let quick = countingSteps(builds, retire);
         let now = virtualClock();
-        let slow = { uploadCount = _ -> 1000, uploadAt = (_, _) -> advanceMs(now, 5i64) | quick };
+        let slow = { uploadCount = _ -> checked_ecast(1000), uploadAt = (_, _) -> advanceMs(now, 5i64) | quick };
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let cache = clockedCache(now);
         discard ensureWith(planner, cache, 1i64, town(), quick);
@@ -455,29 +481,32 @@ mod Render3d.TestStaticRows {
         let building = buildingCountOf(cache);
         Render3d.StaticRows.clear(cache, retire);
         Assert.assertEq(expected = (1, Set#{1, 2}, 2, 0), (building, List.toSet(Ref.get(retired)), List.length(Ref.get(retired)), buildingCountOf(cache)))
+    }
 
     /// 長く進めなかった作りかけは sweep が外す。
     @Test
-    def testSweepDropsIdleWork(): Unit \ {Assert, IO} =
+    def testSweepDropsIdleWork(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
         let cache = clockedCache(now);
         discard answersOver(steps, cache, (1i64, town()) :: (2i64, town()) :: Nil);
         let before = buildingCountOf(cache);
         sweep(cache, 20i64, 5i64, _ -> ());
         Assert.assertEq(expected = (1, 0), (before, buildingCountOf(cache)))
+    }
 
     /// 作り直しの途中で前の値へ戻ると、作りかけを捨てる。
     @Test
-    def testReturningToPreviousDropsWork(): Unit \ {Assert, IO} =
+    def testReturningToPreviousDropsWork(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
         let cache = clockedCache(now);
         let g = town();
         let answers = answersOver(steps, cache, (1i64, g) :: (2i64, town()) :: (3i64, g) :: Nil);
         Assert.assertEq(expected = (1 :: 1 :: 1 :: Nil, 0), (answers, buildingCountOf(cache)))
+    }
 
     /// 先に作る宣言に載っている集まりは、場面に出ないコマが idle を超えて続いても sweep で手放さず、戻ったコマに作り直さない。
     @Test
-    def testDeclaredGroupSurvivesTheSweepWhileAway(): Unit \ {Assert, IO} =
+    def testDeclaredGroupSurvivesTheSweepWhileAway(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let builds = Ref.fresh(Static, 0);
         let steps = countingSteps(builds, _ -> ());
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
@@ -490,11 +519,12 @@ mod Render3d.TestStaticRows {
         });
         let back = ensureWith(planner, cache, 300i64, g, steps);
         Assert.assertEq(expected = (1, 1), (back, Ref.get(builds)))
+    }
 
     /// 作り終えた名前の新しい値を先に作る宣言に載せ、場面にも新しい値を渡すと、作り終えるまで前の控えを描き、作り終えたコマから新しい物を描く。
     /// 宣言と場面は同じ作りかけを進めるので、作るのは 1 回。
     @Test
-    def testDeclaredNewValueShowsPreviousUntilBuilt(): Unit \ {Assert, IO} =
+    def testDeclaredNewValueShowsPreviousUntilBuilt(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let builds = Ref.fresh(Static, 0);
         let now = virtualClock(); let steps = slowSteps(builds, _ -> (), now);
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
@@ -506,6 +536,7 @@ mod Render3d.TestStaticRows {
             ensureWith(planner, cache, Int32.toInt64(gen), next, steps)
         });
         Assert.assertEq(expected = (1, 2, 2), (List.head(answers) |> Option.getWithDefault(0), List.last(answers) |> Option.getWithDefault(0), Ref.get(builds)))
+    }
 
     /// 形の違う箱 20 個の集まり name（呼ぶたびに別の値）。
     def boxes(name: String): Scene3d.StaticGroup =
@@ -514,16 +545,17 @@ mod Render3d.TestStaticRows {
     /// 予算を使い切ったコマの最低の時間は、そのコマで最初に来た作りかけ 1 つだけが使い、後の作りかけは 1 段だけ進む
     /// （つなぐ段を通らない DrawMode.OneByOne で、1 段 = 形 1 つ）。
     @Test
-    def testMinimumStepGoesToOneWorkPerFrame(): Unit \ {Assert, IO} =
+    def testMinimumStepGoesToOneWorkPerFrame(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let planner = freshPlanner(Render3d.DrawMode.OneByOne);
         let now = Ref.fresh(Static, 0i64);
-        let cache = { clock = () -> Ref.get(now) | freshCache() };
+        let cache = { clock = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.get(now) } | freshCache() };
         let made = Ref.fresh(Static, 0);
-        let counted = (n: Ref[Int32, Static]) -> { prepareMesh = (_: Mesh3d.Mesh3d) -> { Ref.put(Ref.get(now) + 1000000i64, now); Ref.put(Ref.get(n) + 1, n) } | countingSteps(made, _ -> ()) };
+        let counted = (n: Ref[Int32, Static]) -> { prepareMesh = (_: Mesh3d.Mesh3d) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(now) + 1000000i64, now); Ref.put(Ref.get(n) + 1, n) } | countingSteps(made, _ -> checked_ecast(())) };
         let (a, b, c) = (Ref.fresh(Static, 0), Ref.fresh(Static, 0), Ref.fresh(Static, 0));
-        (("a", a) :: ("b", b) :: ("c", c) :: Nil) |> List.forEach(match (name, _) -> discard ensureWith(planner, cache, 1i64, boxes(name), countingSteps(made, _ -> ())));
+        (("a", a) :: ("b", b) :: ("c", c) :: Nil) |> List.forEach(match (name, _) -> discard ensureWith(planner, cache, 1i64, boxes(name), countingSteps(made, _ -> checked_ecast(()))));
         (("a", a) :: ("b", b) :: ("c", c) :: Nil) |> List.forEach(match (name, n) -> discard ensureWith(planner, cache, 2i64, boxes(name), counted(n)));
         Assert.assertEq(expected = (true, 1), (Ref.get(a) > 1, Ref.get(c)))
+    }
 
     /// 1 段ずつ何コマもかけて作った行は、1 回で作った行と同じ（行・1 体ごとの値・影の地図の行）。
     @Test
@@ -537,7 +569,7 @@ mod Render3d.TestStaticRows {
         Assert.assertEq(expected = (true, true), steppedAndOneShotAgree(cityWithLooseBoxes()))
 
     /// g を 1 段ずつ作った行と 1 回で作った行の (同じか, 段が Done まで進んだか)。
-    def steppedAndOneShotAgree(g: Scene3d.StaticGroup): (Bool, Bool) \ IO =
+    def steppedAndOneShotAgree(g: Scene3d.StaticGroup): (Bool, Bool) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let answer = (requests: Vector[Render3d.ScenePlan.MaterialRequest]) -> Vector.map(_ -> 3, requests);
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let steps = { tables = freshTables(), resolve = answer, prepareMesh = _ -> (), prepareMaterial = _ -> (), place = (rows: CarriedRows) -> rows,
@@ -548,6 +580,7 @@ mod Render3d.TestStaticRows {
         let shape = (r: CarriedRows) -> (Array.toList(r#list#rows), Array.toList(r#shadowList#rows), r#instanceCount, Array.toList(r#list#values), r#timeAt,
                                          Vector.length(r#requests), r#placed, r#combinedAway, List.map(i -> r#instances.get(i), List.range(0, r#instances.capacity())));
         (shape(once) == shape(stepped), Render3d.StaticRows.buildPhaseOf(b) == Render3d.StaticRows.BuildPhase.Done)
+    }
 
     /// city の後ろに、形の違う tint 白の箱 12 個（1 回しか使わない形）を足した集まり。
     def cityWithLooseBoxes(): Scene3d.StaticGroup =
@@ -645,10 +678,11 @@ mod Render3d.TestStaticRows {
 
     /// 集めて値の区画を分け合った後も、時刻は全部の区画の uTime に書く。
     @Test
-    def testSetTimeWritesEveryGatheredBlock(): Unit \ {Assert, IO} =
+    def testSetTimeWritesEveryGatheredBlock(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let rows = built(alternating("time", None, texturedBy));
         discard setTime(rows, 3.5);
         Assert.assertEq(expected = (true, true), (not Vector.isEmpty(rows#timeAt), Vector.forAll(at -> Array.get(at, rows#list#values) == 3.5f32, rows#timeAt)))
+    }
 
     /// 形 7 種・材質 2 種の物 80 個の集まり（候補分けの区切り groupChunk をまたぐ）。
     def city(): Scene3d.StaticGroup =
@@ -671,10 +705,11 @@ mod Render3d.TestStaticRows {
     // ── draw call の知らせ ──
 
     /// draw call が多く、その半分超が形の違いで分かれた場面を n 回続けた後の、知らせ済みの鍵。
-    def drawCallHintAfter(n: Int32, drawCalls: Int32, meshBreaks: Int32): Bool \ IO =
+    def drawCallHintAfter(n: Int32, drawCalls: Int32, meshBreaks: Int32): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         discard stderrOf(() -> List.range(0, n) |> List.forEach(_ -> Render3d.ScenePlan.noteDrawCallHint(planner, drawCalls, meshBreaks)));
         Set.memberOf("@draw-call-hint", Ref.get(planner#sceneWarnedRef))
+    }
 
     @Test
     def testDrawCallHintWarnsAfterTheStreak(): Unit \ {Assert, IO} =
@@ -693,7 +728,7 @@ mod Render3d.TestStaticRows {
         Assert.assertFalse(drawCallHintAfter(Render3d.ScenePlan.staticHintScenes(), 400, 200))
 
     @Test
-    def testDrawCallHintStreakRestartsAfterAQuietScene(): Unit \ {Assert, IO} =
+    def testDrawCallHintStreakRestartsAfterAQuietScene(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let crowded = () -> Render3d.ScenePlan.noteDrawCallHint(planner, 400, 300);
         let half = Render3d.ScenePlan.staticHintScenes() / 2;
@@ -703,6 +738,7 @@ mod Render3d.TestStaticRows {
             List.range(0, half + 1) |> List.forEach(_ -> crowded())
         });
         Assert.assertFalse(Set.memberOf("@draw-call-hint", Ref.get(planner#sceneWarnedRef)))
+    }
 
     @Test
     def testDrawCallHintIgnoresFewDrawCalls(): Unit \ {Assert, IO} =
@@ -801,17 +837,19 @@ mod Render3d.TestStaticRows {
 
     /// 時刻が変わると値の uTime を書き直して真、同じなら偽。
     @Test
-    def testSetTimeWritesOnlyWhenTimeChanges(): Unit \ {Assert, IO} =
+    def testSetTimeWritesOnlyWhenTimeChanges(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let rows = built(town());
         let at = Vector.head(rows#timeAt) |> Option.getWithDefault(0);
         let changed = setTime(rows, 2.5);
         let again = setTime(rows, 2.5);
         Assert.assertEq(expected = (true, false, 2.5f32), (changed, again, Array.get(at, rows#list#values)))
+    }
 
     /// 色の列の rgb（1 体ごとの値の中の tint）。k 番目の色の pass の物。
-    def tintColumnOf(rows: CarriedRows, k: Int32): (Float32, Float32, Float32) \ IO =
+    def tintColumnOf(rows: CarriedRows, k: Int32): (Float32, Float32, Float32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let at = 4 * (Array.get(k, rows#litAt) * Render3d.InstanceValues.floatsPerInstance() + Render3d.InstanceValues.tintOffset());
         (rows#instances.getFloat(at), rows#instances.getFloat(at + 4), rows#instances.getFloat(at + 8))
+    }
 
     def tintColumnsOf(rows: CarriedRows): List[(Float32, Float32, Float32)] \ IO =
         List.range(0, Array.length(rows#litAt)) |> List.map(k -> tintColumnOf(rows, k))
@@ -886,22 +924,23 @@ mod Render3d.TestStaticRows {
 
     /// GL の計画は、前の控えの無い集まりを、2 回以上使う小さな形を繋がない仮の控えで先に描き、次のコマに繋いだ控えへ替えて仮の控えを手放す（替えた後は作らない）。
     @Test
-    def testGlPlannerDrawsProvisionalBeforeSharedShapes(): Unit \ {Assert, IO} =
+    def testGlPlannerDrawsProvisionalBeforeSharedShapes(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let mesh = Scene3d.instanceFieldsOf(plainBoxAt(1.0))#mesh;
         let at = (x: Float64) -> Scene3d.meshInstance(mesh, Mat4.translate(Vec3.v3(x, 0.0, 0.0))) |> Scene3d.withMaterial(materialOf(0.1));
         let g = Scene3d.staticGroup("shared", ("a", at(1.0)) :: ("b", at(2.0)) :: ("c", at(3.0)) :: Nil);
         let cache = frozenCache();
         let builds = Ref.fresh(Static, 0);
         let retired = Ref.fresh(Static, Nil);
-        let steps = { place = (rows: CarriedRows) -> { Ref.put(Ref.get(builds) + 1, builds); rows#combinedAway },
-                      retire = (made: Int32) -> Ref.put(made :: Ref.get(retired), retired) | countingSteps(builds, _ -> ()) };
+        let steps = { place = (rows: CarriedRows) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(builds) + 1, builds); rows#combinedAway },
+                      retire = (made: Int32) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(made :: Ref.get(retired), retired) } | countingSteps(builds, _ -> checked_ecast(())) };
         let planner = Render3d.ScenePlan.freshGlPlanner(Render3d.DrawMode.Instanced);
         let drawn = List.range(1, 5) |> List.map(gen -> ensureWith(planner, cache, Int32.toInt64(gen), g, steps));
         Assert.assertEq(expected = (0 :: 2 :: 2 :: 2 :: Nil, 2, 0 :: Nil), (drawn, Ref.get(builds), Ref.get(retired)))
+    }
 
     /// GL の計画の先に作る宣言（prepareAhead）も仮の控えを作り、描くコマで繋いだ控えへ替える。
     @Test
-    def testGlPlannerPreparesProvisionalAhead(): Unit \ {Assert, IO} =
+    def testGlPlannerPreparesProvisionalAhead(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let mesh = Scene3d.instanceFieldsOf(plainBoxAt(1.0))#mesh;
         let at = (x: Float64) -> Scene3d.meshInstance(mesh, Mat4.translate(Vec3.v3(x, 0.0, 0.0))) |> Scene3d.withMaterial(materialOf(0.1));
         let g = Scene3d.staticGroup("shared", ("a", at(1.0)) :: ("b", at(2.0)) :: ("c", at(3.0)) :: Nil);
@@ -911,6 +950,7 @@ mod Render3d.TestStaticRows {
         let ahead = Render3d.StaticRows.prepareAhead(planner, cache, 1i64, g, "", false, sceneOf(Nil), steps);
         let drawn = List.range(2, 4) |> List.map(gen -> ensureWith(planner, cache, Int32.toInt64(gen), g, steps));
         Assert.assertEq(expected = (Some(0), 2 :: 2 :: Nil), (ahead, drawn))
+    }
 
     /// 集まりの持ち越さない物には、その集まりの tint が毎コマ掛かる（行には入らない）。
     @Test
@@ -922,7 +962,7 @@ mod Render3d.TestStaticRows {
 
     /// 目の位置が違う場面から作っても、行は同じ（持ち越した行は目に依らない）。
     @Test
-    def testRowsDoNotDependOnCamera(): Unit \ {Assert, IO} =
+    def testRowsDoNotDependOnCamera(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let answer = (requests: Vector[Render3d.ScenePlan.MaterialRequest]) -> Vector.map(_ -> 3, requests);
         let at = (eye: Vec3.Vec3) -> {
             let scene = Scene3d.scene({ eye = eye | camera() }, { x = 64.0, y = 64.0 });
@@ -930,6 +970,7 @@ mod Render3d.TestStaticRows {
             Array.toList(rows#list#rows)
         };
         Assert.assertEq(expected = at(Vec3.v3(0.0, 0.0, -5.0)), at(Vec3.v3(40.0, 10.0, 30.0)))
+    }
 
     // ── GL の描き手 ──
 
@@ -979,7 +1020,7 @@ mod Render3d.TestStaticRows {
 
     /// 宣言の集まりを先に作る（予算を超える遅い仕事でも何コマかで済む）と、その後に描く時は作らない。
     @Test
-    def testPreparedAheadIsNotBuiltAgain(): Unit \ {Assert, IO} =
+    def testPreparedAheadIsNotBuiltAgain(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let builds = Ref.fresh(Static, 0);
         let now = virtualClock(); let steps = slowSteps(builds, _ -> (), now);
@@ -988,19 +1029,21 @@ mod Render3d.TestStaticRows {
         let readyAt = List.range(1, 10) |> List.map(gen -> Option.nonEmpty(Render3d.StaticRows.prepareAhead(planner, cache, Int32.toInt64(gen), g, "", false, sceneOf(Nil), steps)));
         let drawn = ensureWith(planner, cache, 20i64, g, steps);
         Assert.assertEq(expected = (false, true, 1, 1), (List.head(readyAt) |> Option.getWithDefault(true), List.last(readyAt) |> Option.getWithDefault(false), drawn, Ref.get(builds)))
+    }
 
     /// 先に作り終える前に描くコマが来ると、その作りかけの続きから作り終える（始め直さない）。
     @Test
-    def testDrawingFinishesTheAheadWork(): Unit \ {Assert, IO} =
+    def testDrawingFinishesTheAheadWork(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let meshes = Ref.fresh(Static, 0);
         let now = virtualClock();
-        let steps = { prepareMesh = (_: Mesh3d.Mesh3d) -> { advanceMs(now, 4i64); Ref.put(Ref.get(meshes) + 1, meshes) } | countingSteps(Ref.fresh(Static, 0), _ -> ()) };
+        let steps = { prepareMesh = (_: Mesh3d.Mesh3d) -> unsafe { Read[Global], Write[Global] } as IO { advanceMs(now, 4i64); Ref.put(Ref.get(meshes) + 1, meshes) } | countingSteps(Ref.fresh(Static, 0), _ -> checked_ecast(())) };
         let cache = clockedCache(now);
         let g = town();
         let ready = Option.nonEmpty(Render3d.StaticRows.prepareAhead(planner, cache, 1i64, g, "", false, sceneOf(Nil), steps));
         discard ensureWith(planner, cache, 2i64, g, steps);
         Assert.assertEq(expected = (false, 3, 0), (ready, Ref.get(meshes), buildingCountOf(cache)))
+    }
 
     /// GL の描き手は宣言の集まりを先に作り（1 体ごとの値のテクスチャもそこで上げる）、進み具合を 1 / 1 にし、描くコマでは上げ直さない。
     @Test
@@ -1017,31 +1060,34 @@ mod Render3d.TestStaticRows {
 
     /// 予算を使い切った後のコマは、ほかの宣言の集まりの作りかけを始めない（最低の時間も渡さない）。
     @Test
-    def testPrepareAheadWaitsWhenOverBudget(): Unit \ {Assert, IO} =
+    def testPrepareAheadWaitsWhenOverBudget(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
         let cache = clockedCache(now);
         let ahead = (name: String) -> Option.nonEmpty(Render3d.StaticRows.prepareAhead(planner, cache, 1i64, boxes(name), "", false, sceneOf(Nil), steps));
         let answers = List.map(ahead, "a" :: "b" :: "c" :: Nil);
         Assert.assertEq(expected = (false :: false :: false :: Nil, 1), (answers, buildingCountOf(cache)))
+    }
 
     /// 予算の残りが半分に満たない時は、行を作って置く段（Place）を次のコマへ回す。
     @Test
-    def testPlaceWaitsForTheNextFrameWhenLittleIsLeft(): Unit \ {Assert, IO} =
+    def testPlaceWaitsForTheNextFrameWhenLittleIsLeft(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let builds = Ref.fresh(Static, 0);
         let steps = countingSteps(builds, _ -> ());
         let b = startBuild(planner, false, sceneOf(Nil), town());
         let made = stepBuild(planner, steps, b, () -> 0i64, 2000000i64);
         Assert.assertEq(expected = (None, 0), (made, Ref.get(builds)))
+    }
 
     /// GL の描き手は作り終えた宣言の集まりの形を、置き場の上限で捨てる候補から外す集合に入れる。
     @Test
-    def testGlPreloadKeepsGroupMeshes(): Unit \ {Assert, IO} =
+    def testGlPreloadKeepsGroupMeshes(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let state = freshState();
         let cmd = { groups = () -> town() :: Nil, scenes = () -> sceneOf(Nil) :: Nil | Scene3d.preloadCmd("k", () -> Nil) };
         discard preloadUntilDone(recordingGl(freshRecorded()), state, cmd);
         Assert.assertEq(expected = 3, Set.size(Ref.get(state#preloadRef)#meshes))
+    }
 
     /// 宣言 cmd を世代 1 から済むまで（30 コマまで）上げ、最後の進み具合を返す（1 コマの予算は時計で決まるので、遅い機械では何コマかかかる）。
     def preloadUntilDone(gl: GlContext, state: Render3d.State, cmd: Scene3d.PreloadCmd): Scene3d.PreloadProgress \ IO =
@@ -1106,34 +1152,38 @@ mod Render3d.TestStaticRows {
 
     /// prepare が呼ばれた回数を数え、常に作り終えたと答える（入れ物は返さない）。
     def countingPrepare(calls: Ref[Int32, Static]): (Scene3d.StaticGroup, Scene3d.Scene3dCmd) -> Option[Vector[Array[Int64, Static]]] \ IO =
-        (_, _) -> { Ref.put(Ref.get(calls) + 1, calls); Some(Vector.empty()) }
+        (_, _) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(calls) + 1, calls); Some(Vector.empty()) }
 
     /// 更新の周期に当たらないコマ（gen 1）で、作り終えた組は prepare されない。
     @Test
-    def testSettledGroupsAreNotPreparedBetweenRefreshes(): Unit \ {Assert, IO} =
+    def testSettledGroupsAreNotPreparedBetweenRefreshes(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let calls = Ref.fresh(Static, 0);
         discard Render3d.Preload.stepGroups(twoPairs(), Set#{0, 1}, Vector.empty(), 1i64, countingPrepare(calls));
         Assert.assertEq(expected = 0, Ref.get(calls))
+    }
 
     /// 作り終えた組を prepare しなくても、進み具合は全部済み（2 / 2）のまま。
     @Test
-    def testSettledGroupsStillCountAsDone(): Unit \ {Assert, IO} =
+    def testSettledGroupsStillCountAsDone(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let (progress, _, _, _) = Render3d.Preload.stepGroups(twoPairs(), Set#{0, 1}, Vector.empty(), 1i64, countingPrepare(Ref.fresh(Static, 0)));
         Assert.assertEq(expected = (2, 2), (progress#done, progress#total))
+    }
 
     /// まだ作り終えていない組は、周期に当たらないコマでも prepare される。
     @Test
-    def testUnsettledGroupsArePreparedEveryFrame(): Unit \ {Assert, IO} =
+    def testUnsettledGroupsArePreparedEveryFrame(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let calls = Ref.fresh(Static, 0);
         discard Render3d.Preload.stepGroups(twoPairs(), Set#{0}, Vector.empty(), 1i64, countingPrepare(calls));
         Assert.assertEq(expected = 1, Ref.get(calls))
+    }
 
     /// 更新の周期に当たるコマ（gen 64）は、作り終えた組も prepare し直す。
     @Test
-    def testSettledGroupsAreRefreshedOnTheInterval(): Unit \ {Assert, IO} =
+    def testSettledGroupsAreRefreshedOnTheInterval(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let calls = Ref.fresh(Static, 0);
         discard Render3d.Preload.stepGroups(twoPairs(), Set#{0, 1}, Vector.empty(), 64i64, countingPrepare(calls));
         Assert.assertEq(expected = 2, Ref.get(calls))
+    }
 
     /// 更新のコマで捨てられていた組（prepare が None）は、作り終えた組の番号から外れ、次のコマから prepare される。
     @Test
@@ -1143,10 +1193,11 @@ mod Render3d.TestStaticRows {
 
     /// 作り終えた組の lastUsed の入れ物は、prepare せずに毎コマ今の世代になる。
     @Test
-    def testKeptCellsAreTouchedEveryFrame(): Unit \ {Assert, IO} =
+    def testKeptCellsAreTouchedEveryFrame(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let cell = Array#{0i64} @ Static;
         discard Render3d.Preload.stepGroups(twoPairs(), Set#{0, 1}, Vector#{cell}, 5i64, countingPrepare(Ref.fresh(Static, 0)));
         Assert.assertEq(expected = 5i64, Array.get(0, cell))
+    }
 
     /// GL の描き手は、作り終えた宣言の集まりの形を、描かないコマでも今のコマで使った物にする（置き場の上限で捨てない）。
     @Test
@@ -1181,10 +1232,11 @@ mod Render3d.TestStaticRows {
 
     /// 更新の周期の 1 つ手前のコマ（gen 63）では、作り終えた組を prepare し直さない。
     @Test
-    def testSettledGroupsAreNotRefreshedJustBeforeTheInterval(): Unit \ {Assert, IO} =
+    def testSettledGroupsAreNotRefreshedJustBeforeTheInterval(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let calls = Ref.fresh(Static, 0);
         discard Render3d.Preload.stepGroups(twoPairs(), Set#{0, 1}, Vector.empty(), 63i64, countingPrepare(calls));
         Assert.assertEq(expected = 0, Ref.get(calls))
+    }
 
     /// 持ち越しを手放す idle（128 コマ）を超えて回しても、作り終えた集まりの形は今のコマで使った物のまま。
     @Test

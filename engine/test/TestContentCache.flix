@@ -5,7 +5,7 @@ mod TestContentCache {
     type alias Disk = List[(String, String)]
 
     /// disk の上で f を流す。Fs.FileRead・Fs.FileTest・Fs.DirList を disk から答える。
-    def withDisk(disk: Ref[Disk, r], f: Unit -> a \ ef): a \ (ef - Fs.FileRead - Fs.FileTest - Fs.DirList) + r =
+    def withDisk(disk: Ref[Disk, r], f: Unit -> a \ ef): a \ (ef - Fs.FileRead - Fs.FileTest - Fs.DirList) + Read[r] + Write[r] =
         let lookup = path -> List.find(entry -> fst(entry) == path, Ref.get(disk)) |> Option.map(snd);
         let missing = path -> IoError.IoError(IoError.ErrorKind.NotFound, path);
         run { f() } with handler Fs.FileRead {
@@ -23,7 +23,7 @@ mod TestContentCache {
         }
 
     /// build を数える: 呼ばれるたびに builds を 1 足し、path の中身を読んで返す。
-    def countingRead(builds: Ref[Int32, r], path: String): Unit -> String \ r + Fs.FileRead = () -> {
+    def countingRead(builds: Ref[Int32, r], path: String): Unit -> String \ Read[r] + Write[r] + Fs.FileRead = () -> {
         Ref.put(Ref.get(builds) + 1, builds);
         Fs.FileRead.read(path) |> Result.getWithDefault("")
     }
@@ -138,6 +138,6 @@ mod TestContentCache {
     /// disk の上で cache から params の doc.json を引く（作り直したら builds を 1 足す）。
     // WhyNot: テストの本文に withDisk を並べて書かない — 呼ぶ所ごとに 3 つのハンドラが展開され、1 つの def の最適化の予算を超える。
     @DontInline
-    def loadDocCounting(disk: Ref[Disk, r], builds: Ref[Int32, r], cache: ContentCache.Cache[String], params: String): Unit \ IO + r =
+    def loadDocCounting(disk: Ref[Disk, r], builds: Ref[Int32, r], cache: ContentCache.Cache[String], params: String): Unit \ IO + Read[r] + Write[r] =
         discard withDisk(disk, () -> ContentCache.loadOrBuild(cache, params, Nil, countingRead(builds, "doc.json")))
 }

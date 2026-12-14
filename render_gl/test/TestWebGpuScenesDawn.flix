@@ -59,9 +59,11 @@ mod RenderPaint.Internal.WebGpuPaint.Scenes.TestScenesDawn {
         counted
 
     /// このコマの submit の数。
-    def submitsOf(paint: Paint): Int32 \ IO =
+    def submitsOf(paint: Paint): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.get(1, frameStateOf(paint)#frameCounters)
+    }
 
-    def frameTextureOf(paint: Paint): Texture \ IO =
+    def frameTextureOf(paint: Paint): Texture \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.get(0, frameStateOf(paint)#frameTexture)
+    }
 }

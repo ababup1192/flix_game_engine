@@ -77,16 +77,21 @@ mod RenderFrame.TestMultiMeshRows {
         })
 
     /// items を順に積んだ RenderList と run の状態（run はまだ閉じていない）。capacity = instance の入れ物の数。
-    def emitAll(items: List[Merged], upsideDown: Set[String], warnLog: Ref[Set[String], Static], capacity: Int32): (RenderList, Array[Int32, Static]) \ IO =
+    def emitAll(items: List[Merged], upsideDown: Set[String], warnLog: Ref[Set[String], Static], capacity: Int32): (RenderList, Array[Int32, Static]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let st: Array[Int32, Static] = Array.empty(Static, stateSize());
         let list = newRenderList(FloatBuffer.allocate(instanceFloats() * Int32.max(1, capacity)), FloatBuffer.allocate(vertexFloats() * 64));
         emitMerged(st, list, 1.0, 1.0, registry(), upsideDown, warnLog, items);
         (list, st)
+    }
 
-    def freshWarnLog(): Ref[Set[String], Static] \ IO = Ref.fresh(Static, Set.empty())
+    def freshWarnLog(): Ref[Set[String], Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.fresh(Static, Set.empty())
+    }
 
     /// "missing" を知らせ済みの控え（知らせの文を標準エラーへ出させない）。
-    def knownMissing(): Ref[Set[String], Static] \ IO = Ref.fresh(Static, Set#{"missing"})
+    def knownMissing(): Ref[Set[String], Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.fresh(Static, Set#{"missing"})
+    }
 
     /// 使った instance の float 全部と、行の欄（0〜11）全部。
     def snapshot(list: RenderList): (List[Float32], List[List[Int32]]) \ IO =
@@ -167,10 +172,11 @@ mod RenderFrame.TestMultiMeshRows {
 
     /// 知らせ済みの名前の群れは、控えを増やさず行も作らない（毎コマ同じ知らせを出さない）。
     @Test
-    def testKnownMissingTextureAddsNothing(): Unit \ {Assert, IO} =
+    def testKnownMissingTextureAddsNothing(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let warnLog = knownMissing();
         let (list, _) = emitAll(Merged.MMultiMesh2d(threeAt("missing")) :: Merged.MMultiMesh2d(threeAt("missing")) :: Nil, Set.empty(), warnLog, 0);
         Assert.assertEq(expected = (Set#{"missing"}, 0), (Ref.get(warnLog), rowCountOf(list)))
+    }
 
     /// 絵が無い群れの前に溜まった多角形は行へ閉じる。
     @Test
@@ -243,7 +249,7 @@ mod RenderFrame.TestMultiMeshRows {
 
     /// body を 1 回動かす間に今のスレッドが割り当てたバイト数の、暖機の後の 8 回の最小。
     // WhyNot: 1 回だけ測らない — JIT が C1 から C2 へ替わる前後の回は匹ごとに割り当てて見え、同じ道でも 100 倍ぶれる（暖機 3 回では 3 MB 台が出た）。
-    def allocatedBytes(body: Unit -> a \ IO): Int64 \ IO =
+    def allocatedBytes(body: Unit -> a \ IO): Int64 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let bean = unchecked_cast(ManagementFactory.getThreadMXBean() as SunThreadMXBean);
         let sink = Ref.fresh(Static, (None: Option[a]));
         List.forEach(_ -> Ref.put(Some(body()), sink), List.range(0, 60));
@@ -256,6 +262,7 @@ mod RenderFrame.TestMultiMeshRows {
         let least = List.foldLeft((acc, i) -> Int64.min(acc, once(i)), Int64.maxValue(), List.range(0, 8));
         discard Ref.get(sink);
         least
+    }
 
     def groupOf(n: Int32): DrawCmd.MultiMesh2dRenderCmd =
         let xs = List.range(0, n) |> List.map(Int32.toFloat64) |> List.toVector;
@@ -265,7 +272,7 @@ mod RenderFrame.TestMultiMeshRows {
     def emitBytes(items: List[Merged], capacity: Int32): Int64 \ IO =
         let buffer = FloatBuffer.allocate(instanceFloats() * capacity);
         let verts = FloatBuffer.allocate(vertexFloats());
-        allocatedBytes(() -> {
+        allocatedBytes(() -> unsafe { Read[Global], Write[Global] } as IO {
             let st: Array[Int32, Static] = Array.empty(Static, stateSize());
             let list = newRenderList(buffer, verts);
             emitMerged(st, list, 1.0, 1.0, registry(), Set.empty(), Ref.fresh(Static, Set.empty()), items);

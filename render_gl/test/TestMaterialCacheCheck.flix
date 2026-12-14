@@ -63,7 +63,7 @@ mod Render3d.TestMaterialCacheCheck {
 
     /// 同じ木の材質を知らない参照で引いたコマが続くと 1 回知らせ、診断の数（remadeMaterials）にも入る。
     @Test
-    def testRemadeMaterialsEveryFrameWarns(): Unit \ {Assert, IO} =
+    def testRemadeMaterialsEveryFrameWarns(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let planner = Render3d.ScenePlan.freshPlanner(Render3d.DrawMode.Instanced);
         discard Render3d.FakeGl.stderrOf(() -> List.range(0, 40) |> List.forEach(_ -> {
             Render3d.ScenePlan.noteRemadeMaterials(planner, 2);
@@ -71,16 +71,18 @@ mod Render3d.TestMaterialCacheCheck {
         }));
         let counts = Render3d.ScenePlan.withRemadeCounts(planner, FrameDiagnostics.emptyScene3dCounts());
         Assert.assertEq(expected = (true, 80), (Set.memberOf("@material-rebuild-hint", Ref.get(planner#sceneWarnedRef)), counts#remadeMaterials))
+    }
 
     /// 同じ木の材質を知らない参照で引いたコマが 1 コマおきなら知らせない（読み込みの途中に届く材質）。
     @Test
-    def testScatteredRemadeMaterialsDoNotWarn(): Unit \ {Assert, IO} =
+    def testScatteredRemadeMaterialsDoNotWarn(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let planner = Render3d.ScenePlan.freshPlanner(Render3d.DrawMode.Instanced);
         List.range(0, 80) |> List.forEach(i -> {
             if (Int32.remainder(i, 2) == 0) Render3d.ScenePlan.noteRemadeMaterials(planner, 1) else ();
             Render3d.ScenePlan.endPlannerFrame(planner)
         });
         Assert.assertFalse(Set.memberOf("@material-rebuild-hint", Ref.get(planner#sceneWarnedRef)))
+    }
 
     /// GL の表で、同じ木の材質を毎コマ新しく作って引くと remadeMaterials に数え、同じ値を引き続けると数えない。
     @Test
@@ -127,18 +129,19 @@ mod Render3d.TestMaterialCacheCheck {
         String.contains({ substr = "adapter が無い" }, why) or String.contains({ substr = "No supported adapters" }, why)
 
     /// 材質を順に引いた program の番号（組めなければ 0）と、組んだ回数。Dawn で開けなければ Err。
-    def webGpuProgramsOf(materials: List[Scene3d.MaterialFields]): Result[String, (List[Int32], Int32)] \ IO =
+    def webGpuProgramsOf(materials: List[Scene3d.MaterialFields]): Result[String, (List[Int32], Int32)] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match WebGpuDevice.runDawn(() -> WebGpuDevice.requestDevice()) {
             case Err(why) => Err(why)
             case Ok(gpu)  =>
                 let table = Render3d.WebGpuMaterials.create(gpu, Render3d.WebGpuMaterials.ValuesBinding.Uniform, Render3d.ShaderLibrary.withoutRecording(Render3dShaders.makeRuntimeProvider()));
                 let builds = Ref.fresh(Static, 0);
-                let noteBuild = (_: String) -> Ref.put(Ref.get(builds) + 1, builds);
+                let noteBuild = (_: String) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(builds) + 1, builds) };
                 let ids = materials |> List.map(m -> Render3d.WebGpuMaterials.programsFor(table, noteBuild, Vector#{(m, plainKind())}) |> Render3d.WebGpuMaterials.ordersOf |> Vector.get(0));
                 Render3d.WebGpuMaterials.release(table);
                 gpu.destroy();
                 Ok((ids, Ref.get(builds)))
         }
+    }
 
     /// Dawn で f(答え) を確かめる（開けなければ SKIP の行を出して通す）。
     def withDawnAnswer(materials: List[Scene3d.MaterialFields], f: (List[Int32], Int32) -> Unit \ {Assert, IO}): Unit \ {Assert, IO} =

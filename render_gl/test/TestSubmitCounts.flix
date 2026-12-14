@@ -4,7 +4,9 @@ mod RenderPaint.Internal.WebGpuPaint.TestSubmitCounts {
     use RenderPaint.Internal.WebGpuPaint.{noteFrameSubmits, takeSubmitCountsOf}
 
     /// frameCounters と同じ並びの 0 の入れ物。
-    def freshCounters(): Array[Int32, Static] \ IO = Array#{0, 0, 0, 0, 0, 0} @ Static
+    def freshCounters(): Array[Int32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array#{0, 0, 0, 0, 0, 0} @ Static
+    }
 
     /// 1 コマずつ submit の回数を数えて読む（frames, twoOrMore, most）。
     def countsAfter(perFrame: List[Int32]): (Int32, Int32, Int32) \ IO =

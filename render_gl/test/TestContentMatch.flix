@@ -7,14 +7,15 @@ mod Render3d.TestContentMatch {
     def valueOf(s: String): Object \ IO = checked_cast(new StringBuilder(s))
 
     /// 中身の比べ（字が同じなら同じ）。呼ばれた数を calls に足す。
-    def sameText(calls: Ref[Int32, Static]): (Object, Object) -> Bool \ IO = (a, b) -> {
-        Ref.put(Ref.get(calls) + 1, calls);
-        Objects.toString(a) == Objects.toString(b)
-    }
+    def sameText(calls: Ref[Int32, Static]): (Object, Object) -> Bool \ IO =
+        (a, b) -> unsafe { Read[Global], Write[Global] } as IO {
+            Ref.put(Ref.get(calls) + 1, calls);
+            Objects.toString(a) == Objects.toString(b)
+        }
 
     /// 毎コマ控えを捨てた道（世代を 2 つ進める）と、持ち越した道（1 つ進める）で、同じ値の組の答えが同じ。
     @Test
-    def testSameAnswersWithAndWithoutRetainedPairs(): Unit \ {Assert, IO} =
+    def testSameAnswersWithAndWithoutRetainedPairs(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let rep = valueOf("a");
         let asked = (valueOf("a"), valueOf("b"));
         let answersOver = (forget: Bool) -> {
@@ -29,10 +30,11 @@ mod Render3d.TestContentMatch {
             })
         };
         Assert.assertEq(expected = answersOver(true), answersOver(false))
+    }
 
     /// 同じと確かめた組は、次のコマでは中身を比べない。
     @Test
-    def testRetainedPairSkipsContentCompare(): Unit \ {Assert, IO} =
+    def testRetainedPairSkipsContentCompare(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let c = Render3d.ContentMatch.fresh();
         let calls = Ref.fresh(Static, 0);
         let (rep, asked) = (valueOf("a"), valueOf("a"));
@@ -40,4 +42,5 @@ mod Render3d.TestContentMatch {
         Render3d.ContentMatch.advance(c);
         discard Render3d.ContentMatch.isSame(c, rep, asked, sameText(calls));
         Assert.assertEq(expected = 1, Ref.get(calls))
+    }
 }

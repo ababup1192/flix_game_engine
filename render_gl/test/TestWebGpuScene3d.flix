@@ -28,11 +28,12 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3d {
 
     /// 頭の欄: 環境光の r（0）・hemisphere（12）・目の x（16）・toonSteps（28）・かすみ（44）・かすみの遠い端（52）・点光源の数（56）。
     @Test
-    def testHeadFieldsSitAtWgslOffsets(): Unit \ {Assert, IO} =
+    def testHeadFieldsSitAtWgslOffsets(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let d = Render3d.Light.lightDataOf(scene(), 0);
         let buf = packed();
         Assert.assertEq(expected = (Array.get(0, d#ambient), 0.25f32, 1.0f32, 3, 1, 50.0f32, 2),
                         (buf.getFloat(0), buf.getFloat(12), buf.getFloat(16), buf.getInt(28), buf.getInt(44), buf.getFloat(52), buf.getInt(56)))
+    }
 
     /// 光の配列: 2 本目の点光源の x は 400 + 16 バイト目・その range は uPointRange[1].x（400 + 32 × 点光源の上限 + 16 バイト目）。
     @Test
@@ -318,12 +319,13 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3d {
 
     /// ジョイントの重みつきの形（uv 無し）は 1 頂点 17 float: 位置・法線・色の 9 の後にジョイントの番号 4（float）と重み 4。
     @Test
-    def testSkinnedVersionAppendsJointsAndWeights(): Unit \ {Assert, IO} =
+    def testSkinnedVersionAppendsJointsAndWeights(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let mesh = Render3d.FakeGl.skinnedTriangle();
         let out = Render3d.WebGpuRows.interleaveVersion(mesh);
         let width = Render3d.WebGpuRows.floatsPerVertex(mesh);
         let at = (v: Int32, k: Int32) -> Array.get(v * width + k, out);
         Assert.assertEq(expected = (17, 0.0f32, 1.0f32, 1.0f32, 0.0f32), (width, at(1, 9), at(1, 13), at(2, 13), at(2, 15)))
+    }
 
     /// 骨の無い形の版は今までどおり 9 float（位置・法線・色）。
     @Test

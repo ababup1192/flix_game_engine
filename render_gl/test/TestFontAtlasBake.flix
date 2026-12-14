@@ -20,10 +20,11 @@ mod TestFontAtlasBake {
         root
 
     /// アトラスは 1 枚 16MB あるので、走らせるたびに一時の置き場へ積み上げない。
-    def deleteTree(f: File): Unit \ IO =
+    def deleteTree(f: File): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let children = f.listFiles();
         if (Object.isNull(children)) () else Array.forEach(deleteTree, children);
         discard f.delete()
+    }
 
     def wanted(): Set[Int32] = Set#{0x41, 0x61, 0x3042, 0x6F22, 0x30FC}
 

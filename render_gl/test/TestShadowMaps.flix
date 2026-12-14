@@ -25,10 +25,11 @@ mod Render3d.TestShadowMaps {
     }
 
     /// f の答え（f が標準エラーへ書く知らせは捨てる）。
-    def quietly(f: Unit -> List[List[ShadowMapUse]] \ IO): List[List[ShadowMapUse]] \ IO =
+    def quietly(f: Unit -> List[List[ShadowMapUse]] \ IO): List[List[ShadowMapUse]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let out = Ref.fresh(Static, Nil);
-        discard Render3d.FakeGl.stderrOf(() -> Ref.put(f(), out));
+        discard Render3d.FakeGl.stderrOf(() -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(f(), out) });
         Ref.get(out)
+    }
 
     def labelOf(key: ShadowMaps.Key): String = match ShadowMaps.pairOf(key) {
         case (size, ordinal) => "${size}/${ordinal}"
@@ -36,8 +37,8 @@ mod Render3d.TestShadowMaps {
 
     /// 呼ばれた順を控える Allocator。
     def recordingAllocator(log: Ref[List[String], Static]): ShadowMaps.Allocator =
-        { create = key -> Ref.put("create ${labelOf(key)}" :: Ref.get(log), log),
-          destroy = key -> Ref.put("destroy ${labelOf(key)}" :: Ref.get(log), log) }
+        { create = key -> unsafe { Read[Global], Write[Global] } as IO { Ref.put("create ${labelOf(key)}" :: Ref.get(log), log) },
+          destroy = key -> unsafe { Read[Global], Write[Global] } as IO { Ref.put("destroy ${labelOf(key)}" :: Ref.get(log), log) } }
 
     // ── 計画 ──
 
@@ -63,16 +64,17 @@ mod Render3d.TestShadowMaps {
 
     /// 同じ鍵は 1 回だけ作らせる（2 回目の ensure は作らない）。
     @Test
-    def testEnsureCreatesOnce(): Unit \ {Assert, IO} =
+    def testEnsureCreatesOnce(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let table = ShadowMaps.fresh();
         let first = ShadowMaps.ensure(table, recordingAllocator(log), 1i64, ShadowMaps.keyOf(64, 0));
         let second = ShadowMaps.ensure(table, recordingAllocator(log), 2i64, ShadowMaps.keyOf(64, 0));
         Assert.assertEq(expected = (true, false, "create 64/0" :: Nil), (first, second, Ref.get(log)))
+    }
 
     /// Render3d.idleTargetFrames() を超えて使わなかった描き先だけを捨てさせる。
     @Test
-    def testSweepDropsOnlyIdleTargets(): Unit \ {Assert, IO} =
+    def testSweepDropsOnlyIdleTargets(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let table = ShadowMaps.fresh();
         let idle = Render3d.idleTargetFrames();
@@ -81,15 +83,17 @@ mod Render3d.TestShadowMaps {
         let dropped = ShadowMaps.sweep(table, recordingAllocator(log), 2i64 + idle);
         Assert.assertEq(expected = (1, "destroy 64/0" :: "create 64/1" :: "create 64/0" :: Nil, Map#{ ShadowMaps.keyOf(64, 1) => 1i64 + idle }),
                         (dropped, Ref.get(log), ShadowMaps.createdOf(table)))
+    }
 
     /// 捨てた鍵をもう一度使うと作り直させる。
     @Test
-    def testSweptKeyIsCreatedAgain(): Unit \ {Assert, IO} =
+    def testSweptKeyIsCreatedAgain(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let table = ShadowMaps.fresh();
         discard ShadowMaps.ensure(table, recordingAllocator(log), 1i64, ShadowMaps.keyOf(64, 0));
         discard ShadowMaps.sweep(table, recordingAllocator(log), 2i64 + Render3d.idleTargetFrames());
         Assert.assertTrue(ShadowMaps.ensure(table, recordingAllocator(log), 3i64 + Render3d.idleTargetFrames(), ShadowMaps.keyOf(64, 0)))
+    }
 
     // ── 点光源の layer の塊の置き方 ──
 

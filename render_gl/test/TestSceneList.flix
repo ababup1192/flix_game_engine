@@ -69,13 +69,14 @@ mod Render3d.TestSceneList {
 
     /// 材質の行の値は 2 つの区画を 256 バイトずつそろえて並べ（物ごとの値 64 個・sg 64 個）、cutout の境の α（既定 0.5）を物ごとの値の頭に書く。描く物の無い材質の行と形の行は値を持たない。
     @Test
-    def testMaterialRowValuesAreAlignedBlocks(): Unit \ {Assert, IO} =
+    def testMaterialRowValuesAreAlignedBlocks(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let cutout = (b: MeshBatch) -> { material = { cutout = true | fieldsOf(0.1) } | materialBatch(0, 3, 0.1, b) };
         let list = listOf(batchOf(triangle(4.0), 0, 1) :: Nil, Nil,
                           cutout(batchOf(triangle(1.0), 1, 1)) :: materialBatch(1, 4, 0.9, batchOf(triangle(2.0), 2, 0))
                           :: materialBatch(2, 5, 0.5, batchOf(triangle(3.0), 2, 1)) :: Nil);
         let at = (row: Int32) -> valuesAt(list, row);
         Assert.assertEq(expected = (-1, 0, -1, 128, 0.5f32, 0.0f32, 256), (at(0), at(1), at(2), at(3), Array.get(0, list#values), Array.get(128, list#values), Array.length(list#values)))
+    }
 
     /// 行は 1 体ごとの値の先頭と描く物の数を持つ。
     @Test
@@ -241,11 +242,12 @@ mod Render3d.TestSceneList {
 
     /// 間引いた物は batch の描く物に入らない（形 1 つの 3 体のうち真ん中を間引くと、描く物は 2 体で来た順）。
     @Test
-    def testCulledDrawLeavesTheSpan(): Unit \ {Assert, IO} =
+    def testCulledDrawLeavesTheSpan(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let at = (x: Float64, z: Float64) -> Scene3d.meshInstance(plainTriangle(), Mat4.translate(Vec3.v3(x, 0.0, z)));
         let g = grouped(cmdOf(sceneOf(at(0.5, 0.0) :: at(0.0, -50.0) :: at(1.5, 0.0) :: Nil)) :: Nil);
         let worldX = (i: Int32) -> Vector.get(12, Mat4.toColumns(MutList.get(i, g#members)#fields#world));
         Assert.assertEq(expected = (2, 0.5, 1.5), (MutList.size(g#members), worldX(0), worldX(1)))
+    }
 
     // ── 候補の並び（答え合わせの見本と同じか）──
 
@@ -284,7 +286,7 @@ mod Render3d.TestSceneList {
 
     /// 前のコマと同じ並び。先に別の場面を挟み、問い合わせ番号・見える物・色は今回のもの、静止した物の draw は前のものになる。
     @Test
-    def testReuseWithMovingMemberAndEarlierScene(): Unit \ {Assert, IO} =
+    def testReuseWithMovingMemberAndEarlierScene(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let p = freshPlanner(Render3d.DrawMode.Instanced);
         let x = triangle(1.0);
         let a = on(x, materialOf(0.1));
@@ -301,10 +303,11 @@ mod Render3d.TestSceneList {
         let reused = new WeakReference(unchecked_cast(first as Object)).refersTo(unchecked_cast(still as Object));
         let freshTint = MutList.get(1, after#members)#fields#tint#r;
         Assert.assertEq(expected = (true, 0.0, 18, countsOfFrame(cold)), (reused, freshTint, MutList.size(after#members), countsOfFrame(after)))
+    }
 
     /// 形の順が同じなら、影は材質を替えても同じ分け方。間引きは現在の位置で行い、ディザ 0 の物も影に残す。
     @Test
-    def testShadowReuseRecullsMovingMembers(): Unit \ {Assert, IO} =
+    def testShadowReuseRecullsMovingMembers(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let p = freshPlanner(Render3d.DrawMode.Instanced);
         let x = triangle(1.0);
         let a = on(x, materialOf(0.1));
@@ -317,9 +320,10 @@ mod Render3d.TestSceneList {
         let frame = frameOf(p, next :: Nil);
         let shadows = frame#scenes |> List.flatMap(s -> s#shadowPlans |> List.flatMap(plan -> plan#plain |> List.map(batch -> batch#count)));
         Assert.assertEq(expected = (17 :: Nil, 33), (shadows, MutList.size(frame#members)))
+    }
 
     @Test
-    def testLayoutExpiresAndSkipsLightmapsAndOneByOne(): Unit \ {Assert, IO} =
+    def testLayoutExpiresAndSkipsLightmapsAndOneByOne(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let p = freshPlanner(Render3d.DrawMode.Instanced);
         let one = freshPlanner(Render3d.DrawMode.OneByOne);
         let a = on(bakedTriangle(1.0), materialOf(0.1));
@@ -339,6 +343,7 @@ mod Render3d.TestSceneList {
         let separate = frameOf(one, s :: Nil);
         Assert.assertEq(expected = (true, true, true, true, true, 16),
             (held, current, dropped, skipped, Option.isEmpty(Ref.get(one#colorLayout#previous)), List.length(countsOfFrame(separate))))
+    }
 
     @Test
     def testLayoutMissesOnMaterialMeshAndPassChanges(): Unit \ {Assert, IO} =
@@ -421,7 +426,7 @@ mod Render3d.TestSceneList {
 
     /// 詰めた 1 体の 32 個は、Mat4.toColumns（world）と Mat4.normalMatrix の列・tint の線形の値とビットで同じ（軸ごとに違う伸び・白と白でない tint）。
     @Test
-    def testPackedValuesMatchMatrixColumns(): Unit \ {Assert, IO} =
+    def testPackedValuesMatchMatrixColumns(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let world = Mat4.mul(Mat4.translate(Vec3.v3(1.5, -2.0, 3.25)), Mat4.mul(Mat4.rotateY(0.7), Mat4.mul(Mat4.rotateX(-0.3), Mat4.scale(Vec3.v3(0.5, 2.0, 1.25)))));
         let packed = (tint: Color) -> {
             let d = { fields = Scene3d.instanceFieldsOf(Scene3d.meshInstance(triangle(1.0), world) |> Scene3d.withTint(tint)), pose = None, poseRow = 0, culled = false };
@@ -441,6 +446,7 @@ mod Render3d.TestSceneList {
         let white = Color.rgb(1.0, 1.0, 1.0);
         let warm = Color.rgb(0.8, 0.4, 0.2);
         Assert.assertEq(expected = (expectedFor(white), expectedFor(warm)), (packed(white), packed(warm)))
+    }
 
     /// 版と木の鍵が同じでも木の違う材質（木の鍵の衝突）は、候補の頭の確かめで別の番号になり、同じ材質は同じ番号のまま。
     @Test
@@ -507,7 +513,7 @@ mod Render3d.TestSceneList {
 
     /// GL の各リングは独立。別の体を挟んで元の参照に戻る時と、影から色に戻る時にも詰め直す。
     @Test
-    def testStreamTracksEachDestination(): Unit \ {Assert, IO} =
+    def testStreamTracksEachDestination(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let stream = Render3d.InstanceValues.freshStream();
         let original = drawOf(triangle(1.0));
         let other = { poseRow = 5 | original };
@@ -522,7 +528,7 @@ mod Render3d.TestSceneList {
             discard Render3d.InstanceValues.numberChanged(c, out, scratch, stream#next, members, mode,
                 { head = original, start = 0, count = n });
             let sent = MutList.empty(Static);
-            Render3d.InstanceValues.sendChanges(stream, target, (first, end) -> MutList.push((first, end), sent));
+            Render3d.InstanceValues.sendChanges(stream, target, (first, end) -> unsafe { Read[Global], Write[Global] } as IO { MutList.push((first, end), sent) });
             MutList.toList(sent)
         };
         Assert.assertEq(expected = (0, 65) :: Nil, upload(a, original, PackMode.Lit, 65));
@@ -536,10 +542,11 @@ mod Render3d.TestSceneList {
         Assert.assertEq(expected = (0, 65) :: Nil, upload(b, original, PackMode.Lit, 65));
         discard Render3d.InstanceValues.beginStream(stream, 65, false);
         Assert.assertEq(expected = (0, 65) :: Nil, upload(a, original, PackMode.Lit, 65))
+    }
 
     /// 全体を動かす場面では一括書き込みへ戻り、その後に再び差分を試せる。
     @Test
-    def testStreamRetriesAfterBusyFrames(): Unit \ {Assert, IO} =
+    def testStreamRetriesAfterBusyFrames(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let stream = Render3d.InstanceValues.freshStream();
         let out = FloatBuffer.allocate(32 * 256);
         let scratch = Array.repeat(Static, 32, 0.0f32);
@@ -555,10 +562,11 @@ mod Render3d.TestSceneList {
         Assert.assertEq(expected = true, Option.isEmpty(Render3d.InstanceValues.beginStream(stream, 256, true)));
         List.range(0, 59) |> List.forEach(_ -> { discard Render3d.InstanceValues.beginStream(stream, 256, true) });
         fill(drawOf(triangle(1.0)))
+    }
 
     /// numberSpan は上限で止まる（3 体の範囲を上限 4 で 2 回詰めると、2 回目は 1 体だけ）。
     @Test
-    def testNumberSpanStopsAtCapacity(): Unit \ {Assert, IO} =
+    def testNumberSpanStopsAtCapacity(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let members: MutList[Render3d.MeshDraw, Static] = MutList.empty(Static);
         List.range(0, 3) |> List.forEach(_ -> MutList.push(drawOf(triangle(1.0)), members));
         let span = { head = drawOf(triangle(1.0)), start = 0, count = 3 };
@@ -568,15 +576,17 @@ mod Render3d.TestSceneList {
         let first = numberSpan(out, scratch, 4, next, members, PackMode.Lit, span);
         let second = numberSpan(out, scratch, 4, next, members, PackMode.Lit, span);
         Assert.assertEq(expected = (0, 3, 3, 1, 4), (first#first, first#count, second#first, second#count, Array.get(0, next)))
+    }
 
     // ── GL の backend ──
 
     /// calls（新しい物が頭）の中で、name の最後の呼び出しが最初の drawElementsInstanced より前か。
-    def isBeforeFirstDraw(name: String, log: Render3d.FakeGl.Recorded): Bool \ IO =
+    def isBeforeFirstDraw(name: String, log: Render3d.FakeGl.Recorded): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let calls = List.reverse(Ref.get(log#calls)) |> List.mapWithIndex((i, c) -> (i, c));
         let last = calls |> List.filter(ic -> snd(ic) == name) |> List.map(fst) |> List.last;
         let firstDraw = calls |> List.find(ic -> snd(ic) == "drawElementsInstanced") |> Option.map(fst);
         Option.exists(v -> Option.exists(d -> v < d, firstDraw), last)
+    }
 
     /// 形は描く前に全部上がる（半透明の物の形も）。
     @Test
@@ -603,10 +613,11 @@ mod Render3d.TestSceneList {
         Assert.assertTrue(isBeforeFirstDraw("texImageArgbLevel", log))
 
     /// instances を 1 回描いた偽の GL の (uInstanceBase を除く uniform1i の数, bindTexture の数)。
-    def bindCounts(instances: List[Scene3d.Instance3d], textures: List[Texture3d.Texture3d]): (Int32, Int32) \ IO =
+    def bindCounts(instances: List[Scene3d.Instance3d], textures: List[Texture3d.Texture3d]): (Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let log = freshRecorded();
         paint(recordingGl(log), freshState(), cmdOf({ textures = textures | sceneOf(instances) }) :: Nil);
         (timesCalled("uniform1i", log) - List.length(Ref.get(log#instanceBases)), timesCalled("bindTexture", log))
+    }
 
     def texturedOn(t: Texture3d.Texture3d, mesh: Mesh3d.Mesh3d): Scene3d.Instance3d =
         Scene3d.meshInstance(mesh, Mat4.identity()) |> Scene3d.withMaterial(Scene3d.texturedMaterial(Texture3d.name(t), ShaderDoc.FilterMode.Nearest))
@@ -633,7 +644,7 @@ mod Render3d.TestSceneList {
 
     /// lightmap の版の行は、物ごとの値に段の数（maxLevels で切る）・色空間（sRGB は 1）・強さを書き、絵の組の末尾に lightmap を Clamp と Linear で足し、lightmap のフラグを立てる。
     @Test
-    def testLightmapRowWritesValuesAndRead(): Unit \ {Assert, IO} =
+    def testLightmapRowWritesValuesAndRead(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let t = argbTexture();
         let lm = { intensity = 2.0, maxLevels = 1 | Scene3d.lightmap(Texture3d.name(t)) };
         let material = Scene3d.texturedMaterial(Texture3d.name(t), ShaderDoc.FilterMode.Nearest);
@@ -647,10 +658,11 @@ mod Render3d.TestSceneList {
         Assert.assertEq(expected = (1.0f32, 1.0f32, 2.0f32, 2, true, 1, 1, true),
                         (v(3), v(4), v(5), readCountAt(list, 0), hasFlag(list, 0, Render3d.SceneList.flagLightmap()),
                          Render3d.SceneList.readAt(list, 0, last, 1), Render3d.SceneList.readAt(list, 0, last, 2), Render3d.SceneList.readAt(list, 0, last, 0) >= 0))
+    }
 
     /// 法線マップと lightmap の両方を持つ行の絵の組は 材質の絵 → 法線マップ（材質の読み方 Repeat）→ lightmap（Clamp）の順で、線形の lightmap は色空間の欄が 0。
     @Test
-    def testNormalMapThenLightmapReads(): Unit \ {Assert, IO} =
+    def testNormalMapThenLightmapReads(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let t = argbTexture();
         let lm = { colorSpace = Texture3d.ColorSpace.Linear | Scene3d.lightmap(Texture3d.name(t)) };
         let material = Scene3d.texturedMaterial(Texture3d.name(t), ShaderDoc.FilterMode.Nearest) |> Scene3d.withNormalMap({ texture = Texture3d.name(t), strength = 1.0 });
@@ -662,6 +674,7 @@ mod Render3d.TestSceneList {
                                   { plain = Nil, skinned = Nil, opaque = d :: Nil, blended = Nil, billboards = Nil });
         let wrapAt = (k: Int32) -> Render3d.SceneList.readAt(list, 0, k, 2);
         Assert.assertEq(expected = (3, 0, 0, 1, 0.0f32), (readCountAt(list, 0), wrapAt(0), wrapAt(1), wrapAt(2), Array.get(4, list#values)))
+    }
 
     // ── pass ──
 
@@ -825,7 +838,7 @@ mod Render3d.TestSceneList {
 
     /// 骨つきの半透明の物の姿勢の行は遠い物から振る（遠い z = 20 の物が近い z = 1 の物より小さい行）。
     @Test
-    def testPlanGivesPoseRowsFarToNear(): Unit \ {Assert, IO} =
+    def testPlanGivesPoseRowsFarToNear(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let skinnedGlass = (red: Float64, z: Float64) -> Scene3d.meshInstance(Render3d.FakeGl.skinnedTriangle(), Mat4.translate(Vec3.v3(0.0, 0.0, z)))
             |> Scene3d.withPose(poseAt(red)) |> Scene3d.withMaterial(materialOf(red) |> Scene3d.withAlphaBlend(true));
@@ -833,6 +846,7 @@ mod Render3d.TestSceneList {
         let (plans, _) = planScenes(planner, caps(false), Vector#{1, 2}, g);
         let rows = plans |> List.flatMap(p -> p#draws#blended) |> List.map(d -> MutList.get(d#batch#start, g#members)#poseRow);
         Assert.assertEq(expected = true, List.length(rows) == 2 and List.head(rows) < List.last(rows))
+    }
 
     // ── ビルボード ──
 
@@ -899,14 +913,15 @@ mod Render3d.TestSceneList {
 
     /// 並びの板の値は頭の行の値の位置から 1 枚ずつ続く（2 枚目の立てる点の z は頭 + billboardValueFloats の 3 番目）。
     @Test
-    def testRowValuesFollowOneAnother(): Unit \ {Assert, IO} =
+    def testRowValuesFollowOneAnother(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let list = listWithTwoTextures(boardDraw("sprite", 5.0, false) :: boardDraw("sprite", 6.0, false) :: Nil);
         let at = Render3d.SceneList.valuesAt(list, 2);
         Assert.assertEq(expected = (5.0f32, 6.0f32), (Array.get(at + 2, list#values), Array.get(at + Render3d.SceneList.billboardValueFloats() + 2, list#values)))
+    }
 
     /// 描くビルボードの行は絵の番号・描く物 1・分かれた理由 Billboard を持ち、値は 立てる点と lit・anchor と size・絵の大きさで割った uv・線形の tint の並び。
     @Test
-    def testBillboardRowWritesValues(): Unit \ {Assert, IO} =
+    def testBillboardRowWritesValues(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let list = listWithBillboards(Some(registered(false)), billboardDraw(false) :: Nil);
         let at = Render3d.SceneList.valuesAt(list, 2);
         let values = List.range(0, Render3d.SceneList.billboardValueFloats()) |> List.map(i -> Array.get(at + i, list#values));
@@ -914,31 +929,35 @@ mod Render3d.TestSceneList {
                                     1.0f32 :: 2.0f32 :: 5.0f32 :: 1.0f32 :: 0.5f32 :: 1.0f32 :: 2.0f32 :: 3.0f32 ::
                                     0.25f32 :: 0.25f32 :: 0.5f32 :: 0.5f32 :: 1.0f32 :: 1.0f32 :: 1.0f32 :: 0.0f32 :: Nil),
                         (textureIdAt(list, 2), countAt(list, 2), breakSlotAt(list, 2), values))
+    }
 
     /// レンダーターゲット（flipped）の絵でも、v を返さない backend（flipsTargetV 偽・WebGPU）の値の uv は上の行から数える。
     @Test
-    def testBillboardUvIsTopDownForTargets(): Unit \ {Assert, IO} =
+    def testBillboardUvIsTopDownForTargets(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let list = listWithBillboards(Some(registered(true)), billboardDraw(false) :: Nil);
         let at = Render3d.SceneList.valuesAt(list, 2);
         Assert.assertEq(expected = (0.25f32, 0.5f32), (Array.get(at + 9, list#values), Array.get(at + 11, list#values)))
+    }
 
     /// v を返す backend（flipsTargetV 真・GL）では、レンダーターゲットの絵の v は 1 − v0・幅は 0 − dv。
     @Test
-    def testBillboardUvFlipsForTargetsWhenAsked(): Unit \ {Assert, IO} =
+    def testBillboardUvFlipsForTargetsWhenAsked(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let tables = { flipsTargetV = true | tablesWith(Some(registered(true))) };
         let list = buildSceneList(Render3d.SceneList.contextOf(tables, sceneOf(Nil)),
                                   { plain = Nil, skinned = Nil, opaque = Nil, blended = Nil, billboards = billboardDraw(false) :: Nil });
         let at = Render3d.SceneList.valuesAt(list, 0);
         Assert.assertEq(expected = (0.75f32, -0.5f32), (Array.get(at + 9, list#values), Array.get(at + 11, list#values)))
+    }
 
     /// v を返す backend でも、レンダーターゲットでない絵の v は返さない。
     @Test
-    def testBillboardUvKeepsPlainTextures(): Unit \ {Assert, IO} =
+    def testBillboardUvKeepsPlainTextures(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let tables = { flipsTargetV = true | tablesWith(Some(registered(false))) };
         let list = buildSceneList(Render3d.SceneList.contextOf(tables, sceneOf(Nil)),
                                   { plain = Nil, skinned = Nil, opaque = Nil, blended = Nil, billboards = billboardDraw(false) :: Nil });
         let at = Render3d.SceneList.valuesAt(list, 0);
         Assert.assertEq(expected = (0.25f32, 0.5f32), (Array.get(at + 9, list#values), Array.get(at + 11, list#values)))
+    }
 
     /// ビルボードの値は材質の値の後ろに置く（材質の区画のそろえを崩さない）。
     @Test
@@ -973,12 +992,13 @@ mod Render3d.TestSceneList {
 
     /// 太陽の影を受けるビルボードの値は、光の当て方が 2 で、末尾に影を受ける点を進める長さ（板の幅の半分）を持つ。
     @Test
-    def testReceivingBillboardWritesLeadValue(): Unit \ {Assert, IO} =
+    def testReceivingBillboardWritesLeadValue(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let d = billboardDraw(false);
         let receiving = { fields = { receiveShadows = true | d#fields } | d };
         let list = listWithBillboards(Some(registered(false)), receiving :: Nil);
         let at = Render3d.SceneList.valuesAt(list, 2);
         Assert.assertEq(expected = (2.0f32, 1.0f32), (Array.get(at + 3, list#values), Array.get(at + 15, list#values)))
+    }
 
     /// 影の地図の行は形の行の後に、地図に描くビルボードの行（分かれた理由は影の pass・値あり）を並べる。
     @Test
@@ -998,12 +1018,13 @@ mod Render3d.TestSceneList {
 
     /// 点光源の面の板ごとの横の向きは、並べ替えた後も同じ板の値の tint の欄（12〜14）に入る。
     @Test
-    def testShadowListKeepsRightWithItsBoard(): Unit \ {Assert, IO} =
+    def testShadowListKeepsRightWithItsBoard(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let ctx = Render3d.SceneList.contextOf(tablesWithTwo(), sceneOf(Nil));
         let boards = (boardDraw("sprite", 5.0, false)#fields, Some(Vec3.v3(1.0, 0.0, 0.0))) :: (boardDraw("other", 6.0, false)#fields, Some(Vec3.v3(0.0, 0.0, 1.0))) :: Nil;
         let list = Render3d.SceneList.buildShadowList(ctx, Nil, Nil, boards);
         let at = Render3d.SceneList.valuesAt(list, 0);
         Assert.assertEq(expected = (6.0f32, 0.0f32, 1.0f32), (Array.get(at + 2, list#values), Array.get(at + 12, list#values), Array.get(at + 14, list#values)))
+    }
 
     /// 計画はビルボードを来た順のまま並べ、視錐台の外の物（目の後ろ）に culled を立てる（目は z = −5 で +z を向く）。
     @Test
@@ -1051,9 +1072,10 @@ mod Render3d.TestSceneList {
         { anchor = { x = -0.0, y = 1.5 }, size = { x = 0.0, y = -2.0 } | base } :: Nil
 
     /// 板 1 枚の行の値（16 個）の生のビット（行が無ければ空）。
-    def rowBits(list: SceneList, row: Int32): List[Int32] \ IO =
+    def rowBits(list: SceneList, row: Int32): List[Int32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let at = valuesAt(list, row);
         if (at < 0) Nil else List.range(0, Render3d.SceneList.billboardValueFloats()) |> List.map(i -> rawBits(Array.get(at + i, list#values)))
+    }
 
     /// 場面の行: 書き換えた後の値が、書き換える前の式の値と Float32 の生のビットまで同じ（v を返す・返さない、ターゲットの絵・普通の絵）。
     @Test

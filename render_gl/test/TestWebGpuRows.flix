@@ -14,10 +14,11 @@ mod RenderFrame.Internal.WebGpuRows.TestWebGpuRows {
 
     /// scissorInto が置いた (x, y, 幅, 高さ) を組で読む。
     def scissorOf(fb: (Int32, Int32), vp: (Int32, Int32, Int32, Int32), clipFlag: Int32,
-                  x0: Int32, y0: Int32, x1: Int32, y1: Int32): (Int32, Int32, Int32, Int32) \ IO =
+                  x0: Int32, y0: Int32, x1: Int32, y1: Int32): (Int32, Int32, Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let geom = geometryOf(fst(fb), snd(fb), vp, (0, 0, 0), -1, 0);
         scissorInto(geom, clipFlag, x0, y0, x1, y1);
         (Array.get(10, geom), Array.get(11, geom), Array.get(12, geom), Array.get(13, geom))
+    }
 
     // ── scissor ──
 
@@ -74,7 +75,7 @@ mod RenderFrame.Internal.WebGpuRows.TestWebGpuRows {
 
     /// 絵 a・b の 2 行を位置 100 へ送った時、2 行目の引数は (Normal, b の番号 6, 100 + 1, 1 体)。
     @Test
-    def testDrawArgsAddBaseToFirstInstance(): Unit \ {Assert, IO} =
+    def testDrawArgsAddBaseToFirstInstance(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let registry = Map#{"a" => { id = GpuHandle.wrapTextureId(5), width = 8.0, height = 8.0 },
                             "b" => { id = GpuHandle.wrapTextureId(6), width = 8.0, height = 8.0 }};
         let st: Array[Int32, Static] = Array.empty(Static, stateSize());
@@ -85,12 +86,13 @@ mod RenderFrame.Internal.WebGpuRows.TestWebGpuRows {
         closeSpriteRun(st, list);
         let rows = rowsOf(list);
         Assert.assertEq(expected = (0, 6, 101, 1), (blendAt(rows, 1), textureAt(rows, 1), firstInstanceAt(rows, 1, 100), countAt(rows, 1)))
+    }
 
     // ── 3D の場面を貼る行 ──
 
     /// 場面の行は、行の 1 番の場面の番号と mask でない行の stencil の使い方で貼る口を 1 回呼び、pipeline・絵・scissor の控えを捨てる（次の行が積み直す）。
     @Test
-    def testSceneRowPastesByNumberAndForgetsBindings(): Unit \ {Assert, IO} =
+    def testSceneRowPastesByNumberAndForgetsBindings(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let st: Array[Int32, Static] = Array.empty(Static, stateSize());
         let list = newRenderList(FloatBuffer.allocate(0), FloatBuffer.allocate(0));
         appendSceneRow(list, 2);
@@ -101,9 +103,10 @@ mod RenderFrame.Internal.WebGpuRows.TestWebGpuRows {
         noteScissor(geom);
         let calls = Ref.fresh(Static, (Nil: List[(Int32, Int32)]));
         let pass: RenderPass = unchecked_cast(null as RenderPass);
-        drawSceneRow(pass, st, rowsOf(list), geom, (_, scene, stencil) -> Ref.put((scene, stencil) :: Ref.get(calls), calls), 0);
+        drawSceneRow(pass, st, rowsOf(list), geom, (_, scene, stencil) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put((scene, stencil) :: Ref.get(calls), calls) }, 0);
         Assert.assertEq(expected = ((2, stencilKeep()) :: Nil, -1, -1, false),
                         (Ref.get(calls), Array.get(8, geom), Array.get(9, geom), isSameScissor(geom)))
+    }
 
     def spriteOf(texture: String): DrawCmd.Drawable =
         DrawCmd.make({

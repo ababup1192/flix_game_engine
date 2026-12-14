@@ -32,7 +32,7 @@ mod RenderFrame.TestTexPolyRows {
         }
 
     /// 並べた物を順に積んで run を閉じた RenderList（"missing" は知らせ済み）。upsideDown = 上下逆に格納された描き先の名前。
-    def listWith(upsideDown: Set[String], items: List[Merged]): RenderList \ IO =
+    def listWith(upsideDown: Set[String], items: List[Merged]): RenderList \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let st: Array[Int32, Static] = Array.empty(Static, stateSize());
         let list = newRenderList(FloatBuffer.allocate(instanceFloats() * 8), FloatBuffer.allocate(vertexFloats() * 64));
         setDesignSize(list, 100.0, 100.0);
@@ -40,6 +40,7 @@ mod RenderFrame.TestTexPolyRows {
         List.forEach(item -> emitRowItem(st, list, 1.0, 1.0, registry(), upsideDown, warnLog, item), items);
         closeRuns(st, list);
         list
+    }
 
     def listOf(items: List[Merged]): RenderList \ IO = listWith(Set.empty(), items)
 
@@ -119,7 +120,7 @@ mod RenderFrame.TestTexPolyRows {
 
     /// alphaMask を付けた行は、col 10 にマスクの絵の番号、values に半テクセル内側の (minU, minV, maxU, maxV, channel, invert) が入る。
     @Test
-    def testAlphaMaskedRowStoresMaskTexAndParams(): Unit \ {Assert, IO} =
+    def testAlphaMaskedRowStoresMaskTexAndParams(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let mask: DrawCmd.PolyAlphaMask = {
             texture = "mask",
             uvRect = { position = { x = 0.25, y = 0.5 }, size = { x = 0.5, y = 0.25 } },
@@ -137,6 +138,7 @@ mod RenderFrame.TestTexPolyRows {
             expected = (9, 0.28125f32, 0.53125f32, 0.71875f32, 0.71875f32, 1.0f32, 1.0f32),
             (maskTexId, Array.get(valStart, vs), Array.get(valStart + 1, vs), Array.get(valStart + 2, vs),
              Array.get(valStart + 3, vs), Array.get(valStart + 4, vs), Array.get(valStart + 5, vs)))
+    }
 
     /// alphaMask が参照する絵が無いときはマスク無し行（col 10 = 0）へフォールバックする。
     @Test

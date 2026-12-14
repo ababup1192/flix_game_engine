@@ -74,7 +74,7 @@ mod Render3d.Internal.SimulationRunner.TestSimulationKernelsDawn {
     /// 状態 state を上げた slot を作り、steps 刻み（brute なら総当たりの kernel）進めて、最新の状態を読む。
     def gpuSteps(gpu: WebGpu, state: Vector[Float32], steps: Int32, brute: Bool): Vector[Float32] \ IO = gpuStepsWith(gpu, params(), state, steps, brute)
 
-    def gpuStepsWith(gpu: WebGpu, p: FlockParams, state: Vector[Float32], steps: Int32, brute: Bool): Vector[Float32] \ IO =
+    def gpuStepsWith(gpu: WebGpu, p: FlockParams, state: Vector[Float32], steps: Int32, brute: Bool): Vector[Float32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let c = Render3d.Internal.Compute.create(gpu);
         let sim = flock(count(), 0.0);
         let slot = allocate(c, count(), Simulation3d.Internal.structureOf(count(), sim));
@@ -96,6 +96,7 @@ mod Render3d.Internal.SimulationRunner.TestSimulationKernelsDawn {
         releaseSlot(slot);
         Render3d.Internal.Compute.release(c);
         out
+    }
 
     @Test
     def testEveryFlockKernelCompilesOnDawn(): Unit \ {Assert, IO} =
@@ -156,7 +157,7 @@ mod Render3d.Internal.SimulationRunner.TestSimulationKernelsDawn {
         })
 
     /// CPU の出口（transformsOf）を MultiMesh にして InstanceValues で詰めた並び。
-    def cpuInstances(p: FlockParams, state: Vector[Float32]): Vector[Float32] \ IO =
+    def cpuInstances(p: FlockParams, state: Vector[Float32]): Vector[Float32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let out = Simulation3d.Internal.Cpu.transformsOf(p, state);
         let n = Vector.length(state) / 8;
         let worldOf = (i: Int32) -> {
@@ -172,6 +173,7 @@ mod Render3d.Internal.SimulationRunner.TestSimulationKernelsDawn {
         discard Render3d.InstanceValues.numberMultiMesh(buf, scratch, n, Array#{0} @ Static, Render3d.InstanceValues.freshMultiCarry(), 0i64, mm);
         // compute は形を共有しないので個別カリングを無効にする。27 番も 0 と比較し、未初期化を検出する。
         Vector.range(0, floats) |> Vector.map(i -> if (Int32.remainder(i, 32) == 27) 0.0f32 else buf.get(i))
+    }
 
     @Test
     def testPackMatchesInstanceValuesPacking(): Unit \ {Assert, IO} =

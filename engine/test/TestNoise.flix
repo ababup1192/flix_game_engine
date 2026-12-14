@@ -176,7 +176,7 @@ def fieldMismatches(kind: Noise.FieldKind, one: (Float64, Float64) -> Float64, w
         fieldBad(field, one, fx, fy, w, 0, 0)
     }
 
-def fieldBad[r: Eff](field: Array[Float64, r], one: (Float64, Float64) -> Float64, fx: Int32 -> Float64, fy: Int32 -> Float64, w: Int32, k: Int32, bad: Int32): Int32 \ r =
+def fieldBad[r: Region](field: Array[Float64, r], one: (Float64, Float64) -> Float64, fx: Int32 -> Float64, fy: Int32 -> Float64, w: Int32, k: Int32, bad: Int32): Int32 \ Read[r] =
     if (k >= Array.length(field)) bad
     else {
         let same = Array.get(k, field) == one(fx(Int32.remainder(k, w)), fy(k / w));

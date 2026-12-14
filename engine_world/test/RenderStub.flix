@@ -29,7 +29,7 @@ mod RenderStub {
     /// 最初のコマの前の preloadBeforeLoop を流し、持ち越す (key, 進み具合) と、描き手が受けた頼みの並びを返す。
     /// steps = preload3dWithin が 1 回ごとに返す進み具合（尽きたら最後の値を返し続ける）。
     pub def preloadBeforeLoop(cmd: Option[Scene3d.PreloadCmd], steps: List[Scene3d.PreloadProgress], report: (Int32, Int32) -> Unit \ IO):
-            ((Option[GameEngine.StaticKey], Scene3d.PreloadProgress), List[RenderOp]) \ IO =
+            ((Option[GameEngine.StaticKey], Scene3d.PreloadProgress), List[RenderOp]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let left = Ref.fresh(Static, steps);
         let next = () -> match Ref.get(left) {
@@ -45,6 +45,7 @@ mod RenderStub {
             def preload3dWithin(c, budgetMs, k) = { Ref.put(RenderOp.PreloadWithin(c#key, budgetMs) :: Ref.get(log), log); k(next()) }
         };
         (held, List.reverse(Ref.get(log)))
+    }
 
     pub def atlas(): FontAtlas =
         { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0, lineGap = 0.0, glyphs = Map.empty() }
@@ -64,7 +65,7 @@ mod RenderStub {
     // WhyNot: 呼ぶ所へインライン展開させない — 4 つの handler の閉包が、frame を呼ぶテストの def ごとに書き写されてコード生成が重くなる。
     @DontInline
     pub def frame(app: App[Int32, {}], display: Display.Display, world: Int32, cache: App.Internal.Paint.TileCache,
-                  preload: Scene3d.PreloadProgress, warn: WarnSink.WarnSink): (App.Internal.Paint.TileCache, List[RenderOp]) \ IO =
+                  preload: Scene3d.PreloadProgress, warn: WarnSink.WarnSink): (App.Internal.Paint.TileCache, List[RenderOp]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let note = op -> Ref.put(op :: Ref.get(log), log);
         let (next, _, _) = run {
@@ -97,4 +98,5 @@ mod RenderStub {
             def buildProgram(_spec, k) = k(GpuHandle.wrapShaderProgram(0))
         };
         (next, List.reverse(Ref.get(log)))
+    }
 }

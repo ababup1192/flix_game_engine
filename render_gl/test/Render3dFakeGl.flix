@@ -48,34 +48,39 @@ mod Render3d.FakeGl {
                             depthArrays = Ref[List[(Int32, Int32, Int32)], Static], attachedLayers = Ref[List[Int32], Static],
                             vec2s = Ref[List[(Float32, Float32)], Static], vec3s = Ref[List[(Float32, Float32, Float32)], Static] }
 
-    pub def freshRecorded(): Recorded \ IO =
+    pub def freshRecorded(): Recorded \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { floatBuffers = Ref.fresh(Static, Nil), calls = Ref.fresh(Static, Nil), allocated = Ref.fresh(Static, Nil), uploaded = Ref.fresh(Static, Nil), uploadWidths = Ref.fresh(Static, Nil), textureLimit = Ref.fresh(Static, 4096),
           instanceData = Ref.fresh(Static, Nil), instanceWidths = Ref.fresh(Static, Nil), usedPrograms = Ref.fresh(Static, Nil), instanceBinds = Ref.fresh(Static, Nil), instanceBases = Ref.fresh(Static, Nil), instanceCounts = Ref.fresh(Static, Nil),
           jointBinds = Ref.fresh(Static, Nil), activeUnit = Ref.fresh(Static, 0), targets = Ref.fresh(Static, Nil), texParams = Ref.fresh(Static, Nil),
           attribs = Ref.fresh(Static, Nil), booleans = Ref.fresh(Static, Map.empty()), viewports = Ref.fresh(Static, Nil), depthTextures = Ref.fresh(Static, Nil),
           depthArrays = Ref.fresh(Static, Nil), attachedLayers = Ref.fresh(Static, Nil),
           vec2s = Ref.fresh(Static, Nil), vec3s = Ref.fresh(Static, Nil) }
+    }
 
     /// getUniformLocation("uInstanceBase") の番号。
     pub def instanceBaseLocation(): Int32 = 77
 
-    pub def intArg(args: Array[Object, Static], i: Int32): Int32 \ IO =
+    pub def intArg(args: Array[Object, Static], i: Int32): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let boxed = Array.get(i, args);
         (unchecked_cast(boxed as Integer)).intValue()
+    }
 
-    pub def floatArg(args: Array[Object, Static], i: Int32): Float32 \ IO =
+    pub def floatArg(args: Array[Object, Static], i: Int32): Float32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let boxed = Array.get(i, args);
         (unchecked_cast(boxed as Float)).floatValue()
+    }
 
-    pub def stringArg(args: Array[Object, Static], i: Int32): String \ IO =
+    pub def stringArg(args: Array[Object, Static], i: Int32): String \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let boxed = Array.get(i, args);
         unchecked_cast(boxed as String)
+    }
 
-    pub def bufferArg(args: Array[Object, Static], i: Int32): FloatBuffer \ IO =
+    pub def bufferArg(args: Array[Object, Static], i: Int32): FloatBuffer \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let boxed = Array.get(i, args);
         unchecked_cast(boxed as FloatBuffer)
+    }
 
-    pub def note(log: Recorded, name: String, args: Array[Object, Static]): Unit \ IO =
+    pub def note(log: Recorded, name: String, args: Array[Object, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.put(name :: Ref.get(log#calls), log#calls);
         let onJointUnit = Ref.get(log#activeUnit) == GlConst.TEXTURE0 + Render3d.jointTextureUnit();
         let onInstanceUnit = Ref.get(log#activeUnit) == GlConst.TEXTURE0 + Render3d.instanceTextureUnit();
@@ -111,27 +116,32 @@ mod Render3d.FakeGl {
             case "bufferData"      => noteFloatBuffer(log, args)
             case _ => ()
         }
+    }
 
     /// bufferData の 2 番目の引数が FloatBuffer なら、送った範囲の float を log#floatBuffers へ足す（float[] と int[] の版は数えない）。
-    def noteFloatBuffer(log: Recorded, args: Array[Object, Static]): Unit \ IO =
+    def noteFloatBuffer(log: Recorded, args: Array[Object, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (not String.contains(substr = "FloatBuffer", Array.get(1, args).getClass().getName())) ()
         else {
             let fb = bufferArg(args, 1);
             Ref.put((List.range(fb.position(), fb.limit()) |> List.map(i -> fb.get(i))) :: Ref.get(log#floatBuffers), log#floatBuffers)
         }
+    }
 
     /// bufferData で送った板の値（Render3d.SceneList.billboardValueFloats 個ずつ）の、欄 at から n 個の組の並び（送った順は問わない）。
-    pub def boardValuesAt(log: Recorded, at: Int32, n: Int32): List[List[Float32]] \ IO =
+    pub def boardValuesAt(log: Recorded, at: Int32, n: Int32): List[List[Float32]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let stride = Render3d.SceneList.billboardValueFloats();
         Ref.get(log#floatBuffers) |> List.flatMap(floats -> {
             let arr = List.toVector(floats);
             List.range(0, Vector.length(arr) / stride) |> List.map(k -> List.range(0, n) |> List.map(i -> Vector.get(k * stride + at + i, arr)))
         })
+    }
 
     /// uniform の名前ごとに別の location（本物の GL と同じく、違う名前は違う location）。77 は instanceBaseLocation が使う。
-    def uniformLocationOf(known: MutMap[String, Int32, Static], firstLocation: Int32, name: String): Int32 \ IO = match MutMap.get(name, known) {
+    def uniformLocationOf(known: MutMap[String, Int32, Static], firstLocation: Int32, name: String): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        match MutMap.get(name, known) {
         case Some(at) => at
         case None     => let at = firstLocation + MutMap.size(known); MutMap.put(name, at, known); at
+    }
     }
 
     /// 何も描かない GL。create で始まる呼び出しは連番、FBO の検査は完成、テクスチャの高さの上限は log#textureLimit、
@@ -139,11 +149,11 @@ mod Render3d.FakeGl {
     pub def recordingGl(log: Recorded): GlContext \ IO = recordingGlWithLocationBase(log, 100)
 
     /// recordingGl の、uniform の location を firstLocation から振る版（ブラウザ版のように大きい location を返す GL）。
-    pub def recordingGlWithLocationBase(log: Recorded, firstLocation: Int32): GlContext \ IO =
+    pub def recordingGlWithLocationBase(log: Recorded, firstLocation: Int32): GlContext \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let next = Ref.fresh(Static, 1);
         let uniformLocations = MutMap.empty(Static);
         let answers = new InvocationHandler {
-            def invoke(_this: InvocationHandler, _proxy: Object, method: Method, args: Array[Object, Static]): Object \ IO =
+            def invoke(_this: InvocationHandler, _proxy: Object, method: Method, args: Array[Object, Static]): Object \ IO = unsafe { Read[Global], Write[Global] } as IO {
                 let name = method.getName();
                 note(log, name, args);
                 let asksInstanceBase = name == "getUniformLocation" and stringArg(args, 1) == "uInstanceBase";
@@ -161,9 +171,11 @@ mod Render3d.FakeGl {
                     case "java.nio.FloatBuffer"                    => checked_cast(FloatBuffer.allocate(intArg(args, 0)))
                     case _                                         => checked_cast(null)
                 }
+            }
         };
         let recording = (new RecordingGl(unchecked_cast(null as GlContext))).getClass();
         unchecked_cast(Proxy.newProxyInstance(recording.getClassLoader(), recording.getInterfaces(), answers) as GlContext)
+    }
 
     pub def freshState(): Render3d.State \ IO = Render3d.fresh({ megabytes = 1, count = 1 }, Render3d.DrawMode.Instanced, Render3d.ShaderLibrary.withoutRecording(Render3dShaders.makeRuntimeProvider()))
 
@@ -241,8 +253,9 @@ mod Render3d.FakeGl {
 
     pub def paint(gl: GlContext, state: Render3d.State, cmds: List[Scene3d.RenderCmd]): Unit \ IO = paintTo(gl, state, dest(), cmds)
 
-    pub def timesCalled(name: String, log: Recorded): Int32 \ IO =
+    pub def timesCalled(name: String, log: Recorded): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.get(log#calls) |> List.count(called -> called == name)
+    }
 
     pub def plainTriangle(): Mesh3d.Mesh3d =
         Mesh3d.fromPolygons({ points = Vec3.v3(0.0, 0.0, 0.0) :: Vec3.v3(1.0, 0.0, 0.0) :: Vec3.v3(0.0, 1.0, 0.0) :: Nil, color = { r = 1.0, g = 1.0, b = 1.0 } } :: Nil)

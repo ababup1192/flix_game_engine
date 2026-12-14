@@ -52,12 +52,12 @@ pub mod GpuShot {
         // AWT（SoftRaster の撮り方・常駐の /run）より先に窓サーバへ繋いでおく（GlOffscreen.connect の doc）。
         // WhyNot: WebGPU で塗る時も繋ぐのを省かない — WebGPU を開けない機械では GL で塗り、GL は AWT の後では文脈を作れない。
         if (mode == Mode.Off) () else GlOffscreen.connect();
-        let state = Ref.fresh(Static, (State.NotYet: State));
+        let state = unsafe { Read[Global], Write[Global] } as IO { Ref.fresh(Static, (State.NotYet: State)) };
         let scale = 2;
         world -> {
             if (mode == Mode.Off) soft(world)
             else {
-                let ready = match Ref.get(state) {
+                let ready = match unsafe { Read[Global], Write[Global] } as IO { Ref.get(state) } {
                     case State.NotYet =>
                         let opened = openSession(scale);
                         let next = match opened {
@@ -66,7 +66,7 @@ pub mod GpuShot {
                                 println("[shot] GPU が使えない: ${why} — SoftRaster で塗る");
                                 State.Unavailable(why)
                         };
-                        Ref.put(next, state);
+                        unsafe { Read[Global], Write[Global] } as IO { Ref.put(next, state) };
                         next
                     case other => other
                 };
@@ -75,7 +75,7 @@ pub mod GpuShot {
                         // 描き直した PNG が次の 1 枚にすぐ出るように、撮る前に絵のファイルを見直す。
                         Option.forEach(manifest -> discard GpuOffscreen.refreshTextures(session, manifest), textureManifest());
                         let next = GpuOffscreen.handle(session, () -> App.Internal.Paint.paintOnce(app, prepare(world), cache));
-                        Ref.put(State.Ready(session, next), state);
+                        unsafe { Read[Global], Write[Global] } as IO { Ref.put(State.Ready(session, next), state) };
                         writeFastPng(GpuOffscreen.readImage(session), shotPath())
                     case _ if mode == Mode.On => bug!("FGE_GPU=on だが GPU が使えない")
                     case _ => soft(world)

@@ -117,7 +117,7 @@ mod TestAppSustain {
 
     /// 一発で鳴らした名前をループにも宣言したフレームで、その名前を含む知らせが 1 件出る。
     @Test
-    def testApplyAudioWarnsWhenAOneShotNameIsDeclaredAsALoop(): Unit \ Assert + IO =
+    def testApplyAudioWarnsWhenAOneShotNameIsDeclaredAsALoop(): Unit \ Assert + IO = unsafe { Read[Global], Write[Global] } as IO {
         let buffer = Ref.fresh(Static, Nil);
         let warn = WarnSink.deduplicating(WarnSink.collecting(buffer));
         let app = App.make(0);
@@ -126,4 +126,5 @@ mod TestAppSustain {
         let (living, _, _) = silently(() -> App.Internal.Output.applyAudio(App.rec(app), 0.016, traced, Nil, AudioMixer.initial(), uses, Set#{}, warn));
         let (_, texts) = readAfter(buffer, living);
         Assert.assertEq(expected = ("crtOff" :: Nil, 1), (living, List.length(List.filter(t -> String.contains(substr = "crtOff", t), texts))))
+    }
 }

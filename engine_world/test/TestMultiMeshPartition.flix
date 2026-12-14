@@ -145,7 +145,7 @@ mod TestMultiMeshPartition {
     /// 描き手の偽物。頼みを文字列で並べる: 群れ "mm:絵@z"・renderCommands "render:sprites の絵（, 区切り）"・Pass "begin:名前" / "end"。
     // WhyNot: 呼ぶ所へインライン展開させない — 4 つの handler の閉包がテストごとに書き写されてコード生成が重くなる。
     @DontInline
-    def trace(body: Unit -> Unit \ (IO + Platform.Draw2d + Platform.Draw3d + Platform.GpuResources + RenderTarget.Target)): List[String] \ IO =
+    def trace(body: Unit -> Unit \ (IO + Platform.Draw2d + Platform.Draw3d + Platform.GpuResources + RenderTarget.Target)): List[String] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Static, Nil);
         let note = line -> Ref.put(line :: Ref.get(log), log);
         run {
@@ -177,6 +177,7 @@ mod TestMultiMeshPartition {
             def buildProgram(_spec, k) = k(GpuHandle.wrapShaderProgram(0))
         };
         List.reverse(Ref.get(log))
+    }
 
     def single(texture: String, z: Int32): Render.PlacedItem = Render.multiMesh2d(oneMember(texture), z)
 
@@ -195,25 +196,27 @@ mod TestMultiMeshPartition {
 
     /// 今の道に落ちた群れの知らせは、同じコマを 2 回通しても同じ字（呼ぶ側の warnOnce が 1 回にまとめる鍵）。
     @Test
-    def testFallenGroupWarnsWithTheSameKeyEachFrame(): Unit \ Assert + IO =
+    def testFallenGroupWarnsWithTheSameKeyEachFrame(): Unit \ Assert + IO = unsafe { Read[Global], Write[Global] } as IO {
         let buffer = Ref.fresh(Static, Nil);
         let warn = WarnSink.collecting(buffer);
         let items = single("fish", 1) :: spriteAt("hero", 1) :: Nil;
         discard submit(warn, items);
         discard submit(warn, items);
         Assert.assertEq(expected = (2, 1), { let texts = WarnSink.collected(buffer); (List.length(texts), Set.size(List.toSet(texts))) })
+    }
 
     /// 同じ文を 1 回にする出し先を渡しても、落ちた群れの知らせが 1 件出る。
     @Test
-    def testFallenGroupWarnsOnce(): Unit \ Assert + IO =
+    def testFallenGroupWarnsOnce(): Unit \ Assert + IO = unsafe { Read[Global], Write[Global] } as IO {
         let buffer = Ref.fresh(Static, Nil);
         let warn = WarnSink.deduplicating(WarnSink.collecting(buffer));
         discard trace(() -> App.Internal.Paint.submitGpuItems(warn, single("fish", 1) :: spriteAt("hero", 1) :: Nil, Nil, Nil));
         Assert.assertEq(expected = 1, List.length(WarnSink.collected(buffer)))
+    }
 
     /// 面の知らせ（同じ z の並び・Param の渡し忘れ・2D の面に置いた world 読み）も、1 件ずつ出る。
     @Test
-    def testSurfaceNoticesAreWarned(): Unit \ Assert + IO =
+    def testSurfaceNoticesAreWarned(): Unit \ Assert + IO = unsafe { Read[Global], Write[Global] } as IO {
         let spec: ShaderDoc.Spec = { name = "w", cycleRate = 0.0, bindings = Nil,
             out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid({ r = 0.0, g = 0.0, b = 1.0 }),
                 alpha = ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Add,
@@ -224,10 +227,11 @@ mod TestMultiMeshPartition {
         let warn = WarnSink.deduplicating(WarnSink.collecting(buffer));
         discard trace(() -> App.Internal.Paint.submitGpuItems(warn, surface :: box :: Nil, Nil, Nil));
         Assert.assertEq(expected = 3, List.length(WarnSink.collected(buffer)))
+    }
 
     /// 面の知らせ 3 種（同じ z・Param の渡し忘れ・2D の面の world 読み）が、それぞれ 1 件ずつ出る。
     @Test
-    def testEachSurfaceNoticeKindIsWarnedOnce(): Unit \ Assert + IO =
+    def testEachSurfaceNoticeKindIsWarnedOnce(): Unit \ Assert + IO = unsafe { Read[Global], Write[Global] } as IO {
         let spec: ShaderDoc.Spec = { name = "w", cycleRate = 0.0, bindings = Nil,
             out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid({ r = 0.0, g = 0.0, b = 1.0 }),
                 alpha = ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Add,
@@ -240,13 +244,15 @@ mod TestMultiMeshPartition {
         let texts = WarnSink.collected(buffer);
         let count = part -> List.length(List.filter(t -> String.contains(substr = part, t), texts));
         Assert.assertEq(expected = (1, 1, 1), (count("z=5"), count("param 'p'"), count("world / normal")))
+    }
 
     /// 速い道に乗った群れは何も知らせない。
     @Test
-    def testFastGroupWarnsNothing(): Unit \ Assert + IO =
+    def testFastGroupWarnsNothing(): Unit \ Assert + IO = unsafe { Read[Global], Write[Global] } as IO {
         let buffer = Ref.fresh(Static, Nil);
         discard submit(WarnSink.collecting(buffer), single("fish", 5) :: spriteAt("hero", 1) :: Nil);
         Assert.assertEq(expected = 0, List.length(WarnSink.collected(buffer)))
+    }
 
     /// Pass の中の群れは、その Pass を開いた後・その Pass の renderCommands の前に積まれる。
     @Test

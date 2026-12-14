@@ -137,3 +137,15 @@ effect の型変数（`ef[t]`）には型を当てない。型引数に trait �
 **原因**: Java のメソッドを連鎖で呼んだ（`a.b().c()`）・Java へ渡す関数値の引数の型が決まらない。
 
 **修正**: 連鎖を 1 文ずつ `let` に分ける。Java へ渡す関数値は引数の型を書いて包む（`i -> argbAt(gl, i)`）。
+
+### 16. Region と Read / Write ヒープエフェクト（E3484 / E3497 / E6216）
+
+**症状**:
+- `E3484`: `expected an effect but found a region`（`\ r` をエフェクト位置に書いた）
+- `E3497`: `expected a region but found an effect`（`[r: Eff]` や `Array[T, IO]` を書いた）
+- `E6216` / `E6218`: `Unexpected effect 'Read'/'Write' in function declared as {'IO'}`（`Static` リージョンや Java 配列を `\ IO` の中で使った）
+
+**修正**:
+- kind 注釈は `[r: Region]`、配列のグローバルリージョンは `Static` または `Global` にする。
+- ローカルリージョンのエフェクトは `\ Read[r]`・`\ Write[r]`・`\ Read[r] + Write[r]` で書く（配列確保も `Write[r]`）。
+- `Static` や Java 配列を `\ IO` の関数・クロージャ内で触る箇所は `unsafe { Read[Global], Write[Global] } as IO { ... }` で包む（多相エフェクト `ef` を持つ関数は全体ではなく `Static` 操作だけ局所的に包む）。

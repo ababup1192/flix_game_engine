@@ -13,8 +13,9 @@ mod Render3d.TestUniformRetain {
     def lights(): Render3d.LightData \ IO = lightDataOf(Render3d.FakeGl.sceneOf(Nil), 0)
 
     /// 偽の GL へ渡した uniform* の呼び出しの数。
-    def uniformCalls(log: Render3d.FakeGl.Recorded): Int32 \ IO =
+    def uniformCalls(log: Render3d.FakeGl.Recorded): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.get(log#calls) |> List.count(name -> String.startsWith(prefix = "uniform", name))
+    }
 
     // 同じ光を続けて渡すと、2 回目は GL の uniform を 1 本も呼ばない。
     @Test
@@ -29,7 +30,7 @@ mod Render3d.TestUniformRetain {
 
     // 値が変わった欄だけ差し直す（ambient の 3 つ組だけ変えると uniform3fv が 1 回増える）。
     @Test
-    def testChangedValueIsPutAlone(): Unit \ {Assert, IO} =
+    def testChangedValueIsPutAlone(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = freshRecorded();
         let gl = recordingGl(log);
         let locs = locationsOf(gl, 2, sources());
@@ -38,6 +39,7 @@ mod Render3d.TestUniformRetain {
         let before = uniformCalls(log);
         putLights(gl, locs, { ambient = Array#{ 0.25f32, 0.5f32, 0.75f32 } @ Static | d });
         Assert.assertEq(expected = (1, 2), (uniformCalls(log) - before, timesCalled("uniform3fv", log)))
+    }
 
     // 整数の欄（toonSteps）も、変わった時だけ差し直す。
     @Test
@@ -52,7 +54,7 @@ mod Render3d.TestUniformRetain {
 
     // 渡した配列を後から書き換えて同じ配列を渡し直しても、変わった値として差し直す（控えは値の写しで、配列そのものではない）。
     @Test
-    def testMutatedArrayIsPutAgain(): Unit \ {Assert, IO} =
+    def testMutatedArrayIsPutAgain(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let log = freshRecorded();
         let gl = recordingGl(log);
         let locs = locationsOf(gl, 2, sources());
@@ -61,6 +63,7 @@ mod Render3d.TestUniformRetain {
         Array.put(0.5f32, 1, d#ambient);
         putLights(gl, locs, d);
         Assert.assertEq(expected = 2, timesCalled("uniform3fv", log))
+    }
 
     // 0 と -0 は別の値として差し直す。
     @Test

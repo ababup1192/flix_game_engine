@@ -142,7 +142,7 @@ mod GpuOffscreen.TestSimulationsDawn {
         { at = Vec2.zero(), clip = None, scene = { pointShadows = Some({ maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() }) | base } }
 
     /// mms を 1 コマずつ順に描き、2 コマ目以降に描き直しを省いた影の面の数を足した物。
-    def skippedAfterFirst(gpu: WebGpu, mms: List[MultiMesh3d.MultiMesh3d]): Int32 \ IO =
+    def skippedAfterFirst(gpu: WebGpu, mms: List[MultiMesh3d.MultiMesh3d]): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let renderer = Render3d.WebGpuRenderer.create(gpu, pasteLayout(gpu), imageLayout(gpu));
         let skipped = Ref.fresh(Static, 0);
         mms |> List.mapWithIndex((k, mm) -> {
@@ -159,6 +159,7 @@ mod GpuOffscreen.TestSimulationsDawn {
         }) |> List.forEach(_ -> ());
         Render3d.WebGpuRenderer.release(renderer);
         Ref.get(skipped)
+    }
 
     /// 動く群れの影の面は、時刻が進んだコマで描き直す（形も数も同じ動かない群れは、同じ面を省く）。
     @Test
