@@ -183,9 +183,32 @@ pub mod Render3d.ScenePlan.StaticPlacement {
             }
     }
 
+    // 軽い形を分割すると draw call の増加が勝つ。頂点数は自動 Static に切り替わるときだけ調べる。
+    def dense(items: List[Located], budget: Int32): Bool =
+        if (budget <= 0) true else match items {
+            case Nil => false
+            case (item, _) :: rest => dense(rest, budget - Mesh3d.vertexCount(Scene3d.instanceFieldsOf(item)#mesh))
+        }
+
+    // WhyNot: 先頭の地面だけが境界をまたぐ街では、地面を先に描いて残りを分割できる。
+    // 奥行きが同じ面の順序を変えないため、途中の物を先頭へ移さない。
+    def districts(items: List[Located]): List[(Items, Mesh3d.Bounds)] =
+        let parts = cells(items, 2);
+        match (items, parts) {
+            case ((floor, b) :: rest, (_, whole) :: Nil) if not List.isEmpty(List.drop(1023, rest)) =>
+                let d = Vec3.sub(whole#max, whole#min);
+                let span = Vec3.sub(b#max, b#min);
+                if (span#x < d#x * 0.75 or span#z < d#z * 0.75 or not dense(rest, 3000000)) parts
+                else match cells(rest, 2) {
+                    case a :: c :: more => (floor :: Nil, b) :: a :: c :: more
+                    case _ => parts
+                }
+            case _ => parts
+        }
+
     def makeBatch(s: Span, serial: Int64, gen: Int64): Batch \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let located = selectSlots(s#source, s#count, s#more, true, Nil) |> List.filterMap(i -> Scene3d.worldBoundsOf(i) |> Option.map(b -> (i,b)));
-        let parts = cells(located,2);
+        let parts = districts(located);
         let groups = parts |> List.mapWithIndex((n,p) ->
             Scene3d.staticGroup("fge.auto.${serial}.${n}", List.mapWithIndex((i,x) -> (Int32.toString(i),x),fst(p))));
         let names = groups |> List.map(g -> Scene3d.staticGroupFieldsOf(g)#name) |> List.toSet;

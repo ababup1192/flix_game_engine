@@ -666,7 +666,8 @@ pub mod Render3d.WebGpuRenderer {
         let {screen = screen | _} = storesOf(r);
         let (keyA, keyB) = placed#key;
         let boardsId = Render3d.WebGpuShadowBoards.idOf(WebGpuStatic.keyOfCarried(carried), placed#key);
-        let staged = stageScene(r, host, target, inputs, plan, uses, carried, boardsId);
+        let visible = Render3d.ScenePlan.StaticPlacement.visible(planner#placement, plan#cmd#scene, carried);
+        let staged = stageScene(r, host, target, inputs, plan, uses, carried, visible, boardsId);
         let {instances = instances | _} = frameStateOf(r);
         Render3d.WebGpuRenderer.Simulations.encodeCopies(r, host#encoder(), Array.get(0, instances), staged#instanceBase, staged#reserved);
         encodeShadows(r, host, staged, carried, boardsId);
@@ -681,7 +682,6 @@ pub mod Render3d.WebGpuRenderer {
             Render3d.WebGpuScreenPasses.encodeShow(screen, host, placedKey, (rect#x, rect#y, rect#width, rect#height), (target#width, target#height),
                                           target#color.defaultView(), target#format, scene)
         else {
-            let visible = Render3d.ScenePlan.StaticPlacement.visible(planner#placement, scene, carried);
             encodePasses(r, host, target, staged, { carried = visible, targetKey = "${keyA}:${keyB}", scene = scene, frustum = plan#frustum, variant = variant, sceneGroup = sceneGroup });
             noteDrawnColor(r, "${keyA}:${keyB}", target, placed#source)
         }
@@ -751,7 +751,7 @@ pub mod Render3d.WebGpuRenderer {
     /// 場面 1 つを描く前の仕事を済ませる: 1 体ごとの値と姿勢を送り、影の地図の pass と計画の pass ごとの行の形を上げ、場面の値を target の buffer へ書く。
     /// 返すのは影の地図の pass と、pass ごとの行と形と、1 体ごとの値の位置と姿勢の group。uses = 場面の影の地図の描き先。
     def stageScene(r: Renderer, host: Host, target: SceneTarget, inputs: PrepareInputs, plan: ScenePlan[SpanBatch], uses: List[ShadowMapUse],
-                   carried: List[Carried], boardsId: String): Staged \ IO = unsafe { Read[Global], Write[Global] } as IO {
+                   carried: List[Carried], visible: List[Carried], boardsId: String): Staged \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({gen = genHolder, materials = materials, planner = planner | _}) = r;
         let {shadows = shadowTable | _} = storesOf(r);
         let scene = plan#cmd#scene;
@@ -771,12 +771,16 @@ pub mod Render3d.WebGpuRenderer {
         let stagedShadows = shadows |> List.map(p -> { pass = p, valuesBase = if (hasBillboardRows(p#list)) WebGpuMaterials.sendValues(materials, p#list) else -1 });
         passes |> List.forEach(pl -> missingBillboardTexturesOf(snd(pl)) |> List.forEach(name ->
             Render3d.ScenePlan.warnOnce(planner, "@billboard:" + name, Render3d.missingBillboardTextureLine(name))));
-        countRows(r, plan, passes, shadows, carried);
+        countRows(r, plan, passes, shadows, carried, visible);
         let environment = ensureEnvironment(r, host, source, gen, scene);
         let baked = ensureBakedAtlases(r, host, source, gen, scene);
         Uniforms.writeSceneValues(r, target, plan, shadows, environment);
         // MultiMesh は通常の色と影の番号の後にまとめて詰める。compute の予約には CPU の座標がない。
-        let firstMulti = if (List.isEmpty(plan#multis) or not List.isEmpty(instances#reserved)) Int32.maxValue()
+        let firstMulti = if (not List.isEmpty(instances#reserved)) Int32.maxValue()
+                         else if (List.isEmpty(plan#multis)) {
+                             let n = instances#bytes / Render3dWgsl.instanceBytes();
+                             if (n < 1024) Int32.maxValue() else n
+                         }
                          else Render3d.InstanceValues.countOf({ multis = Nil | plan });
         { shadows = stagedShadows, passes = staged, instanceBase = instanceBase, firstMulti = firstMulti, poseGroup = poseGroup, environment = environment, baked = baked, reserved = instances#reserved }
     }
@@ -860,14 +864,14 @@ pub mod Render3d.WebGpuRenderer {
     /// 数えるのは描く前（GL は描いた時）なので、描く時に pipeline か group が付かずに飛ばした行も数に残る（その行は host#skip にも出る）。
     /// 影の地図の pass の行は draw call と分かれた理由だけを数える（描く物の数は GL と同じく場面の pass の分）。
     /// 持ち越した集まり carried の行は、色の pass の行と、影の地図の pass ごとの影の行を数える。
-    def countRows(r: Renderer, plan: ScenePlan[SpanBatch], passes: ScenePasses, shadows: List[ShadowPass], carried: List[Carried]): Unit \ IO =
+    def countRows(r: Renderer, plan: ScenePlan[SpanBatch], passes: ScenePasses, shadows: List[ShadowPass], carried: List[Carried], visible: List[Carried]): Unit \ IO =
         let RendererData.RendererData({counts = counts, planner = planner | _}) = r;
         let scene = plan#cmd#scene;
         shadows |> List.forEach(p -> discard countRowsOf(counts, p#list));
         shadows |> List.forEach(_ -> carried |> List.forEach(c -> WebGpuStatic.addRowCounts(counts, c#shadowCounts)));
         let (callsBefore, meshBefore) = Render3d.Counts.drawCallsSoFar(counts);
-        carried |> List.forEach(c -> WebGpuStatic.addRowCounts(counts, c#litCounts));
-        let drawn = passes |> List.sumWith(match (_, list) -> countRowsOf(counts, list)) + List.sumWith(c -> c#litCounts#drawn + c#rows#combinedAway, carried);
+        visible |> List.forEach(c -> WebGpuStatic.addRowCounts(counts, c#litCounts));
+        let drawn = passes |> List.sumWith(match (_, list) -> countRowsOf(counts, list)) + List.sumWith(c -> c#litCounts#drawn + c#rows#combinedAway, visible);
         let placed = StaticRows.placedCountOf(scene, List.map(c -> c#rows, carried));
         countInstances(counts, placed + StaticRows.multiMeshCountOf(scene), drawn);
         StaticRows.countKinds(counts, scene);

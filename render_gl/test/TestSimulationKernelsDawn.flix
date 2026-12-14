@@ -373,10 +373,12 @@ mod Render3d.Internal.SimulationRunner.TestSimulationKernelsDawn {
             gpu.writeBuffer(camera, 0i64, data, 0, 128);
             let depth = gpu.createTexture("test wall", 67, 41, TextureFormat.DEPTH24_PLUS, Int32.bitwiseOr(TextureUsage.RENDER_ATTACHMENT, TextureUsage.TEXTURE_BINDING), 1, 1);
             let staging = gpu.createBuffer("test arguments", 12i64, Int32.bitwiseOr(BufferUsage.COPY_DST, BufferUsage.MAP_READ));
-            let measure = (radius: Float32, wall: Float64) -> {
+            let measure = (radius: Float32, wall: Float64, ordinary: Bool) -> {
                 let point = (i: Int32, x: Float32, z: Float32, r: Float32) -> {
                     let at = i * 128;
-                    discard data.putFloat(at + 48, x).putFloat(at + 52, 0.0f32).putFloat(at + 56, z).putFloat(at + 60, 1.0f32).putFloat(at + 108, r)
+                    List.range(0, 12) |> List.forEach(j -> { discard data.putFloat(at + j * 4, 0.0f32) });
+                    discard data.putFloat(at, 1.0f32).putFloat(at + 20, 1.0f32).putFloat(at + 40, r / 0.01f32);
+                    discard data.putFloat(at + 48, x).putFloat(at + 52, 0.0f32).putFloat(at + 56, z).putFloat(at + 60, 1.0f32).putFloat(at + 108, if (ordinary) 0.0f32 else r)
                 };
                 point(0, 0.0f32, 0.6f32, 0.01f32);
                 point(1, 0.98f32, 0.6f32, 0.01f32);
@@ -386,21 +388,25 @@ mod Render3d.Internal.SimulationRunner.TestSimulationKernelsDawn {
                 let encoder = gpu.createCommandEncoder("test occlusion");
                 encoder.beginRenderPass(new RenderPassDesc("wall").clearDepth(depth.defaultView(), wall)).end();
                 let z = Render3d.WebGpuRenderer.Internal.HiZ.build(state#compute, state#pyramids, 0, state#groups, encoder, depth.defaultView(), 67, 41);
-                let slot = Render3d.WebGpuRenderer.Internal.Visibility.compactWith(state, encoder, camera, input, 0, 4, 96, 24, Some(z));
+                let slot = Render3d.WebGpuRenderer.Internal.Visibility.compactWith(state, encoder, camera, input, 0, 4, 96,
+                    if (ordinary) 0 else 24, Some(z), if (ordinary) 0.01f32 else 0.0f32);
                 encoder.copyBufferToBuffer(slot#args, 0i64, staging, 0i64, 12i64);
                 gpu.submit(encoder.finish());
                 Render3d.WebGpuRenderer.Internal.Visibility.afterSubmit(state);
                 gpu.readBuffer(staging, 0i64, 12, data);
                 (data.getInt(0), data.getInt(4), data.getInt(8))
             };
-            let small = measure(0.01f32, 0.5);
-            let large = measure(0.4f32, 0.5);
-            let removed = measure(0.01f32, 1.0);
+            let small = measure(0.01f32, 0.5, false);
+            let large = measure(0.4f32, 0.5, false);
+            let removed = measure(0.01f32, 1.0, false);
+            let ordinary = measure(0.01f32, 0.5, true);
+            let noWall = measure(0.01f32, 1.0, true);
             Render3d.WebGpuRenderer.Internal.Visibility.release(state);
             depth.destroy();
             staging.destroy();
             camera.destroy();
             input.destroy();
-            Assert.assertEq(expected = ((24, 2, 96), (96, 2, 0), (24, 4, 96), 0), (small, large, removed, gpu.errorCount()))
+            Assert.assertEq(expected = ((24, 2, 96), (96, 2, 0), (24, 4, 96), (96, 2, 0), (96, 4, 0), 0),
+                (small, large, removed, ordinary, noWall, gpu.errorCount()))
         })
 }

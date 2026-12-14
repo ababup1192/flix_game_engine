@@ -21,7 +21,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
 
     pub def create(gpu: WebGpu): State \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { compute = Render3d.Internal.Compute.create(gpu), slots = Array.repeat(Static, 4, None),
-          used = Array#{0} @ Static, header = directBytes(36), pyramids = Array.repeat(Static, 4, None),
+          used = Array#{0} @ Static, header = directBytes(40), pyramids = Array.repeat(Static, 4, None),
           masked = depthKernel(), groups = Ref.fresh(Static, Nil),
           kernels = (kernel("mark", lazy mark(false)), kernel("prefix", lazy prefix()), kernel("scatter", lazy scatter())) }
     }
@@ -49,7 +49,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
         { capacity = n,
           visible = gpu.createBuffer("fge visible", bytes, Int32.bitwiseOr(storage, Int32.bitwiseOr(BufferUsage.COPY_SRC, BufferUsage.VERTEX))),
           masks = gpu.createBuffer("fge masks", Int32.toInt64(((n + 31) / 32) * 8), storage),
-          args = gpu.createBuffer("fge indirect", 36i64, Int32.bitwiseOr(storage, Int32.bitwiseOr(BufferUsage.INDIRECT, Int32.bitwiseOr(BufferUsage.COPY_SRC, BufferUsage.COPY_DST)))) }
+          args = gpu.createBuffer("fge indirect", 40i64, Int32.bitwiseOr(storage, Int32.bitwiseOr(BufferUsage.INDIRECT, Int32.bitwiseOr(BufferUsage.COPY_SRC, BufferUsage.COPY_DST)))) }
 
     // mark と scatter は 32 体で 1 workgroup。WebGPU の 1 次元の上限を超えたら通常描画を使う。
     def maxInstances(): Int32 = 32 * 65535
@@ -80,15 +80,16 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
     /// 引数の先頭 5 語は drawIndexedIndirect。残りは元の先頭・体数・32 体ずつのブロック数・遠景用インデックスの数。
     /// firstInstance は常に 0。indirect-first-instance の無い device でも同じ道を通す。
     pub def compact(state: State, encoder: CommandEncoder, camera: Buffer, input: Buffer, first: Int32, n: Int32, indices: Int32): Slot \ IO =
-        compactWith(state, encoder, camera, input, first, n, indices, 0, None)
+        compactWith(state, encoder, camera, input, first, n, indices, 0, None, 0.0f32)
 
-    pub def compactWith(state: State, encoder: CommandEncoder, camera: Buffer, input: Buffer, first: Int32, n: Int32, indices: Int32, lodCount: Int32, depth: Option[Buffer]): Slot \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def compactWith(state: State, encoder: CommandEncoder, camera: Buffer, input: Buffer, first: Int32, n: Int32, indices: Int32, lodCount: Int32, depth: Option[Buffer], localHalf: Float32): Slot \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let slot = take(state, input, n);
         let blocks = (n + 31) / 32;
         let data = state#header;
         discard data.putInt(0, indices).putInt(4, 0).putInt(8, 0).putInt(12, 0).putInt(16, 0).putInt(20, first).putInt(24, n).putInt(28, blocks).putInt(32, lodCount);
         let c = state#compute;
-        c#gpu.writeBuffer(slot#args, 0i64, data, 0, 36);
+        discard data.putFloat(36, localHalf);
+        c#gpu.writeBuffer(slot#args, 0i64, data, 0, 40);
         let (a, b, d) = state#kernels;
         let buffers = camera :: input :: slot#masks :: slot#visible :: slot#args :: Nil;
         let group = Render3d.Internal.Compute.bindGroupOf(c, a, buffers);
@@ -121,10 +122,12 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
     def eligible(staged: StagedPass, row: Int32, meshes: Map[Int32, Render3d.WebGpuRows.MeshBuffers]): Option[Render3d.WebGpuRows.MeshBuffers] \ IO =
         let list = staged#list;
         let n = countAt(list, row);
-        if (firstInstanceAt(list, row) < staged#firstMulti or not supportsCount(n)) None
+        // 通常の配置は CPU で視野判定済み。深度ピラミッドを作る費用に見合う大きな行だけを対象にする。
+        let minimum = if (firstInstanceAt(list, row) < staged#firstMulti) 24000000i64 else 3000000i64;
+        if (not supportsCount(n)) None
         else if (Option.exists(m -> m#blend or Option.nonEmpty(m#worldPositionOffset), materialAt(list, row))) None
         else Map.get(meshAt(list, row), meshes) |> Option.filter(mesh ->
-            mesh#indexCount > 0 and Int32.toInt64(n) * Int32.toInt64(mesh#vertexCount) >= 3000000i64)
+            mesh#indexCount > 0 and Option.isEmpty(mesh#skinAt) and Int32.toInt64(n) * Int32.toInt64(mesh#vertexCount) >= minimum)
 
     def firstCandidate(staged: StagedPass, row: Int32, end: Int32, meshes: Map[Int32, Render3d.WebGpuRows.MeshBuffers]): Int32 \ IO =
         if (row >= end) -1
@@ -144,8 +147,13 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
             HiZ.bytes(target#width, target#height) > limits.maxStorageBufferBindingSize() or
             Array.get(0, frame#instances).size() > limits.maxStorageBufferBindingSize()) -1
         else {
-            let row = firstCandidate(staged, 0, firstBillboardRowOf(staged#list), Ref.get(storesOf(r)#meshStore));
-            if (row == 0 and List.isEmpty(staged#carried)) -1 else row
+            let end = firstBillboardRowOf(staged#list);
+            let meshes = Ref.get(storesOf(r)#meshStore);
+            let row = firstCandidate(staged, 0, end, meshes);
+            // WhyNot: 先頭の MultiMesh を深度のためにそのまま描くと、視野判定と LOD が外れる。
+            if (row != 0 or not List.isEmpty(staged#carried)) row
+            else if (firstInstanceAt(staged#list, 0) >= staged#firstMulti) -1
+            else firstCandidate(staged, 1, end, meshes)
         }
     }
 
@@ -166,9 +174,17 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
                 let n = countAt(list, row);
                 let first = firstInstanceAt(list, row);
                 match eligible(staged, row, meshes) {
+                    case Some(mesh) if first < staged#firstMulti =>
+                        // WhyNot: 通常の配置は CPU で視野を判定済み。手前の深度が無い時にもう一度判定しない。
+                        if (split < 0) None else {
+                            let bounds = Mesh3d.bounds(Render3d.SceneList.headAt(list, row)#fields#mesh);
+                            let extent = (v: Vec3.Vec3) -> Float64.max(Float64.abs(v#x), Float64.max(Float64.abs(v#y), Float64.abs(v#z)));
+                            let half = RenderUtil.f32(Float64.max(extent(bounds#min), extent(bounds#max)));
+                            Some(compactWith(state, encoder(), target#camera, input, staged#instanceBase + first, n, mesh#indexCount, 0, depth, half))
+                        }
                     case Some(mesh) =>
                         if (split >= 0 or mesh#lodCount > 0 or worthCompacting(data, frustum, first, n, 0, 0))
-                            Some(compactWith(state, encoder(), target#camera, input, staged#instanceBase + first, n, mesh#indexCount, mesh#lodCount, depth))
+                            Some(compactWith(state, encoder(), target#camera, input, staged#instanceBase + first, n, mesh#indexCount, mesh#lodCount, depth, 0.0f32))
                         else None
                     case None => None
                 }
@@ -224,7 +240,14 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
         "fn cs_main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) lane: u32) {" ::
         "  if (id.x < args[6]) {" ::
         "    let i = args[5] + id.x;" ::
-        "    let extent = bitcast<f32>(src[i].rows[6].w);" ::
+        "    var extent = bitcast<f32>(src[i].rows[6].w);" ::
+        "    if (args[9] != 0u) {" ::
+        "      let scale = abs(bitcast<vec4f>(src[i].rows[0])) + abs(bitcast<vec4f>(src[i].rows[1])) + abs(bitcast<vec4f>(src[i].rows[2]));" ::
+        "      let origin = bitcast<vec4f>(src[i].rows[3]);" ::
+        "      let margin = dot(abs(origin.xyz), vec3f(0.00001));" ::
+        "      let radius = bitcast<f32>(args[9]) * max(scale.x, max(scale.y, scale.z)) * 1.0001 + margin;" ::
+        "      extent = select(0.0, radius, scale.w == 0.0 && origin.w == 1.0);" ::
+        "    }" ::
         "    let center = cam.proj * (cam.view * bitcast<vec4f>(src[i].rows[3]));" ::
         "    let r = (abs(cam.view[0]) + abs(cam.view[1]) + abs(cam.view[2])) * extent;" ::
         "    let span = abs(cam.proj[0]) * r.x + abs(cam.proj[1]) * r.y + abs(cam.proj[2]) * r.z + abs(cam.proj[3]) * r.w;" ::

@@ -156,4 +156,21 @@ mod Render3d.TestStaticPlacement {
         let scene = placed(cache, 3i64, items(3.0));
         let names = scene#instances |> List.map(i -> Scene3d.instanceFieldsOf(i)#name);
         Assert.assertEq(expected = (64, "first" :: "a" :: "b" :: "last" :: Nil), (count(scene), names))
+
+    // 街全体を覆う床は先頭のまま。軽い街は draw call を増やさず、重い街だけ左右に分ける。
+    @Test
+    def testLargeGroundKeepsOrderAcrossCells(): Unit \ {Assert, IO} =
+        let gray = Color.rgb(0.5, 0.5, 0.5);
+        let ground = Scene3d.meshInstance(Mesh3d.fromPolygons(Mesh3dShapes.box(Vec3.v3(100.0, 0.5, 20.0), gray)), Mat4.identity());
+        let city = mesh -> {
+            let side = x -> List.repeat(512, Scene3d.meshInstance(mesh, Mat4.translate(Vec3.v3(x, 1.0, 0.0))));
+            let items = ground :: List.append(side(-24.0), side(24.0));
+            let cache = StaticPlacement.fresh();
+            discard placed(cache, 1i64, items);
+            discard placed(cache, 2i64, items);
+            let scene = placed(cache, 3i64, items);
+            List.map(g -> List.length(Scene3d.staticGroupFieldsOf(g)#items), scene#groups)
+        };
+        let heavy = Mesh3d.fromPolygons(Mesh3dShapes.cylinder(0.5, 0.5, 1.0, 1024, gray));
+        Assert.assertEq(expected = (List#{1025}, List#{1, 512, 512}), (city(plainTriangle()), city(heavy)))
 }
