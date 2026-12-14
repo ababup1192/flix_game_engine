@@ -65,9 +65,9 @@
       "default": 22,
       "group": "カメラ",
       "kind": "field",
-      "label": "始めの見下ろしの角（度）",
+      "label": "開始角度（度。負で見上げる）",
       "max": 85,
-      "min": 0,
+      "min": -20,
       "order": 11,
       "type": "float"
     },

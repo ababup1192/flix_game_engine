@@ -1,4 +1,4 @@
-# 表紙で Enter を押すと遊びへ進み、場所の表（assets/mygame.places.json）の行き先へ歩いて坂を上る。
+# 表紙で Enter を押すと遊びへ進み、場所の表（assets/mygame.places.json）の行き先へ歩いて床に着く。
 expect screen=Title
 tap confirm
 expect screen=Play
@@ -6,4 +6,4 @@ start place at=start
 walk platform_south
 expect near=platform_south
 walk ramp_top
-expect near=ramp_top&y>0.5
+expect near=ramp_top&grounded=yes

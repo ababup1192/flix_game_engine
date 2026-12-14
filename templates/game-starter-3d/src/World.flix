@@ -53,7 +53,7 @@ mod World {
 
     // WhyNot: 場所が読めない時も動く既定の点を持つ — 無いと落ちる所に立って、Doc を直すまで何も見えない。
     def spawnOf(res: Res.Res): Vec3.Vec3 =
-        Map.get("start", PlacesDoc.placesOf(res#places)) |> Option.map(p -> p#at) |> Option.getWithDefault(Vec3.v3(0.0, 0.6, -2.6))
+        Map.get("start", PlacesDoc.placesOf(res#places)) |> Option.map(p -> p#at) |> Option.getWithDefault(Vec3.v3(0.0, res#level#startY, -2.6))
 
     def standing(res: Res.Res, feet: Vec3.Vec3, yaw: Float64): Session =
         { body = CharacterBody3d.bodyAt(feet), yaw = yaw, pitch = Res.walkOf(res)#pitchStartDeg * rad(), heading = yaw,
@@ -88,7 +88,7 @@ mod World {
     }
 
     def recOr(res: Res.Res, w: World): Session =
-        sessionOf(w) |> Option.getWithDefault({ yaw = 0.12 * w#t - 0.5, heading = 0.12 * w#t + 2.2 | standing(res, spawnOf(res), 0.0) })
+        sessionOf(w) |> Option.getWithDefault({ yaw = Stage.titleYaw(w#t), heading = 0.12 * w#t + 2.2 | standing(res, spawnOf(res), 0.0) })
 
     pub def povOf(res: Res.Res, w: World): Pov =
         let s = recOr(res, w);

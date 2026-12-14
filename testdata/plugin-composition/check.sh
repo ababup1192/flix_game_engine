@@ -7,21 +7,21 @@ game=$(cd "${1:?pass a generated game directory}" && pwd)
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/plugin-composition-test.XXXXXX")
 echo "$work"
-for mode in daylight population both; do
+for mode in grid-ray profile-mesh daylight population water-surface all; do
   dir="$work/$mode"
   mkdir -p "$dir/src/Plugin" "$dir/test" "$dir/lib"
   cp "$game/flix.toml" "$dir/"
   cp -RL "$game/lib/github" "$game/lib/external" "$dir/lib/"
-  for name in daylight population; do
-    if [ "$mode" = both ] || [ "$mode" = "$name" ]; then
-      plugin="$root/plugins/$name"
-      cp "$plugin/src/Plugin.flix" "$dir/src/"
-      cp "$plugin"/src/Plugin/*.flix "$dir/src/Plugin/"
-      cp "$plugin"/test/*.flix "$dir/test/"
+  echo '{}' > "$dir/project.json"
+  for name in grid-ray profile-mesh daylight population water-surface; do
+    if [ "$mode" = all ] || [ "$mode" = "$name" ]; then
+      set -- plugin add "$name" --engine "$root"
+      if [ -f "$root/plugins/$name/example.flix" ]; then set -- "$@" --example; fi
+      (cd "$dir" && "$root/bin/fge" "$@")
     fi
   done
-  if [ "$mode" = both ]; then
-    cp "$root/testdata/plugin-composition/TestComposition.flix" "$dir/test/"
+  if [ "$mode" = all ]; then
+    cp "$root/testdata/plugin-composition/"Test*.flix "$dir/test/"
   fi
   echo "$mode"
   (cd "$dir" && "$root/bin/flix" test >test.log 2>&1) || { tail -30 "$dir/test.log"; exit 1; }

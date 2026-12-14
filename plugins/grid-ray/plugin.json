@@ -1,0 +1,9 @@
+{
+  "name": "grid-ray",
+  "summary": "上下左右の射線を求める。壁の手前、対象のマス、射程の端で停止。Plugin.GridRay（写して使う）",
+  "code": "copy",
+  "uses": ["core"],
+  "requires": [],
+  "engine": "",
+  "usage": "Plugin.GridRay.trace(origin, dir, reach, classify) の cells が通るマス、last が終点。classify は Step.Pass（通過）、Step.Stop（含めて停止）、Step.Block（手前で停止）を返す。"
+}

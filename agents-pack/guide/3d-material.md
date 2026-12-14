@@ -1,6 +1,6 @@
 ### 3D の材質・水・glb の絵
 summary: 3D の材質・水・デカール・glb の絵
-keywords: LightVolume3d, ボリューメトリックライト, 散乱光, プローブ補間, Surface3d, Reflection Probe, Light Probe, 反射プローブ, 間接光, 異方性, Sheen, ガラス, 摩耗, 草原, 揺れる, 突風, 旗, 葉, 木, 樹形, プリセット, Wind, Material3d, solidMaterial, emissiveMaterial, clearcoat, クリアコート, 漆, 車塗装, StandardMaterial3D, StandardMaterial, albedo, glb, 法線マップ, 水, 海, 波, Gerstner, 泡, Decal3d, 透け, 草, 反射, texture-import, texture-fetch, Poly Haven, ambientCG, triplanar, 崖, 地形
+keywords: WaterSurface, water-surface, LightVolume3d, ボリューメトリックライト, 散乱光, プローブ補間, Surface3d, Reflection Probe, Light Probe, 反射プローブ, 間接光, 異方性, Sheen, ガラス, 摩耗, 草原, 揺れる, 突風, 旗, 葉, 木, 樹形, プリセット, Wind, Material3d, solidMaterial, emissiveMaterial, clearcoat, クリアコート, 漆, 車塗装, StandardMaterial3D, StandardMaterial, albedo, glb, 法線マップ, 水, 海, 波, Gerstner, 泡, Decal3d, 透け, 草, 反射, texture-import, texture-fetch, Poly Haven, ambientCG, triplanar, 崖, 地形
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
@@ -23,6 +23,7 @@ keywords: LightVolume3d, ボリューメトリックライト, 散乱光, プロ
 | 3D の法線マップを流す・重ねる（水・溶岩・川） | `Scene3d.withNormalLayers(絵の名前, { strength, tiling, scroll }, Some({ … }))`・場面の `time` を進める（毎コマ `Texture3d.from*` で作り直さない・`view-perf` が止める） |
 | 3D のガラス・氷・陽炎の向こうを歪める | `ShaderDoc.Field.SceneColor({ chan, refraction, dx, dy })` を `Scene3d.withEmission` の Shade に（`Out` の色には置かない・画面全体は `PostStack.withDistortion`・engine の `docs/scene3d.md`「奥を読む」） |
 | 3D の濡れた床・水面に周りを映す | `Scene3d.withReflections(Scene3d.Reflections.ScreenSpace, m)` + `Scene3d.withMetallicRoughness`（roughness 0.3 超は辿らない・鏡の場面を自分で描いて貼らない・engine の `docs/scene3d.md`「濡れた床と水面の映り込み」） |
+| 海・湖の水面を作る（メッシュ・さざ波・反射） | `bin/fge plugin add water-surface --example`。初期化時に `WaterSurfaceExample.layer(center, size, settings)` を Scenery.build に追加。幅・奥行きは Vec2、波は `{waves = Scene3d.waves(18.0, 0.2) \| Water3d.defaults()}`。 |
 | 3D の池・運河の板を水にする（底が透け・泡・映り） | 読み込みで 1 回 `Water3d.material(Water3d.loadOr("….water.json"))` → `Scene3d.withMaterial`（値は `*.water.json`・`time` を進める・水の Spec を手で組まない・`Water3d.material` を毎コマ呼ばない） |
 | 水の値（色・濁り・屈折・粗さ・泡）をコードで替える | `Water3d.material({ roughness = 0.1 \| Water3d.defaults() })`（全部の欄を書かない・`absorption` は 1 m あたり） |
 | 海の板を波で揺らす（山に泡・太陽が映る） | Doc の `waves` と `crestFoam` + 細かい格子の板に `Water3d.material`・`Scene3d.withSkySun(Scene3d.skySun(太陽の光の向き))`（頂点を手で動かさない・波の形を毎コマ作らない・浮かぶ高さは `Scene3d.waveOffsetAt`・コードは `Scene3d.withWaves`） |

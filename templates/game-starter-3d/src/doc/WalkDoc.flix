@@ -43,7 +43,7 @@ mod WalkDoc {
             DocField.float("distance", r -> r#distance, (v, r) -> { distance = v | r }) |> DocField.range(1.0, 15.0) |> DocField.label("主人公からカメラまでの距離（m。壁があれば手前へ寄る）") |> cam,
             DocField.float("targetHeight", r -> r#targetHeight, (v, r) -> { targetHeight = v | r }) |> DocField.range(0.0, 2.0) |> DocField.label("カメラが見る点の足元からの高さ（m）") |> cam,
             DocField.float("yawStartDeg", r -> r#yawStartDeg, (v, r) -> { yawStartDeg = v | r }) |> DocField.range(-180.0, 180.0) |> DocField.label("始めのカメラの向き（度。0 で +Z を見て・増えると +X 側へ回る）") |> cam,
-            DocField.float("pitchStartDeg", r -> r#pitchStartDeg, (v, r) -> { pitchStartDeg = v | r }) |> DocField.range(0.0, 85.0) |> DocField.label("始めの見下ろしの角（度）") |> cam,
+            DocField.float("pitchStartDeg", r -> r#pitchStartDeg, (v, r) -> { pitchStartDeg = v | r }) |> DocField.range(-20.0, 85.0) |> DocField.label("開始角度（度。負で見上げる）") |> cam,
             DocField.float("pitchMinDeg", r -> r#pitchMinDeg, (v, r) -> { pitchMinDeg = v | r }) |> DocField.range(-20.0, 60.0) |> DocField.label("見下ろしの最小（度。下がると見上げる）") |> cam,
             DocField.float("pitchMaxDeg", r -> r#pitchMaxDeg, (v, r) -> { pitchMaxDeg = v | r }) |> DocField.range(10.0, 85.0) |> DocField.label("見下ろしの最大（度）") |> cam,
             DocField.float("fovDeg", r -> r#fovDeg, (v, r) -> { fovDeg = v | r }) |> DocField.range(20.0, 100.0) |> DocField.label("縦の視野角（度）") |> cam

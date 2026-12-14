@@ -17,9 +17,11 @@ mod Res {
     }
 
     // WhyNot: hero を Doc の表で読まない。起動時に 1 度だけ読む部品なので引数で受ける。
-    pub def defaults(hero: List[Hero.Part]): Res =
+    pub def defaults(hero: List[Hero.Part]): Res = withLevel(hero, Level.build())
+
+    pub def withLevel(hero: List[Hero.Part], level: Level.Built): Res =
         { game = GameDoc.defaults(), keys = KeysDoc.defaults(), look = LookDoc.defaults(), walk = WalkDoc.defaults(),
-          places = PlacesDoc.defaults(), level = Level.build(), hero = hero, post = LookDoc.postOf(LookDoc.defaults()) }
+          places = PlacesDoc.defaults(), level = level, hero = hero, post = LookDoc.postOf(LookDoc.defaults()) }
 
     // WhyNot: docId を別に付けない。project.json の editor.resources[] の id と同じにする。
     /// Doc の表。起動時の読み込み・保存即反映・F1・Studio の「表示中」・schema の照らしは、どれもこの 1 枚から作る。

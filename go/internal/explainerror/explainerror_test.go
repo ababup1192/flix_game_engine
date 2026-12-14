@@ -224,3 +224,13 @@ func TestFailureEndsWithFixEverythingBeforeTheNextCheck(t *testing.T) {
 		t.Errorf("最後の行=%q", last)
 	}
 }
+
+func TestModuloHintOnlyForPercent(t *testing.T) {
+	r := load(t)
+	if tip := Prescribe(r, ">> Unexpected character '%'."); !strings.Contains(tip, "Int32.modulo(i, n)") {
+		t.Fatalf("missing modulo hint: %q", tip)
+	}
+	if tip := Prescribe(r, ">> Unexpected character '@'."); strings.Contains(tip, "modulo") {
+		t.Fatalf("unexpected modulo hint: %q", tip)
+	}
+}

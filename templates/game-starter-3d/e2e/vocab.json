@@ -7,6 +7,7 @@
     {"name": "x", "kind": "num", "doc": "足元の x（m。出ていない画面では -1）"},
     {"name": "y", "kind": "num", "doc": "足元の高さ（m。段と坂で変わる）"},
     {"name": "z", "kind": "num", "doc": "足元の z（m。出ていない画面では -1）"},
+    {"name": "grounded", "kind": "text", "doc": "床に立っているか"},
     {"name": "screen", "kind": "text", "doc": "今の画面（Title・Play）"},
     {"name": "quit", "kind": "text", "doc": "終了の確認（Playing・Asking・Confirmed）"}
   ],

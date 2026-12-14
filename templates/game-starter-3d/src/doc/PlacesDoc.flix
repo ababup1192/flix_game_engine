@@ -22,6 +22,6 @@ mod PlacesDoc {
     def rowOf(element: Json): Option[(String, Flow.Place)] =
         JsonCodec.expectObject(element) |> Option.flatMap(row ->
             Map.get("name", row) |> Option.flatMap(JsonCodec.expectString) |> Option.map(name ->
-                (name, { at = Vec3.v3(JsonCodec.floatOr("x", 0.0, row), JsonCodec.floatOr("y", 0.0, row), JsonCodec.floatOr("z", 0.0, row)),
+                (name, { at = Vec3.v3(JsonCodec.floatOr("x", 0.0, row), Stage.height(JsonCodec.floatOr("y", 0.0, row)), JsonCodec.floatOr("z", 0.0, row)),
                          radius = JsonCodec.floatOr("radius", 0.5, row) })))
 }

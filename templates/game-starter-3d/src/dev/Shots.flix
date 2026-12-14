@@ -19,9 +19,9 @@ mod Shots {
     // WhyNot: 各場面は World を組む関数のまま持つ。SHOT で 1 枚だけ生成するときに、選ばれなかった場面を組まない。
     def table(): List[(String, (Res.Res, World.World) -> World.World)] =
         ("title", (_, w) -> w) ::
-        ("main", (res, w) -> push(res, 0.0, 0.0, 0.0, push(res, -1.0, 0.0, 0.25, World.placeAt(res, Vec3.v3(-1.45, 0.6, -1.8), 0.0, w)))) ::
-        ("walk", (res, w) -> push(res, 0.0, 1.0, 0.12, World.placeAt(res, Vec3.v3(-2.5, 0.6, -1.0), 0.0, w))) ::
-        ("ramp", (res, w) -> World.placeAt(res, Vec3.v3(6.5, 0.3, 2.5), 0.0, w)) ::
+        ("main", (res, w) -> push(res, 0.0, 0.0, 0.0, push(res, -1.0, 0.0, 0.25, World.placeAt(res, Vec3.v3(-1.45, Stage.height(0.6), -1.8), 0.0, w)))) ::
+        ("walk", (res, w) -> push(res, 0.0, 1.0, 0.12, World.placeAt(res, Vec3.v3(-2.5, Stage.height(0.6), -1.0), 0.0, w))) ::
+        ("ramp", (res, w) -> World.placeAt(res, Vec3.v3(6.5, Stage.height(0.3), 2.5), 0.0, w)) ::
         ("quit", (res, w) -> World.askQuit(World.begin(res, w))) ::
         Nil
 

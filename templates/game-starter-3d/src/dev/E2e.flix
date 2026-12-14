@@ -23,6 +23,7 @@ mod E2e {
               { name = "x", doc = "足元の x（m。出ていない画面では -1）", read = Flow.Probe.Num(Resources.read((_, w) -> feetCoord(p -> p#x, w))) } ::
               { name = "y", doc = "足元の高さ（m。段と坂で変わる）", read = Flow.Probe.Num(Resources.read((_, w) -> feetCoord(p -> p#y, w))) } ::
               { name = "z", doc = "足元の z（m。出ていない画面では -1）", read = Flow.Probe.Num(Resources.read((_, w) -> feetCoord(p -> p#z, w))) } ::
+              { name = "grounded", doc = "床に立っているか", read = Flow.Probe.Text(Resources.read((_, w) -> if (World.isOnFloor(w)) "yes" else "no")) } ::
               { name = "screen", doc = "今の画面（Title・Play）", read = Flow.Probe.Text(Resources.read((_, w) -> World.screenName(w))) } ::
               { name = "quit", doc = "終了の確認（Playing・Asking・Confirmed）", read = Flow.Probe.Text(Resources.read((_, w) -> "${w#quit}")) } :: Nil,
           walker = Some({ pose = Resources.read((_, w) -> poseOf(w)), places = Resources.read((res, _) -> PlacesDoc.placesOf(res#places)),
