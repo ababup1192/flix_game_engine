@@ -43,6 +43,7 @@ type NearQuery struct {
 type Names interface {
 	// IsAPIMod は engine の api に mod があるか（use fge::{mod} の漏れか）。
 	IsAPIMod(mod string) bool
+	HasAPIName(mod, ident string) bool
 	// Near は直しの 1 行（無ければ空）。
 	Near(q NearQuery) string
 }
@@ -251,7 +252,7 @@ func (a *analyzer) run() {
 			a.rep.Roots[rootIdx[ri]].Chain++
 			continue
 		}
-		mod, _ := modOfQuote(e.Quote)
+		mod, ident := modOfQuote(e.Quote)
 		if isRef(e) && mod != "" {
 			if ri, ok := rootMods[mod]; ok {
 				role[i] = roleUnread
@@ -259,6 +260,11 @@ func (a *analyzer) run() {
 				continue
 			}
 			if m := a.apiMod(mod); m != "" && (a.o.Names != nil || e.Code == "E2916" || e.Code == "E2136") {
+				// WhyNot: Mod があるだけで use 漏れに畳むと、廃止済みの関数や打ち間違いまで隠れる。
+				// 大文字の列挙子は個別に索引されないので従来の判定を使う。
+				if a.o.Names != nil && ident != "" && ident[0] >= 'a' && ident[0] <= 'z' && !a.o.Names.HasAPIName(mod, ident) {
+					continue
+				}
 				role[i] = roleUseMiss
 				useMiss[m]++
 				continue
@@ -330,7 +336,50 @@ func (a *analyzer) apiMod(mod string) string {
 	return ""
 }
 
+// WhyNot: 要素の型が長いと短縮表示では実際の List の段数が切れる。
+// 引数が同じ関数の戻り値、または値そのものの外側だけを比べる。
+func listDepthHint(msg string) string {
+	body, ok := strings.CutPrefix(msg, "Unexpected argument: expected '")
+	if !ok {
+		return ""
+	}
+	want, rest, ok := strings.Cut(body, "', got '")
+	if !ok {
+		return ""
+	}
+	got, _, ok := strings.Cut(rest, "'")
+	if !ok {
+		return ""
+	}
+	left, w, fn := strings.Cut(want, " -> ")
+	right, g, fnGot := strings.Cut(got, " -> ")
+	if fn != fnGot || (fn && left != right) {
+		return ""
+	}
+	if !fn {
+		w, g = want, got
+	}
+	depth := func(s string) int {
+		n := 0
+		for strings.HasPrefix(s, "List[") {
+			n++
+			s = s[len("List["):]
+		}
+		return n
+	}
+	a, b := depth(w), depth(g)
+	if a > 0 && b == a+1 {
+		return "List が1段多い。リスト同士は ::: で連結、リストの列は List.flatten で1段外す"
+	}
+	return ""
+}
+
 func (a *analyzer) nearHint(e Entry, rootFiles map[string]bool) string {
+	if e.Code == "E7685" {
+		if h := listDepthHint(e.Msg); h != "" {
+			return h
+		}
+	}
 	if a.o.Names == nil || e.Quote == "" {
 		return ""
 	}

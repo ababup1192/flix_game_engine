@@ -173,11 +173,10 @@ mod TownScene {
                     billboards: List[Scene3d.Billboard3d], instances: List[Scene3d.Instance3d]): Scene3d.Scene3dCmd =
         let l = TownLook.rec(look);
         { groups = built#group :: Nil, instances = instances, billboards = List.append(built#boards, billboards),
-          directionalLight = Some(sunOf(look, shadowMapSize)), textures = built#textures,
+          directionalLight = Some(sunOf(look, shadowMapSize)), textures = built#textures, lightUnits = l#lightUnits,
           environment = { ambient = l#ambient, hemisphere = l#hemisphere, toonSteps = 0,
                           fog = Some({ color = l#fog, near = l#fogNear, far = l#fogFar }), background = Some(l#sky) }
           | Scene3d.scene(camera, size) }
-            |> Scene3d.withLightUnits(l#lightUnits)
 
     /// 隊列の居ない画面のピントの奥行き（m）。
     pub def defaultFocus(): Float64 = 10.0

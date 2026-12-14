@@ -43,6 +43,19 @@ func (l *lazyNames) IsAPIMod(mod string) bool {
 	return t != nil && t.IsAPIMod(mod)
 }
 
+func (l *lazyNames) HasAPIName(mod, ident string) bool {
+	t := l.load()
+	if t == nil {
+		return false
+	}
+	for _, n := range t.Exact(mod, ident) {
+		if n.Kind == doclookup.KindAPI {
+			return true
+		}
+	}
+	return false
+}
+
 func (l *lazyNames) Near(q explainerror.NearQuery) string {
 	t := l.load()
 	if t == nil {

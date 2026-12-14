@@ -10,11 +10,12 @@ import (
 	"github.com/ababup1192/flixlint/go/checkres"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/launcher"
+	"github.com/ababup1192/flix_game_engine/go/internal/scaffold"
 )
 
 const checkUsage = `使い方: bin/fge check [QUIET=0]
   ゲームの根で型検査だけ（make check と同じ素の bin/flix check。全文は .test-logs/check.log・画面には要約）。
-  QUIET=0 で全文を出す。
+  成功時は仮タイトルと設計サイズの食い違いを最大2行で知らせる。QUIET=0 で全文のみ。
 使い方: bin/fge check codes [--md] [--check] [px|snd|state-shape|doc-refs]
   検査の code の表（px・snd・state-shape・doc-refs の全部の code の level・metric・unit・want の向き）。
   --md は docs/check-codes.md を書き、--check はずれていれば 1（書かない）。
@@ -32,7 +33,20 @@ func cmdCheck(out, errOut *strings.Builder, rest []string, asJSON bool) int {
 		return 0
 	}
 	if vars, others := launcher.SplitVars(args); len(others) == 0 {
-		return launchCmd(func(l *launcher.Launcher, _ []string) int { return l.Check(vars) })(out, errOut, nil, false)
+		return launchCmd(func(l *launcher.Launcher, _ []string) int {
+			code := l.Check(vars)
+			// WhyNot: 要約へ保存しない。Docだけの変更では型検査のキャッシュが当たる。
+			quiet, ok := vars["QUIET"]
+			if !ok {
+				quiet = os.Getenv("QUIET")
+			}
+			if code == 0 && !asJSON && quiet != "0" {
+				for _, hint := range scaffold.CheckHints(l.Root) {
+					fmt.Fprintln(l.Stdout, "[hint]", hint)
+				}
+			}
+			return code
+		})(out, errOut, nil, false)
 	}
 	if args[0] != "codes" {
 		fmt.Fprintf(errOut, "check: 知らない口 %q\n%s", args[0], checkUsage)

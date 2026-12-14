@@ -30,12 +30,12 @@ mod SchoolView {
           resolution = Scene3d.Resolution.Design,
           instances = List.append(v#people, v#props),
           textures = List.append(v#school#textures, v#peopleTextures),
-          time = v#t
-        | Scene3d.scene(camera, size()) } |> Scene3d.withPsx(LookDoc.psxLookOf(l#psx))
+          time = v#t, psx = LookDoc.psxLookOf(l#psx)
+        | Scene3d.scene(camera, size()) }
 
     /// 先に組むシェーダーの変種を決める場面（変種は psx の有無などの設定だけで決まるので、人も灯りも持たない）。
     pub def variantSceneOf(l: LookDoc.Rec): Scene3d.Scene3dCmd =
-        Scene3d.scene(Camera3d.camera(Vec3.zero(), 0.0, 0.0, 1.0), size()) |> Scene3d.withPsx(LookDoc.psxLookOf(l#psx))
+        { psx = LookDoc.psxLookOf(l#psx) | Scene3d.scene(Camera3d.camera(Vec3.zero(), 0.0, 0.0, 1.0), size()) }
 
     /// 目のカメラ（1 枚目と 2 枚目の場面で同じ物）。
     pub def cameraOf(v: In): Camera3d.Camera3d =
@@ -47,8 +47,9 @@ mod SchoolView {
     pub def overlayOf(v: In, instances: List[Scene3d.Instance3d]): Scene3d.Scene3dCmd =
         let base = Scene3d.scene(cameraOf(v), size());
         { environment = { ambient = Color.rgb(1.0, 1.0, 1.0), hemisphere = 0.0, toonSteps = 0, fog = None, background = None },
-          resolution = Scene3d.Resolution.Design, instances = instances, textures = v#school#textures, time = v#t, zIndex = base#zIndex + 2
-        | base } |> Scene3d.withPsx(LookDoc.psxLookOf(v#look#psx))
+          resolution = Scene3d.Resolution.Design, instances = instances, textures = v#school#textures, time = v#t, zIndex = base#zIndex + 2,
+          psx = LookDoc.psxLookOf(v#look#psx)
+        | base }
 
     /// 懐中電灯: 目の右下に持ち、前の 5 m 先を照らす。歩くと 1 歩ごとに先が左右と上下に揺れる。
     def flashlight(v: In, camera: Camera3d.Camera3d): Scene3d.SpotLight =

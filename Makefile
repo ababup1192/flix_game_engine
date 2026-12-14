@@ -23,7 +23,7 @@ FLIX_TEST := $(CURDIR)/bin/flix
 
 # 全パッケージ共通のバージョン (lockstep)。sync 先ディレクトリ名や release の
 # asset 名に使う。make bump FROM=x TO=y で各 flix.toml と一緒に上げる。
-VERSION := 0.131.0
+VERSION := 0.132.0
 
 # engine は契約層 (依存ゼロ)。render_gl / engine_world / engine_tools はその上に載る層。
 ENGINE_DIR       := engine
@@ -1858,6 +1858,9 @@ new-game-check: ### | game-starter と game-starter-3d を build/new-game-check{
 	@$(MAKE) --no-print-directory new-game GAME="$(NEW_GAME_CHECK_DIR)" NAME=newgamecheck TITLE=check
 	@case "$(NEW_GAME_CHECK_3D_DIR)" in */build/new-game-check-3d) rm -r -f "$(NEW_GAME_CHECK_3D_DIR)";; *) exit 2;; esac
 	@$(MAKE) --no-print-directory new-game GAME="$(NEW_GAME_CHECK_3D_DIR)" NAME=newgamecheck3d TITLE=check TEMPLATE=game-starter-3d
+	@# ゲームがビルドできても、索引と宣言の参照が壊れると制作を始められない。
+	@cd "$(NEW_GAME_CHECK_DIR)" && bin/fge refactor show Game.app >/dev/null
+	@cd "$(NEW_GAME_CHECK_3D_DIR)" && bin/fge refactor show Game.app >/dev/null
 
 # bin/fge gates --check が Makefile の値を受け取る口（1 行 1 つ）。
 .PHONY: gates-facts

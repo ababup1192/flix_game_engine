@@ -13,7 +13,8 @@ import (
 // fakeNames は engine の api の Mod を持つ名前の表の代わり。
 type fakeNames struct{ mods map[string]bool }
 
-func (f fakeNames) IsAPIMod(m string) bool { return f.mods[m] }
+func (f fakeNames) IsAPIMod(m string) bool            { return f.mods[m] }
+func (f fakeNames) HasAPIName(mod, ident string) bool { return f.mods[mod] }
 func (f fakeNames) Near(q NearQuery) string {
 	if q.Ident == "lastIndexOf" {
 		return "近い: String.indexOf（標準）"
@@ -263,4 +264,36 @@ func TestAtMissingLineListsLines(t *testing.T) {
 		t.Error("無いブロックで 0")
 	}
 	mustContain(t, sb.String(), "ブロックの行:")
+}
+
+type exactNames struct{ fakeNames }
+
+func (f exactNames) HasAPIName(mod, ident string) bool {
+	return mod == "App" && ident == "withPostStack"
+}
+
+func TestUndefinedFunctionInKnownModKeepsLocation(t *testing.T) {
+	log := "-- Resolution Error [E2136] ---- src/Game.flix\n\n>> Undefined name 'App.withPostStackParams'.\n\n14 | App.withPostStackParams()\n"
+	opts := Options{Status: 1, HasStatus: true, Names: exactNames{fakeNames{mods: map[string]bool{"App": true}}}}
+	got := Summarize(load(t), log, opts)
+	mustContain(t, got, "App.withPostStackParams", "src/Game.flix")
+	if strings.Contains(got, "use 漏れ") {
+		t.Errorf("廃止APIをuse漏れ扱い: %s", got)
+	}
+	got = Summarize(load(t), strings.ReplaceAll(log, "withPostStackParams", "withPostStack"), opts)
+	mustContain(t, got, "use 漏れ", "App ×1")
+}
+
+func TestListDepthHintOnlyForExtraOuterList(t *testing.T) {
+	for _, pair := range [][2]string{{"List[Int32]", "List[List[Int32]]"}, {"List[Int32] -> List[Vec3]", "List[Int32] -> List[List[Vec3]]"}} {
+		msg := "Unexpected argument: expected '" + pair[0] + "', got '" + pair[1] + "'."
+		if !strings.Contains(listDepthHint(msg), "List.flatten") {
+			t.Errorf("missing hint for %q", msg)
+		}
+	}
+	for _, msg := range []string{"Unexpected argument: expected 'List[Int32]', got 'List[String]'.", "Unexpected argument: expected 'Int32 -> List[Int32]', got 'String -> List[List[Int32]]'.", "Unexpected argument: expected 'List[List[Int32]]', got 'List[Int32]'."} {
+		if h := listDepthHint(msg); h != "" {
+			t.Errorf("unexpected hint for %q: %s", msg, h)
+		}
+	}
 }

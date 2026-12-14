@@ -127,7 +127,7 @@ mod World {
 
     /// 校舎の見た目（階ごとの集まりから、通り抜けられる小物を除いた物）と当たり判定の箱の食い違い（Scene3dCheck.check。テストが Nil を求める）。
     pub def collisionProblems(res: Res.Res): List[Scene3dCheck.Problem] =
-        let visible = res#school#groups |> Map.valuesOf |> List.flatMap(Scene3d.groupInstancesOf) |> List.filter(i -> not isWalkThrough(Scene3d.nameOf(i)));
+        let visible = res#school#groups |> Map.valuesOf |> List.flatMap(Scene3d.groupInstancesOf) |> List.filter(i -> not isWalkThrough(Scene3d.instanceFieldsOf(i)#name));
         Scene3dCheck.check(visible, res#school#collision, bodySettings(res), res#layout#start#pos)
 
     /// 当たりの箱を置かず、体が通り抜けられる小物か（glb のノードの名前の頭で見る）。

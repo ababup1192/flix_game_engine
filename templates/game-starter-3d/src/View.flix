@@ -1,5 +1,5 @@
 // WhyNot: この色や形を真似しない。画風はゲームごとに決める（engine の docs/art-ref/visual-dict.md）。
-// WhyNot: 字や窓を frame に入れない。frame は後がけ（App.withPostStackParams）を通るので、HUD は hud に分ける。
+// WhyNot: 字や窓を frame に入れない。frame は後がけ（App.withPostStack）を通るので、HUD は hud に分ける。
 // WhyNot: 押せる物の当たりの表を別に書かない。描く compose と押した物を選ぶ SortingLayer.pickFrom（Controls）が同じ木（hudLayers）を読む。
 mod View {
 
@@ -42,10 +42,16 @@ mod View {
         else {
             let size = { x = 260.0, y = 92.0 };
             let at = { x = (World.width() - size#x) / 2.0, y = World.height() * 0.1 };
-            let hint = text(ctx, w#game#hint, 14.0, { x = World.width() / 2.0, y = at#y + 70.0 });
+            // 翻訳や長い題名でも、左右に12pxずつ空けて実際の字幅で収める。
+            let fit = (label: String, preferred: Float64) -> {
+                let width = TextDraw.width(label, ctx#atlas, preferred);
+                let available = size#x - 24.0;
+                if (width > available) preferred * available / width else preferred
+            };
+            let hint = text(ctx, w#game#hint, fit(w#game#hint, 14.0), { x = World.width() / 2.0, y = at#y + 70.0 });
             let blink = Sway.wave(w#t, 0.0, 1.2) > -0.7;
             List.append(panel(at, size),
-                text(ctx, w#game#title, 32.0, { x = World.width() / 2.0, y = at#y + 32.0 }) :: (if (blink) hint :: Nil else Nil))
+                text(ctx, w#game#title, fit(w#game#title, 32.0), { x = World.width() / 2.0, y = at#y + 32.0 }) :: (if (blink) hint :: Nil else Nil))
         }
 
     // WhyNot: 字を地面の上へ直に置かない。暗い帯を敷いて読めるようにする。

@@ -1,5 +1,5 @@
 mod Game {
-    use fge::{App, PostStack, Resources}
+    use fge::{App, Resources}
 
     pub def app(loaded: Res.Res): App.App[Resources.With[Res.Res, World.World], {}] =
         App.game({
@@ -9,9 +9,7 @@ mod Game {
             reloads = Nil
         })
             |> App.withHudView(Resources.view(View.hud))
-            // WhyNot: App.withPostStack で毎コマ Stack を組まない — 毎コマ新しい Stack だと手順（Pass の並びと Spec）を毎コマ組み直す。
-            //   Stack は Res が Doc を読んだ時に 1 回組み、毎コマ動かす数は無いので noParams を渡す。
-            |> App.withPostStackParams(Resources.read((res, _) -> res#post), Resources.read((_, _) -> PostStack.noParams()))
+            |> App.withPostStack(Resources.read((res, _) -> res#post))
             |> App.withDocTable(DocRow.toDocTable(Res.docRows()))
             |> App.withAudio(ws -> Sound.cueNames({ before = ws#before#world, after = ws#after#world }))
             |> App.withSustained(Resources.read((_, w) -> Sound.sustainOf(w)))

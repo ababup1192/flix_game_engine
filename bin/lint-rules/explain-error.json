@@ -43,7 +43,7 @@
     },
     {
       "key": "E2136",
-      "tip": "標準ライブラリに無い名前の疑い（engine なら bin/fge api <名前>）。engine の名前なら bin/fge engine-uses で use を足す"
+      "tip": "engine の名前は bin/fge api <名前> で現在の宣言を確認する。完全一致した時だけ bin/fge engine-uses で use を確認する"
     },
     {
       "key": "E6795",
@@ -111,7 +111,7 @@
     },
     {
       "key": "expected 'List[",
-      "tip": "1 つを返す関数（TextDraw.centeredAt など）をリストの所へ渡した疑い。`f(x) :: Nil` で包むか、返り値の型を見直す（bin/fge refactor show <Mod.名前> で返す型を見る）"
+      "tip": "expected と got の List の深さと要素型を比較する。関数なら bin/fge refactor show <Mod.名前> で引数と返り値を確認する"
     },
     {
       "key": "Unexpected argument",
