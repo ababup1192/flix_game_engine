@@ -1,16 +1,21 @@
 ### 時刻表・時計・音
 summary: 時刻表（Timeline）・時計・拍と小節・音（Sfx・Loop・外の素材）
-keywords: Timeline, addClock, ポーズ, ヒットストップ, 拍, Sfx, Loop, audioSeconds, snd
+keywords: Timeline, TimeScale, SceneSeq, 攻撃演出, 命中音, ダメージ表示, addClock, ポーズ, ヒットストップ, 拍, Sfx, Loop, audioSeconds, snd
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
 |---|---|
-| 演出の時刻表を書く・鳴らす | `Timeline.build`+`withSound` → `soundsOn`（時計のあるゲームは `soundsOnClock`）→ `App.withAudio` |
+| 演出の時刻表を書く・アニメーションと効果音を同期する | `Timeline.build`+`withSound` → `soundsOn`（時計のあるゲームは `soundsOnClock`）→ `App.withAudio` |
+| 攻撃演出・攻撃モーション・被弾・命中音・ダメージ表示を同期する | `Timeline.withSound(name, step)` で音を付け、表示は `progressOf`、音は `Timeline.soundsOn(Timeline.Playback.Play, prev, now, tl)`。前後の秒を `playheadAt` で変換 |
+| 命中・回収などのタイミングで状態を1回だけ更新する | 更新側で `Timeline.eventsOn(Timeline.Playback.Play, prev, now, tl)` のタグを順に処理。描画は `stateOf`・`progressOf`、SE は `soundsOn` に同じ再生位置を渡す。開始時だけ `Enter`、シークは `Seek` |
+| 同時再生・連続入力で複数の演出が重なる | 開始時刻を演出ごとに持ち、最後の区間の SE を処理してから `Timeline.endOf` で終了を判定する。カットを順番に進める場合は `SceneSeq.tick` |
+| 固定更新中に終了した短い演出の SE が抜ける | 更新ごとに `Timeline.soundsOn` で音を拾ってから演出を削除。開始時刻の音は初回だけ `Playback.Enter`。更新側の `Emit.collectInto` で集め、音声側で `Emit.since` を読む |
+| ポーズだけヒットストップして入力を受け続ける | `TimeScale.gameAt` を描画用の経過時間に適用する。完全に固定する区間では同じ姿勢を返す |
 | 演出の待ちが先の拍で変わる（全部済んでから始める） | `Timeline.afterAll`（基準ごとに間）→ `Timeline.build` |
 | 演出をスキップ・読み終えを待つ・続きを後から足す | `Timeline.PlaybackLog`（`resumeOn` / `skipToNextWait`）→ `playheadOn`・`soundsOnWall`・`startedOnWall` |
 | 時刻表を途中で変える | 毎コマ組み直す・変えるのは後ろへ足すのと今より後ろを縮めるだけ |
 | ポーズ・ヒットストップ（遊びと実時間を分ける） | `App.addClock` + `Clock.Pace`・`frame#realNow` |
-| 規則の奥の出来事で鳴らす | `Emit.emit` → `Emit.collectInto` → `Emit.since` |
+| イベントで効果音を鳴らす・固定更新で音が抜ける | `Emit.emit` → `Emit.collectInto` → `Emit.since` |
 | 曲の拍・小節に乗せる | `Duration.Bars` / `ToNextBar` / `ToPickup` + `Timeline.tempo` |
 | 演出の長さ・待ち・溜めの目安 | engine の `docs/pacing.md` |
 | 音の名前を型で止める（一発と鳴り続ける音） | `Sfx[s]` / `Loop[s]` + `Sfx.collect` / `Loop.collect` |

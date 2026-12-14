@@ -56,7 +56,7 @@ pub mod Timeline {
 
     // sounds は (時刻, 書いた順) の昇順。
     enum TimelineData[a] {
-        case TimelineData({ clips = Map[a, Clip[a]], segments = Map[a, Int32], sounds = Vector[SoundAt], waits = List[Float64],
+        case TimelineData({ clips = Map[a, Clip[a]], segments = Map[a, Int32], sounds = Vector[Timed[String]], events = Vector[Timed[a]], waits = List[Float64],
                         fitted = Map[String, Float64], duration = Float64 })
     }
 
@@ -239,7 +239,7 @@ pub mod Timeline {
 
     /// build の走査の途中の値。書き間違いは BuildAcc の 2 つ目に別に集める
     /// （1 つの record に混ぜると、書き間違いの case ごとに欄 11 個の record を組み直す）。
-    type alias BuildRec[a] = { spans = Map[a, (Pos, Pos)], cues = List[(Float64, Int32, Int32, String)],
+    type alias BuildRec[a] = { events = List[(Float64, Int32, Int32, a)], spans = Map[a, (Pos, Pos)], cues = List[(Float64, Int32, Int32, String)],
                                waits = List[Float64], fitted = Map[String, Float64],
                                prevStart = Pos, end = Pos, order = Int32,
                                segments = Map[a, Int32], lengths = Map[a, Pos],
@@ -295,6 +295,7 @@ pub mod Timeline {
         let (fitted, conflicts) = fitCues(s#cues, clipSeconds, r#fitted, errors);
         BuildAcc.BuildAcc(
             { spans = Map.insert(s#tag, (start, finish), r#spans),
+              events = (startSeconds, segment, r#order, s#tag) :: r#events,
               cues = List.reverse(placed) ::: r#cues,
               waits = if (s#isWait) startSeconds :: r#waits else r#waits,
               segments = Map.insert(s#tag, segment, r#segments),
@@ -304,7 +305,7 @@ pub mod Timeline {
               fitted = fitted,
               prevStart = start,
               end = latest(tempo, r#end, finish),
-              order = r#order + List.length(s#cues) },
+              order = r#order + 1 + List.length(s#cues) },
             conflicts)
 
     def buildStep(tempo: Tempo, acc: BuildAcc[a], s: Step[a]): BuildAcc[a] with Order[a] =
@@ -320,8 +321,9 @@ pub mod Timeline {
             case Ok(base) => placeStep(tempo, r, errors, s, base)
         }
 
-    /// (時刻, 区切り, 書いた順, 音) を時刻 → 区切り → 書いた順の昇順にした音の列。
-    def sortSounds(cues: List[(Float64, Int32, Int32, String)]): Vector[SoundAt] =
+    type alias Timed[a] = { at = Float64, segment = Int32, value = a }
+
+    def sortTimed(cues: List[(Float64, Int32, Int32, a)]): Vector[Timed[a]] =
         cues
             |> Sort.sortStableWith((x, y) -> {
                 let (ax, sx, ox, _) = x;
@@ -332,13 +334,13 @@ pub mod Timeline {
                 else if (bySegment != Comparison.EqualTo) bySegment
                 else ox <=> oy
             })
-            |> List.map(c -> { let (at, segment, _, name) = c; { at = at, segment = segment, sound = name } })
+            |> List.map(c -> { let (at, segment, _, name) = c; { at = at, segment = segment, value = name } })
             |> List.toVector
 
     /// 並べた行を秒の時刻表にする。前の行にしか頼らないので 1 回の走査で決まる。
     /// 書き間違いは全部集めて Err で返す（場面ごとのテスト 1 本で止める）。
     pub def build(tempo: Tempo, steps: List[Step[a]]): Result[List[BuildError[a]], Timeline[a]] with Order[a] =
-        let init: BuildRec[a] = { spans = Map.empty(), cues = Nil, waits = Nil, fitted = Map.empty(),
+        let init: BuildRec[a] = { events = Nil, spans = Map.empty(), cues = Nil, waits = Nil, fitted = Map.empty(),
                                   prevStart = zero(), end = zero(), order = 0,
                                   segments = Map.empty(), lengths = Map.empty(), passed = 0, lastWait = -1.0 };
         let BuildAcc.BuildAcc(built, errors) = List.foldLeft((acc, s) -> buildStep(tempo, acc, s), BuildAcc.BuildAcc(init, Nil), steps);
@@ -349,10 +351,10 @@ pub mod Timeline {
                 let length = Map.get(tag, built#lengths) |> Option.getWithDefault(zero());
                 { tag = tag, start = toSeconds(tempo, start), dur = Float64.max(0.0, toSeconds(tempo, length)) }
             });
-            let sounds = sortSounds(built#cues);
+            let sounds = sortTimed(built#cues);
             let lastSound = Vector.foldLeft((m, s) -> Float64.max(m, s#at), 0.0, sounds);
             Ok(TimelineData.TimelineData({
-                clips = clips, segments = built#segments, sounds = sounds,
+                clips = clips, segments = built#segments, sounds = sounds, events = sortTimed(built#events),
                 waits = built#waits |> Sort.sortStableWith((x, y) -> x <=> y),
                 fitted = built#fitted,
                 duration = Float64.max(toSeconds(tempo, built#end), lastSound) }))
@@ -439,18 +441,27 @@ pub mod Timeline {
     /// (prev, now]（Enter だけ [prev, now]）。音が鳴るフレームで stateOf はもう Active か After を返す。
     /// 同じ時刻の音は書いた順。巻き戻し（now < prev）では鳴らさない。
     pub def soundsOn(playback: Playback, prev: Playhead, now: Playhead, tl: Timeline[a]): List[String] = match tl {
-        case TimelineData.TimelineData(r) =>
-            let skipBelow = match playback {
-                case Playback.Enter => Some(s -> isBefore({ t = s#at, passed = s#segment }, prev#t, prev#passed))
-                case Playback.Play  => Some(s -> not isBefore(prev, s#at, s#segment))
-                case Playback.Seek  => None
-            };
-            match skipBelow {
-                case None    => Nil
-                case Some(_) if isBefore(now, prev#t, prev#passed) => Nil
-                case Some(skip) => takeUntil(r#sounds, firstNot(r#sounds, skip), now, Nil)
-            }
+        case TimelineData.TimelineData(r) => between(playback, prev, now, r#sounds)
     }
+
+    /// このフレームに開始したクリップのタグを時間順に返す。同時なら定義順。
+    /// soundsOn と同じ (prev, now]。Enter は左端も含み、Seek と巻き戻しでは発火しない。
+    /// 長さゼロのクリップもイベントとして使える。waitFor の後ろは再開まで保留する。
+    pub def eventsOn(playback: Playback, prev: Playhead, now: Playhead, tl: Timeline[a]): List[a] = match tl {
+        case TimelineData.TimelineData(r) => between(playback, prev, now, r#events)
+    }
+
+    def between(playback: Playback, prev: Playhead, now: Playhead, items: Vector[Timed[a]]): List[a] =
+        let skipBelow = match playback {
+            case Playback.Enter => Some(s -> isBefore({ t = s#at, passed = s#segment }, prev#t, prev#passed))
+            case Playback.Play  => Some(s -> not isBefore(prev, s#at, s#segment))
+            case Playback.Seek  => None
+        };
+        match skipBelow {
+            case None    => Nil
+            case Some(_) if isBefore(now, prev#t, prev#passed) => Nil
+            case Some(skip) => takeUntil(items, firstNot(items, skip), now, Nil)
+        }
 
     /// 待ちの無い表で、前のフレームの秒 prev から今の now までに鳴らす効果音（soundsOn の Play と同じ (prev, now]）。
     /// 場面の頭の音も鳴らすなら最初のフレームは
@@ -653,20 +664,20 @@ pub mod Timeline {
 
     // ── 二分探索 ──
 
-    /// skip が真になる並びの、最初の偽の位置（sounds は時刻順なので skip は頭の側だけ真）。
-    def firstNot(sounds: Vector[SoundAt], skip: SoundAt -> Bool): Int32 =
+    /// skip が真になる並びの、最初の偽の位置（時刻順なので skip は頭の側だけ真）。
+    def firstNot(items: Vector[Timed[a]], skip: Timed[a] -> Bool): Int32 =
         def go(lo, hi) =
             if (lo >= hi) lo
             else {
                 let mid = lo + (hi - lo) / 2;
-                if (skip(Vector.get(mid, sounds))) go(mid + 1, hi) else go(lo, mid)
+                if (skip(Vector.get(mid, items))) go(mid + 1, hi) else go(lo, mid)
             };
-        go(0, Vector.length(sounds))
+        go(0, Vector.length(items))
 
-    def takeUntil(sounds: Vector[SoundAt], i: Int32, now: Playhead, acc: List[String]): List[String] =
-        if (i >= Vector.length(sounds)) List.reverse(acc)
+    def takeUntil(items: Vector[Timed[a]], i: Int32, now: Playhead, acc: List[a]): List[a] =
+        if (i >= Vector.length(items)) List.reverse(acc)
         else {
-            let s = Vector.get(i, sounds);
-            if (not isBefore(now, s#at, s#segment)) takeUntil(sounds, i + 1, now, s#sound :: acc) else List.reverse(acc)
+            let s = Vector.get(i, items);
+            if (not isBefore(now, s#at, s#segment)) takeUntil(items, i + 1, now, s#value :: acc) else List.reverse(acc)
         }
 }

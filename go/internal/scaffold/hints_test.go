@@ -30,3 +30,29 @@ func TestCheckHintsIgnoreUnknownDesignSize(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestAudioTimingHint(t *testing.T) {
+	d := t.TempDir()
+	put(t, d, "project.json", `{"title":"音"}`)
+	const pair = "a#age>=a#delay and b#age<b#delay"
+	for _, tc := range []struct {
+		src  string
+		want bool
+	}{
+		{pair, true}, {"old#elapsed < beat and\n now#elapsed >= beat", true},
+		{"a#time>=0.125 and b#time<0.125", true},
+		{"a#time>=0.125 and b#time<0.25", false},
+		{"a#time>=limit and b#time<limit + dt", false},
+		{"a#hp>=threshold and b#hp<threshold", false},
+		{"a#age>=lo and a#age<hi", false},
+		{"a#time>=lo and b#time<hi", false},
+		{"// " + pair, false}, {"/* " + pair + " */", false}, {`"` + pair + `"`, false},
+		{pair + "; Timeline.soundsOn()", false},
+	} {
+		put(t, d, "src/Sound.flix", "mod Sound {\n"+tc.src+"\n}")
+		got := CheckHints(d)
+		if (len(got) > 0) != tc.want || tc.want && (!strings.Contains(got[0], "Sound.flix:2") || !strings.Contains(got[0], "guide time-audio")) {
+			t.Errorf("%s: %q", tc.src, got)
+		}
+	}
+}

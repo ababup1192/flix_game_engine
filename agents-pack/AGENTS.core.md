@@ -62,6 +62,7 @@ lint・フック・make の口で止まる決まりはここに書かない（�
 |---|---|
 | 早見表に載っていない分野の行を引く・語で全部の節から探す | `bin/fge guide <節>`（節の一覧は `bin/fge guide`）/ `bin/fge guide <語>` |
 | 作るゲームの分野（3D・ドット絵・ノベル・ブラウザ版）を決める・変える | project.json の `agentDocs.topics` を直して `make sync-agents`・産む時は `fge new <名前> --topics 3d,web` |
+| 動きと音のタイミングを合わせる | 同じ演出の進捗と SE は `Timeline`、更新中のイベントは `Emit`。手書きする前に `bin/fge guide time-audio` |
 | 物を重ねる・手前と奥を決める | `ZStack.of` / `leaf` の木を根で `SortingLayer.compose` |
 | 隠れてはいけない表示（スコア・案内）・押せるボタンと板 | `App.withHudView`・ボタンと板は `UiButton`（`make` は描いて押されたかを返す・入力を World で読む作りは `isHovered` と `panel`） |
 | 画面（表紙・遊ぶ・クリア）を足す・その画面だけの値を持つ | World の `screen` の enum に case と payload（手本 game-starter・tidepool-starter） |

@@ -241,3 +241,15 @@ func TestGuideDisplayUnescapesPipesInCells(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestTimingDiscoveryWithoutAPINames(t *testing.T) {
+	for _, tc := range []struct{ query, api string }{
+		{"攻撃モーション", "Timeline"}, {"被弾", "Timeline"}, {"同時再生", "Timeline"}, {"固定更新で音が抜ける", "Emit"}, {"ヒットストップ", "TimeScale"},
+	} {
+		got, _ := guide(t, engineRoot, tc.query, GuideOptions{})
+		lines := strings.Split(got, "\n")
+		if !strings.Contains(strings.Join(lines[:min(3, len(lines))], "\n"), tc.api) {
+			t.Errorf("%s: %s", tc.query, lines[0])
+		}
+	}
+}

@@ -15,7 +15,7 @@ import (
 
 const checkUsage = `使い方: bin/fge check [QUIET=0]
   ゲームの根で型検査だけ（make check と同じ素の bin/flix check。全文は .test-logs/check.log・画面には要約）。
-  成功時は仮タイトルと設計サイズの食い違いを最大2行で知らせる。QUIET=0 で全文のみ。
+  成功時は仮タイトル・設計サイズ・SE同期のヒントを最大2行で知らせる。QUIET=0 で全文のみ。
 使い方: bin/fge check codes [--md] [--check] [px|snd|state-shape|doc-refs]
   検査の code の表（px・snd・state-shape・doc-refs の全部の code の level・metric・unit・want の向き）。
   --md は docs/check-codes.md を書き、--check はずれていれば 1（書かない）。

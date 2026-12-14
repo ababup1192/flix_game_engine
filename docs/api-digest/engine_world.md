@@ -1,4 +1,4 @@
-<!-- engine v0.135.0 / 生成: 2026-12-14 -->
+<!-- engine v0.135.0 / 生成: 2026-12-15 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -3153,6 +3153,8 @@
   `pub def progressOf(tag: a, head: Playhead, tl: Timeline[a]): Float64 with Order[a]`
 - 前のフレームの時刻 prev から今の now までに鳴らす効果音。区間は
   `pub def soundsOn(playback: Playback, prev: Playhead, now: Playhead, tl: Timeline[a]): List[String]`
+- このフレームに開始したクリップのタグを時間順に返す。同時なら定義順。
+  `pub def eventsOn(playback: Playback, prev: Playhead, now: Playhead, tl: Timeline[a]): List[a]`
 - 起点 at（時計 c の時刻）から測る待ちの無い表で、時計 clock のこのフレーム (prev, now] に鳴らす効果音。
   `pub def soundsOnClock(clock: Clock.Clock[c], at: Clock.Time[c], tl: Timeline[a]): List[String]`
 - 時計を持たない時刻（App が配る実時間 frame#realNow）で鳴らす口。前後の今は withAudio の before / after の欄から渡す

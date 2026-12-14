@@ -412,4 +412,27 @@ mod TestTimeline {
             Timeline.afterAll(List#{ (Timeline.Place.AtEndOf(Turn.Reveal), Duration.Beats(1.0)) }, Turn.Icon, Duration.Seconds(0.3))
         });
         Assert.assertEq(expected = Err(List#{BuildError.BeatsWithoutTempo(Turn.Icon)}), r |> Result.map(_ -> ()))
+
+    @Test
+    def testEventsCrossHitchAndSameFrame(): Unit \ Assert =
+        let tl = built(Timeline.build(Timeline.noTempo(), List#{
+            Timeline.append(Intro.Warning, Duration.Seconds(1.0)),
+            Timeline.append(Intro.Wipe, Duration.Seconds(0.0)),
+            Timeline.append(Intro.Flash, Duration.Seconds(0.5)),
+            Timeline.append(Intro.Slam, Duration.Seconds(1.0))}));
+        let at = (mode, a, b) -> Timeline.eventsOn(mode, Timeline.playheadAt(a), Timeline.playheadAt(b), tl);
+        Assert.assertEq(expected = (List#{Intro.Warning}, List#{Intro.Wipe, Intro.Flash, Intro.Slam}, Nil, Nil, Nil),
+            (at(Playback.Enter, 0.0, 0.0), at(Playback.Play, 0.0, 1.5), at(Playback.Play, 1.5, 1.5),
+             at(Playback.Seek, 0.0, 2.0), at(Playback.Play, 2.0, 0.0)))
+
+    @Test
+    def testEventsWaitForResumeAtSameTime(): Unit \ Assert =
+        let tl = built(Timeline.build(Timeline.noTempo(), List#{
+            Timeline.append(Intro.Warning, Duration.Seconds(1.0)), Timeline.waitFor(Intro.Hold),
+            Timeline.append(Intro.Slam, Duration.Seconds(0.0)) |> Timeline.withSound("slam")}));
+        let p = Timeline.playheadAt(1.0);
+        let q = { passed = 1 | p };
+        Assert.assertEq(expected = (List#{Intro.Hold}, Nil, List#{Intro.Slam}, List#{"slam"}),
+            (Timeline.eventsOn(Playback.Play, Timeline.playheadAt(0.5), p, tl), Timeline.eventsOn(Playback.Play, p, p, tl),
+             Timeline.eventsOn(Playback.Play, p, q, tl), Timeline.soundsOn(Playback.Play, p, q, tl)))
 }

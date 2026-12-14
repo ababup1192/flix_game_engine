@@ -7,6 +7,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/ababup1192/flix_game_engine/go/internal/engineuses"
 )
 
 // WhyNot: 読めない Doc や独自のサイズ計算で型検査の結果を変えない。
@@ -55,6 +57,14 @@ func CheckHints(root string) []string {
 		}
 		if w > 0 && h > 0 && (w != p.DesignWidth || h != p.DesignHeight) {
 			hints = append(hints, fmt.Sprintf("設計サイズが異なります。project.json %d×%d / src/World.flix %d×%d", p.DesignWidth, p.DesignHeight, w, h))
+		}
+	}
+	// WhyNot: ゲーム全体の走査やユーザー独自の構成への推測は避ける。
+	if len(hints) < 2 {
+		if b, err := fs.ReadFile(files, "src/Sound.flix"); err == nil {
+			if line := engineuses.AudioTimingLine(string(b)); line > 0 {
+				hints = append(hints, fmt.Sprintf("src/Sound.flix:%d 動きとSEの同期には Timeline.withSound と soundsOn が使えます → bin/fge guide time-audio", line))
+			}
 		}
 	}
 	return hints
