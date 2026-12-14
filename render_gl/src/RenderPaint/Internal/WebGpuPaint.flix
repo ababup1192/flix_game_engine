@@ -757,33 +757,32 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         let {drawCounts = drawCounts, texWarnLog = texWarnLog | _} = diagnosticsOf(paint);
         // WhyNot: 画面の形式を描き先に問わない — 画面は中間の texture（RGBA8）へ描き、present で画面の形式へ写す。
         let format = RenderList.targetFormatOf(pass) |> Option.getWithDefault(RenderTarget.Format.Rgba8Unorm);
-        let samples = pass#samples;
+        if (format == RenderTarget.Format.R32Float and Option.isEmpty(msaa) and Scenes.directDepth(paint, stencilKey, pass, texture, frame)) ()
+        else
         let {polygons = polygons, scenes = sceneCmds, sprites = sprites, staticLayers = staticLayers, surfaces = surfaceCmds, multiMeshes = multiMeshCmds, tileMaps = tileMaps | _} = frame;
         let staticRanges = RenderStatic.resolve(VertexBuffers.webGpuStaticAllocator(paint), staticCache, staticLayers);
         let textureOf = id -> unsafe { Read[Global], Write[Global] } as IO { Map.get(id, Ref.get(slots)) |> Option.map(slot -> slot#texture) };
-        let scenes = Scenes.prepare(paint, stencilKey, (format, samples), pass, sceneCmds);
+        let scenes = Scenes.prepare(paint, stencilKey, (format, pass#samples), pass, sceneCmds);
         WebGpuRows.renderFrame({
             sprites = sprites, tileMaps = tileMaps, polygons = polygons, staticRanges = staticRanges, surfaces = surfaceCmds,
-            multiMeshes = multiMeshCmds,
-            sceneZs = List.toVector(List.map(cmd -> cmd#scene#zIndex, sceneCmds)),
-            registry = Ref.get(registryRef),
-            designW = designW, designH = designH, pass = pass,
+            multiMeshes = multiMeshCmds, sceneZs = List.toVector(List.map(cmd -> cmd#scene#zIndex, sceneCmds)),
+            registry = Ref.get(registryRef), designW = designW, designH = designH, pass = pass,
             texWarnLog = texWarnLog, drawCounts = drawCounts,
             instancesFor = n -> floatsFor(instances, n * RenderList.instanceFloats()),
             verticesFor = n -> floatsFor(vertices, n * RenderList.vertexFloats()),
             upload = (n, m, values, k) -> upload(paint, n, m, values, k),
             openPass = spec -> openPass(paint, texture, msaa, stencilKey, spec),
-            setPipeline = (pass1, shape, blendC, stencil) -> pass1.setPipeline(WebGpuPipelines.pipelineOf(pipes, shape, blendC, format, samples, stencil)),
+            setPipeline = (pass1, shape, blendC, stencil) -> pass1.setPipeline(WebGpuPipelines.pipelineOf(pipes, shape, blendC, format, pass#samples, stencil)),
             setTexture = (pass1, id, linear) ->
                 if (id < 0) pass1.setBindGroup(2, linearGroupOf(paint, -id))
                 else pass1.setBindGroup(1, if (linear) linearGroupOf(paint, id) else groupFor(id)),
             setVertices = (pass1, kind, buffer) -> setVertices(paint, pass1, kind, buffer),
             setValues = (pass1, bytes) -> setValues(paint, pass1, bytes),
             drawSurface = (pass1, rows, row, reads, stencil, bytes) -> unsafe { Read[Global], Write[Global] } as IO {
-                WebGpuSurfaces.draw(surfaces, pass1, (format, samples), stencil, Array.get(0, valueStream#gpuBuffer), bytes, textureOf, name -> skip(paint, name),
+                WebGpuSurfaces.draw(surfaces, pass1, (format, pass#samples), stencil, Array.get(0, valueStream#gpuBuffer), bytes, textureOf, name -> skip(paint, name),
                                     rows, row, reads)
             },
-            drawScene = (pass1, index, stencil) -> Scenes.paste(paint, (format, samples), Vector.get(index, scenes), pass1, stencil),
+            drawScene = (pass1, index, stencil) -> Scenes.paste(paint, (format, pass#samples), Vector.get(index, scenes), pass1, stencil),
             skip = name -> skip(paint, name)
         })
     }

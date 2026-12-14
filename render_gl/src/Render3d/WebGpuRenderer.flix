@@ -89,6 +89,7 @@ pub mod Render3d.WebGpuRenderer {
     /// 欄はこの mod の同じ名前の関数と同じ役（prepare・preload・notePasted・afterSubmit・endFrame・takeCounts・release）。
     // WhyNot: 2D の描き手に Renderer を直に持たせない — 3D を描かないゲームのブラウザ版の wasm にも、この mod と計画（Render3d.ScenePlan）と式の組み立てが全部入る。
     pub type alias Scenes = {
+        directDepth = (Host, Dest, Scene3d.RenderCmd, Texture) -> Bool \ IO,
         prepare = (Host, Dest, List[Scene3d.RenderCmd]) -> Prepared \ IO,
         preload = (Host, Scene3d.PreloadCmd) -> Scene3d.PreloadProgress \ IO,
         preloadWithin = (Host, Scene3d.PreloadCmd, Int32) -> Scene3d.PreloadProgress \ IO,
@@ -139,6 +140,7 @@ pub mod Render3d.WebGpuRenderer {
     pub def scenesOf(r: Renderer): Scenes =
         { prepare = (host, dest, cmds) -> prepare(r, host, dest, cmds), preload = (host, cmd) -> preload(r, host, cmd),
           preloadWithin = (host, cmd, budgetMs) -> preloadWithin(r, host, cmd, budgetMs),
+          directDepth = (host, dest, cmd, texture) -> Option.nonEmpty(depthFromColorAll(r, host, dest, cmd :: Nil, Some(texture))),
           notePasted = paste -> notePasted(r, paste),
           afterSubmit = () -> afterSubmit(r), endFrame = () -> endFrame(r), takeCounts = () -> takeCounts(r),
           setDiagnostics = on -> setDiagnostics(r, on), release = () -> release(r) }
@@ -147,6 +149,7 @@ pub mod Render3d.WebGpuRenderer {
     pub def none(): Scenes =
         { prepare = (_, _, cmds) -> List.toVector(List.map(_ -> (None: Option[Paste]), cmds)), preload = (_, _) -> Scene3d.noPreload(),
           preloadWithin = (_, _, _) -> Scene3d.noPreload(),
+          directDepth = (_, _, _, _) -> false,
           notePasted = _ -> (),
           afterSubmit = () -> (), endFrame = () -> (), takeCounts = () -> FrameDiagnostics.emptyScene3dCounts(),
           setDiagnostics = _ -> (), release = () -> () }
@@ -434,7 +437,7 @@ pub mod Render3d.WebGpuRenderer {
     pub def prepare(r: Renderer, host: Host, dest: Dest, cmds: List[Scene3d.RenderCmd]): Prepared \ IO =
         let RendererData.RendererData({counts = counts | _}) = r;
         if (List.isEmpty(cmds)) Vector.empty()
-        else match depthFromColorAll(r, host, dest, cmds) {
+        else match depthFromColorAll(r, host, dest, cmds, None) {
             case Some(prepared) => prepared
             case None =>
                 // WhyNot: compute を影の地図の pass の後に積まない — 影の pass も群れの 1 体ごとの値を読むので、splitScenes より前に積んで宣言を印へ置き換える。
@@ -467,7 +470,7 @@ pub mod Render3d.WebGpuRenderer {
     /// cmds が全部、このコマに描いた色の場面と同じ物の奥行きの書き出し（Output.Depth・Native の解像度の指定・同じ縦横比）なら、計画を立てずに
     /// 色の場面の深度から灰色を作って貼る物を返す。1 つでも当たらなければ None（いつもの道で全部描く）。
     @DontInline
-    def depthFromColorAll(r: Renderer, host: Host, dest: Dest, cmds: List[Scene3d.RenderCmd]): Option[Prepared] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def depthFromColorAll(r: Renderer, host: Host, dest: Dest, cmds: List[Scene3d.RenderCmd], direct: Option[Texture]): Option[Prepared] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (depthFromColorOff()) None
         else {
             let RendererData.RendererData({gen = genHolder | _}) = r;
@@ -486,8 +489,24 @@ pub mod Render3d.WebGpuRenderer {
                                                                    RenderPaint.Internal.WebGpuPipelines.textureFormatOf(dest#format))
                         |> Option.map(drawn -> (rect, scissor, d#near, d#range, drawn))
             });
-            if (List.exists(Option.isEmpty, found)) None
-            else Some(found |> List.filterMap(identity) |> List.mapWithIndex((index, found1) -> {
+            match (direct, found) {
+            case (Some(texture), Some((rect, scissor, near, range, drawn)) :: Nil) =>
+                // WhyNot: 部分描画を直結すると、矩形の外まで clear してしまう。
+                let full = (0, 0, vp#width, dest#height);
+                if (topLeftOf(dest#height, rect) != full or topLeftOf(dest#height, scissor) != full) None
+                else {
+                    let key = (dest#key, 0);
+                    // WhyNot: 中間の絵を省いても同じ鍵の深度 uniform は submit 前に上書きできない。
+                    if (Set.memberOf(key, Ref.get(frameStateOf(r)#written))) flushHost(r, host) else ();
+                    if (Render3d.WebGpuScreenPasses.encodeDepthFromBuffer(screen, host, key, drawn, near, range, texture.defaultView(),
+                            RenderPaint.Internal.WebGpuPipelines.textureFormatOf(dest#format), (rect#width, rect#height))) {
+                        noteWritten(r, key);
+                        Some(Vector.empty())
+                    } else None
+                }
+            case (Some(_), _) => None
+            case _ if List.exists(Option.isEmpty, found) => None
+            case _ => Some(found |> List.filterMap(identity) |> List.mapWithIndex((index, found1) -> {
                 let (rect, scissor, near, range, drawn) = found1;
                 let key = (dest#key, index);
                 let target = targetOf(r, host, key, { width = rect#width, height = rect#height, format = dest#format, samples = dest#samples });
@@ -497,6 +516,7 @@ pub mod Render3d.WebGpuRenderer {
                 noteWritten(r, key);
                 Some({ group = target#pasteGroup, scissor = topLeftOf(dest#height, scissor), key = key })
             }) |> List.toVector)
+            }
         }
     }
 
