@@ -1,0 +1,56 @@
+{
+  "note": "spiral-band の path で風の軌道、loose-grit の velocity で砂粒の飛距離を調整する。",
+  "version": 1,
+  "duration": 1.8,
+  "groups": [{
+    "id": "wind",
+    "layers": [
+      {
+        "id": "spiral-band",
+        "kind": "ribbon",
+        "life": 1.8,
+        "segments": 64,
+        "path": {"radius": 0.22, "endRadius": 0.90, "height": 2.35, "turns": 1.6, "spin": 0.55},
+        "centerOffset": [[0, [0, 0, 0]], [0.55, [0.06, 0, -0.08]], [1, [0.37, 0, 0.12]]],
+        "width": [[0, 0.10], [0.35, 0.46], [0.77, 0.32], [1, 0.04]],
+        "twist": [[0, 0], [0.6, 0.52], [1, -0.32]],
+        "opacity": [[0, 0], [0.15, 1], [0.76, 1], [1, 0]],
+        "material": {
+          "version": 2,
+          "name": "wind-strands",
+          "shared": [["grain", "shift(fbm(uv, octaves: 2, scale: 12.0, seed: 3), dx: -0.24 * param.vfxTime, dy: 0.0)"]],
+          "out": {
+            "kind": "fill",
+            "shade": "gradient(grain, [0.0: #7d6451, 0.48: #b39976, 1.0: #eee2c7])",
+            "alpha": "smoothstep(0.12, 0.55, grain - uv.x * 0.28) * (1.0 - smoothstep(0.74, 1.0, uv.x))"
+          }
+        }
+      },
+      {
+        "id": "loose-grit",
+        "kind": "particles",
+        "life": 1.8,
+        "count": 48,
+        "rate": 38,
+        "particleLife": 0.55,
+        "offset": [0, 0.32, 0],
+        "path": {"radius": 0.40, "endRadius": 0.84, "height": 1.35, "turns": 1.0, "spin": 0.55},
+        "velocity": [0.24, 1.6, 0.15],
+        "spread": [0.44, 0.44, 0.40],
+        "accel": [0, -1.0, 0],
+        "width": 0.11,
+        "shape": "quad",
+        "alignment": "velocity",
+        "material": {
+          "version": 2,
+          "name": "wind-grit",
+          "out": {
+            "kind": "fill",
+            "shade": "gradient(param.vfxParticleRandom, [0.0: #745e50, 1.0: #c9b08e])",
+            "alpha": "(1.0 - smoothstep(0.45, 1.0, param.vfxParticleAge)) * (1.0 - smoothstep(0.06, 0.16, abs(uv.x - 0.5)))"
+          }
+        }
+      }
+    ]
+  }]
+}

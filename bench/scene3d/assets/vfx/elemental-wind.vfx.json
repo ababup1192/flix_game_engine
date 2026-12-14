@@ -1,0 +1,153 @@
+{
+  "note": "medium の emission で風の筋の明るさ、ground の material で接地部の輪を調整する。",
+  "version": 1,
+  "duration": 3.6,
+  "groups": [
+    {
+      "id": "wind",
+      "layers": [
+        {
+          "id": "medium",
+          "kind": "volume",
+          "materialId": "elemental-wind",
+          "life": 3.6,
+          "size": [
+            3.6408,
+            2.79698,
+            3.6408
+          ],
+          "slices": 8,
+          "resolution": 8,
+          "emission": 1
+        },
+        {
+          "id": "motes",
+          "kind": "particles",
+          "start": 0.55,
+          "life": 2.72,
+          "count": 105,
+          "rate": 60,
+          "particleLife": 0.69,
+          "shape": "quad",
+          "alignment": "velocity",
+          "path": {
+            "radius": 0.34,
+            "endRadius": 0.73,
+            "spin": 1.5,
+            "height": 0.26
+          },
+          "velocity": [
+            0,
+            0.92,
+            0
+          ],
+          "spread": [
+            0.42,
+            0.61,
+            0.42
+          ],
+          "width": [
+            [
+              0,
+              0.003
+            ],
+            [
+              0.2,
+              0.012
+            ],
+            [
+              1,
+              0.002
+            ]
+          ],
+          "color": "#b5e4d9",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.2,
+              0.8
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "emissive"
+        },
+        {
+          "id": "ground",
+          "kind": "decal",
+          "start": 0.36,
+          "life": 2.88,
+          "size": [
+            4.8,
+            4.8,
+            0.28
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ],
+          "color": "#9edacc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.17,
+              0.38
+            ],
+            [
+              0.65,
+              0.29
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "material": {
+            "version": 2,
+            "name": "ground-waves",
+            "shared": [
+              [
+                "dist",
+                "radial(uv)"
+              ],
+              [
+                "noise",
+                "fbm(uv, octaves: 2, scale: 7.0, seed: 6)"
+              ],
+              [
+                "front",
+                "0.10 + 0.22 * smoothstep(0.0, 1.95, param.vfxTime)"
+              ],
+              [
+                "r",
+                "dist - front + (noise - 0.5)*0.008"
+              ],
+              [
+                "rings",
+                "min(abs(r),min(abs(r + 0.035),abs(r + 0.077)))"
+              ],
+              [
+                "waves",
+                "1.0 - smoothstep(0.002, 0.0065, rings)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "#cdeee5",
+              "alpha": "saturate(waves*(0.34+noise*0.62)+0.12*(1.0-smoothstep(0.06,0.34,dist)))"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

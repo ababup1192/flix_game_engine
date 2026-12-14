@@ -1,0 +1,212 @@
+{
+  "note": "medium の density で霧の濃さ、motes の count で泡の数を調整する。",
+  "version": 1,
+  "duration": 3.6,
+  "groups": [
+    {
+      "id": "poison",
+      "layers": [
+        {
+          "id": "medium",
+          "kind": "volume",
+          "life": 3.6,
+          "size": [
+            3.859248,
+            1.6778999999999997,
+            3.859248
+          ],
+          "density": 1,
+          "emission": 1,
+          "slices": 8,
+          "resolution": 8,
+          "materialId": "elemental-medium"
+        },
+        {
+          "id": "motes",
+          "kind": "particles",
+          "start": 0.54,
+          "life": 2.55,
+          "count": 62,
+          "rate": 20,
+          "particleLife": 1.0,
+          "offset": [
+            0,
+            0.11,
+            -0.46
+          ],
+          "velocity": [
+            0,
+            0.94,
+            0
+          ],
+          "spread": [
+            0.65,
+            0.26,
+            0.28
+          ],
+          "path": {
+            "radius": 0.76,
+            "endRadius": 1.05,
+            "spin": 1.63
+          },
+          "width": [
+            [
+              0,
+              0.04
+            ],
+            [
+              0.2,
+              0.166
+            ],
+            [
+              0.68,
+              0.208
+            ],
+            [
+              1,
+              0.085
+            ]
+          ],
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.13,
+              0.86
+            ],
+            [
+              0.67,
+              0.82
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "color": "#ffffff",
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "gas-droplet",
+            "shared": [
+              [
+                "size",
+                "0.40 + 0.60 * smoothstep(0.67, 0.91, param.vfxParticleRandom)"
+              ],
+              [
+                "x",
+                "(uv.x - 0.5) * 2.0 / size"
+              ],
+              [
+                "y",
+                "(uv.y - 0.5) * 2.0 / size"
+              ],
+              [
+                "d",
+                "sqrt(x*x+y*y)"
+              ],
+              [
+                "z",
+                "sqrt(max(0.0,1.0-d*d))"
+              ],
+              [
+                "rim",
+                "pow(1.0 - z, 1.7)"
+              ],
+              [
+                "spot",
+                "pow(saturate(-0.45*x + 0.63*y + 0.69*z), 19.0)"
+              ],
+              [
+                "edge",
+                "1.0-smoothstep(0.90,1.0,d)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "rgb(0.21 + 0.54*rim + 0.85*spot, 0.39 + 0.53*rim + 0.66*spot, 0.11 + 0.29*rim + 0.90*spot)",
+              "alpha": "edge * saturate(0.065 + 0.94*rim + 0.87*spot)"
+            }
+          },
+          "accel": [
+            0,
+            -1.35,
+            -0.14
+          ]
+        },
+        {
+          "id": "ground-spill",
+          "kind": "decal",
+          "start": 0.36,
+          "life": 2.88,
+          "size": [
+            4.8,
+            4.8,
+            0.28
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ],
+          "color": "#d9f775",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.17,
+              0.38
+            ],
+            [
+              0.65,
+              0.29
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "material": {
+            "version": 2,
+            "name": "ground-waves",
+            "shared": [
+              [
+                "dist",
+                "radial(uv)"
+              ],
+              [
+                "noise",
+                "fbm(uv, octaves: 2, scale: 7.0, seed: 6)"
+              ],
+              [
+                "front",
+                "0.10 + 0.22 * smoothstep(0.0, 1.95, param.vfxTime)"
+              ],
+              [
+                "r",
+                "dist - front + (noise - 0.5)*0.008"
+              ],
+              [
+                "rings",
+                "min(abs(r),min(abs(r + 0.035),abs(r + 0.077)))"
+              ],
+              [
+                "waves",
+                "1.0 - smoothstep(0.002, 0.0065, rings)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "#c8ea7d",
+              "alpha": "saturate(waves*(0.34+noise*0.62)+0.12*(1.0-smoothstep(0.06,0.34,dist)))"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

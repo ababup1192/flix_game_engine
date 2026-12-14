@@ -1,4 +1,4 @@
-<!-- engine v0.134.0 / 生成: 2026-12-14 -->
+<!-- engine v0.135.0 / 生成: 2026-12-14 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -3622,6 +3622,63 @@
   `pub def selectionMove(count: Int32, delta: Int32, current: Int32): Int32`
 - disabled 項目を飛ばしてカーソルを 1 つ動かす（端で反対側へ回り込む）。
   `pub def selectionMoveSkipping(count: Int32, delta: Int32, current: Int32, disabledAt: Int32 -> Bool): Int32`
+
+## Vfx3d — `engine_world/src/Vfx3d.flix`
+- 正規化ローカル座標と秒から、単位長さあたりの密度と発光マスクを返す。
+  `pub type alias VolumeField = Vfx3dVolume.Field`
+- 開始時のワールド位置、XYZ 軸回転（ラジアン）、所有者の ID と乱数種。
+  `pub type alias Placement = { id = String, position = Vec3.Vec3, rotation = Vec3.Vec3, seed = Int32 }`
+- 呼び手の元シーンと分離した 1 コマ分の描画要素。
+  `pub type alias Sample = { instances = List[Scene3d.Instance3d], pointLights = List[Scene3d.PointLight], cameraFacing = Set[String], volumes = List[Vfx3dVolume.Frame] }`
+- 配置と投影先を固定した再生データ。前のコマの状態を持たない。
+  `pub type alias Player = Prepared`
+- 所有者・配置・投影先を受け取り、静的形状と粒子の出生表を一度だけ作る。
+  `pub def prepare(spec: Vfx3dDoc.Spec, placement: Placement, targets: List[Scene3d.Instance3d]): Player`
+- レイヤー ID ごとに独自の密度・発光マスクを渡す。未指定の層は JSON の設定を読む。
+  `pub def prepareWithVolumes(spec: Vfx3dDoc.Spec, placement: Placement, targets: List[Scene3d.Instance3d], fields: Map[String,VolumeField]): Player`
+- ローカル秒と任意のグループまたはレイヤー ID でサンプル。区間は [start,end)。
+  `pub def sampleAt(player: Player, time: Float64, solo: Option[String]): Sample`
+- Timeline から対象のレイヤーの発光倍率を差し替える。
+  `pub def withVolumeEmission(layerId: String, emission: Float64, sample: Sample): Sample`
+- ゲーム側の GLSL と最大サンプル数。実際の刻み数は 1〜192。
+  `pub type alias RayMaterial = { source = String, steps = Int32 }`
+- WebGPUのボリューム材質。parameters はレイヤーごとの2組のvec4。省略成分は0。
+  `pub type alias WebGpuRayMaterial = { source = String, steps = Int32, parameters = Vector[Float64] }`
+- 明示された材質をロード時に照合する。材質IDを省いたレイヤーはスライスだけでも再生できる。
+  `pub def validateWebGpuVolumes(spec: Vfx3dDoc.Spec, registered: Set[String]): Result[String,Unit]`
+- 登録したレイヤーをWGSLで描画し、他のレイヤーは既存のスライスで描画する。
+  `pub def applyToWithWebGpuVolumes(sample: Sample, scene: Scene3d.Scene3dCmd, materials: Map[String,WebGpuRayMaterial]): Scene3d.Scene3dCmd`
+- 登録したボリュームだけを OpenGL のレイマーチに渡す。未登録のボリュームは通常のスライスを使う。
+  `pub def applyToWithRayVolumes(sample: Sample, scene: Scene3d.Scene3dCmd, materials: Map[String,RayMaterial]): Scene3d.Scene3dCmd`
+- 元シーンの要素を保って 1 コマを合成する。再生位置ごとに元シーンへ適用する。
+  `pub def applyTo(sample: Sample, scene: Scene3d.Scene3dCmd): Scene3d.Scene3dCmd`
+
+## Vfx3dDoc — `engine_world/src/Vfx3dDoc.flix`
+- 定数はキー1点。寿命の進み（リボン幅のみ軌道上の進み）を0〜1で指定する。
+  `pub type alias Scalar = List[(Float64, Float64)]`
+- `pub type alias Path = { travel = Vec3.Vec3, radius = Scalar, endRadius = Scalar, height = Scalar, turns = Float64, spin = Float64, phase = Float64 }`
+- `pub enum Blend with Eq { case Alpha case Emissive }`
+- `pub enum Shape with Eq { case Quad case Box }`
+- `pub enum Alignment with Eq { case Camera case Velocity case Axis }`
+- `pub type alias VectorCurve = List[(Float64, Vec3.Vec3)]`
+- radius・densityByHeight の横軸は底からの高さ、heightScale・density・rotation・emission の横軸は寿命の進み。
+  `pub type alias Volume = { materialId = Option[String], size = Vec3.Vec3, radius = Scalar, density = Scalar, rotation = Scalar, heightScale = Scalar, densityByHeight = Scalar, emission = Scalar, baseColor = Color, hotColor = Color, twist = Float64, frequency = Float64, slices = Int32, resolution = Int32 }`
+- `pub enum Kind { case Volume(Volume) case Ribbon({ width = Scalar, segments = Int32, centerOffset = VectorCurve, twist = Scalar, blend = Blend }) case Particles({ shape = Shape, count = Int32, rate = Float64, particleLife = Float64, velocity = Vec3.Vec3, accel = Vec3.Vec3, spread = Vec3.Vec3, width = Scalar, alignment = Alignment, axis = Vec3.Vec3, rotation = Vec3.Vec3, angularVelocity = Vec3.Vec3, blend = Blend }) case Mesh({ shape = Shape, scale = Vec3.Vec3, blend = Blend }) case Decal({ size = Vec3.Vec3, normal = Vec3.Vec3 }) case Light({ range = Float64, intensity = Scalar }) }`
+- `pub type alias Layer = { id = String, name = String, start = Float64, life = Float64, offset = Vec3.Vec3, path = Path, color = List[(Float64, Color)], opacity = Scalar, material = Option[ShaderDoc.Spec], kind = Kind }`
+- `pub type alias Group = { id = String, name = String, layers = List[Layer] }`
+- `pub type alias Spec = { duration = Float64, groups = List[Group] }`
+- グループIDとレイヤーIDは同じ名前空間。途中まで読めた場合も部分的なアセットは返さない。
+  `pub def parse(text: String): Result[String, Spec]`
+
+## Vfx3dVolume — `engine_world/src/Vfx3dVolume.flix`
+- 底を y=0、上端を y=1、水平を -1..1 とするローカル座標とレイヤーの秒。
+  `pub type alias Field = (Vec3.Vec3, Float64) -> { density = Float64, emission = Float64 }`
+- `pub type alias Grid = { mesh = Mesh3d.Mesh3d, coordinates = Vector[(Float64, Float64)] }`
+- `pub type alias Frame = { id = String, name = String, seed = Int32, settings = Vfx3dDoc.Volume, grid = Grid, local = Mat4.Mat4, time = Float64, height = Float64, density = Float64, emission = Float64, field = Field, material = Scene3d.Material3d, tint = Color }`
+- `pub def grid(resolution: Int32): Grid`
+- 回転した局所座標から、同じ流れに沿う大きなひだと細い筋をサンプルする。
+  `pub def flowField(cfg: Vfx3dDoc.Volume, rotation: Float64, seed: Int32): Field`
+- `pub def instances(frame: Frame, cam: Camera3d.Camera3d, frustum: Frustum.Frustum): List[Scene3d.Instance3d]`
 
 ## ViewProjection — `engine_world/src/ViewProjection.flix`
 - world → screen の写し方。写し方ごとに要る数が違うので case ごとに持ち物を変える

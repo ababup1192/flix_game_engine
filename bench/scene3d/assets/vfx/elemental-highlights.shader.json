@@ -1,0 +1,44 @@
+{
+  "note": "shared の式でブルームに使う明るさの範囲を調整する。",
+  "version": 2,
+  "name": "elemental-highlights",
+  "shared": [
+    [
+      "encodedR",
+      "tex('ps_scene').r"
+    ],
+    [
+      "baseR",
+      "mix(encodedR / 12.92, pow((encodedR + 0.055) / 1.055, 2.4), step(0.04045, encodedR))"
+    ],
+    [
+      "encodedG",
+      "tex('ps_scene').g"
+    ],
+    [
+      "baseG",
+      "mix(encodedG / 12.92, pow((encodedG + 0.055) / 1.055, 2.4), step(0.04045, encodedG))"
+    ],
+    [
+      "encodedB",
+      "tex('ps_scene').b"
+    ],
+    [
+      "baseB",
+      "mix(encodedB / 12.92, pow((encodedB + 0.055) / 1.055, 2.4), step(0.04045, encodedB))"
+    ],
+    [
+      "luma",
+      "0.24 * baseR + 0.67 * baseG + 0.09 * baseB"
+    ],
+    [
+      "brightWeight",
+      "max(luma - 0.31, 0.0) / max(luma, 0.001)"
+    ]
+  ],
+  "out": {
+    "kind": "fill",
+    "shade": "rgb(baseR*brightWeight,baseG*brightWeight,baseB*brightWeight)",
+    "alpha": 1
+  }
+}

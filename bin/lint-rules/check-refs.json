@@ -20,6 +20,7 @@
     "mk/help.awk",
     "docs/doc-conventions.md",
     "docs/glossary.md",
+    "docs/vfx3d.md",
     "docs/shader-doc.md",
     "docs/drawing-floor.md",
     "docs/art-ref/*.md",

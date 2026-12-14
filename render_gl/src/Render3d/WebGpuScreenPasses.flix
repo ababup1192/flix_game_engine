@@ -2,6 +2,8 @@
 // 奥行きの Pass（Scene3d.ScreenInputsFields#depth）から R8 の絵 2 枚へ mask → 横 → 縦を全部の画面の三角形で描く render pass を積む。
 // mask の絵は描き先の鍵ごとに持ち、大きさが変わった時だけ作り直す（場面の group 0 が mask の view を持つので、毎コマ作り直すと staticGroup の bundle を毎コマ積み直す）。
 pub mod Render3d.WebGpuScreenPasses {
+    import fge.webgpu.BlendFactor
+    import fge.webgpu.BlendOperation
     import fge.webgpu.BindGroup
     import fge.webgpu.BindGroupDesc
     import fge.webgpu.BindGroupLayout
@@ -33,6 +35,10 @@ pub mod Render3d.WebGpuScreenPasses {
     /// pipelines = (種類, 描き先の形式の番号) → pipeline・masks = 描き先の鍵 → mask の絵・cpu = SsaoValues を詰める入れ物・
     /// blankMask = mask を読まない pass の代わりの絵。
     pub type alias ScreenPasses = {
+        volumeCpu = ByteBuffer, volumeUsed = Ref[List[Buffer],Static], volumeFree = Ref[List[Buffer],Static],
+        volumeLayout = BindGroupLayout, volumeLayoutMs = BindGroupLayout,
+        volumeSerial = Ref[Int32,Static], volumePipelines = Ref[List[((String,String,Int32,Bool),VolumePipeline)],Static],
+        volumeTargets = Ref[Map[(Int32,Int32),Texture],Static], volumeSizes = Ref[Set[(Int32,Int32)],Static],
         gpu = WebGpu, layout = BindGroupLayout, copyLayout = BindGroupLayout, copyLayoutMs = BindGroupLayout, vertexModule = ShaderModule, modules = Ref[Map[String, Option[ShaderModule]], Static],
         shaders = Render3d.ShaderLibrary.ShaderSources,
         pipelines = Ref[Map[String, RenderPipeline], Static], masks = Ref[Map[(Int32, Int32), Masks], Static], cpu = ByteBuffer, blankMask = Texture,
@@ -69,7 +75,9 @@ pub mod Render3d.WebGpuScreenPasses {
         discard white.put(0, -1i8);
         // WhyNot: 代わりの絵を 0 のままにしない — mask を描けない場面の +ao の frag は代わりの絵を読み、0 だと環境の光が全部消える（GL・CPU は 1 で読む）。
         gpu.writeTexture(blank, 0, 0, 0, 1, 1, white, 0, 4);
-        { gpu = gpu, layout = gpu.createBindGroupLayout(desc), copyLayout = gpu.createBindGroupLayout(copyDesc), copyLayoutMs = gpu.createBindGroupLayout(copyDescMs),
+        { volumeCpu = ByteBuffer.allocateDirect(240).order(ByteOrder.LITTLE_ENDIAN), volumeUsed = Ref.fresh(Static,Nil), volumeFree = Ref.fresh(Static,Nil),
+          volumeTargets = Ref.fresh(Static,Map.empty()), volumeSizes = Ref.fresh(Static,Set.empty()), volumeSerial = Ref.fresh(Static,0), volumeLayout = volumeLayout(gpu,false), volumeLayoutMs = volumeLayout(gpu,true), volumePipelines = Ref.fresh(Static,Nil),
+          gpu = gpu, layout = gpu.createBindGroupLayout(desc), copyLayout = gpu.createBindGroupLayout(copyDesc), copyLayoutMs = gpu.createBindGroupLayout(copyDescMs),
           vertexModule = gpu.createShaderModule("fge scene3d screen vs", Render3d.ShaderLibrary.wgslOrBug(shaders, Render3d.ShaderSourceKey.SkyVertex)), shaders = shaders,
           modules = Ref.fresh(Static, Map.empty()), pipelines = Ref.fresh(Static, Map.empty()), masks = Ref.fresh(Static, Map.empty()),
           cpu = ByteBuffer.allocateDirect(Render3d.ScreenPasses.valueBytes()).order(ByteOrder.LITTLE_ENDIAN), blankMask = blank,
@@ -228,7 +236,17 @@ pub mod Render3d.WebGpuScreenPasses {
     /// encoder を submit した後に呼ぶ: その encoder の pass の bind group を手放す。
     pub def afterSubmit(sp: ScreenPasses): Unit \ IO =
         Ref.get(sp#groups) |> List.forEach(g -> g.release());
-        Ref.put(Nil, sp#groups)
+        Ref.put(Nil, sp#groups);
+        let buffers = List.append(Ref.get(sp#volumeUsed),Ref.get(sp#volumeFree));
+        List.drop(64,buffers) |> List.forEach(b -> b.destroy());
+        Ref.put(List.take(64,buffers),sp#volumeFree);
+        Ref.put(Nil,sp#volumeUsed);
+        let sizes = Ref.get(sp#volumeSizes);
+        Map.forEach((key,tex) -> if (Set.memberOf(key,sizes)) () else {
+            tex.destroy();
+            Ref.put(Map.remove(key,Ref.get(sp#volumeTargets)),sp#volumeTargets)
+        },Ref.get(sp#volumeTargets));
+        Ref.put(Set.empty(),sp#volumeSizes)
 
     /// 作った物を全部手放す。
     pub def release(sp: ScreenPasses): Unit \ IO =
@@ -238,6 +256,11 @@ pub mod Render3d.WebGpuScreenPasses {
         Ref.put(Nil, sp#drawnColor);
         Map.forEach((_, p) -> p.release(), Ref.get(sp#pipelines));
         Map.forEach((_, m) -> m |> Option.forEach(found -> found.release()), Ref.get(sp#modules));
+        Ref.get(sp#volumeFree) |> List.forEach(b -> b.destroy());
+        Ref.get(sp#volumePipelines) |> List.forEach(kv -> Option.forEach(p -> p.release(),snd(kv)#pipeline));
+        Map.forEach((_,texture) -> texture.destroy(),Ref.get(sp#volumeTargets));
+        sp#volumeLayout.release();
+        sp#volumeLayoutMs.release();
         sp#vertexModule.release();
         sp#layout.release();
         sp#copyLayout.release();
@@ -418,4 +441,182 @@ pub mod Render3d.WebGpuScreenPasses {
                 made
             })
         }
+
+    /// 半透明と深度を同時にアタッチすると、その深度を WGSL から読めない。
+    pub def encodeVolumes(sp: ScreenPasses, host: Render3d.WebGpuRenderer.Host, target: {format = RenderTarget.Format, samples = Int32, depth = Texture},
+                          onto: {color = TextureView, resolve = Option[TextureView], viewport = (Int32,Int32,Int32,Int32), scissor = (Int32,Int32,Int32,Int32)}, scene: Scene3d.Scene3dCmd,
+                          volumes: List[Scene3d.RayVolume]): Unit \ IO =
+        let passDesc = new RenderPassDesc("fge scene3d volumes");
+        let (x,y,w,h) = onto#viewport;
+        let divisor = Num.clampInt(1,8,scene#volumeDivisor);
+        let lw = Int32.max(1,(w+divisor-1)/divisor);
+        let lh = Int32.max(1,(h+divisor-1)/divisor);
+        let low = if (divisor == 1) None else Some(volumeTarget(sp,lw,lh));
+        let (vx,vy,vw,vh) = if (divisor == 1) onto#viewport else (0,0,lw,lh);
+        let (sx,sy,sw,sh) = if (divisor == 1) onto#scissor else (0,0,lw,lh);
+        let (samples,format,scale) = match low {
+            case None =>
+                discard passDesc.loadColor(onto#color);
+                Option.forEach(view -> discard passDesc.resolveTo(view), onto#resolve);
+                (target#samples,RenderPaint.Internal.WebGpuPipelines.textureFormatOf(target#format),(1.0f32,1.0f32,0.0f32,0.0f32))
+            case Some(tex) =>
+                discard passDesc.clearColor(tex.defaultView(),0.0,0.0,0.0,0.0);
+                (1,TextureFormat.RGBA16_FLOAT,(Int32.toFloat32(w)/Int32.toFloat32(lw), Int32.toFloat32(h)/Int32.toFloat32(lh),Int32.toFloat32(x),Int32.toFloat32(y)))
+        };
+        host#stamp(passDesc, "scene3d:volumes");
+        let pass = host#encoder().beginRenderPass(passDesc);
+        host#notePass();
+        pass.setViewport(Int32.toFloat64(vx), Int32.toFloat64(vy), Int32.toFloat64(vw), Int32.toFloat64(vh), 0.0, 1.0);
+        pass.setScissorRect(sx,sy,sw,sh);
+        let camera = scene#camera;
+        let axis = Camera3d.forward(camera);
+        let depth = v -> Vec3.dot(Vec3.sub(Mat4.apply(v#world, Vec3.mul(Vec3.add(v#low,v#high),0.5)), camera#eye), axis);
+        let layout = if (target#samples > 1) sp#volumeLayoutMs else sp#volumeLayout;
+        let {forward = ray, right = right, up = up} = Scene3d.Backend.skyBasisOf(scene);
+        Sort.sortStableBy(v -> 0.0 - depth(v), volumes) |> List.forEach(v -> {
+            Mat4.inverse(v#world) |> Option.forEach(inverse -> {
+                let buffer = volumeBuffer(sp);
+                writeVolumeValues(sp,buffer,v,camera,(ray,right,up),inverse,onto#viewport,scale);
+                let desc = new BindGroupDesc("fge volume",layout);
+                discard desc.buffer(0,buffer,0i64,240i64).textureView(1,target#depth.defaultView());
+                let group = sp#gpu.createBindGroup(desc);
+                Ref.put(group :: Ref.get(sp#groups),sp#groups);
+                volumePipeline(sp,layout,format,samples,target#samples > 1,v) |> Option.forEach(pipeline -> {
+                    pass.setPipeline(pipeline);
+                    pass.setBindGroup(0,group);
+                    pass.draw(3,1,0,0)
+                })
+            })
+        });
+        pass.end();
+        low |> Option.forEach(texture -> compositeVolumes(sp,host,target,onto,scene#camera,texture))
+
+    def volumeTarget(sp: ScreenPasses, w: Int32, h: Int32): Texture \ IO =
+        let key = (w,h);
+        Ref.put(Set.insert(key,Ref.get(sp#volumeSizes)),sp#volumeSizes);
+        match Map.get(key,Ref.get(sp#volumeTargets)) {
+            case Some(t) => t
+            case None =>
+                let texture = sp#gpu.createTexture("fge volume color",w,h,TextureFormat.RGBA16_FLOAT,Int32.bitwiseOr(TextureUsage.RENDER_ATTACHMENT,TextureUsage.TEXTURE_BINDING),1,1);
+                Ref.put(Map.insert(key,texture,Ref.get(sp#volumeTargets)),sp#volumeTargets);
+                texture
+        }
+
+    def volumeBuffer(sp: ScreenPasses): Buffer \ IO =
+        let buffer = match Ref.get(sp#volumeFree) {
+            case b :: bs => Ref.put(bs,sp#volumeFree); b
+            case Nil => sp#gpu.createBuffer("fge volume values",240i64,Int32.bitwiseOr(BufferUsage.UNIFORM, BufferUsage.COPY_DST))
+        };
+        Ref.put(buffer :: Ref.get(sp#volumeUsed),sp#volumeUsed);
+        buffer
+
+    def writeVolumeValues(sp: ScreenPasses, buffer: Buffer, v: Scene3d.RayVolume, camera: Camera3d.Camera3d,
+                          basis: (Vec3.Vec3,Vec3.Vec3,Vec3.Vec3), inverse: Mat4.Mat4,
+                          viewport: (Int32,Int32,Int32,Int32), scale: (Float32,Float32,Float32,Float32)): Unit \ IO =
+        let data = sp#volumeCpu;
+        let matrix = Render3d.matrixArray(inverse);
+        foreach (i <- List.range(0,16)) { discard data.putFloat(4*i,Array.get(i,matrix)) };
+        let (ray,right,up) = basis;
+        let rows = (camera#eye,camera#near) :: (ray,camera#far) :: (right,v#time) :: (up,v#emission) ::
+                   (v#low,v#density) :: (v#high,Int32.toFloat64(Num.clampInt(1,192,v#steps))) :: Nil;
+        List.zipWithIndex(rows) |> List.forEach(match (i,(p,k)) -> {
+            let at = 64+16*i;
+            discard data.putFloat(at,RenderUtil.f32(p#x)).putFloat(at+4,RenderUtil.f32(p#y)).putFloat(at+8,RenderUtil.f32(p#z)).putFloat(at+12,RenderUtil.f32(k))
+        });
+        discard data.putFloat(160,RenderUtil.f32(v#tint#r)).putFloat(164,RenderUtil.f32(v#tint#g)).putFloat(168,RenderUtil.f32(v#tint#b)).putInt(172,v#seed);
+        let (x,y,w,h) = viewport;
+        discard data.putFloat(176,Int32.toFloat32(x)).putFloat(180,Int32.toFloat32(y)).putFloat(184,Int32.toFloat32(w)).putFloat(188,Int32.toFloat32(h));
+        foreach (i <- List.range(0,8)) {
+            let value = if (i < Vector.length(v#parameters)) Vector.get(i,v#parameters) else 0.0;
+            discard data.putFloat(192+i*4,RenderUtil.f32(value))
+        };
+        let (dx,dy,ox,oy) = scale;
+        discard data.putFloat(224,dx).putFloat(228,dy).putFloat(232,ox).putFloat(236,oy);
+        sp#gpu.writeBuffer(buffer,0i64,data,0,240)
+
+    type alias VolumePipeline = { label = String, pipeline = Option[RenderPipeline] }
+
+    /// Device が無効な pipeline オブジェクトを返した場合にも、その素材で毎コマ draw を発行し続けない。
+    def volumePipeline(sp: ScreenPasses, layout: BindGroupLayout, format: TextureFormat, samples: Int32, depthMs: Bool, volume: Scene3d.RayVolume): Option[RenderPipeline] \ IO =
+        let key = (volume#source,format.name(),samples,depthMs);
+        let entries = Ref.get(sp#volumePipelines);
+        match List.find(kv -> fst(kv) == key,entries) {
+            case Some(hit) =>
+                let entry = snd(hit);
+                let retained = if (Option.isEmpty(entry#pipeline) or not String.contains({substr = entry#label},sp#gpu.lastError())) entry
+                               else {
+                                   Option.forEach(p -> p.release(),entry#pipeline);
+                                   {pipeline = None | entry}
+                               };
+                Ref.put((key,retained) :: List.filter(kv -> fst(kv) != key,entries),sp#volumePipelines);
+                retained#pipeline
+            case None =>
+                let serial = Ref.get(sp#volumeSerial);
+                Ref.put(serial+1,sp#volumeSerial);
+                let label = "fge-volume[${serial}] " + volume#name;
+                let module = sp#gpu.createShaderModule(label,Render3d.VolumeShaders.volumeWgsl(volume#source,depthMs));
+                let desc = new RenderPipelineDesc(label);
+                discard desc.bindGroupLayout(layout).vertex(sp#vertexModule,"vs_main").fragment(module,"fs_main");
+                discard desc.colorTarget(format).blend(BlendFactor.ONE,BlendFactor.ONE_MINUS_SRC_ALPHA,BlendOperation.ADD,
+                                                       BlendFactor.ONE,BlendFactor.ONE_MINUS_SRC_ALPHA,BlendOperation.ADD).multisample(samples);
+                let pipeline = sp#gpu.createRenderPipeline(desc);
+                module.release();
+                let retained = if (String.contains({substr = label},sp#gpu.lastError())) {pipeline.release(); None} else Some(pipeline);
+                List.drop(15,entries) |> List.forEach(kv -> Option.forEach(p -> p.release(),snd(kv)#pipeline));
+                Ref.put((key,{label = label, pipeline = retained}) :: List.take(15,entries),sp#volumePipelines);
+                retained
+        }
+
+    def volumeLayout(gpu: WebGpu, msaa: Bool): BindGroupLayout \ IO =
+        let desc = new BindGroupLayoutDesc("fge volume");
+        discard desc.buffer(0,ShaderStage.FRAGMENT,BufferBindingType.UNIFORM);
+        if (msaa) discard desc.multisampledTexture(1,ShaderStage.FRAGMENT,TextureSampleType.DEPTH)
+        else discard desc.texture(1,ShaderStage.FRAGMENT,TextureSampleType.DEPTH);
+        gpu.createBindGroupLayout(desc)
+
+
+    def compositeVolumes(sp: ScreenPasses, host: Render3d.WebGpuRenderer.Host,
+                         target: {format = RenderTarget.Format, samples = Int32, depth = Texture},
+                         onto: {color = TextureView, resolve = Option[TextureView], viewport = (Int32,Int32,Int32,Int32), scissor = (Int32,Int32,Int32,Int32)},
+                         camera: Camera3d.Camera3d, texture: Texture): Unit \ IO =
+        let (x,y,w,h) = onto#viewport;
+        let data = sp#volumeCpu;
+        discard data.putFloat(0,Int32.toFloat32(x)).putFloat(4,Int32.toFloat32(y)).putFloat(8,Int32.toFloat32(w)).putFloat(12,Int32.toFloat32(h));
+        discard data.putFloat(16,RenderUtil.f32(camera#near)).putFloat(20,RenderUtil.f32(camera#far));
+        let buffer = volumeBuffer(sp);
+        sp#gpu.writeBuffer(buffer,0i64,data,0,32);
+        let ms = target#samples > 1;
+        let layout = copyLayoutOf(sp,ms);
+        let groupDesc = new BindGroupDesc("fge volume upsample",layout);
+        discard groupDesc.buffer(0,buffer,0i64,32i64).textureView(1,texture.defaultView()).textureView(2,target#depth.defaultView());
+        let group = sp#gpu.createBindGroup(groupDesc);
+        Ref.put(group :: Ref.get(sp#groups),sp#groups);
+        let format = RenderPaint.Internal.WebGpuPipelines.textureFormatOf(target#format);
+        let key = "volume-upsample:" + format.name() + ":${target#samples}";
+        let pipeline = match Map.get(key,Ref.get(sp#pipelines)) {
+            case Some(found) => found
+            case None =>
+                let module = sp#gpu.createShaderModule("fge volume upsample",Render3d.VolumeShaders.upsampleWgsl(ms));
+                let desc = new RenderPipelineDesc("fge volume upsample");
+                discard desc.bindGroupLayout(layout).vertex(sp#vertexModule,"vs_main").fragment(module,"fs_main");
+                discard desc.colorTarget(format).blend(BlendFactor.ONE,BlendFactor.ONE_MINUS_SRC_ALPHA,BlendOperation.ADD,
+                                                      BlendFactor.ONE,BlendFactor.ONE_MINUS_SRC_ALPHA,BlendOperation.ADD).multisample(target#samples);
+                let made = sp#gpu.createRenderPipeline(desc);
+                module.release();
+                Ref.put(Map.insert(key,made,Ref.get(sp#pipelines)),sp#pipelines);
+                made
+        };
+        let desc = new RenderPassDesc("fge volume upsample");
+        discard desc.loadColor(onto#color);
+        Option.forEach(view -> discard desc.resolveTo(view),onto#resolve);
+        host#stamp(desc,"scene3d:volume-upsample");
+        let pass = host#encoder().beginRenderPass(desc);
+        host#notePass();
+        pass.setViewport(Int32.toFloat64(x),Int32.toFloat64(y),Int32.toFloat64(w),Int32.toFloat64(h),0.0,1.0);
+        let (sx,sy,sw,sh) = onto#scissor;
+        pass.setScissorRect(sx,sy,sw,sh);
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0,group);
+        pass.draw(3,1,0,0);
+        pass.end()
 }

@@ -1,0 +1,35 @@
+{
+  "note": "centerOffset で斬撃の軌跡、twist で帯のひねりを調整する。",
+  "version": 1,
+  "duration": 0.85,
+  "groups": [{
+    "id": "slash",
+    "layers": [{
+      "id": "blade-trail",
+      "kind": "ribbon",
+      "life": 0.85,
+      "segments": 40,
+      "offset": [-1.4, 0.85, 0],
+      "path": {"travel": [2.8, 0, 0]},
+      "centerOffset": [
+        [0, [0, 0, 0]],
+        [0.25, [0, 0.38, -0.12]],
+        [0.60, [0, 0.52, -0.20]],
+        [1, [0, 0.24, 0.06]]
+      ],
+      "width": [[0, 0.015], [0.30, 0.40], [0.65, 0.26], [1, 0.008]],
+      "twist": [[0, 1.3], [0.55, 0.85], [1, 1.65]],
+      "opacity": [[0, 0], [0.12, 1], [0.55, 0.95], [1, 0]],
+      "blend": "emissive",
+      "material": {
+        "version": 2,
+        "name": "blade-edge",
+        "out": {
+          "kind": "fill",
+          "shade": "gradient(uv.y, [0.0: #2f75c4, 0.65: #67d8ed, 0.87: #f2ffff, 1.0: #a1d8ff])",
+          "alpha": "1.0 - smoothstep(0.80, 1.0, uv.x)"
+        }
+      }
+    }]
+  }]
+}

@@ -1,0 +1,36 @@
+{
+  "note": "angularVelocity で紙片の自転速度、accel で落下の速さを調整する。",
+  "version": 1,
+  "duration": 2.4,
+  "groups": [{
+    "id": "confetti",
+    "layers": [{
+      "id": "paper",
+      "kind": "particles",
+      "life": 2.4,
+      "count": 64,
+      "rate": 80,
+      "particleLife": 1.6,
+      "shape": "quad",
+      "offset": [-0.95, 1.55, 0],
+      "path": {"travel": [4, 0, 0]},
+      "velocity": [0.28, 1.1, 0],
+      "spread": [0.82, 0.68, 0.80],
+      "accel": [0, -2.8, 0],
+      "width": 0.13,
+      "alignment": "axis",
+      "axis": [0, 1, 0],
+      "rotation": [0.3, 0.1, 0.12],
+      "angularVelocity": [5.2, 2.4, 1.7],
+      "material": {
+        "version": 2,
+        "name": "paper-colors",
+        "out": {
+          "kind": "fill",
+          "shade": "gradient(param.vfxParticleRandom, [0.0: #f65c73, 0.30: #ffb447, 0.60: #59cbd4, 1.0: #9e7bde])",
+          "alpha": "(1.0 - smoothstep(0.8, 1.0, param.vfxParticleAge)) * (1.0 - smoothstep(0.22, 0.25, abs(uv.x - 0.5)))"
+        }
+      }
+    }]
+  }]
+}

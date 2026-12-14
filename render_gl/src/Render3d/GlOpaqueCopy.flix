@@ -61,7 +61,7 @@ pub mod Render3d.GlOpaqueCopy {
         gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_MAG_FILTER, filter)
 
     /// 全画素 0 の RGBA16F の絵（filter で読む）。
-    def halfTexture(gl: GlContext, w: Int32, h: Int32, filter: Int32): Int32 \ IO =
+    pub def halfTexture(gl: GlContext, w: Int32, h: Int32, filter: Int32): Int32 \ IO =
         let tex = gl.createTexture();
         gl.activeTexture(GlConst.TEXTURE0);
         gl.bindTexture(GlConst.TEXTURE_2D, tex);
@@ -175,11 +175,24 @@ pub mod Render3d.GlOpaqueCopy {
         if (Option.exists(f -> not isCopyable(f), msaa) or (Option.nonEmpty(msaa) and (rect#x < 0 or rect#y < 0))) None
         else {
             targetsOf(gl, state, rect#width, rect#height, msaa |> Option.map(msaaSourceOf(rect))) |> Option.map(t -> {
-                stageFrom(gl, source, rect, t);
+                stageFrom(gl, source, rect, t, GlConst.COLOR_BUFFER_BIT + GlConst.DEPTH_BUFFER_BIT);
                 drawCopy(gl, state, t, proj);
                 restoreScene(gl, source, rect, scissor);
                 t#copy
             })
+        }
+
+    /// 色の写しを使う半透明材質がこの後にも描かれるため、copy への pass は行わない。
+    pub def depthForVolumes(gl: GlContext, state: State, source: Int32, rect: PixelBox, scissor: PixelBox,
+                            msaa: Option[RenderTarget.Format]): Option[Int32] \ IO =
+        if (Option.exists(f -> not isCopyable(f), msaa) or (Option.nonEmpty(msaa) and (rect#x < 0 or rect#y < 0))) None
+        else {
+            let result = targetsOf(gl, state, rect#width, rect#height, msaa |> Option.map(msaaSourceOf(rect))) |> Option.map(t -> {
+                stageFrom(gl, source, rect, t, GlConst.DEPTH_BUFFER_BIT);
+                t#depth
+            });
+            restoreScene(gl, source, rect, scissor);
+            result
         }
 
     /// 標本つきの描き先（色の形式 format）の矩形 rect を受ける中継の形。
@@ -187,18 +200,18 @@ pub mod Render3d.GlOpaqueCopy {
         { format = format, extentW = roundedExtent(rect#x + rect#width), extentH = roundedExtent(rect#y + rect#height) }
 
     /// 描き先 source の矩形 rect の色と深度を、座標 (dx, dy) から rect と同じ大きさで drawFbo へ写す（NEAREST）。
-    def blitRect(gl: GlContext, rect: PixelBox, readFbo: Int32, drawFbo: Int32, dx: Int32, dy: Int32): Unit \ IO =
+    def blitRect(gl: GlContext, rect: PixelBox, readFbo: Int32, drawFbo: Int32, dx: Int32, dy: Int32, mask: Int32): Unit \ IO =
         gl.bindFramebuffer(GlConst.READ_FRAMEBUFFER, readFbo);
         gl.bindFramebuffer(GlConst.DRAW_FRAMEBUFFER, drawFbo);
         gl.blitFramebuffer(rect#x, rect#y, rect#x + rect#width, rect#y + rect#height, dx, dy, dx + rect#width, dy + rect#height,
-                           GlConst.COLOR_BUFFER_BIT + GlConst.DEPTH_BUFFER_BIT, GlConst.NEAREST)
+                           mask, GlConst.NEAREST)
 
     /// 描き先 source の矩形 rect の色と深度を t の stage へ写す（標本つきは中継を通す）。
-    def stageFrom(gl: GlContext, source: Int32, rect: PixelBox, t: Targets): Unit \ IO =
+    def stageFrom(gl: GlContext, source: Int32, rect: PixelBox, t: Targets, mask: Int32): Unit \ IO =
         gl.disable(GlConst.SCISSOR_TEST);
         match t#resolve {
-            case None    => blitRect(gl, rect, source, t#stage, 0, 0)
-            case Some(r) => blitRect(gl, rect, source, r#fbo, rect#x, rect#y); blitRect(gl, rect, r#fbo, t#stage, 0, 0)
+            case None    => blitRect(gl, rect, source, t#stage, 0, 0, mask)
+            case Some(r) => blitRect(gl, rect, source, r#fbo, rect#x, rect#y, mask); blitRect(gl, rect, r#fbo, t#stage, 0, 0, mask)
         }
 
     /// 場面の描き始めの状態（FBO・viewport・scissor・深度とカリング）へ戻す。

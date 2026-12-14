@@ -1,0 +1,167 @@
+{
+  "note": "motes の velocity で火の粉の飛び方、ground-spill の色で床の照り返しを調整する。",
+  "version": 1,
+  "duration": 3.6,
+  "groups": [
+    {
+      "id": "fire",
+      "layers": [
+        {
+          "id": "medium",
+          "kind": "volume",
+          "life": 3.6,
+          "size": [
+            3.4112,
+            2.850764,
+            3.4112
+          ],
+          "density": 1,
+          "emission": 1,
+          "slices": 8,
+          "resolution": 8,
+          "materialId": "elemental-medium"
+        },
+        {
+          "id": "motes",
+          "kind": "particles",
+          "start": 0.54,
+          "life": 2.55,
+          "count": 430,
+          "rate": 148,
+          "particleLife": 1.08,
+          "offset": [
+            0,
+            0.035,
+            -0.18
+          ],
+          "velocity": [
+            0.05,
+            2.05,
+            0
+          ],
+          "spread": [
+            0.69,
+            0.65,
+            0.31
+          ],
+          "path": {
+            "radius": 0.19,
+            "endRadius": 0.57,
+            "spin": 1.74
+          },
+          "width": [
+            [
+              0,
+              0.017
+            ],
+            [
+              0.12,
+              0.055
+            ],
+            [
+              0.57,
+              0.061
+            ],
+            [
+              1,
+              0.009
+            ]
+          ],
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.11,
+              1
+            ],
+            [
+              0.7,
+              0.83
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "color": "#ffffff",
+          "blend": "emissive",
+          "alignment": "velocity",
+          "material": {
+            "version": 2,
+            "name": "ember",
+            "shared": [
+              [
+                "width",
+                "8.1 + 4.1 * param.vfxParticleRandom"
+              ],
+              [
+                "streak",
+                "saturate(1.0-abs(uv.x-0.5)*width-abs(uv.y-0.5)*1.95)"
+              ],
+              [
+                "hot",
+                "0.35 + 0.65*param.vfxParticleRandom"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "rgb(1.5+1.7*hot,0.40+0.65*hot,0.03+0.12*hot)",
+              "alpha": "smoothstep(0.0,0.44,streak)"
+            }
+          },
+          "accel": [
+            0,
+            -0.78,
+            0
+          ]
+        },
+        {
+          "id": "ground-spill",
+          "kind": "decal",
+          "start": 0.36,
+          "life": 2.88,
+          "size": [
+            3.65,
+            3.65,
+            0.22
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ],
+          "color": "#ffb03a",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.23,
+              0.53
+            ],
+            [
+              0.6,
+              0.39
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "material": {
+            "version": 2,
+            "name": "spill",
+            "out": {
+              "kind": "fill",
+              "shade": "#ffffff",
+              "alpha": "saturate(1.0 - radial(uv) * 2.0) * (0.3 + 0.7 * fbm(uv, octaves: 3, scale: 6.0, seed: 2))"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

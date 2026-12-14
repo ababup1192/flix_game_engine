@@ -1,0 +1,220 @@
+{
+  "note": "funnel の radius で竜巻の輪郭、footprint の density で接地部の濃さを調整する。",
+  "version": 1,
+  "duration": 8.92,
+  "groups": [
+    {
+      "id": "wind-fire",
+      "name": "風から炎へ",
+      "layers": [
+        {
+          "id": "funnel",
+          "kind": "volume",
+          "life": 5.6,
+          "size": [4.9, 6.18, 4.9],
+          "radius": [[0, 0.189], [0.12, 0.24], [0.38, 0.403], [0.68, 0.61], [1, 0.86]],
+          "densityByHeight": [[0, 1], [0.18, 0.84], [0.53, 0.62], [0.8, 0.38], [0.95, 0.14], [1, 0]],
+          "heightScale": [[0.0, 0], [0.02143, 0.215], [0.05536, 0.57], [0.09643, 0.87], [0.16964, 1], [0.875, 1], [0.925, 0.72], [0.96964, 0.22], [1.0, 0]],
+          "density": [[0.0, 0], [0.03393, 2.9], [0.0625, 2.1], [0.10357, 4.1], [0.1875, 3.3], [0.29107, 3.9], [0.45179, 3.65], [0.58036, 4.85], [0.77679, 5.7], [0.875, 4.6], [0.94643, 2.2], [1.0, 0]],
+          "rotation": [[0.0, 0], [0.10357, -1.15], [0.29107, -3.0], [0.53571, -5.3], [0.875, -9.47], [1.0, -10.31]],
+          "emission": [[0.0, 0], [0.45357, 0], [0.50893, 0.06], [0.53571, 0.17], [0.58393, 0.86], [0.64286, 0.98], [0.77679, 1], [0.875, 0.93], [0.93571, 0.42], [1.0, 0]],
+          "baseColor": "#674730",
+          "hotColor": "#ff760b",
+          "twist": 6.05,
+          "frequency": 3,
+          "slices": 32,
+          "resolution": 64
+        },
+        {
+          "id": "footprint",
+          "kind": "volume",
+          "life": 7.75,
+          "size": [5.3, 0.92, 5.3],
+          "radius": [[0, 0.83], [0.12, 1], [0.36, 0.84], [0.65, 0.53], [1, 0.31]],
+          "densityByHeight": [[0, 1], [0.16, 0.85], [0.47, 0.62], [1, 0]],
+          "heightScale": [[0.0, 0], [0.03613, 0.53], [0.09677, 0.78], [0.32774, 0.64], [0.37419, 1], [0.63871, 0.87], [0.82581, 0.38], [1.0, 0]],
+          "density": [[0.0, 0], [0.0271, 0.68], [0.0671, 1.28], [0.32645, 1.04], [0.36, 3.8], [0.40645, 2.28], [0.63226, 2.1], [0.72258, 1.74], [0.85161, 0.72], [1.0, 0]],
+          "rotation": [[0, 0], [1, -11.9]],
+          "emission": [[0.0, 0], [0.32774, 0], [0.34839, 0.89], [0.36645, 1], [0.43871, 0.74], [0.71613, 0.82], [0.83742, 0.47], [1.0, 0]],
+          "baseColor": "#5a483a",
+          "hotColor": "#ff9c07",
+          "twist": 2.6,
+          "frequency": 5,
+          "slices": 32,
+          "resolution": 54
+        }
+      ]
+    },
+    {
+      "id": "debris",
+      "layers": [
+        {
+          "id": "wood-splinters",
+          "kind": "particles",
+          "start": 0.18,
+          "life": 5.38,
+          "count": 58,
+          "rate": 11,
+          "particleLife": 0.73,
+          "shape": "quad",
+          "alignment": "axis",
+          "axis": [0.06, 1, 0.12],
+          "rotation": [0.34, 0.91, 0.21],
+          "angularVelocity": [3.8, 7.1, -4.35],
+          "offset": [0, 0.09, 0],
+          "path": {
+            "radius": 0.58,
+            "endRadius": 1.65,
+            "height": 1.65,
+            "turns": 0.25,
+            "spin": 0.74
+          },
+          "velocity": [0.12, 1.56, 0.15],
+          "spread": [1.08, 0.67, 1.1],
+          "accel": [0.12, -0.84, -0.08],
+          "width": [[0, 0.075], [0.19, 0.21], [0.66, 0.17], [1, 0.061]],
+          "opacity": [[0, 0], [0.14, 0.98], [0.71, 0.93], [1, 0]],
+          "material": {
+            "version": 2,
+            "name": "wood-slivers",
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(param.vfxParticleRandom, [0.0: #452f23, 0.62: #70513b, 1.0: #96775a])",
+              "alpha": "(1.0 - smoothstep(0.04, 0.13, abs(uv.x - 0.45 - 0.10 * uv.y))) * (1.0 - smoothstep(0.29, 0.49, abs(uv.y - 0.50)))"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "smoke",
+      "layers": [
+        {
+          "id": "crown",
+          "kind": "particles",
+          "life": 3.58,
+          "start": 3.02,
+          "count": 46,
+          "rate": 16,
+          "particleLife": 1.28,
+          "offset": [-0.43, 2.93, 0.09],
+          "velocity": [-0.34, 0.66, 0.05],
+          "spread": [0.66, 0.31, 0.54],
+          "width": [[0, 0.64], [0.45, 1.62], [1, 2.31]],
+          "color": "#705449",
+          "opacity": [[0, 0], [0.27, 0.47], [0.61, 0.42], [1, 0]],
+          "material": {
+            "version": 2,
+            "name": "billow-28",
+            "shared": [["n", "shift(fbm(uv, octaves: 3, scale: 3.0, seed: 28), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"], ["mass", "1.0 - radial(uv) * 2.25 + (n - 0.5) * 1.13"], ["light", "saturate(n * 0.85 + (1.0 - uv.x) * 0.29 + uv.y * 0.14)"]],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(light, [0.0: #39302e, 0.42: #78695f, 0.7: #c8b9a2, 1.0: #f2ddbd])",
+              "alpha": "smoothstep(0.03, 0.42, mass)"
+            }
+          },
+          "path": {
+            "radius": 0.38,
+            "endRadius": 0.92,
+            "spin": 0.4,
+            "turns": 0.9
+          }
+        }
+      ]
+    },
+    {
+      "id": "embers",
+      "layers": [
+        {
+          "id": "lifted-embers",
+          "kind": "particles",
+          "life": 3.71,
+          "start": 2.91,
+          "count": 155,
+          "rate": 28,
+          "particleLife": 1.16,
+          "velocity": [0, 2.1, 0],
+          "spread": [1.58, 0.96, 1.48],
+          "accel": [0.35, 0.7, 0],
+          "width": [[0, 0.044], [0.56, 0.069], [1, 0.013]],
+          "color": [[0, "#ffcf45"], [1, "#cc4d0d"]],
+          "opacity": [[0, 0], [0.12, 0.98], [0.73, 0.98], [1, 0]],
+          "path": {
+            "radius": 0.45,
+            "endRadius": 0.98,
+            "height": 2.1,
+            "turns": 1.05,
+            "spin": 0.53
+          },
+          "alignment": "velocity",
+          "angularVelocity": [0, 0.35, 0],
+          "material": {
+            "version": 2,
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(param.vfxParticleRandom, [0.0: #e86614, 1.0: #ffe599])",
+              "alpha": "(1.0 - smoothstep(0.68, 1.0, param.vfxParticleAge)) * (1.0 - smoothstep(0.09, 0.23, abs(uv.x - 0.5)))"
+            }
+          }
+        },
+        {
+          "id": "last-flames",
+          "kind": "particles",
+          "life": 2.19,
+          "start": 5.4,
+          "count": 14,
+          "rate": 9,
+          "particleLife": 0.5,
+          "velocity": [0, 0.56, 0],
+          "spread": [1.1, 0.37, 1.1],
+          "width": [[0, 0.24], [0.38, 0.38], [1, 0.025]],
+          "color": [[0, "#ffe778"], [0.59, "#ff9d29"], [1, "#de4b10"]],
+          "opacity": [[0, 0], [0.12, 0.94], [0.73, 0.94], [1, 0]],
+          "path": {
+            "radius": 0.15,
+            "endRadius": 0.36,
+            "turns": 0.7,
+            "spin": 0.27
+          },
+          "offset": [0.57, 0.02, -0.26]
+        }
+      ]
+    },
+    {
+      "id": "scorch-light",
+      "name": "焦げ跡と照り返し",
+      "layers": [
+        {
+          "id": "scorch",
+          "kind": "decal",
+          "life": 5.92,
+          "start": 2.6,
+          "size": [3.35, 2.65, 0.22],
+          "normal": [0, 1, 0],
+          "color": "#544941",
+          "opacity": [[0, 0], [0.37, 0.48], [0.83, 0.56], [1, 0]],
+          "material": {
+            "version": 2,
+            "name": "billow-56",
+            "shared": [["n", "shift(fbm(uv, octaves: 3, scale: 3.0, seed: 56), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"], ["mass", "1.0 - radial(uv) * 2.25 + (n - 0.5) * 1.13"], ["light", "saturate(n * 0.85 + (1.0 - uv.x) * 0.29 + uv.y * 0.14)"]],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(light, [0.0: #39302e, 0.42: #78695f, 0.7: #c8b9a2, 1.0: #f2ddbd])",
+              "alpha": "smoothstep(0.03, 0.42, mass)"
+            }
+          }
+        },
+        {
+          "id": "fire-light",
+          "kind": "light",
+          "life": 4.32,
+          "start": 2.54,
+          "offset": [0, 0.78, 0],
+          "color": "#ffbb71",
+          "range": 4,
+          "intensity": [[0, 0], [0.13, 1.4], [0.44, 1.73], [0.69, 0.85], [1, 0]]
+        }
+      ]
+    }
+  ]
+}

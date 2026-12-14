@@ -1,0 +1,7274 @@
+{
+  "note": "core のリボンの path を変えると、中心に巻き付く炎の軌道が変わる。",
+  "version": 1,
+  "duration": 7.4,
+  "groups": [
+    {
+      "id": "dust-devil",
+      "name": "\u4e2d\u5fc3\u306e\u571f\u7159",
+      "layers": [
+        {
+          "id": "dust-column",
+          "kind": "particles",
+          "life": 2.35,
+          "start": 0,
+          "count": 58,
+          "rate": 26,
+          "particleLife": 0.86,
+          "offset": [
+            0,
+            0.2,
+            0
+          ],
+          "velocity": [
+            0.02,
+            2.13,
+            0.04
+          ],
+          "spread": [
+            0.49,
+            0.48,
+            0.45
+          ],
+          "color": "#af9c8d",
+          "width": [
+            [
+              0,
+              0.45
+            ],
+            [
+              0.7,
+              0.87
+            ],
+            [
+              1,
+              1.05
+            ]
+          ],
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.22,
+              0.54
+            ],
+            [
+              0.65,
+              0.44
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "material": {
+            "version": 2,
+            "name": "billow-7",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 3.0, seed: 7), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "mass",
+                "1.0 - radial(uv) * 2.25 + (n - 0.5) * 1.13"
+              ],
+              [
+                "light",
+                "saturate(n * 0.85 + (1.0 - uv.x) * 0.29 + uv.y * 0.14)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(light, [0.0: #39302e, 0.42: #78695f, 0.7: #c8b9a2, 1.0: #f2ddbd])",
+              "alpha": "smoothstep(0.03, 0.42, mass)"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "top-smoke",
+      "name": "\u4e0a\u90e8\u306e\u7159",
+      "layers": [
+        {
+          "id": "crown",
+          "kind": "particles",
+          "life": 3.86,
+          "start": 2.5,
+          "count": 55,
+          "rate": 16,
+          "particleLife": 0.89,
+          "offset": [
+            0.33,
+            3.03,
+            -0.38
+          ],
+          "velocity": [
+            0.38,
+            0.77,
+            0
+          ],
+          "spread": [
+            0.99,
+            0.28,
+            0.42
+          ],
+          "width": [
+            [
+              0,
+              0.56
+            ],
+            [
+              0.57,
+              1.34
+            ],
+            [
+              1,
+              1.64
+            ]
+          ],
+          "color": "#d4956c",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.27,
+              0.13
+            ],
+            [
+              0.67,
+              0.1
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "material": {
+            "version": 2,
+            "name": "billow-28",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 3.0, seed: 28), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "mass",
+                "1.0 - radial(uv) * 2.25 + (n - 0.5) * 1.13"
+              ],
+              [
+                "light",
+                "saturate(n * 0.85 + (1.0 - uv.x) * 0.29 + uv.y * 0.14)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(light, [0.0: #39302e, 0.42: #78695f, 0.7: #c8b9a2, 1.0: #f2ddbd])",
+              "alpha": "smoothstep(0.03, 0.42, mass)"
+            }
+          },
+          "path": {
+            "radius": 0.38,
+            "endRadius": 0.92,
+            "spin": 0.4,
+            "turns": 0.9
+          }
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "layers": [
+        {
+          "id": "core-0",
+          "kind": "ribbon",
+          "life": 4.68,
+          "start": 1.7,
+          "path": {
+            "radius": 0.18,
+            "endRadius": 0.94,
+            "height": [
+              [
+                0,
+                0.15
+              ],
+              [
+                0.2,
+                2.1340500000000002
+              ],
+              [
+                0.33,
+                2.8454
+              ],
+              [
+                0.78,
+                2.8454
+              ],
+              [
+                1,
+                0.32
+              ]
+            ],
+            "turns": -0.65,
+            "spin": 0.41,
+            "phase": 0.0,
+            "travel": [
+              0.58,
+              0,
+              0.1
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.56
+            ],
+            [
+              0.24,
+              1.03
+            ],
+            [
+              0.58,
+              1.88
+            ],
+            [
+              0.84,
+              1.4
+            ],
+            [
+              1,
+              0.06
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.08,
+              0.95
+            ],
+            [
+              0.78,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-43",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 43), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ],
+              [
+                "fork",
+                "abs(uv.y - 0.49 - (n - 0.5) * 0.55 - (uv.x - 0.65) * 0.32)"
+              ],
+              [
+                "split",
+                "smoothstep(0.0, 0.075, fork - smoothstep(0.46, 0.94, uv.x) * 0.22)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #74280c, 0.42: #ae3207, 0.72: #df5408, 1.0: #ff8d15])",
+              "alpha": "(smoothstep(0.32, 0.57, body) * tip) * split"
+            }
+          }
+        },
+        {
+          "id": "core-1",
+          "kind": "ribbon",
+          "life": 4.6,
+          "start": 1.77,
+          "path": {
+            "radius": 0.18,
+            "endRadius": 1.01,
+            "height": [
+              [
+                0,
+                0.15
+              ],
+              [
+                0.2,
+                2.3424750000000003
+              ],
+              [
+                0.33,
+                3.1233000000000004
+              ],
+              [
+                0.78,
+                3.1233000000000004
+              ],
+              [
+                1,
+                0.32
+              ]
+            ],
+            "turns": -0.684,
+            "spin": 0.413,
+            "phase": 0.2,
+            "travel": [
+              0.7,
+              0,
+              0.1
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.56
+            ],
+            [
+              0.24,
+              1.03
+            ],
+            [
+              0.58,
+              1.88
+            ],
+            [
+              0.84,
+              1.4
+            ],
+            [
+              1,
+              0.06
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.08,
+              0.95
+            ],
+            [
+              0.78,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-44",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 44), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ],
+              [
+                "fork",
+                "abs(uv.y - 0.49 - (n - 0.5) * 0.55 - (uv.x - 0.65) * 0.32)"
+              ],
+              [
+                "split",
+                "smoothstep(0.0, 0.075, fork - smoothstep(0.46, 0.94, uv.x) * 0.22)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #74280c, 0.42: #ae3207, 0.72: #df5408, 1.0: #ff8d15])",
+              "alpha": "(smoothstep(0.32, 0.57, body) * tip) * split"
+            }
+          }
+        },
+        {
+          "id": "core-2",
+          "kind": "ribbon",
+          "life": 4.52,
+          "start": 1.8399999999999999,
+          "path": {
+            "radius": 0.18,
+            "endRadius": 1.08,
+            "height": [
+              [
+                0,
+                0.15
+              ],
+              [
+                0.2,
+                2.5599
+              ],
+              [
+                0.33,
+                3.4132
+              ],
+              [
+                0.78,
+                3.4132
+              ],
+              [
+                1,
+                0.32
+              ]
+            ],
+            "turns": -0.718,
+            "spin": 0.416,
+            "phase": 0.4,
+            "travel": [
+              0.82,
+              0,
+              0.1
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.56
+            ],
+            [
+              0.24,
+              1.03
+            ],
+            [
+              0.58,
+              1.88
+            ],
+            [
+              0.84,
+              1.4
+            ],
+            [
+              1,
+              0.06
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.08,
+              0.95
+            ],
+            [
+              0.78,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-45",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 45), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ],
+              [
+                "fork",
+                "abs(uv.y - 0.49 - (n - 0.5) * 0.55 - (uv.x - 0.65) * 0.32)"
+              ],
+              [
+                "split",
+                "smoothstep(0.0, 0.075, fork - smoothstep(0.46, 0.94, uv.x) * 0.22)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #74280c, 0.42: #ae3207, 0.72: #df5408, 1.0: #ff8d15])",
+              "alpha": "(smoothstep(0.32, 0.57, body) * tip) * split"
+            }
+          }
+        },
+        {
+          "id": "core-3",
+          "kind": "ribbon",
+          "life": 4.4399999999999995,
+          "start": 1.91,
+          "path": {
+            "radius": 0.18,
+            "endRadius": 1.15,
+            "height": [
+              [
+                0,
+                0.15
+              ],
+              [
+                0.2,
+                2.786325
+              ],
+              [
+                0.33,
+                3.7151
+              ],
+              [
+                0.78,
+                3.7151
+              ],
+              [
+                1,
+                0.32
+              ]
+            ],
+            "turns": -0.752,
+            "spin": 0.419,
+            "phase": 0.6,
+            "travel": [
+              0.94,
+              0,
+              0.1
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.56
+            ],
+            [
+              0.24,
+              1.03
+            ],
+            [
+              0.58,
+              1.88
+            ],
+            [
+              0.84,
+              1.4
+            ],
+            [
+              1,
+              0.06
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.08,
+              0.95
+            ],
+            [
+              0.78,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-46",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 46), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ],
+              [
+                "fork",
+                "abs(uv.y - 0.49 - (n - 0.5) * 0.55 - (uv.x - 0.65) * 0.32)"
+              ],
+              [
+                "split",
+                "smoothstep(0.0, 0.075, fork - smoothstep(0.46, 0.94, uv.x) * 0.22)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #74280c, 0.42: #ae3207, 0.72: #df5408, 1.0: #ff8d15])",
+              "alpha": "(smoothstep(0.32, 0.57, body) * tip) * split"
+            }
+          }
+        },
+        {
+          "id": "core-4",
+          "kind": "ribbon",
+          "life": 4.359999999999999,
+          "start": 1.98,
+          "path": {
+            "radius": 0.18,
+            "endRadius": 1.22,
+            "height": [
+              [
+                0,
+                0.15
+              ],
+              [
+                0.2,
+                3.02175
+              ],
+              [
+                0.33,
+                4.029
+              ],
+              [
+                0.78,
+                4.029
+              ],
+              [
+                1,
+                0.32
+              ]
+            ],
+            "turns": -0.786,
+            "spin": 0.422,
+            "phase": 0.8,
+            "travel": [
+              1.06,
+              0,
+              0.1
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.56
+            ],
+            [
+              0.24,
+              1.03
+            ],
+            [
+              0.58,
+              1.88
+            ],
+            [
+              0.84,
+              1.4
+            ],
+            [
+              1,
+              0.06
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.08,
+              0.95
+            ],
+            [
+              0.78,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-47",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 47), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ],
+              [
+                "fork",
+                "abs(uv.y - 0.49 - (n - 0.5) * 0.55 - (uv.x - 0.65) * 0.32)"
+              ],
+              [
+                "split",
+                "smoothstep(0.0, 0.075, fork - smoothstep(0.46, 0.94, uv.x) * 0.22)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #74280c, 0.42: #ae3207, 0.72: #df5408, 1.0: #ff8d15])",
+              "alpha": "(smoothstep(0.32, 0.57, body) * tip) * split"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "fire-swirl",
+      "name": "\u708e\u306e\u7b4b",
+      "layers": [
+        {
+          "id": "filament-0",
+          "kind": "ribbon",
+          "life": 4.68,
+          "start": 1.7,
+          "path": {
+            "radius": 0.16,
+            "endRadius": 1.9753999999999998,
+            "height": [
+              [
+                0,
+                0.15
+              ],
+              [
+                0.2,
+                2.895
+              ],
+              [
+                0.33,
+                3.86
+              ],
+              [
+                0.78,
+                3.86
+              ],
+              [
+                1,
+                0.32
+              ]
+            ],
+            "turns": -0.55,
+            "spin": 0.42,
+            "phase": 0.0,
+            "travel": [
+              0.58,
+              0,
+              0.1
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.33
+            ],
+            [
+              0.24,
+              0.936768
+            ],
+            [
+              0.55,
+              1.22763
+            ],
+            [
+              0.8,
+              0.90272
+            ],
+            [
+              0.94,
+              0.34700400000000003
+            ],
+            [
+              1,
+              0.019799999999999998
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.1,
+              0.76
+            ],
+            [
+              0.69,
+              0.79
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-43",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 43), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ],
+              [
+                "fork",
+                "abs(uv.y - 0.49 - (n - 0.5) * 0.55 - (uv.x - 0.65) * 0.32)"
+              ],
+              [
+                "split",
+                "smoothstep(0.0, 0.075, fork - smoothstep(0.46, 0.94, uv.x) * 0.22)"
+              ],
+              [
+                "ripple",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 201), dx: -0.37 * param.vfxTime, dy: 0.16 * param.vfxTime)"
+              ],
+              [
+                "streak",
+                "saturate(body + (ripple - 0.5) * 0.78)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(streak, [0.0: #912108, 0.40: #da4005, 0.68: #ff830c, 0.85: #ffb421, 1.0: #ffe97c])",
+              "alpha": "(((smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.39) * tip) * split) * smoothstep(0.14, 0.44, streak - smoothstep(0.45, 0.93, uv.x) * 0.20)) * smoothstep(0.17, 0.48, ripple + (1.0 - uv.x) * 0.32)"
+            }
+          }
+        },
+        {
+          "id": "filament-1",
+          "kind": "ribbon",
+          "life": 4.6,
+          "start": 1.77,
+          "path": {
+            "radius": 0.2,
+            "endRadius": 2.3205,
+            "height": [
+              [
+                0,
+                0.15
+              ],
+              [
+                0.2,
+                3.18
+              ],
+              [
+                0.33,
+                4.24
+              ],
+              [
+                0.78,
+                4.24
+              ],
+              [
+                1,
+                0.32
+              ]
+            ],
+            "turns": -0.5950000000000001,
+            "spin": 0.432,
+            "phase": 0.2,
+            "travel": [
+              0.7,
+              0,
+              0.1
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.33
+            ],
+            [
+              0.24,
+              0.936768
+            ],
+            [
+              0.55,
+              1.22763
+            ],
+            [
+              0.8,
+              0.90272
+            ],
+            [
+              0.94,
+              0.34700400000000003
+            ],
+            [
+              1,
+              0.019799999999999998
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.1,
+              0.76
+            ],
+            [
+              0.69,
+              0.79
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-44",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 44), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ],
+              [
+                "fork",
+                "abs(uv.y - 0.49 - (n - 0.5) * 0.55 - (uv.x - 0.65) * 0.32)"
+              ],
+              [
+                "split",
+                "smoothstep(0.0, 0.075, fork - smoothstep(0.46, 0.94, uv.x) * 0.22)"
+              ],
+              [
+                "ripple",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 202), dx: -0.37 * param.vfxTime, dy: 0.16 * param.vfxTime)"
+              ],
+              [
+                "streak",
+                "saturate(body + (ripple - 0.5) * 0.78)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(streak, [0.0: #912108, 0.40: #da4005, 0.68: #ff830c, 0.85: #ffb421, 1.0: #ffe97c])",
+              "alpha": "(((smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.39) * tip) * split) * smoothstep(0.14, 0.44, streak - smoothstep(0.45, 0.93, uv.x) * 0.20)) * smoothstep(0.17, 0.48, ripple + (1.0 - uv.x) * 0.32)"
+            }
+          }
+        },
+        {
+          "id": "filament-2",
+          "kind": "ribbon",
+          "life": 4.52,
+          "start": 1.8399999999999999,
+          "path": {
+            "radius": 0.24,
+            "endRadius": 1.7731,
+            "height": [
+              [
+                0,
+                0.15
+              ],
+              [
+                0.2,
+                2.7675
+              ],
+              [
+                0.33,
+                3.69
+              ],
+              [
+                0.78,
+                3.69
+              ],
+              [
+                1,
+                0.32
+              ]
+            ],
+            "turns": -0.64,
+            "spin": 0.444,
+            "phase": 0.4,
+            "travel": [
+              0.82,
+              0,
+              0.1
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.33
+            ],
+            [
+              0.24,
+              0.936768
+            ],
+            [
+              0.55,
+              1.22763
+            ],
+            [
+              0.8,
+              0.90272
+            ],
+            [
+              0.94,
+              0.34700400000000003
+            ],
+            [
+              1,
+              0.019799999999999998
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.1,
+              0.76
+            ],
+            [
+              0.69,
+              0.79
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-45",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 45), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ],
+              [
+                "fork",
+                "abs(uv.y - 0.49 - (n - 0.5) * 0.55 - (uv.x - 0.65) * 0.32)"
+              ],
+              [
+                "split",
+                "smoothstep(0.0, 0.075, fork - smoothstep(0.46, 0.94, uv.x) * 0.22)"
+              ],
+              [
+                "ripple",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 203), dx: -0.37 * param.vfxTime, dy: 0.16 * param.vfxTime)"
+              ],
+              [
+                "streak",
+                "saturate(body + (ripple - 0.5) * 0.78)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(streak, [0.0: #912108, 0.40: #da4005, 0.68: #ff830c, 0.85: #ffb421, 1.0: #ffe97c])",
+              "alpha": "(((smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.39) * tip) * split) * smoothstep(0.14, 0.44, streak - smoothstep(0.45, 0.93, uv.x) * 0.20)) * smoothstep(0.17, 0.48, ripple + (1.0 - uv.x) * 0.32)"
+            }
+          }
+        },
+        {
+          "id": "filament-3",
+          "kind": "ribbon",
+          "life": 4.4399999999999995,
+          "start": 1.91,
+          "path": {
+            "radius": 0.28,
+            "endRadius": 2.5228,
+            "height": [
+              [
+                0,
+                0.15
+              ],
+              [
+                0.2,
+                3.4875000000000003
+              ],
+              [
+                0.33,
+                4.65
+              ],
+              [
+                0.78,
+                4.65
+              ],
+              [
+                1,
+                0.32
+              ]
+            ],
+            "turns": -0.685,
+            "spin": 0.45599999999999996,
+            "phase": 0.6,
+            "travel": [
+              0.94,
+              0,
+              0.1
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.33
+            ],
+            [
+              0.24,
+              0.936768
+            ],
+            [
+              0.55,
+              1.22763
+            ],
+            [
+              0.8,
+              0.90272
+            ],
+            [
+              0.94,
+              0.34700400000000003
+            ],
+            [
+              1,
+              0.019799999999999998
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.1,
+              0.76
+            ],
+            [
+              0.69,
+              0.79
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-46",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 46), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ],
+              [
+                "fork",
+                "abs(uv.y - 0.49 - (n - 0.5) * 0.55 - (uv.x - 0.65) * 0.32)"
+              ],
+              [
+                "split",
+                "smoothstep(0.0, 0.075, fork - smoothstep(0.46, 0.94, uv.x) * 0.22)"
+              ],
+              [
+                "ripple",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 204), dx: -0.37 * param.vfxTime, dy: 0.16 * param.vfxTime)"
+              ],
+              [
+                "streak",
+                "saturate(body + (ripple - 0.5) * 0.78)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(streak, [0.0: #912108, 0.40: #da4005, 0.68: #ff830c, 0.85: #ffb421, 1.0: #ffe97c])",
+              "alpha": "(((smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.39) * tip) * split) * smoothstep(0.14, 0.44, streak - smoothstep(0.45, 0.93, uv.x) * 0.20)) * smoothstep(0.17, 0.48, ripple + (1.0 - uv.x) * 0.32)"
+            }
+          }
+        },
+        {
+          "id": "filament-4",
+          "kind": "ribbon",
+          "life": 4.359999999999999,
+          "start": 1.98,
+          "path": {
+            "radius": 0.32,
+            "endRadius": 2.0825,
+            "height": [
+              [
+                0,
+                0.15
+              ],
+              [
+                0.2,
+                2.9699999999999998
+              ],
+              [
+                0.33,
+                3.96
+              ],
+              [
+                0.78,
+                3.96
+              ],
+              [
+                1,
+                0.32
+              ]
+            ],
+            "turns": -0.73,
+            "spin": 0.46799999999999997,
+            "phase": 0.8,
+            "travel": [
+              1.06,
+              0,
+              0.1
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.33
+            ],
+            [
+              0.24,
+              0.936768
+            ],
+            [
+              0.55,
+              1.22763
+            ],
+            [
+              0.8,
+              0.90272
+            ],
+            [
+              0.94,
+              0.34700400000000003
+            ],
+            [
+              1,
+              0.019799999999999998
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.1,
+              0.76
+            ],
+            [
+              0.69,
+              0.79
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-47",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 47), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ],
+              [
+                "fork",
+                "abs(uv.y - 0.49 - (n - 0.5) * 0.55 - (uv.x - 0.65) * 0.32)"
+              ],
+              [
+                "split",
+                "smoothstep(0.0, 0.075, fork - smoothstep(0.46, 0.94, uv.x) * 0.22)"
+              ],
+              [
+                "ripple",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 205), dx: -0.37 * param.vfxTime, dy: 0.16 * param.vfxTime)"
+              ],
+              [
+                "streak",
+                "saturate(body + (ripple - 0.5) * 0.78)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(streak, [0.0: #912108, 0.40: #da4005, 0.68: #ff830c, 0.85: #ffb421, 1.0: #ffe97c])",
+              "alpha": "(((smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.39) * tip) * split) * smoothstep(0.14, 0.44, streak - smoothstep(0.45, 0.93, uv.x) * 0.20)) * smoothstep(0.17, 0.48, ripple + (1.0 - uv.x) * 0.32)"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "swept-flames",
+      "layers": [
+        {
+          "id": "arc-rise-0",
+          "kind": "ribbon",
+          "life": 3.49,
+          "start": 2.45,
+          "path": {
+            "radius": 0.16,
+            "endRadius": 0.78,
+            "height": 1.82,
+            "phase": 0.04,
+            "turns": -0.35,
+            "spin": 0.36,
+            "travel": [
+              0.37,
+              0,
+              0.05
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.36
+            ],
+            [
+              0.36,
+              0.8
+            ],
+            [
+              0.76,
+              1.05
+            ],
+            [
+              1,
+              1.05
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.17,
+              0.87
+            ],
+            [
+              0.33,
+              1
+            ],
+            [
+              0.79,
+              0.99
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-43",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 43), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ],
+              [
+                "fork",
+                "abs(uv.y - 0.49 - (n - 0.5) * 0.55 - (uv.x - 0.65) * 0.32)"
+              ],
+              [
+                "split",
+                "smoothstep(0.0, 0.075, fork - smoothstep(0.46, 0.94, uv.x) * 0.22)"
+              ],
+              [
+                "ripple",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 201), dx: -0.37 * param.vfxTime, dy: 0.16 * param.vfxTime)"
+              ],
+              [
+                "streak",
+                "saturate(body + (ripple - 0.5) * 0.78)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(streak, [0.0: #912108, 0.40: #da4005, 0.68: #ff830c, 0.85: #ffb421, 1.0: #ffe97c])",
+              "alpha": "smoothstep(0.28, 0.54, streak - uv.x * 0.12) * split"
+            }
+          },
+          "offset": [
+            0.0,
+            0,
+            0.0
+          ]
+        },
+        {
+          "id": "arc-flare-0",
+          "kind": "ribbon",
+          "life": 3.49,
+          "start": 2.45,
+          "path": {
+            "radius": 0.78,
+            "endRadius": 2.65,
+            "height": 1.84,
+            "phase": -0.31,
+            "turns": -0.24,
+            "spin": 0.36,
+            "travel": [
+              0.74,
+              0,
+              0.07
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              1.05
+            ],
+            [
+              0.24,
+              1.2285
+            ],
+            [
+              0.6,
+              1.05
+            ],
+            [
+              0.84,
+              0.53
+            ],
+            [
+              1,
+              0.005
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.17,
+              0.87
+            ],
+            [
+              0.33,
+              1
+            ],
+            [
+              0.79,
+              0.99
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-43",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 43), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ],
+              [
+                "fork",
+                "abs(uv.y - 0.49 - (n - 0.5) * 0.55 - (uv.x - 0.65) * 0.32)"
+              ],
+              [
+                "split",
+                "smoothstep(0.0, 0.075, fork - smoothstep(0.46, 0.94, uv.x) * 0.22)"
+              ],
+              [
+                "ripple",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 201), dx: -0.37 * param.vfxTime, dy: 0.16 * param.vfxTime)"
+              ],
+              [
+                "streak",
+                "saturate(body + (ripple - 0.5) * 0.78)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(streak, [0.0: #912108, 0.40: #da4005, 0.68: #ff830c, 0.85: #ffb421, 1.0: #ffe97c])",
+              "alpha": "smoothstep(0.28, 0.54, streak - uv.x * 0.12) * split * (1.0 - smoothstep(0.71, 1.0, uv.x) * (1.0 - n))"
+            }
+          },
+          "offset": [
+            0.37,
+            1.82,
+            0.05
+          ]
+        },
+        {
+          "id": "arc-rise-1",
+          "kind": "ribbon",
+          "life": 3.37,
+          "start": 2.5700000000000003,
+          "path": {
+            "radius": 0.16,
+            "endRadius": 0.78,
+            "height": 2.22,
+            "phase": 0.43,
+            "turns": -0.35,
+            "spin": 0.378,
+            "travel": [
+              0.37,
+              0,
+              0.05
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.36
+            ],
+            [
+              0.36,
+              0.8
+            ],
+            [
+              0.76,
+              1.19
+            ],
+            [
+              1,
+              1.19
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.17,
+              0.87
+            ],
+            [
+              0.33,
+              1
+            ],
+            [
+              0.79,
+              0.99
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-44",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 44), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ],
+              [
+                "fork",
+                "abs(uv.y - 0.49 - (n - 0.5) * 0.55 - (uv.x - 0.65) * 0.32)"
+              ],
+              [
+                "split",
+                "smoothstep(0.0, 0.075, fork - smoothstep(0.46, 0.94, uv.x) * 0.22)"
+              ],
+              [
+                "ripple",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 202), dx: -0.37 * param.vfxTime, dy: 0.16 * param.vfxTime)"
+              ],
+              [
+                "streak",
+                "saturate(body + (ripple - 0.5) * 0.78)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(streak, [0.0: #912108, 0.40: #da4005, 0.68: #ff830c, 0.85: #ffb421, 1.0: #ffe97c])",
+              "alpha": "smoothstep(0.28, 0.54, streak - uv.x * 0.12) * split"
+            }
+          },
+          "offset": [
+            0.0,
+            0,
+            0.0
+          ]
+        },
+        {
+          "id": "arc-flare-1",
+          "kind": "ribbon",
+          "life": 3.37,
+          "start": 2.5700000000000003,
+          "path": {
+            "radius": 0.78,
+            "endRadius": 2.25,
+            "height": 1.9700000000000002,
+            "phase": 0.08000000000000002,
+            "turns": -0.24,
+            "spin": 0.378,
+            "travel": [
+              0.74,
+              0,
+              0.07
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              1.19
+            ],
+            [
+              0.24,
+              1.3922999999999999
+            ],
+            [
+              0.6,
+              1.19
+            ],
+            [
+              0.84,
+              0.53
+            ],
+            [
+              1,
+              0.005
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.17,
+              0.87
+            ],
+            [
+              0.33,
+              1
+            ],
+            [
+              0.79,
+              0.99
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-44",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 44), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ],
+              [
+                "fork",
+                "abs(uv.y - 0.49 - (n - 0.5) * 0.55 - (uv.x - 0.65) * 0.32)"
+              ],
+              [
+                "split",
+                "smoothstep(0.0, 0.075, fork - smoothstep(0.46, 0.94, uv.x) * 0.22)"
+              ],
+              [
+                "ripple",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 202), dx: -0.37 * param.vfxTime, dy: 0.16 * param.vfxTime)"
+              ],
+              [
+                "streak",
+                "saturate(body + (ripple - 0.5) * 0.78)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(streak, [0.0: #912108, 0.40: #da4005, 0.68: #ff830c, 0.85: #ffb421, 1.0: #ffe97c])",
+              "alpha": "smoothstep(0.28, 0.54, streak - uv.x * 0.12) * split * (1.0 - smoothstep(0.71, 1.0, uv.x) * (1.0 - n))"
+            }
+          },
+          "offset": [
+            0.37,
+            2.22,
+            0.05
+          ]
+        },
+        {
+          "id": "arc-rise-2",
+          "kind": "ribbon",
+          "life": 3.25,
+          "start": 2.6900000000000004,
+          "path": {
+            "radius": 0.16,
+            "endRadius": 0.78,
+            "height": 1.98,
+            "phase": 0.73,
+            "turns": -0.35,
+            "spin": 0.39599999999999996,
+            "travel": [
+              0.37,
+              0,
+              0.05
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.36
+            ],
+            [
+              0.36,
+              0.8
+            ],
+            [
+              0.76,
+              1.33
+            ],
+            [
+              1,
+              1.33
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.17,
+              0.87
+            ],
+            [
+              0.33,
+              1
+            ],
+            [
+              0.79,
+              0.99
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-45",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 45), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ],
+              [
+                "fork",
+                "abs(uv.y - 0.49 - (n - 0.5) * 0.55 - (uv.x - 0.65) * 0.32)"
+              ],
+              [
+                "split",
+                "smoothstep(0.0, 0.075, fork - smoothstep(0.46, 0.94, uv.x) * 0.22)"
+              ],
+              [
+                "ripple",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 203), dx: -0.37 * param.vfxTime, dy: 0.16 * param.vfxTime)"
+              ],
+              [
+                "streak",
+                "saturate(body + (ripple - 0.5) * 0.78)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(streak, [0.0: #912108, 0.40: #da4005, 0.68: #ff830c, 0.85: #ffb421, 1.0: #ffe97c])",
+              "alpha": "smoothstep(0.28, 0.54, streak - uv.x * 0.12) * split"
+            }
+          },
+          "offset": [
+            0.0,
+            0,
+            0.0
+          ]
+        },
+        {
+          "id": "arc-flare-2",
+          "kind": "ribbon",
+          "life": 3.25,
+          "start": 2.6900000000000004,
+          "path": {
+            "radius": 0.78,
+            "endRadius": 2.86,
+            "height": 2.1,
+            "phase": 0.38,
+            "turns": -0.24,
+            "spin": 0.39599999999999996,
+            "travel": [
+              0.74,
+              0,
+              0.07
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              1.33
+            ],
+            [
+              0.24,
+              1.5561
+            ],
+            [
+              0.6,
+              1.33
+            ],
+            [
+              0.84,
+              0.53
+            ],
+            [
+              1,
+              0.005
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.17,
+              0.87
+            ],
+            [
+              0.33,
+              1
+            ],
+            [
+              0.79,
+              0.99
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-45",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 45), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ],
+              [
+                "fork",
+                "abs(uv.y - 0.49 - (n - 0.5) * 0.55 - (uv.x - 0.65) * 0.32)"
+              ],
+              [
+                "split",
+                "smoothstep(0.0, 0.075, fork - smoothstep(0.46, 0.94, uv.x) * 0.22)"
+              ],
+              [
+                "ripple",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 203), dx: -0.37 * param.vfxTime, dy: 0.16 * param.vfxTime)"
+              ],
+              [
+                "streak",
+                "saturate(body + (ripple - 0.5) * 0.78)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(streak, [0.0: #912108, 0.40: #da4005, 0.68: #ff830c, 0.85: #ffb421, 1.0: #ffe97c])",
+              "alpha": "smoothstep(0.28, 0.54, streak - uv.x * 0.12) * split * (1.0 - smoothstep(0.71, 1.0, uv.x) * (1.0 - n))"
+            }
+          },
+          "offset": [
+            0.37,
+            1.98,
+            0.05
+          ]
+        }
+      ]
+    },
+    {
+      "id": "floor-fire",
+      "layers": [
+        {
+          "id": "ground-flame-0",
+          "kind": "ribbon",
+          "life": 4.8,
+          "start": 1.48,
+          "path": {
+            "radius": 0.12,
+            "endRadius": 0.18,
+            "height": 0.23,
+            "turns": -0.27,
+            "spin": 0.45,
+            "phase": 0.0,
+            "travel": [
+              0.26,
+              0,
+              0.0
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.51
+            ],
+            [
+              0.28,
+              0.56
+            ],
+            [
+              0.72,
+              0.26
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.09,
+              1
+            ],
+            [
+              0.83,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-43",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 43), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.63) * tip"
+            }
+          },
+          "offset": [
+            0.469,
+            0.018,
+            0.0
+          ]
+        },
+        {
+          "id": "ground-flame-1",
+          "kind": "ribbon",
+          "life": 4.788,
+          "start": 1.503,
+          "path": {
+            "radius": 0.12,
+            "endRadius": 0.18,
+            "height": 0.338,
+            "turns": -0.27,
+            "spin": 0.463,
+            "phase": 0.2,
+            "travel": [
+              -0.1917153410702701,
+              0,
+              0.17562809569744248
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.51
+            ],
+            [
+              0.28,
+              0.56
+            ],
+            [
+              0.72,
+              0.26
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.09,
+              1
+            ],
+            [
+              0.83,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-44",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 44), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.63) * tip"
+            }
+          },
+          "offset": [
+            -0.716,
+            0.018,
+            0.657
+          ]
+        },
+        {
+          "id": "ground-flame-2",
+          "kind": "ribbon",
+          "life": 4.776,
+          "start": 1.526,
+          "path": {
+            "radius": 0.12,
+            "endRadius": 0.18,
+            "height": 0.44600000000000006,
+            "turns": -0.27,
+            "spin": 0.47600000000000003,
+            "phase": 0.4,
+            "travel": [
+              0.02272901539761532,
+              0,
+              -0.25900461744736325
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.51
+            ],
+            [
+              0.28,
+              0.56
+            ],
+            [
+              0.72,
+              0.26
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.09,
+              1
+            ],
+            [
+              0.83,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-45",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 45), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.63) * tip"
+            }
+          },
+          "offset": [
+            0.128,
+            0.018,
+            -1.468
+          ]
+        },
+        {
+          "id": "ground-flame-3",
+          "kind": "ribbon",
+          "life": 4.764,
+          "start": 1.549,
+          "path": {
+            "radius": 0.12,
+            "endRadius": 0.18,
+            "height": 0.5539999999999999,
+            "turns": -0.27,
+            "spin": 0.489,
+            "phase": 0.6,
+            "travel": [
+              0.15819610307684515,
+              0,
+              0.20633466255406574
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.51
+            ],
+            [
+              0.28,
+              0.56
+            ],
+            [
+              0.72,
+              0.26
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.09,
+              1
+            ],
+            [
+              0.83,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-46",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 46), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.63) * tip"
+            }
+          },
+          "offset": [
+            0.33,
+            0.018,
+            0.429
+          ]
+        },
+        {
+          "id": "ground-flame-4",
+          "kind": "ribbon",
+          "life": 4.752,
+          "start": 1.572,
+          "path": {
+            "radius": 0.12,
+            "endRadius": 0.18,
+            "height": 0.266,
+            "turns": -0.27,
+            "spin": 0.502,
+            "phase": 0.8,
+            "travel": [
+              -0.25602609122349973,
+              0,
+              -0.0452839995231891
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.51
+            ],
+            [
+              0.28,
+              0.56
+            ],
+            [
+              0.72,
+              0.26
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.09,
+              1
+            ],
+            [
+              0.83,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-47",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 47), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.63) * tip"
+            }
+          },
+          "offset": [
+            -1.027,
+            0.018,
+            -0.182
+          ]
+        },
+        {
+          "id": "ground-flame-5",
+          "kind": "ribbon",
+          "life": 4.74,
+          "start": 1.595,
+          "path": {
+            "radius": 0.12,
+            "endRadius": 0.18,
+            "height": 0.374,
+            "turns": -0.27,
+            "spin": 0.515,
+            "phase": 0.0,
+            "travel": [
+              0.21937412309085744,
+              0,
+              -0.1395528362954954
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.51
+            ],
+            [
+              0.28,
+              0.56
+            ],
+            [
+              0.72,
+              0.26
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.09,
+              1
+            ],
+            [
+              0.83,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-43",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 43), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.63) * tip"
+            }
+          },
+          "offset": [
+            1.304,
+            0.018,
+            -0.829
+          ]
+        },
+        {
+          "id": "ground-flame-6",
+          "kind": "ribbon",
+          "life": 4.728,
+          "start": 1.6179999999999999,
+          "path": {
+            "radius": 0.12,
+            "endRadius": 0.18,
+            "height": 0.482,
+            "turns": -0.27,
+            "spin": 0.528,
+            "phase": 0.2,
+            "travel": [
+              -0.06749225362538601,
+              0,
+              0.25108722727483884
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.51
+            ],
+            [
+              0.28,
+              0.56
+            ],
+            [
+              0.72,
+              0.26
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.09,
+              1
+            ],
+            [
+              0.83,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-44",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 44), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.63) * tip"
+            }
+          },
+          "offset": [
+            -0.159,
+            0.018,
+            0.592
+          ]
+        },
+        {
+          "id": "ground-flame-7",
+          "kind": "ribbon",
+          "life": 4.716,
+          "start": 1.641,
+          "path": {
+            "radius": 0.12,
+            "endRadius": 0.18,
+            "height": 0.59,
+            "turns": -0.27,
+            "spin": 0.541,
+            "phase": 0.4,
+            "travel": [
+              -0.11984104291091857,
+              0,
+              -0.2307338822843827
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.51
+            ],
+            [
+              0.28,
+              0.56
+            ],
+            [
+              0.72,
+              0.26
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.09,
+              1
+            ],
+            [
+              0.83,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-45",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 45), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.63) * tip"
+            }
+          },
+          "offset": [
+            -0.513,
+            0.018,
+            -0.989
+          ]
+        },
+        {
+          "id": "ground-flame-8",
+          "kind": "ribbon",
+          "life": 4.704,
+          "start": 1.664,
+          "path": {
+            "radius": 0.12,
+            "endRadius": 0.18,
+            "height": 0.302,
+            "turns": -0.27,
+            "spin": 0.554,
+            "phase": 0.6,
+            "travel": [
+              0.24422584143987547,
+              0,
+              0.08918373379145332
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.51
+            ],
+            [
+              0.28,
+              0.56
+            ],
+            [
+              0.72,
+              0.26
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.09,
+              1
+            ],
+            [
+              0.83,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-46",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 46), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.63) * tip"
+            }
+          },
+          "offset": [
+            1.519,
+            0.018,
+            0.555
+          ]
+        },
+        {
+          "id": "ground-flame-9",
+          "kind": "ribbon",
+          "life": 4.692,
+          "start": 1.687,
+          "path": {
+            "radius": 0.12,
+            "endRadius": 0.18,
+            "height": 0.41000000000000003,
+            "turns": -0.27,
+            "spin": 0.567,
+            "phase": 0.8,
+            "travel": [
+              -0.24032696085692318,
+              0,
+              0.09921165196323926
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.51
+            ],
+            [
+              0.28,
+              0.56
+            ],
+            [
+              0.72,
+              0.26
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.09,
+              1
+            ],
+            [
+              0.83,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-47",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 47), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.63) * tip"
+            }
+          },
+          "offset": [
+            -0.632,
+            0.018,
+            0.261
+          ]
+        },
+        {
+          "id": "ground-flame-10",
+          "kind": "ribbon",
+          "life": 4.68,
+          "start": 1.71,
+          "path": {
+            "radius": 0.12,
+            "endRadius": 0.18,
+            "height": 0.518,
+            "turns": -0.27,
+            "spin": 0.5800000000000001,
+            "phase": 0.0,
+            "travel": [
+              0.11019235293755898,
+              0,
+              -0.2354944699012791
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.51
+            ],
+            [
+              0.28,
+              0.56
+            ],
+            [
+              0.72,
+              0.26
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.09,
+              1
+            ],
+            [
+              0.83,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-43",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 43), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.63) * tip"
+            }
+          },
+          "offset": [
+            0.502,
+            0.018,
+            -1.075
+          ]
+        },
+        {
+          "id": "ground-flame-11",
+          "kind": "ribbon",
+          "life": 4.668,
+          "start": 1.733,
+          "path": {
+            "radius": 0.12,
+            "endRadius": 0.18,
+            "height": 0.23,
+            "turns": -0.27,
+            "spin": 0.593,
+            "phase": 0.2,
+            "travel": [
+              0.07782261834338704,
+              0,
+              0.24807990663126978
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.51
+            ],
+            [
+              0.28,
+              0.56
+            ],
+            [
+              0.72,
+              0.26
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.09,
+              1
+            ],
+            [
+              0.83,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-44",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 44), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.63) * tip"
+            }
+          },
+          "offset": [
+            0.505,
+            0.018,
+            1.612
+          ]
+        },
+        {
+          "id": "ground-flame-12",
+          "kind": "ribbon",
+          "life": 4.656,
+          "start": 1.756,
+          "path": {
+            "radius": 0.12,
+            "endRadius": 0.18,
+            "height": 0.338,
+            "turns": -0.27,
+            "spin": 0.606,
+            "phase": 0.4,
+            "travel": [
+              -0.22495996692743517,
+              0,
+              -0.13035725250252586
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.51
+            ],
+            [
+              0.28,
+              0.56
+            ],
+            [
+              0.72,
+              0.26
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.09,
+              1
+            ],
+            [
+              0.83,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-45",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 45), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.63) * tip"
+            }
+          },
+          "offset": [
+            -0.654,
+            0.018,
+            -0.38
+          ]
+        },
+        {
+          "id": "ground-flame-13",
+          "kind": "ribbon",
+          "life": 4.644,
+          "start": 1.779,
+          "path": {
+            "radius": 0.12,
+            "endRadius": 0.18,
+            "height": 0.44600000000000006,
+            "turns": -0.27,
+            "spin": 0.619,
+            "phase": 0.6,
+            "travel": [
+              0.25393335693853536,
+              0,
+              -0.055837713365846184
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.51
+            ],
+            [
+              0.28,
+              0.56
+            ],
+            [
+              0.72,
+              0.26
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.09,
+              1
+            ],
+            [
+              0.83,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-46",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 46), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.63) * tip"
+            }
+          },
+          "offset": [
+            1.23,
+            0.018,
+            -0.27
+          ]
+        },
+        {
+          "id": "ground-flame-14",
+          "kind": "ribbon",
+          "life": 4.632,
+          "start": 1.802,
+          "path": {
+            "radius": 0.12,
+            "endRadius": 0.18,
+            "height": 0.5539999999999999,
+            "turns": -0.27,
+            "spin": 0.632,
+            "phase": 0.8,
+            "travel": [
+              -0.1495240341078721,
+              0,
+              0.21270299298342726
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.51
+            ],
+            [
+              0.28,
+              0.56
+            ],
+            [
+              0.72,
+              0.26
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.09,
+              1
+            ],
+            [
+              0.83,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-47",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 47), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.63) * tip"
+            }
+          },
+          "offset": [
+            -1.013,
+            0.018,
+            1.441
+          ]
+        },
+        {
+          "id": "ground-flame-15",
+          "kind": "ribbon",
+          "life": 4.62,
+          "start": 1.825,
+          "path": {
+            "radius": 0.12,
+            "endRadius": 0.18,
+            "height": 0.266,
+            "turns": -0.27,
+            "spin": 0.645,
+            "phase": 0.0,
+            "travel": [
+              -0.03342527080627843,
+              0,
+              -0.25784249314557706
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.51
+            ],
+            [
+              0.28,
+              0.56
+            ],
+            [
+              0.72,
+              0.26
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.09,
+              1
+            ],
+            [
+              0.83,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-43",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 43), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.63) * tip"
+            }
+          },
+          "offset": [
+            -0.106,
+            0.018,
+            -0.821
+          ]
+        },
+        {
+          "id": "ground-flame-16",
+          "kind": "ribbon",
+          "life": 4.608,
+          "start": 1.8479999999999999,
+          "path": {
+            "radius": 0.12,
+            "endRadius": 0.18,
+            "height": 0.374,
+            "turns": -0.27,
+            "spin": 0.658,
+            "phase": 0.2,
+            "travel": [
+              0.19881739713088606,
+              0,
+              0.1675459417535965
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.51
+            ],
+            [
+              0.28,
+              0.56
+            ],
+            [
+              0.72,
+              0.26
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.09,
+              1
+            ],
+            [
+              0.83,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-44",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 44), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.63) * tip"
+            }
+          },
+          "offset": [
+            1.017,
+            0.018,
+            0.857
+          ]
+        },
+        {
+          "id": "ground-flame-17",
+          "kind": "ribbon",
+          "life": 4.596,
+          "start": 1.871,
+          "path": {
+            "radius": 0.12,
+            "endRadius": 0.18,
+            "height": 0.482,
+            "turns": -0.27,
+            "spin": 0.671,
+            "phase": 0.4,
+            "travel": [
+              -0.25977738382180743,
+              0,
+              0.010756898005343546
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.51
+            ],
+            [
+              0.28,
+              0.56
+            ],
+            [
+              0.72,
+              0.26
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.09,
+              1
+            ],
+            [
+              0.83,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-45",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 45), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.63) * tip"
+            }
+          },
+          "offset": [
+            -1.831,
+            0.018,
+            0.076
+          ]
+        },
+        {
+          "id": "ground-flame-18",
+          "kind": "ribbon",
+          "life": 4.584,
+          "start": 1.894,
+          "path": {
+            "radius": 0.12,
+            "endRadius": 0.18,
+            "height": 0.59,
+            "turns": -0.27,
+            "spin": 0.6839999999999999,
+            "phase": 0.6,
+            "travel": [
+              0.18428498549788527,
+              0,
+              -0.18340949844553914
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.51
+            ],
+            [
+              0.28,
+              0.56
+            ],
+            [
+              0.72,
+              0.26
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.09,
+              1
+            ],
+            [
+              0.83,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-46",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 46), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.63) * tip"
+            }
+          },
+          "offset": [
+            0.638,
+            0.018,
+            -0.635
+          ]
+        },
+        {
+          "id": "ground-flame-19",
+          "kind": "ribbon",
+          "life": 4.572,
+          "start": 1.917,
+          "path": {
+            "radius": 0.12,
+            "endRadius": 0.18,
+            "height": 0.302,
+            "turns": -0.27,
+            "spin": 0.6970000000000001,
+            "phase": 0.8,
+            "travel": [
+              -0.01199383809247606,
+              0,
+              0.25972321391783887
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.51
+            ],
+            [
+              0.28,
+              0.56
+            ],
+            [
+              0.72,
+              0.26
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.09,
+              1
+            ],
+            [
+              0.83,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-47",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 47), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.30, 0.61, body - smoothstep(0.50, 0.93, uv.x) * (1.0 - n) * 0.63) * tip"
+            }
+          },
+          "offset": [
+            -0.065,
+            0.018,
+            1.401
+          ]
+        }
+      ]
+    },
+    {
+      "id": "embers",
+      "layers": [
+        {
+          "id": "lifted-embers",
+          "kind": "particles",
+          "life": 4.58,
+          "start": 2.03,
+          "count": 194,
+          "rate": 39,
+          "particleLife": 1.16,
+          "velocity": [
+            0,
+            2.1,
+            0
+          ],
+          "spread": [
+            1.58,
+            0.96,
+            1.48
+          ],
+          "accel": [
+            0.35,
+            0.7,
+            0
+          ],
+          "width": [
+            [
+              0,
+              0.038
+            ],
+            [
+              0.54,
+              0.052
+            ],
+            [
+              1,
+              0.007
+            ]
+          ],
+          "color": [
+            [
+              0,
+              "#ffcf45"
+            ],
+            [
+              1,
+              "#cc4d0d"
+            ]
+          ],
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.12,
+              0.98
+            ],
+            [
+              0.73,
+              0.98
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.45,
+            "endRadius": 0.98,
+            "height": 2.1,
+            "turns": 1.05,
+            "spin": 0.53
+          }
+        },
+        {
+          "id": "last-flames",
+          "kind": "particles",
+          "life": 1.72,
+          "start": 5.6,
+          "count": 14,
+          "rate": 9,
+          "particleLife": 0.5,
+          "velocity": [
+            0,
+            0.56,
+            0
+          ],
+          "spread": [
+            1.1,
+            0.37,
+            1.1
+          ],
+          "width": [
+            [
+              0,
+              0.24
+            ],
+            [
+              0.38,
+              0.38
+            ],
+            [
+              1,
+              0.025
+            ]
+          ],
+          "color": [
+            [
+              0,
+              "#ffe778"
+            ],
+            [
+              0.59,
+              "#ff9d29"
+            ],
+            [
+              1,
+              "#de4b10"
+            ]
+          ],
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.12,
+              0.94
+            ],
+            [
+              0.73,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.15,
+            "endRadius": 0.36,
+            "turns": 0.7,
+            "spin": 0.27
+          },
+          "offset": [
+            0.57,
+            0.02,
+            -0.26
+          ]
+        },
+        {
+          "id": "wind-embers-0",
+          "kind": "particles",
+          "life": 3.6,
+          "start": 2.5,
+          "count": 29,
+          "rate": 8,
+          "particleLife": 0.94,
+          "velocity": [
+            1.48,
+            1.37,
+            0.0
+          ],
+          "spread": [
+            0.95,
+            0.63,
+            0.96
+          ],
+          "accel": [
+            0.35,
+            0.7,
+            0
+          ],
+          "width": [
+            [
+              0,
+              0.037
+            ],
+            [
+              0.48,
+              0.045
+            ],
+            [
+              1,
+              0.009
+            ]
+          ],
+          "color": "#de671a",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.12,
+              0.98
+            ],
+            [
+              0.73,
+              0.98
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.45,
+            "endRadius": 0.98,
+            "height": 2.1,
+            "turns": 1.05,
+            "spin": 0.53
+          },
+          "offset": [
+            0.45,
+            1.3,
+            0.0
+          ]
+        },
+        {
+          "id": "wind-embers-1",
+          "kind": "particles",
+          "life": 3.6,
+          "start": 2.69,
+          "count": 29,
+          "rate": 8,
+          "particleLife": 0.94,
+          "velocity": [
+            -0.7399999999999998,
+            1.37,
+            1.2817175976009694
+          ],
+          "spread": [
+            0.95,
+            0.63,
+            0.96
+          ],
+          "accel": [
+            0.35,
+            0.7,
+            0
+          ],
+          "width": [
+            [
+              0,
+              0.037
+            ],
+            [
+              0.48,
+              0.045
+            ],
+            [
+              1,
+              0.009
+            ]
+          ],
+          "color": "#de671a",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.12,
+              0.98
+            ],
+            [
+              0.73,
+              0.98
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.45,
+            "endRadius": 0.98,
+            "height": 2.1,
+            "turns": 1.05,
+            "spin": 0.53
+          },
+          "offset": [
+            -0.22499999999999992,
+            1.83,
+            0.38971143170299744
+          ]
+        },
+        {
+          "id": "wind-embers-2",
+          "kind": "particles",
+          "life": 3.6,
+          "start": 2.88,
+          "count": 29,
+          "rate": 8,
+          "particleLife": 0.94,
+          "velocity": [
+            -0.7400000000000007,
+            1.37,
+            -1.2817175976009687
+          ],
+          "spread": [
+            0.95,
+            0.63,
+            0.96
+          ],
+          "accel": [
+            0.35,
+            0.7,
+            0
+          ],
+          "width": [
+            [
+              0,
+              0.037
+            ],
+            [
+              0.48,
+              0.045
+            ],
+            [
+              1,
+              0.009
+            ]
+          ],
+          "color": "#de671a",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.12,
+              0.98
+            ],
+            [
+              0.73,
+              0.98
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.45,
+            "endRadius": 0.98,
+            "height": 2.1,
+            "turns": 1.05,
+            "spin": 0.53
+          },
+          "offset": [
+            -0.2250000000000002,
+            2.3600000000000003,
+            -0.38971143170299727
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scorch-light",
+      "name": "\u7126\u3052\u8de1\u3068\u7167\u308a\u8fd4\u3057",
+      "layers": [
+        {
+          "id": "scorch",
+          "kind": "decal",
+          "life": 5.43,
+          "start": 1.97,
+          "size": [
+            3.35,
+            2.65,
+            0.22
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ],
+          "color": "#544941",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.32,
+              0.46
+            ],
+            [
+              0.73,
+              0.62
+            ],
+            [
+              1,
+              0.62
+            ]
+          ],
+          "material": {
+            "version": 2,
+            "name": "billow-56",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 3.0, seed: 56), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "mass",
+                "1.0 - radial(uv) * 2.25 + (n - 0.5) * 1.13"
+              ],
+              [
+                "light",
+                "saturate(n * 0.85 + (1.0 - uv.x) * 0.29 + uv.y * 0.14)"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(light, [0.0: #39302e, 0.42: #78695f, 0.7: #c8b9a2, 1.0: #f2ddbd])",
+              "alpha": "smoothstep(0.03, 0.42, mass)"
+            }
+          }
+        },
+        {
+          "id": "fire-light",
+          "kind": "light",
+          "life": 4.88,
+          "start": 1.96,
+          "offset": [
+            0,
+            0.78,
+            0
+          ],
+          "color": "#ffbb71",
+          "range": 4,
+          "intensity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.13,
+              1.4
+            ],
+            [
+              0.44,
+              1.73
+            ],
+            [
+              0.69,
+              0.85
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ground-jets",
+      "layers": [
+        {
+          "id": "jet-0",
+          "kind": "particles",
+          "life": 4.908268054722047,
+          "start": 1.6543597864921227,
+          "count": 80,
+          "rate": 12,
+          "particleLife": 0.5099103142902024,
+          "velocity": [
+            -0.24,
+            1.3746279368774472,
+            -0.0
+          ],
+          "spread": [
+            0.31,
+            0.32,
+            0.28
+          ],
+          "width": [
+            [
+              0,
+              0.54
+            ],
+            [
+              0.27,
+              0.73
+            ],
+            [
+              0.7,
+              0.48
+            ],
+            [
+              1,
+              0.05
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.12,
+              0.94
+            ],
+            [
+              0.73,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.07,
+            "endRadius": 0.28,
+            "turns": 0.36,
+            "spin": 0.5
+          },
+          "offset": [
+            0.9767419389116614,
+            0.03,
+            0.0
+          ],
+          "material": {
+            "version": 2,
+            "name": "jet-0",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 71), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(f, [0.0: #d34909, 0.31: #ff800e, 0.55: #ffbf29, 0.84: #fff8aa])",
+              "alpha": "smoothstep(0.10, 0.46, f)"
+            }
+          }
+        },
+        {
+          "id": "jet-1",
+          "kind": "particles",
+          "life": 4.7624422467809415,
+          "start": 1.6646435228955025,
+          "count": 80,
+          "rate": 12,
+          "particleLife": 0.4999310173791496,
+          "velocity": [
+            -0.20784609690826528,
+            1.3551972079659775,
+            -0.11999999999999998
+          ],
+          "spread": [
+            0.31,
+            0.32,
+            0.28
+          ],
+          "width": [
+            [
+              0,
+              0.54
+            ],
+            [
+              0.27,
+              0.73
+            ],
+            [
+              0.7,
+              0.48
+            ],
+            [
+              1,
+              0.05
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.12,
+              0.94
+            ],
+            [
+              0.73,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.07,
+            "endRadius": 0.28,
+            "turns": 0.36,
+            "spin": 0.5
+          },
+          "offset": [
+            0.9710011280345208,
+            0.03,
+            0.5606077626541607
+          ],
+          "material": {
+            "version": 2,
+            "name": "jet-1",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 72), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(f, [0.0: #d34909, 0.31: #ff800e, 0.55: #ffbf29, 0.84: #fff8aa])",
+              "alpha": "smoothstep(0.10, 0.46, f)"
+            }
+          }
+        },
+        {
+          "id": "jet-2",
+          "kind": "particles",
+          "life": 4.9027790837288645,
+          "start": 1.6117905151041518,
+          "count": 80,
+          "rate": 12,
+          "particleLife": 0.5500840228267114,
+          "velocity": [
+            -0.12000000000000002,
+            1.2832822117411085,
+            -0.20784609690826525
+          ],
+          "spread": [
+            0.31,
+            0.32,
+            0.28
+          ],
+          "width": [
+            [
+              0,
+              0.54
+            ],
+            [
+              0.27,
+              0.73
+            ],
+            [
+              0.7,
+              0.48
+            ],
+            [
+              1,
+              0.05
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.12,
+              0.94
+            ],
+            [
+              0.73,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.07,
+            "endRadius": 0.28,
+            "turns": 0.36,
+            "spin": 0.5
+          },
+          "offset": [
+            0.5568706606879776,
+            0.03,
+            0.9645282775560258
+          ],
+          "material": {
+            "version": 2,
+            "name": "jet-2",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 73), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(f, [0.0: #d34909, 0.31: #ff800e, 0.55: #ffbf29, 0.84: #fff8aa])",
+              "alpha": "smoothstep(0.10, 0.46, f)"
+            }
+          }
+        },
+        {
+          "id": "jet-3",
+          "kind": "particles",
+          "life": 4.799203680999513,
+          "start": 1.6731509007530236,
+          "count": 80,
+          "rate": 12,
+          "particleLife": 0.45918809486531165,
+          "velocity": [
+            -1.4695761589768237e-17,
+            1.1920931970865494,
+            -0.24
+          ],
+          "spread": [
+            0.31,
+            0.32,
+            0.28
+          ],
+          "width": [
+            [
+              0,
+              0.54
+            ],
+            [
+              0.27,
+              0.73
+            ],
+            [
+              0.7,
+              0.48
+            ],
+            [
+              1,
+              0.05
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.12,
+              0.94
+            ],
+            [
+              0.73,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.07,
+            "endRadius": 0.28,
+            "turns": 0.36,
+            "spin": 0.5
+          },
+          "offset": [
+            6.501380723384812e-17,
+            0.03,
+            1.0617560471984782
+          ],
+          "material": {
+            "version": 2,
+            "name": "jet-3",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 74), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(f, [0.0: #d34909, 0.31: #ff800e, 0.55: #ffbf29, 0.84: #fff8aa])",
+              "alpha": "smoothstep(0.10, 0.46, f)"
+            }
+          }
+        },
+        {
+          "id": "jet-4",
+          "kind": "particles",
+          "life": 4.659858516687758,
+          "start": 1.5675753197824793,
+          "count": 80,
+          "rate": 12,
+          "particleLife": 0.5275029778712136,
+          "velocity": [
+            0.11999999999999995,
+            1.1976985924948003,
+            -0.20784609690826528
+          ],
+          "spread": [
+            0.31,
+            0.32,
+            0.28
+          ],
+          "width": [
+            [
+              0,
+              0.54
+            ],
+            [
+              0.27,
+              0.73
+            ],
+            [
+              0.7,
+              0.48
+            ],
+            [
+              1,
+              0.05
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.12,
+              0.94
+            ],
+            [
+              0.73,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.07,
+            "endRadius": 0.28,
+            "turns": 0.36,
+            "spin": 0.5
+          },
+          "offset": [
+            -0.5570299224093435,
+            0.03,
+            0.9648041269491328
+          ],
+          "material": {
+            "version": 2,
+            "name": "jet-4",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 75), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(f, [0.0: #d34909, 0.31: #ff800e, 0.55: #ffbf29, 0.84: #fff8aa])",
+              "alpha": "smoothstep(0.10, 0.46, f)"
+            }
+          }
+        },
+        {
+          "id": "jet-5",
+          "kind": "particles",
+          "life": 4.740488563482911,
+          "start": 1.6177060297912935,
+          "count": 80,
+          "rate": 12,
+          "particleLife": 0.5473120130540929,
+          "velocity": [
+            0.20784609690826528,
+            1.2438620703803547,
+            -0.11999999999999998
+          ],
+          "spread": [
+            0.31,
+            0.32,
+            0.28
+          ],
+          "width": [
+            [
+              0,
+              0.54
+            ],
+            [
+              0.27,
+              0.73
+            ],
+            [
+              0.7,
+              0.48
+            ],
+            [
+              1,
+              0.05
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.12,
+              0.94
+            ],
+            [
+              0.73,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.07,
+            "endRadius": 0.28,
+            "turns": 0.36,
+            "spin": 0.5
+          },
+          "offset": [
+            -0.861623734531759,
+            0.03,
+            0.49745869507208157
+          ],
+          "material": {
+            "version": 2,
+            "name": "jet-5",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 76), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(f, [0.0: #d34909, 0.31: #ff800e, 0.55: #ffbf29, 0.84: #fff8aa])",
+              "alpha": "smoothstep(0.10, 0.46, f)"
+            }
+          }
+        },
+        {
+          "id": "jet-6",
+          "kind": "particles",
+          "life": 4.637459117154243,
+          "start": 1.6225279525022902,
+          "count": 80,
+          "rate": 12,
+          "particleLife": 0.44040084329305096,
+          "velocity": [
+            0.24,
+            1.0151811923109293,
+            -2.9391523179536474e-17
+          ],
+          "spread": [
+            0.31,
+            0.32,
+            0.28
+          ],
+          "width": [
+            [
+              0,
+              0.54
+            ],
+            [
+              0.27,
+              0.73
+            ],
+            [
+              0.7,
+              0.48
+            ],
+            [
+              1,
+              0.05
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.12,
+              0.94
+            ],
+            [
+              0.73,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.07,
+            "endRadius": 0.28,
+            "turns": 0.36,
+            "spin": 0.5
+          },
+          "offset": [
+            -0.9828978337239819,
+            0.03,
+            1.2037026859589417e-16
+          ],
+          "material": {
+            "version": 2,
+            "name": "jet-6",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 77), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(f, [0.0: #d34909, 0.31: #ff800e, 0.55: #ffbf29, 0.84: #fff8aa])",
+              "alpha": "smoothstep(0.10, 0.46, f)"
+            }
+          }
+        },
+        {
+          "id": "jet-7",
+          "kind": "particles",
+          "life": 4.818649520372294,
+          "start": 1.652370469838117,
+          "count": 80,
+          "rate": 12,
+          "particleLife": 0.4787874131756899,
+          "velocity": [
+            0.2078460969082653,
+            1.274758126443829,
+            0.11999999999999994
+          ],
+          "spread": [
+            0.31,
+            0.32,
+            0.28
+          ],
+          "width": [
+            [
+              0,
+              0.54
+            ],
+            [
+              0.27,
+              0.73
+            ],
+            [
+              0.7,
+              0.48
+            ],
+            [
+              1,
+              0.05
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.12,
+              0.94
+            ],
+            [
+              0.73,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.07,
+            "endRadius": 0.28,
+            "turns": 0.36,
+            "spin": 0.5
+          },
+          "offset": [
+            -1.033476132880214,
+            0.03,
+            -0.5966777235194446
+          ],
+          "material": {
+            "version": 2,
+            "name": "jet-7",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 78), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(f, [0.0: #d34909, 0.31: #ff800e, 0.55: #ffbf29, 0.84: #fff8aa])",
+              "alpha": "smoothstep(0.10, 0.46, f)"
+            }
+          }
+        },
+        {
+          "id": "jet-8",
+          "kind": "particles",
+          "life": 4.647514738579697,
+          "start": 1.6152714219178357,
+          "count": 80,
+          "rate": 12,
+          "particleLife": 0.43823635735631167,
+          "velocity": [
+            0.1200000000000001,
+            1.3692666018205324,
+            0.2078460969082652
+          ],
+          "spread": [
+            0.31,
+            0.32,
+            0.28
+          ],
+          "width": [
+            [
+              0,
+              0.54
+            ],
+            [
+              0.27,
+              0.73
+            ],
+            [
+              0.7,
+              0.48
+            ],
+            [
+              1,
+              0.05
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.12,
+              0.94
+            ],
+            [
+              0.73,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.07,
+            "endRadius": 0.28,
+            "turns": 0.36,
+            "spin": 0.5
+          },
+          "offset": [
+            -0.4968727608186831,
+            0.03,
+            -0.8606088666349765
+          ],
+          "material": {
+            "version": 2,
+            "name": "jet-8",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 79), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(f, [0.0: #d34909, 0.31: #ff800e, 0.55: #ffbf29, 0.84: #fff8aa])",
+              "alpha": "smoothstep(0.10, 0.46, f)"
+            }
+          }
+        },
+        {
+          "id": "jet-9",
+          "kind": "particles",
+          "life": 4.757910370587243,
+          "start": 1.5629771726012753,
+          "count": 80,
+          "rate": 12,
+          "particleLife": 0.5754834937150141,
+          "velocity": [
+            4.408728476930471e-17,
+            1.2283071033583841,
+            0.24
+          ],
+          "spread": [
+            0.31,
+            0.32,
+            0.28
+          ],
+          "width": [
+            [
+              0,
+              0.54
+            ],
+            [
+              0.27,
+              0.73
+            ],
+            [
+              0.7,
+              0.48
+            ],
+            [
+              1,
+              0.05
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.12,
+              0.94
+            ],
+            [
+              0.73,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.07,
+            "endRadius": 0.28,
+            "turns": 0.36,
+            "spin": 0.5
+          },
+          "offset": [
+            -1.9321685369034746e-16,
+            0.03,
+            -1.0518235615627982
+          ],
+          "material": {
+            "version": 2,
+            "name": "jet-9",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 80), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(f, [0.0: #d34909, 0.31: #ff800e, 0.55: #ffbf29, 0.84: #fff8aa])",
+              "alpha": "smoothstep(0.10, 0.46, f)"
+            }
+          }
+        },
+        {
+          "id": "jet-10",
+          "kind": "particles",
+          "life": 4.929832632182847,
+          "start": 1.6051206627876131,
+          "count": 80,
+          "rate": 12,
+          "particleLife": 0.49464736401280357,
+          "velocity": [
+            -0.12000000000000002,
+            1.124746860275512,
+            0.20784609690826525
+          ],
+          "spread": [
+            0.31,
+            0.32,
+            0.28
+          ],
+          "width": [
+            [
+              0,
+              0.54
+            ],
+            [
+              0.27,
+              0.73
+            ],
+            [
+              0.7,
+              0.48
+            ],
+            [
+              1,
+              0.05
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.12,
+              0.94
+            ],
+            [
+              0.73,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.07,
+            "endRadius": 0.28,
+            "turns": 0.36,
+            "spin": 0.5
+          },
+          "offset": [
+            0.4942950111002162,
+            0.03,
+            -0.8561440731533964
+          ],
+          "material": {
+            "version": 2,
+            "name": "jet-10",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 81), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(f, [0.0: #d34909, 0.31: #ff800e, 0.55: #ffbf29, 0.84: #fff8aa])",
+              "alpha": "smoothstep(0.10, 0.46, f)"
+            }
+          }
+        },
+        {
+          "id": "jet-11",
+          "kind": "particles",
+          "life": 4.886765189283948,
+          "start": 1.6713862566146478,
+          "count": 80,
+          "rate": 12,
+          "particleLife": 0.47613012241197744,
+          "velocity": [
+            -0.2078460969082652,
+            1.2118878059845979,
+            0.1200000000000001
+          ],
+          "spread": [
+            0.31,
+            0.32,
+            0.28
+          ],
+          "width": [
+            [
+              0,
+              0.54
+            ],
+            [
+              0.27,
+              0.73
+            ],
+            [
+              0.7,
+              0.48
+            ],
+            [
+              1,
+              0.05
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.12,
+              0.94
+            ],
+            [
+              0.73,
+              0.94
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.07,
+            "endRadius": 0.28,
+            "turns": 0.36,
+            "spin": 0.5
+          },
+          "offset": [
+            0.9747002079937901,
+            0.03,
+            -0.5627434274643995
+          ],
+          "material": {
+            "version": 2,
+            "name": "jet-11",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 82), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(f, [0.0: #d34909, 0.31: #ff800e, 0.55: #ffbf29, 0.84: #fff8aa])",
+              "alpha": "smoothstep(0.10, 0.46, f)"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "peeling-flame",
+      "layers": [
+        {
+          "id": "curl-0",
+          "kind": "particles",
+          "life": 3.25,
+          "start": 2.62,
+          "count": 21,
+          "rate": 3.1490000000000005,
+          "particleLife": 0.85,
+          "velocity": [
+            0.38,
+            1.56,
+            1.45
+          ],
+          "spread": [
+            0.17,
+            0.26,
+            0.17
+          ],
+          "width": [
+            [
+              0,
+              0.14
+            ],
+            [
+              0.23,
+              0.88
+            ],
+            [
+              0.55,
+              1.01
+            ],
+            [
+              0.83,
+              0.58
+            ],
+            [
+              1,
+              0.03
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.25,
+              0.58
+            ],
+            [
+              0.65,
+              0.59
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.43,
+            "endRadius": 0.49,
+            "spin": 0.338,
+            "phase": 0.0
+          },
+          "offset": [
+            0.5700000000000001,
+            1.75,
+            0.0
+          ],
+          "material": {
+            "version": 2,
+            "name": "curl-0",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 71), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ],
+              [
+                "bend",
+                "uv.x - 0.5 - (uv.y - 0.45) * 0.66 - (n - 0.5) * 0.48"
+              ],
+              [
+                "curl",
+                "1.0 - abs(bend) * 3.9 - abs(uv.y - 0.52) * 1.67 + (n - 0.5) * 1.08"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(curl, [0.0: #a62d0b, 0.35: #e7580a, 0.62: #ff9717, 0.94: #ffcf40])",
+              "alpha": "smoothstep(0.09, 0.41, curl)"
+            }
+          },
+          "accel": [
+            1.1,
+            0.52,
+            0.0
+          ]
+        },
+        {
+          "id": "curl-1",
+          "kind": "particles",
+          "life": 3.215,
+          "start": 2.67,
+          "count": 21,
+          "rate": 3.4074006190939894,
+          "particleLife": 0.8312835554495183,
+          "velocity": [
+            -0.6409451456602703,
+            1.466417777247591,
+            1.355023734203403
+          ],
+          "spread": [
+            0.17,
+            0.26,
+            0.17
+          ],
+          "width": [
+            [
+              0,
+              0.14
+            ],
+            [
+              0.23,
+              0.88
+            ],
+            [
+              0.55,
+              1.01
+            ],
+            [
+              0.83,
+              0.58
+            ],
+            [
+              1,
+              0.03
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.25,
+              0.58
+            ],
+            [
+              0.65,
+              0.59
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.43,
+            "endRadius": 0.49,
+            "spin": 0.33144924440733137,
+            "phase": 0.1111111111111111
+          },
+          "offset": [
+            0.495134221798073,
+            1.9232050807568877,
+            0.20569203509969256
+          ],
+          "material": {
+            "version": 2,
+            "name": "curl-1",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 72), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ],
+              [
+                "bend",
+                "uv.x - 0.5 - (uv.y - 0.45) * 0.66 - (n - 0.5) * 0.48"
+              ],
+              [
+                "curl",
+                "1.0 - abs(bend) * 3.9 - abs(uv.y - 0.52) * 1.67 + (n - 0.5) * 1.08"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(curl, [0.0: #a62d0b, 0.35: #e7580a, 0.62: #ff9717, 0.94: #ffcf40])",
+              "alpha": "smoothstep(0.09, 0.41, curl)"
+            }
+          },
+          "accel": [
+            0.8426488874308758,
+            0.52,
+            0.7070663706551933
+          ]
+        },
+        {
+          "id": "curl-2",
+          "kind": "particles",
+          "life": 3.18,
+          "start": 2.72,
+          "count": 21,
+          "rate": 3.544892716710908,
+          "particleLife": 0.7838918542133545,
+          "velocity": [
+            -1.361984934354268,
+            1.229459271066772,
+            0.6260168037616881
+          ],
+          "spread": [
+            0.17,
+            0.26,
+            0.17
+          ],
+          "width": [
+            [
+              0,
+              0.14
+            ],
+            [
+              0.23,
+              0.88
+            ],
+            [
+              0.55,
+              1.01
+            ],
+            [
+              0.83,
+              0.58
+            ],
+            [
+              1,
+              0.03
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.25,
+              0.58
+            ],
+            [
+              0.65,
+              0.59
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.43,
+            "endRadius": 0.49,
+            "spin": 0.31486214897467407,
+            "phase": 0.2222222222222222
+          },
+          "offset": [
+            0.3055674168534177,
+            1.5767949192431123,
+            0.31513848096390656
+          ],
+          "material": {
+            "version": 2,
+            "name": "curl-2",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 73), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ],
+              [
+                "bend",
+                "uv.x - 0.5 - (uv.y - 0.45) * 0.66 - (n - 0.5) * 0.48"
+              ],
+              [
+                "curl",
+                "1.0 - abs(bend) * 3.9 - abs(uv.y - 0.52) * 1.67 + (n - 0.5) * 1.08"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(curl, [0.0: #a62d0b, 0.35: #e7580a, 0.62: #ff9717, 0.94: #ffcf40])",
+              "alpha": "smoothstep(0.09, 0.41, curl)"
+            }
+          },
+          "accel": [
+            0.19101299543362346,
+            0.52,
+            1.0832885283134288
+          ]
+        },
+        {
+          "id": "curl-3",
+          "kind": "particles",
+          "life": 3.145,
+          "start": 2.77,
+          "count": 21,
+          "rate": 3.4971422123213447,
+          "particleLife": 0.73,
+          "velocity": [
+            -1.445736835487436,
+            0.96,
+            -0.39591034656191304
+          ],
+          "spread": [
+            0.17,
+            0.26,
+            0.17
+          ],
+          "width": [
+            [
+              0,
+              0.14
+            ],
+            [
+              0.23,
+              0.88
+            ],
+            [
+              0.55,
+              1.01
+            ],
+            [
+              0.83,
+              0.58
+            ],
+            [
+              1,
+              0.03
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.25,
+              0.58
+            ],
+            [
+              0.65,
+              0.59
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.43,
+            "endRadius": 0.49,
+            "spin": 0.296,
+            "phase": 0.3333333333333333
+          },
+          "offset": [
+            0.09000000000000005,
+            1.75,
+            0.27712812921102037
+          ],
+          "material": {
+            "version": 2,
+            "name": "curl-3",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 74), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ],
+              [
+                "bend",
+                "uv.x - 0.5 - (uv.y - 0.45) * 0.66 - (n - 0.5) * 0.48"
+              ],
+              [
+                "curl",
+                "1.0 - abs(bend) * 3.9 - abs(uv.y - 0.52) * 1.67 + (n - 0.5) * 1.08"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(curl, [0.0: #a62d0b, 0.35: #e7580a, 0.62: #ff9717, 0.94: #ffcf40])",
+              "alpha": "smoothstep(0.09, 0.41, curl)"
+            }
+          },
+          "accel": [
+            -0.5499999999999998,
+            0.52,
+            0.9526279441628827
+          ]
+        },
+        {
+          "id": "curl-4",
+          "kind": "particles",
+          "life": 3.25,
+          "start": 2.62,
+          "count": 21,
+          "rate": 3.2864920976169194,
+          "particleLife": 0.6948245903371273,
+          "velocity": [
+            -0.8530124037208651,
+            0.7841229516856365,
+            -1.2325866456758128
+          ],
+          "spread": [
+            0.17,
+            0.26,
+            0.17
+          ],
+          "width": [
+            [
+              0,
+              0.14
+            ],
+            [
+              0.23,
+              0.88
+            ],
+            [
+              0.55,
+              1.01
+            ],
+            [
+              0.83,
+              0.58
+            ],
+            [
+              1,
+              0.03
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.25,
+              0.58
+            ],
+            [
+              0.65,
+              0.59
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.43,
+            "endRadius": 0.49,
+            "spin": 0.28368860661799455,
+            "phase": 0.4444444444444444
+          },
+          "offset": [
+            -0.05070163865149069,
+            1.923205080756888,
+            0.10944644586421404
+          ],
+          "material": {
+            "version": 2,
+            "name": "curl-4",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 75), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ],
+              [
+                "bend",
+                "uv.x - 0.5 - (uv.y - 0.45) * 0.66 - (n - 0.5) * 0.48"
+              ],
+              [
+                "curl",
+                "1.0 - abs(bend) * 3.9 - abs(uv.y - 0.52) * 1.67 + (n - 0.5) * 1.08"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(curl, [0.0: #a62d0b, 0.35: #e7580a, 0.62: #ff9717, 0.94: #ffcf40])",
+              "alpha": "smoothstep(0.09, 0.41, curl)"
+            }
+          },
+          "accel": [
+            -1.0336618828644992,
+            0.52,
+            0.3762221576582358
+          ]
+        },
+        {
+          "id": "curl-5",
+          "kind": "particles",
+          "life": 3.215,
+          "start": 2.67,
+          "count": 21,
+          "rate": 3.0115079023830815,
+          "particleLife": 0.6948245903371273,
+          "velocity": [
+            0.13884601192357432,
+            0.7841229516856365,
+            -1.4925219546033213
+          ],
+          "spread": [
+            0.17,
+            0.26,
+            0.17
+          ],
+          "width": [
+            [
+              0,
+              0.14
+            ],
+            [
+              0.23,
+              0.88
+            ],
+            [
+              0.55,
+              1.01
+            ],
+            [
+              0.83,
+              0.58
+            ],
+            [
+              1,
+              0.03
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.25,
+              0.58
+            ],
+            [
+              0.65,
+              0.59
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.43,
+            "endRadius": 0.49,
+            "spin": 0.28368860661799455,
+            "phase": 0.5555555555555556
+          },
+          "offset": [
+            -0.05070163865149069,
+            1.5767949192431123,
+            -0.10944644586421397
+          ],
+          "material": {
+            "version": 2,
+            "name": "curl-5",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 76), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ],
+              [
+                "bend",
+                "uv.x - 0.5 - (uv.y - 0.45) * 0.66 - (n - 0.5) * 0.48"
+              ],
+              [
+                "curl",
+                "1.0 - abs(bend) * 3.9 - abs(uv.y - 0.52) * 1.67 + (n - 0.5) * 1.08"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(curl, [0.0: #a62d0b, 0.35: #e7580a, 0.62: #ff9717, 0.94: #ffcf40])",
+              "alpha": "smoothstep(0.09, 0.41, curl)"
+            }
+          },
+          "accel": [
+            -1.0336618828644994,
+            0.52,
+            -0.3762221576582356
+          ]
+        },
+        {
+          "id": "curl-6",
+          "kind": "particles",
+          "life": 3.18,
+          "start": 2.72,
+          "count": 21,
+          "rate": 2.8008577876786562,
+          "particleLife": 0.73,
+          "velocity": [
+            1.0657368354874355,
+            0.9599999999999997,
+            -1.0540896534380872
+          ],
+          "spread": [
+            0.17,
+            0.26,
+            0.17
+          ],
+          "width": [
+            [
+              0,
+              0.14
+            ],
+            [
+              0.23,
+              0.88
+            ],
+            [
+              0.55,
+              1.01
+            ],
+            [
+              0.83,
+              0.58
+            ],
+            [
+              1,
+              0.03
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.25,
+              0.58
+            ],
+            [
+              0.65,
+              0.59
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.43,
+            "endRadius": 0.49,
+            "spin": 0.296,
+            "phase": 0.6666666666666666
+          },
+          "offset": [
+            0.08999999999999986,
+            1.75,
+            -0.2771281292110203
+          ],
+          "material": {
+            "version": 2,
+            "name": "curl-6",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 77), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ],
+              [
+                "bend",
+                "uv.x - 0.5 - (uv.y - 0.45) * 0.66 - (n - 0.5) * 0.48"
+              ],
+              [
+                "curl",
+                "1.0 - abs(bend) * 3.9 - abs(uv.y - 0.52) * 1.67 + (n - 0.5) * 1.08"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(curl, [0.0: #a62d0b, 0.35: #e7580a, 0.62: #ff9717, 0.94: #ffcf40])",
+              "alpha": "smoothstep(0.09, 0.41, curl)"
+            }
+          },
+          "accel": [
+            -0.5500000000000005,
+            0.52,
+            -0.9526279441628823
+          ]
+        },
+        {
+          "id": "curl-7",
+          "kind": "particles",
+          "life": 3.145,
+          "start": 2.77,
+          "count": 21,
+          "rate": 2.753107283289093,
+          "particleLife": 0.7838918542133544,
+          "velocity": [
+            1.4939575493811352,
+            1.229459271066772,
+            -0.12243708852759061
+          ],
+          "spread": [
+            0.17,
+            0.26,
+            0.17
+          ],
+          "width": [
+            [
+              0,
+              0.14
+            ],
+            [
+              0.23,
+              0.88
+            ],
+            [
+              0.55,
+              1.01
+            ],
+            [
+              0.83,
+              0.58
+            ],
+            [
+              1,
+              0.03
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.25,
+              0.58
+            ],
+            [
+              0.65,
+              0.59
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.43,
+            "endRadius": 0.49,
+            "spin": 0.314862148974674,
+            "phase": 0.7777777777777778
+          },
+          "offset": [
+            0.3055674168534176,
+            1.923205080756888,
+            -0.3151384809639066
+          ],
+          "material": {
+            "version": 2,
+            "name": "curl-7",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 78), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ],
+              [
+                "bend",
+                "uv.x - 0.5 - (uv.y - 0.45) * 0.66 - (n - 0.5) * 0.48"
+              ],
+              [
+                "curl",
+                "1.0 - abs(bend) * 3.9 - abs(uv.y - 0.52) * 1.67 + (n - 0.5) * 1.08"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(curl, [0.0: #a62d0b, 0.35: #e7580a, 0.62: #ff9717, 0.94: #ffcf40])",
+              "alpha": "smoothstep(0.09, 0.41, curl)"
+            }
+          },
+          "accel": [
+            0.191012995433623,
+            0.52,
+            -1.083288528313429
+          ]
+        },
+        {
+          "id": "curl-8",
+          "kind": "particles",
+          "life": 3.25,
+          "start": 2.62,
+          "count": 21,
+          "rate": 2.890599380906011,
+          "particleLife": 0.8312835554495183,
+          "velocity": [
+            1.2231389224306939,
+            1.466417777247591,
+            0.8665051508416328
+          ],
+          "spread": [
+            0.17,
+            0.26,
+            0.17
+          ],
+          "width": [
+            [
+              0,
+              0.14
+            ],
+            [
+              0.23,
+              0.88
+            ],
+            [
+              0.55,
+              1.01
+            ],
+            [
+              0.83,
+              0.58
+            ],
+            [
+              1,
+              0.03
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.25,
+              0.58
+            ],
+            [
+              0.65,
+              0.59
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.43,
+            "endRadius": 0.49,
+            "spin": 0.33144924440733137,
+            "phase": 0.8888888888888888
+          },
+          "offset": [
+            0.49513422179807287,
+            1.5767949192431123,
+            -0.20569203509969267
+          ],
+          "material": {
+            "version": 2,
+            "name": "curl-8",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 79), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ],
+              [
+                "bend",
+                "uv.x - 0.5 - (uv.y - 0.45) * 0.66 - (n - 0.5) * 0.48"
+              ],
+              [
+                "curl",
+                "1.0 - abs(bend) * 3.9 - abs(uv.y - 0.52) * 1.67 + (n - 0.5) * 1.08"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(curl, [0.0: #a62d0b, 0.35: #e7580a, 0.62: #ff9717, 0.94: #ffcf40])",
+              "alpha": "smoothstep(0.09, 0.41, curl)"
+            }
+          },
+          "accel": [
+            0.8426488874308756,
+            0.52,
+            -0.7070663706551936
+          ]
+        },
+        {
+          "id": "curl-9",
+          "kind": "particles",
+          "life": 3.0549999999999997,
+          "start": 2.8,
+          "count": 21,
+          "rate": 3.25622603754891,
+          "particleLife": 0.8471016717092713,
+          "velocity": [
+            -0.020527642579765693,
+            1.5455083585463563,
+            1.498825745672297
+          ],
+          "spread": [
+            0.17,
+            0.26,
+            0.17
+          ],
+          "width": [
+            [
+              0,
+              0.14
+            ],
+            [
+              0.23,
+              0.88
+            ],
+            [
+              0.55,
+              1.01
+            ],
+            [
+              0.83,
+              0.58
+            ],
+            [
+              1,
+              0.03
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.25,
+              0.58
+            ],
+            [
+              0.65,
+              0.59
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.59,
+            "endRadius": 0.69,
+            "spin": 0.33698558509824494,
+            "phase": 1.0
+          },
+          "offset": [
+            0.558406686837085,
+            2.8748574348740283,
+            0.08535405974042576
+          ],
+          "material": {
+            "version": 2,
+            "name": "curl-9",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 80), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ],
+              [
+                "bend",
+                "uv.x - 0.5 - (uv.y - 0.45) * 0.66 - (n - 0.5) * 0.48"
+              ],
+              [
+                "curl",
+                "1.0 - abs(bend) * 3.9 - abs(uv.y - 0.52) * 1.67 + (n - 0.5) * 1.08"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(curl, [0.0: #a62d0b, 0.35: #e7580a, 0.62: #ff9717, 0.94: #ffcf40])",
+              "alpha": "smoothstep(0.09, 0.41, curl)"
+            }
+          },
+          "accel": [
+            1.0601479860024798,
+            0.52,
+            0.29340458035771355
+          ]
+        },
+        {
+          "id": "curl-10",
+          "kind": "particles",
+          "life": 3.02,
+          "start": 2.85,
+          "count": 21,
+          "rate": 3.4801789065077244,
+          "particleLife": 0.8153471741586733,
+          "velocity": [
+            -0.979151704925904,
+            1.3867358707933666,
+            1.1349722193695737
+          ],
+          "spread": [
+            0.17,
+            0.26,
+            0.17
+          ],
+          "width": [
+            [
+              0,
+              0.14
+            ],
+            [
+              0.23,
+              0.88
+            ],
+            [
+              0.55,
+              1.01
+            ],
+            [
+              0.83,
+              0.58
+            ],
+            [
+              1,
+              0.03
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.25,
+              0.58
+            ],
+            [
+              0.65,
+              0.59
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.59,
+            "endRadius": 0.69,
+            "spin": 0.3258715109555357,
+            "phase": 1.1111111111111112
+          },
+          "offset": [
+            0.43138869663469326,
+            2.7769959143241407,
+            0.2636250002051536
+          ],
+          "material": {
+            "version": 2,
+            "name": "curl-10",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 81), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ],
+              [
+                "bend",
+                "uv.x - 0.5 - (uv.y - 0.45) * 0.66 - (n - 0.5) * 0.48"
+              ],
+              [
+                "curl",
+                "1.0 - abs(bend) * 3.9 - abs(uv.y - 0.52) * 1.67 + (n - 0.5) * 1.08"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(curl, [0.0: #a62d0b, 0.35: #e7580a, 0.62: #ff9717, 0.94: #ffcf40])",
+              "alpha": "smoothstep(0.09, 0.41, curl)"
+            }
+          },
+          "accel": [
+            0.6235236446817581,
+            0.52,
+            0.9062109382052156
+          ]
+        },
+        {
+          "id": "curl-11",
+          "kind": "particles",
+          "life": 2.985,
+          "start": 2.9,
+          "count": 21,
+          "rate": 3.5491694844680137,
+          "particleLife": 0.7623742298415292,
+          "velocity": [
+            -1.4796198024781566,
+            1.121871149207646,
+            0.24005257781265543
+          ],
+          "spread": [
+            0.17,
+            0.26,
+            0.17
+          ],
+          "width": [
+            [
+              0,
+              0.14
+            ],
+            [
+              0.23,
+              0.88
+            ],
+            [
+              0.55,
+              1.01
+            ],
+            [
+              0.83,
+              0.58
+            ],
+            [
+              1,
+              0.03
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.25,
+              0.58
+            ],
+            [
+              0.65,
+              0.59
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.59,
+            "endRadius": 0.69,
+            "spin": 0.3073309804445352,
+            "phase": 1.2222222222222223
+          },
+          "offset": [
+            0.21949691936611698,
+            2.5381466508018304,
+            0.31854287320836866
+          ],
+          "material": {
+            "version": 2,
+            "name": "curl-11",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 82), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ],
+              [
+                "bend",
+                "uv.x - 0.5 - (uv.y - 0.45) * 0.66 - (n - 0.5) * 0.48"
+              ],
+              [
+                "curl",
+                "1.0 - abs(bend) * 3.9 - abs(uv.y - 0.52) * 1.67 + (n - 0.5) * 1.08"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(curl, [0.0: #a62d0b, 0.35: #e7580a, 0.62: #ff9717, 0.94: #ffcf40])",
+              "alpha": "smoothstep(0.09, 0.41, curl)"
+            }
+          },
+          "accel": [
+            -0.10485433967897287,
+            0.52,
+            1.0949911266537673
+          ]
+        },
+        {
+          "id": "curl-12",
+          "kind": "particles",
+          "life": 3.09,
+          "start": 2.75,
+          "count": 21,
+          "rate": 3.430916313257292,
+          "particleLife": 0.7129694681325286,
+          "velocity": [
+            -1.2877573503084812,
+            0.8748473406626428,
+            -0.7671903327900318
+          ],
+          "spread": [
+            0.17,
+            0.26,
+            0.17
+          ],
+          "width": [
+            [
+              0,
+              0.14
+            ],
+            [
+              0.23,
+              0.88
+            ],
+            [
+              0.55,
+              1.01
+            ],
+            [
+              0.83,
+              0.58
+            ],
+            [
+              1,
+              0.03
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.25,
+              0.58
+            ],
+            [
+              0.65,
+              0.59
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.59,
+            "endRadius": 0.69,
+            "spin": 0.290039313846385,
+            "phase": 1.3333333333333333
+          },
+          "offset": [
+            0.021877872530114306,
+            2.874857434874028,
+            0.22441099562769476
+          ],
+          "material": {
+            "version": 2,
+            "name": "curl-12",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 71), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ],
+              [
+                "bend",
+                "uv.x - 0.5 - (uv.y - 0.45) * 0.66 - (n - 0.5) * 0.48"
+              ],
+              [
+                "curl",
+                "1.0 - abs(bend) * 3.9 - abs(uv.y - 0.52) * 1.67 + (n - 0.5) * 1.08"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(curl, [0.0: #a62d0b, 0.35: #e7580a, 0.62: #ff9717, 0.94: #ffcf40])",
+              "alpha": "smoothstep(0.09, 0.41, curl)"
+            }
+          },
+          "accel": [
+            -0.784169813177732,
+            0.52,
+            0.7714127974702009
+          ]
+        },
+        {
+          "id": "curl-13",
+          "kind": "particles",
+          "life": 3.0549999999999997,
+          "start": 2.8,
+          "count": 21,
+          "rate": 3.1807513659226614,
+          "particleLife": 0.6902499261080781,
+          "velocity": [
+            -0.4933389221007045,
+            0.7612496305403906,
+            -1.415456360309464
+          ],
+          "spread": [
+            0.17,
+            0.26,
+            0.17
+          ],
+          "width": [
+            [
+              0,
+              0.14
+            ],
+            [
+              0.23,
+              0.88
+            ],
+            [
+              0.55,
+              1.01
+            ],
+            [
+              0.83,
+              0.58
+            ],
+            [
+              1,
+              0.03
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.25,
+              0.58
+            ],
+            [
+              0.65,
+              0.59
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.59,
+            "endRadius": 0.69,
+            "spin": 0.28208747413782737,
+            "phase": 1.4444444444444444
+          },
+          "offset": [
+            -0.0690002955676875,
+            2.7769959143241407,
+            0.025274719142416694
+          ],
+          "material": {
+            "version": 2,
+            "name": "curl-13",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 72), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ],
+              [
+                "bend",
+                "uv.x - 0.5 - (uv.y - 0.45) * 0.66 - (n - 0.5) * 0.48"
+              ],
+              [
+                "curl",
+                "1.0 - abs(bend) * 3.9 - abs(uv.y - 0.52) * 1.67 + (n - 0.5) * 1.08"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(curl, [0.0: #a62d0b, 0.35: #e7580a, 0.62: #ff9717, 0.94: #ffcf40])",
+              "alpha": "smoothstep(0.09, 0.41, curl)"
+            }
+          },
+          "accel": [
+            -1.0965635160139258,
+            0.52,
+            0.08688184705205738
+          ]
+        },
+        {
+          "id": "curl-14",
+          "kind": "particles",
+          "life": 3.02,
+          "start": 2.85,
+          "count": 21,
+          "rate": 2.915729601595693,
+          "particleLife": 0.7048463299810022,
+          "velocity": [
+            0.531918270609377,
+            0.8342316499050108,
+            -1.4014146257949247
+          ],
+          "spread": [
+            0.17,
+            0.26,
+            0.17
+          ],
+          "width": [
+            [
+              0,
+              0.14
+            ],
+            [
+              0.23,
+              0.88
+            ],
+            [
+              0.55,
+              1.01
+            ],
+            [
+              0.83,
+              0.58
+            ],
+            [
+              1,
+              0.03
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.25,
+              0.58
+            ],
+            [
+              0.65,
+              0.59
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.59,
+            "endRadius": 0.69,
+            "spin": 0.2871962154933508,
+            "phase": 1.5555555555555556
+          },
+          "offset": [
+            -0.010614680075991312,
+            2.5381466508018304,
+            -0.18568787932681197
+          ],
+          "material": {
+            "version": 2,
+            "name": "curl-14",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 73), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ],
+              [
+                "bend",
+                "uv.x - 0.5 - (uv.y - 0.45) * 0.66 - (n - 0.5) * 0.48"
+              ],
+              [
+                "curl",
+                "1.0 - abs(bend) * 3.9 - abs(uv.y - 0.52) * 1.67 + (n - 0.5) * 1.08"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(curl, [0.0: #a62d0b, 0.35: #e7580a, 0.62: #ff9717, 0.94: #ffcf40])",
+              "alpha": "smoothstep(0.09, 0.41, curl)"
+            }
+          },
+          "accel": [
+            -0.8958629627612202,
+            0.52,
+            -0.6383020851859161
+          ]
+        },
+        {
+          "id": "curl-15",
+          "kind": "particles",
+          "life": 2.985,
+          "start": 2.9,
+          "count": 21,
+          "rate": 2.7598576491937994,
+          "particleLife": 0.7499288601582002,
+          "velocity": [
+            1.3082849928882452,
+            1.0596443007910004,
+            -0.731635412882266
+          ],
+          "spread": [
+            0.17,
+            0.26,
+            0.17
+          ],
+          "width": [
+            [
+              0,
+              0.14
+            ],
+            [
+              0.23,
+              0.88
+            ],
+            [
+              0.55,
+              1.01
+            ],
+            [
+              0.83,
+              0.58
+            ],
+            [
+              1,
+              0.03
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.25,
+              0.58
+            ],
+            [
+              0.65,
+              0.59
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.59,
+            "endRadius": 0.69,
+            "spin": 0.30297510105537,
+            "phase": 1.6666666666666667
+          },
+          "offset": [
+            0.1697154406328004,
+            2.8748574348740275,
+            -0.30976505536812027
+          ],
+          "material": {
+            "version": 2,
+            "name": "curl-15",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 74), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ],
+              [
+                "bend",
+                "uv.x - 0.5 - (uv.y - 0.45) * 0.66 - (n - 0.5) * 0.48"
+              ],
+              [
+                "curl",
+                "1.0 - abs(bend) * 3.9 - abs(uv.y - 0.52) * 1.67 + (n - 0.5) * 1.08"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(curl, [0.0: #a62d0b, 0.35: #e7580a, 0.62: #ff9717, 0.94: #ffcf40])",
+              "alpha": "smoothstep(0.09, 0.41, curl)"
+            }
+          },
+          "accel": [
+            -0.2759781728247487,
+            0.52,
+            -1.0648173778279133
+          ]
+        },
+        {
+          "id": "curl-16",
+          "kind": "particles",
+          "life": 3.09,
+          "start": 2.75,
+          "count": 21,
+          "rate": 2.786069727569615,
+          "particleLife": 0.8044028997332485,
+          "velocity": [
+            1.4724906270266078,
+            1.332014498666242,
+            0.2804841409398886
+          ],
+          "spread": [
+            0.17,
+            0.26,
+            0.17
+          ],
+          "width": [
+            [
+              0,
+              0.14
+            ],
+            [
+              0.23,
+              0.88
+            ],
+            [
+              0.55,
+              1.01
+            ],
+            [
+              0.83,
+              0.58
+            ],
+            [
+              1,
+              0.03
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.25,
+              0.58
+            ],
+            [
+              0.65,
+              0.59
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.59,
+            "endRadius": 0.69,
+            "spin": 0.32204101490663695,
+            "phase": 1.7777777777777777
+          },
+          "offset": [
+            0.38761159893299385,
+            2.7769959143241407,
+            -0.28889971934757025
+          ],
+          "material": {
+            "version": 2,
+            "name": "curl-16",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 75), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ],
+              [
+                "bend",
+                "uv.x - 0.5 - (uv.y - 0.45) * 0.66 - (n - 0.5) * 0.48"
+              ],
+              [
+                "curl",
+                "1.0 - abs(bend) * 3.9 - abs(uv.y - 0.52) * 1.67 + (n - 0.5) * 1.08"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(curl, [0.0: #a62d0b, 0.35: #e7580a, 0.62: #ff9717, 0.94: #ffcf40])",
+              "alpha": "smoothstep(0.09, 0.41, curl)"
+            }
+          },
+          "accel": [
+            0.47303987133216635,
+            0.52,
+            -0.9930927852572728
+          ]
+        },
+        {
+          "id": "curl-17",
+          "kind": "particles",
+          "life": 3.0549999999999997,
+          "start": 2.8,
+          "count": 21,
+          "rate": 2.982100913936295,
+          "particleLife": 0.8427794401774686,
+          "velocity": [
+            0.947701531868778,
+            1.5238972008873428,
+            1.1613620479822697
+          ],
+          "spread": [
+            0.17,
+            0.26,
+            0.17
+          ],
+          "width": [
+            [
+              0,
+              0.14
+            ],
+            [
+              0.23,
+              0.88
+            ],
+            [
+              0.55,
+              1.01
+            ],
+            [
+              0.83,
+              0.58
+            ],
+            [
+              1,
+              0.03
+            ]
+          ],
+          "color": "#fff1c6",
+          "opacity": [
+            [
+              0,
+              0
+            ],
+            [
+              0.25,
+              0.58
+            ],
+            [
+              0.65,
+              0.59
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "path": {
+            "radius": 0.59,
+            "endRadius": 0.69,
+            "spin": 0.335472804062114,
+            "phase": 1.8888888888888888
+          },
+          "offset": [
+            0.5411177607098743,
+            2.538146650801831,
+            -0.13285499388155636
+          ],
+          "material": {
+            "version": 2,
+            "name": "curl-17",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 4.0, seed: 76), dx: 0.13 * param.vfxTime, dy: 0.37 * param.vfxTime)"
+              ],
+              [
+                "f",
+                "1.0 - abs(uv.x - 0.5 - (n - 0.5) * 0.40) * 3.4 - abs(uv.y - 0.53) * 1.78 + (n - 0.5) * 1.1"
+              ],
+              [
+                "bend",
+                "uv.x - 0.5 - (uv.y - 0.45) * 0.66 - (n - 0.5) * 0.48"
+              ],
+              [
+                "curl",
+                "1.0 - abs(bend) * 3.9 - abs(uv.y - 0.52) * 1.67 + (n - 0.5) * 1.08"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(curl, [0.0: #a62d0b, 0.35: #e7580a, 0.62: #ff9717, 0.94: #ffcf40])",
+              "alpha": "smoothstep(0.09, 0.41, curl)"
+            }
+          },
+          "accel": [
+            1.000717302440193,
+            0.52,
+            -0.45668904146785005
+          ]
+        }
+      ]
+    }
+  ]
+}

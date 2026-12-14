@@ -71,3 +71,62 @@ check: common-fresh
 # src の BenchRun.flix・BenchEnv.flix は bench/common の写し。食い違ったまま測らない。
 common-fresh:
 	@for f in BenchRun.flix BenchEnv.flix; do cmp -s ../common/$$f src/$$f || { echo "src/$$f が bench/common と違う。engine の根で make bench-common"; exit 1; }; done
+
+# VFX_FILE / VFX_ALT は切り替える *.vfx.json。PNGは VFX_TIME（秒）・VFX_SOLO（ID）で1枚、
+# VFX_FRAMES と VFX_FPS で連番。VFX_YAW はカメラの追加回転（ラジアン）。
+.PHONY: vfx-preview vfx-capture
+vfx-preview:
+	../../bin/flix run --entrypoint VfxPreview.launch
+
+vfx-capture:
+	JAVA_TOOL_OPTIONS="$${JAVA_TOOL_OPTIONS:-} -Djava.awt.headless=true" ../../bin/flix run --entrypoint VfxPreview.capture
+
+.PHONY: vortex-preview vortex-video vortex-bench
+vortex-bench: export VFX_MATERIAL ?= realtime
+vortex-preview vortex-video: export VFX_MATERIAL ?= raymarch
+vortex-preview: export FLIX_GE_BACKEND ?= gl
+vortex-video: export FGE_GPU ?= on
+vortex-preview: export VFX_ALT=assets/vfx/ground-fog.vfx.json
+vortex-preview: vfx-preview
+
+vortex-video:
+	../../bin/flix run --entrypoint VfxPreview.video
+
+vortex-bench: export VFX_BENCH_SEQUENCE=1
+vortex-bench: export VFX_BENCH_WIDTH ?= 1920
+vortex-bench: export VFX_BENCH_HEIGHT ?= 1080
+vortex-bench:
+	../../bin/flix run --entrypoint VfxPreview.timing
+
+.PHONY: elemental-volume-video
+elemental-volume-video:
+	../../bin/flix run --entrypoint ElementalVolume.video
+
+.PHONY: elemental-volume-bench
+elemental-volume-bench: export FLIX_GE_BACKEND=webgpu
+elemental-volume-bench: export FLIX_GE_GPU_TIMER ?= 1
+elemental-volume-bench: export FLIX_GE_GPU_TIMER_EVERY ?= 1
+elemental-volume-bench: export FLIX_GE_HIDDEN=1
+elemental-volume-bench: export FLIX_GE_WINDOW_SIZE ?= 1920x1080
+elemental-volume-bench: export FLIX_GE_NO_VSYNC=1
+elemental-volume-bench: export FLIX_GE_MUTE=1
+elemental-volume-bench:
+	tools/elemental-bench/run.sh
+
+.PHONY: elemental-volume-play elemental-volume-motion-bench
+elemental-volume-play: export FLIX_GE_BACKEND=webgpu
+elemental-volume-play: export FLIX_GE_WINDOW_SIZE ?= 1920x1080
+elemental-volume-play:
+	tools/elemental-bench/run.sh play
+
+elemental-volume-motion-bench: export VFX_BENCH_MODE=motion
+elemental-volume-motion-bench: elemental-volume-bench
+
+.PHONY: elemental-atlas-video elemental-atlas-play elemental-atlas-bench elemental-atlas-motion-bench
+elemental-atlas-video elemental-atlas-play elemental-atlas-bench elemental-atlas-motion-bench: export VFX_ELEMENT ?= all
+elemental-atlas-video: export VFX_VOLUME_DIVISOR ?= 3
+elemental-atlas-video: export VFX_OUT ?= debug/elemental-atlas
+elemental-atlas-video: elemental-volume-video
+elemental-atlas-play: elemental-volume-play
+elemental-atlas-bench: elemental-volume-bench
+elemental-atlas-motion-bench: elemental-volume-motion-bench

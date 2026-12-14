@@ -1,0 +1,102 @@
+{
+  "note": "shared の式でハイライト合成後の色とトーンカーブを調整する。",
+  "version": 2,
+  "name": "elemental-film",
+  "shared": [
+    [
+      "encodedR",
+      "tex('ps_scene').r"
+    ],
+    [
+      "baseR",
+      "mix(encodedR / 12.92, pow((encodedR + 0.055) / 1.055, 2.4), step(0.04045, encodedR))"
+    ],
+    [
+      "encodedG",
+      "tex('ps_scene').g"
+    ],
+    [
+      "baseG",
+      "mix(encodedG / 12.92, pow((encodedG + 0.055) / 1.055, 2.4), step(0.04045, encodedG))"
+    ],
+    [
+      "encodedB",
+      "tex('ps_scene').b"
+    ],
+    [
+      "baseB",
+      "mix(encodedB / 12.92, pow((encodedB + 0.055) / 1.055, 2.4), step(0.04045, encodedB))"
+    ],
+    [
+      "glowR",
+      {
+        "kind": "blur",
+        "name": "elemental_glow",
+        "chan": "r",
+        "radius": {
+          "x": 1.0,
+          "y": 1.6
+        },
+        "taps": 22,
+        "amount": "10.0 / texSize('elemental_glow').x"
+      }
+    ],
+    [
+      "radianceR",
+      "baseR + 0.36 * glowR"
+    ],
+    [
+      "displayR",
+      "pow(saturate((radianceR * (2.20 * radianceR + 0.065)) / (radianceR * (2.07 * radianceR + 0.55) + 0.14)), 0.4545454545454545)"
+    ],
+    [
+      "glowG",
+      {
+        "kind": "blur",
+        "name": "elemental_glow",
+        "chan": "g",
+        "radius": {
+          "x": 1.0,
+          "y": 1.6
+        },
+        "taps": 22,
+        "amount": "10.0 / texSize('elemental_glow').x"
+      }
+    ],
+    [
+      "radianceG",
+      "baseG + 0.36 * glowG"
+    ],
+    [
+      "displayG",
+      "pow(saturate((radianceG * (2.20 * radianceG + 0.065)) / (radianceG * (2.07 * radianceG + 0.55) + 0.14)), 0.4545454545454545)"
+    ],
+    [
+      "glowB",
+      {
+        "kind": "blur",
+        "name": "elemental_glow",
+        "chan": "b",
+        "radius": {
+          "x": 1.0,
+          "y": 1.6
+        },
+        "taps": 22,
+        "amount": "10.0 / texSize('elemental_glow').x"
+      }
+    ],
+    [
+      "radianceB",
+      "baseB + 0.36 * glowB"
+    ],
+    [
+      "displayB",
+      "pow(saturate((radianceB * (2.20 * radianceB + 0.065)) / (radianceB * (2.07 * radianceB + 0.55) + 0.14)), 0.4545454545454545)"
+    ]
+  ],
+  "out": {
+    "kind": "fill",
+    "shade": "rgb(displayR,displayG,displayB)",
+    "alpha": 1
+  }
+}

@@ -664,6 +664,14 @@ pub mod Scene3d {
     /// ビルボードの中身を読む（GL・CPU・鍵が使う）。
     pub def billboardFieldsOf(b: Billboard3d): BillboardFields = match b { case BillboardData.BillboardData(r) => r }
 
+    /// 各バックエンドが対応するマテリアルだけをコンパイルするための言語。
+    pub enum RayLanguage with Eq { case Glsl case Wgsl }
+
+    /// source の sampleVolume は局所座標・秒・発光倍率・刻み幅を受け取る。seed と parameters は配置ごとの値。
+    pub type alias RayVolume = { name = String, source = String, language = RayLanguage, seed = Int32, parameters = Vector[Float64], steps = Int32, world = Mat4.Mat4,
+                                 low = Vec3.Vec3, high = Vec3.Vec3, time = Float64,
+                                 density = Float64, emission = Float64, tint = Color }
+
     /// 場面 1 つ。size = 描き物の大きさ（位置は PlacedItem の at。Shader 面と同じ決まり）・zIndex = 2D の並びの中の重なり順・
     /// textures = 材質が "tex3d:" の名前（Texture3d.name）で読む絵・
     /// sky = 何も描かれない画素に描く空（gradientSky。Some なら environment の background は使わない）・
@@ -678,7 +686,7 @@ pub mod Scene3d {
                                   resolution = Resolution, output = Output, zIndex = Int32, time = Float64,
                                   textures = List[Texture3d.Texture3d], sky = Option[Sky3d], environmentMap = Option[EnvironmentMap], unitsPerMeter = Float64,
                                   pointShadows = Option[PointShadowMap], lightUnits = LightUnits, psx = PsxLook, screenInputs = Option[ScreenInputs],
-                                  bakedShadows = Option[BakedShadows], maxPointLights = Option[Int32] }
+                                  bakedShadows = Option[BakedShadows], maxPointLights = Option[Int32], rayVolumes = List[RayVolume], volumeDivisor = Int32 }
 
     // WhyNot: 開いたレコードにしない — 奥行きの Pass の名前と range は PostStack が場面の camera から 1 回だけ決める値で、ゲームが欄を 1 つだけ書き替えると 3 つの描き手が別の奥行きを読む。
     enum ScreenInputsData { case ScreenInputsData(ScreenInputsFields) }
@@ -706,7 +714,7 @@ pub mod Scene3d {
         { size = size, camera = camera, instances = Nil, groups = Nil, multiMeshes = Nil, billboards = Nil, pointLights = Nil, spotLights = Nil, directionalLight = None,
           environment = { ambient = Color.rgb(1.0, 1.0, 1.0), hemisphere = 0.0, toonSteps = 0, fog = None, background = None },
           resolution = Resolution.Native, output = Output.Color, zIndex = 0, time = 0.0, textures = Nil, sky = None, environmentMap = None,
-          unitsPerMeter = 1.0, pointShadows = None, lightUnits = LightUnits.Legacy, psx = psxOff(), screenInputs = None, bakedShadows = None, maxPointLights = None }
+          unitsPerMeter = 1.0, pointShadows = None, lightUnits = LightUnits.Legacy, psx = psxOff(), screenInputs = None, bakedShadows = None, maxPointLights = None, rayVolumes = Nil, volumeDivisor = 1 }
 
     // ── 動かない物の集まり ──
 

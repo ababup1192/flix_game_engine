@@ -624,7 +624,7 @@ mod Render3d {
     /// viewport と scissor は呼ぶ側が戻す。stencil には触らない（mask 付きの Shader 面が使う）。
     def drawScene(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
                   area: SceneArea, inputs: SceneInputs, scene: Scene3d.Scene3dCmd): Unit \ IO =
-        if (area#target == 0 and List.exists(pl -> Render3d.SceneList.hasCopyRowsWith(snd(pl), carriedListsOf(inputs)), inputs#passes)) drawSceneInternally(gl, state, gen, textureOf, area, inputs, scene)
+        if (area#target == 0 and (Render3d.GlVolumes.hasGlVolumes(scene#rayVolumes) or List.exists(pl -> Render3d.SceneList.hasCopyRowsWith(snd(pl), carriedListsOf(inputs)), inputs#passes))) drawSceneInternally(gl, state, gen, textureOf, area, inputs, scene)
         else drawSceneTo(gl, state, gen, textureOf, area, inputs, scene)
 
     /// 場面を描く矩形。target = 描き先の FBO（0 は窓）・samples = その標本の数。
@@ -745,7 +745,7 @@ mod Render3d {
             case ScenePassSpec.Color =>
                 bindShadowMap(gl, inputs#shadows);
                 Render3d.GlScreenPasses.bindMask(gl, ctx#aoMask);
-                drawColorRows(gl, state, gen, ctx, ready, inputs, list);
+                Render3d.GlColorPass.drawColorRows(gl, state, gen, ctx, ready, inputs, list);
                 Render3d.GlScreenPasses.bindMask(gl, ctx#aoMask |> Option.map(_ -> 0));
                 unbindShadowMap(gl, state, inputs#shadows)
             case ScenePassSpec.DepthOut(dr) =>
@@ -753,33 +753,6 @@ mod Render3d {
                 drawRows(gl, state, gen, camera, MaterialPass.Depth(dr), ctx#eye, ctx#source, ready, ctx#held, inputs, list);
                 drawBillboards(gl, state, ctx#billboard, camera, ctx#scene, list)
         }
-
-    /// 色の pass の行を、写しを読む行がある時は写しの前後に分けて描く。順: 持ち越した行（写しの前）→ 不透明の行（写しを読まない物）→ ビルボード →
-    /// [映り込みだけの行があれば 写し 1 → 持ち越した行 → 不透明の行（映り込みだけの物）] → デカールの板 →
-    /// 写し 2 → 持ち越した行 → 不透明の行（奥が透ける物）→ 残りの半透明の行。写しを読む行が無い場面は、持ち越した行 → 不透明の行 → ビルボード → 半透明の行のまま。
-    // WhyNot: 写しの後の持ち越した行を場面の行の後に回さない — 持ち越した行は不透明で深度を書くので、描く順は絵に効かない。写しの前後の分け目だけ守る。
-    def drawColorRows(gl: GlContext, state: State, gen: Int64, ctx: PassContext, ready: Render3d.GlRows.PassPrograms, inputs: SceneInputs, list: SceneList): Unit \ IO =
-        let camera = ctx#camera;
-        let carriedLists = carriedListsOf(inputs);
-        let readsCopy = Render3d.SceneList.hasCopyRowsWith(list, carriedLists);
-        let opaque = (first: Int32, end: Int32) -> Render3d.GlRows.drawRowsSpan(gl, state, gen, camera, MaterialPass.Color, ctx#eye, ctx#source, ready, ctx#held, inputs, list, first, end);
-        let blended = (first: Int32, end: Int32) -> Render3d.GlRows.drawBlendedSpan(gl, state, gen, camera, ctx#eye, ctx#source, ready, ctx#held, inputs, list, first, end);
-        let (fc, fl, fb, afterDecals) = (Render3d.SceneList.firstCopyRowOf(list), Render3d.SceneList.firstLateCopyRowOf(list), firstBillboardRowOf(list), Render3d.SceneList.firstAfterDecalRowOf(list));
-        if (readsCopy) Render3d.GlOpaqueCopy.bind(gl, Render3d.GlOpaqueCopy.emptyCopyOf(gl, state#screenPasses#emptyCopy)) else ();
-        drawCarriedRows(gl, state, gen, ctx, MaterialPass.Color, ready, inputs, CarriedPart.BeforeCopy);
-        opaque(0, fc);
-        drawBillboards(gl, state, ctx#billboard, camera, ctx#scene, list);
-        if (Render3d.SceneList.hasEarlyCopyRowsWith(list, carriedLists)) {
-            bindOpaqueCopy(gl, state, ctx, Render3d.SceneList.needsEarlyCopyWith(list, carriedLists));
-            drawCarriedRows(gl, state, gen, ctx, MaterialPass.Color, ready, inputs, CarriedPart.EarlyCopy);
-            opaque(fc, fl)
-        } else ();
-        blended(firstBlendedRowOf(list), afterDecals);
-        if (readsCopy) bindOpaqueCopy(gl, state, ctx, Render3d.SceneList.needsLateCopyWith(list, carriedLists)) else ();
-        drawCarriedRows(gl, state, gen, ctx, MaterialPass.Color, ready, inputs, CarriedPart.LateCopy);
-        opaque(fl, fb);
-        blended(afterDecals, Render3d.SceneList.rowCountOf(list));
-        if (readsCopy) Render3d.GlOpaqueCopy.bind(gl, 0) else ()
 
     /// 場面の持ち越した集まりの行（写しを読む行があるかの判定に渡す）。
     def carriedListsOf(inputs: SceneInputs): List[SceneList] = List.map(c -> c#carried#rows#list, inputs#carried)

@@ -1,0 +1,79 @@
+{
+  "note": "metal-sparks の velocity で火花の飛距離、flash の intensity で着弾の明るさを調整する。",
+  "version": 1,
+  "duration": 2.6,
+  "groups": [
+    {
+      "id": "impact-sparks",
+      "name": "着弾の火花",
+      "layers": [
+        {
+          "id": "metal-sparks",
+          "kind": "particles",
+          "life": 1.8,
+          "count": 72,
+          "particleLife": 1.05,
+          "offset": [0, 0.21, 0],
+          "velocity": [0, 2.6, 0],
+          "spread": [3, 2.0, 3],
+          "accel": [0, -6.5, 0],
+          "width": [
+            [0, 0.075],
+            [1, 0.01]
+          ],
+          "color": [
+            [0, "#fff096"],
+            [1, "#cd4a14"]
+          ],
+          "opacity": [
+            [0, 0],
+            [0.12, 0.98],
+            [0.73, 0.98],
+            [1, 0]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fragments",
+      "name": "岩片",
+      "layers": [
+        {
+          "id": "rock",
+          "kind": "mesh",
+          "life": 0.94,
+          "shape": "box",
+          "scale": [0.16, 0.12, 0.22],
+          "path": {
+            "travel": [0.87, 0.19, 0.32]
+          },
+          "color": "#65564c",
+          "opacity": [
+            [0, 0],
+            [0.12, 1],
+            [0.73, 1],
+            [1, 0]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "contact",
+      "name": "接触光",
+      "layers": [
+        {
+          "id": "flash",
+          "kind": "light",
+          "life": 0.65,
+          "offset": [0, 0.54, 0],
+          "range": 3,
+          "intensity": [
+            [0, 2],
+            [1, 0]
+          ],
+          "color": "#ffb752"
+        }
+      ]
+    }
+  ]
+}

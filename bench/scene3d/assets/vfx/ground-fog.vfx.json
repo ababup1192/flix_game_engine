@@ -1,0 +1,30 @@
+{
+  "note": "ground-mist の density と size で霧の濃さと広がりを調整する。",
+  "version": 1,
+  "duration": 6,
+  "groups": [
+    {
+      "id": "fog",
+      "layers": [
+        {
+          "id": "ground-mist",
+          "kind": "volume",
+          "life": 6,
+          "size": [5.9, 0.74, 3.85],
+          "offset": [-0.21, 0.025, 0.18],
+          "radius": [[0, 0.9], [0.15, 1], [0.57, 0.94], [1, 0.66]],
+          "densityByHeight": [[0, 0.61], [0.19, 1], [0.52, 0.64], [0.85, 0.24], [1, 0]],
+          "density": [[0, 0], [0.16, 0.87], [0.4, 1.23], [0.74, 0.94], [1, 0]],
+          "rotation": [[0, 0], [1, 0.97]],
+          "emission": 0,
+          "baseColor": "#778ca0",
+          "hotColor": "#afbbc5",
+          "twist": 0.16,
+          "frequency": 1,
+          "slices": 14,
+          "resolution": 24
+        }
+      ]
+    }
+  ]
+}

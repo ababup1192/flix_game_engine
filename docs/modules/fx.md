@@ -7,6 +7,8 @@
 
 | やりたいこと | モジュール |
 |---|---|
+| 3D VFXをJSONから再生する・竜巻や着弾のレイヤーを単独表示する | Vfx3dDoc / Vfx3d（[アセットとプレビュー](../vfx3d.md)） |
+| 3Dの密度場からスライスメッシュを作る | Vfx3dVolume |
 | 粒（パーティクル・particle）を舞わせる | Fx / Scatter |
 | 疑似遠近のストリップ（横一列）ごとに立ち物・床を敷く | Scatter.strip |
 | 爆発・火花を fx.json で宣言して時刻から描く | FxDoc / Fx（sample / sampleAt） |

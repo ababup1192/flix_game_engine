@@ -260,6 +260,7 @@ flix_ge_dungeon の assets/ がこの規約の実例になっている:
 | `*.post.json`（画面全体の後がけ） | `post.schema.json` | `PostStack.loadOr(fallback, path)`（壊れていたら fallback で続ける）・`PostStack.load` | 下の「Doc の例: post.json」 |
 | `*.ui.json`（UI の宣言） | `ui.schema.json` | `UiDoc.load`・`UiSpec.load` | [modules/ui.md](modules/ui.md) |
 | `*.fx.json`（パーティクル） | `fx.schema.json` | `FxDoc`（`Fx.sample` が毎回計算する） | [modules/fx.md](modules/fx.md) |
+| `*.vfx.json`（3D VFX） | `vfx.schema.json` | `Vfx3dDoc.parse`・[VFXの設定と再生](vfx3d.md) |
 | `*.mixer.json`（音量の束） | `mixer.schema.json` | `AudioMixerDoc.load` | [audio.md](audio.md)・[modules/sound.md](modules/sound.md) |
 | `*.sprite.json`・`*.pxsrc.json`・`*.colorgate.json`（ドット絵） | `sprite.schema.json`・`pxsrc.schema.json`・`colorgate.schema.json` | `bin/fge px build` | [px-ops.md](px-ops.md)・`/pixel-art` |
 | `*.sndsrc.json`・`*.chip.json`（効果音・曲） | `sndsrc.schema.json`・`chip.schema.json` | `bin/fge snd build` | [snd-ops.md](snd-ops.md) |

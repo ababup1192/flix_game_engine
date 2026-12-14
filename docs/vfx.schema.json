@@ -1,0 +1,313 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "vfx.schema.json",
+  "title": "3D VFXアセット",
+  "description": "時刻を秒で表す3D演出。グループとレイヤーを通してIDは一意。start + life は duration 以下。カーブは0〜1の正規化時刻が昇順のキー列。",
+  "type": "object",
+  "properties": {
+    "version": {"const": 1},
+    "note": {"type": "string"},
+    "duration": {"type": "number", "exclusiveMinimum": 0},
+    "groups": {"type": "array", "items": {"$ref": "#/definitions/group"}, "minItems": 1, "maxItems": 64}
+  },
+  "required": ["version", "duration", "groups"],
+  "additionalProperties": false,
+  "definitions": {
+    "id": {"type": "string", "pattern": "\\S"},
+    "numberCurve": {
+      "oneOf": [
+        {"type": "number"},
+        {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": [{"type": "number", "minimum": 0, "maximum": 1}, {"type": "number"}],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "minItems": 1,
+          "maxItems": 256
+        }
+      ]
+    },
+    "unitCurve": {
+      "oneOf": [
+        {"type": "number", "minimum": 0, "maximum": 1},
+        {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": [{"type": "number", "minimum": 0, "maximum": 1}, {"type": "number", "minimum": 0, "maximum": 1}],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "minItems": 1,
+          "maxItems": 256
+        }
+      ]
+    },
+    "nonnegativeCurve": {
+      "oneOf": [
+        {"type": "number", "minimum": 0},
+        {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": [{"type": "number", "minimum": 0, "maximum": 1}, {"type": "number", "minimum": 0}],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "minItems": 1,
+          "maxItems": 256
+        }
+      ]
+    },
+    "color": {"type": "string", "pattern": "^#?[0-9a-fA-F]{6}$"},
+    "colorCurve": {
+      "oneOf": [
+        {"$ref": "#/definitions/color"},
+        {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": [{"type": "number", "minimum": 0, "maximum": 1}, {"$ref": "#/definitions/color"}],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "minItems": 1,
+          "maxItems": 256
+        }
+      ]
+    },
+    "vec3": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+    "vec3Curve": {
+      "oneOf": [
+        {"$ref": "#/definitions/vec3"},
+        {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": [{"type": "number", "minimum": 0, "maximum": 1}, {"$ref": "#/definitions/vec3"}],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "minItems": 1,
+          "maxItems": 256
+        }
+      ]
+    },
+    "positiveVec3": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 3, "maxItems": 3},
+    "normal": {"allOf": [{"$ref": "#/definitions/vec3"}, {"not": {"const": [0, 0, 0]}}]},
+    "path": {
+      "type": "object",
+      "properties": {
+        "travel": {"$ref": "#/definitions/vec3"},
+        "radius": {"$ref": "#/definitions/nonnegativeCurve"},
+        "endRadius": {"$ref": "#/definitions/nonnegativeCurve"},
+        "height": {"$ref": "#/definitions/numberCurve"},
+        "turns": {"type": "number"},
+        "spin": {"type": "number"},
+        "phase": {"type": "number"}
+      },
+      "additionalProperties": false
+    },
+    "layerFields": {
+      "id": {"$ref": "#/definitions/id"},
+      "name": {"type": "string"},
+      "start": {"type": "number", "minimum": 0},
+      "life": {"type": "number", "exclusiveMinimum": 0},
+      "offset": {"$ref": "#/definitions/vec3"},
+      "color": {"$ref": "#/definitions/colorCurve"},
+      "opacity": {"$ref": "#/definitions/unitCurve"},
+      "path": {"$ref": "#/definitions/path"},
+      "width": {"$ref": "#/definitions/nonnegativeCurve"},
+      "segments": {"type": "integer", "minimum": 1, "maximum": 256},
+      "centerOffset": {"$ref": "#/definitions/vec3Curve"},
+      "ribbonTwist": {"$ref": "#/definitions/numberCurve"},
+      "blend": {"enum": ["alpha", "emissive"]},
+      "material": {"type": "object", "description": "インラインShaderDoc。式でローカル時刻を読むには vfxTime を指定する。"},
+      "shape": {"enum": ["quad", "box"]},
+      "alignment": {"enum": ["camera", "velocity", "axis"]},
+      "axis": {"$ref": "#/definitions/normal"},
+      "particlesRotation": {"$ref": "#/definitions/vec3"},
+      "angularVelocity": {"$ref": "#/definitions/vec3"},
+      "spread": {"type": "array", "items": {"type": "number", "minimum": 0}, "minItems": 3, "maxItems": 3},
+      "count": {"type": "integer", "minimum": 1, "maximum": 4096},
+      "rate": {"type": "number", "minimum": 0},
+      "particleLife": {"type": "number", "exclusiveMinimum": 0},
+      "velocity": {"$ref": "#/definitions/vec3"},
+      "accel": {"$ref": "#/definitions/vec3"},
+      "scale": {"$ref": "#/definitions/positiveVec3"},
+      "range": {"type": "number", "exclusiveMinimum": 0},
+      "intensity": {"$ref": "#/definitions/nonnegativeCurve"},
+      "size": {"$ref": "#/definitions/positiveVec3"},
+      "normal": {"$ref": "#/definitions/normal"},
+      "materialId": {"$ref": "#/definitions/id"},
+      "radius": {"$ref": "#/definitions/unitCurve"},
+      "heightScale": {"$ref": "#/definitions/nonnegativeCurve"},
+      "densityByHeight": {"$ref": "#/definitions/nonnegativeCurve"},
+      "density": {"$ref": "#/definitions/nonnegativeCurve"},
+      "volumeRotation": {"$ref": "#/definitions/numberCurve"},
+      "emission": {"$ref": "#/definitions/nonnegativeCurve"},
+      "baseColor": {"$ref": "#/definitions/color"},
+      "hotColor": {"$ref": "#/definitions/color"},
+      "volumeTwist": {"type": "number"},
+      "frequency": {"type": "number", "exclusiveMinimum": 0},
+      "slices": {"type": "integer", "minimum": 2, "maximum": 64},
+      "resolution": {"type": "integer", "minimum": 2, "maximum": 64}
+    },
+    "layer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {"$ref": "#/definitions/layerFields/id"},
+            "name": {"$ref": "#/definitions/layerFields/name"},
+            "start": {"$ref": "#/definitions/layerFields/start"},
+            "life": {"$ref": "#/definitions/layerFields/life"},
+            "offset": {"$ref": "#/definitions/layerFields/offset"},
+            "color": {"$ref": "#/definitions/layerFields/color"},
+            "opacity": {"$ref": "#/definitions/layerFields/opacity"},
+            "path": {"$ref": "#/definitions/layerFields/path"},
+            "kind": {"const": "ribbon"},
+            "width": {"$ref": "#/definitions/layerFields/width"},
+            "segments": {"$ref": "#/definitions/layerFields/segments"},
+            "centerOffset": {"$ref": "#/definitions/layerFields/centerOffset"},
+            "twist": {"$ref": "#/definitions/layerFields/ribbonTwist"},
+            "blend": {"$ref": "#/definitions/layerFields/blend"},
+            "material": {"$ref": "#/definitions/layerFields/material"}
+          },
+          "required": ["id", "kind", "life"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {"$ref": "#/definitions/layerFields/id"},
+            "name": {"$ref": "#/definitions/layerFields/name"},
+            "start": {"$ref": "#/definitions/layerFields/start"},
+            "life": {"$ref": "#/definitions/layerFields/life"},
+            "offset": {"$ref": "#/definitions/layerFields/offset"},
+            "color": {"$ref": "#/definitions/layerFields/color"},
+            "opacity": {"$ref": "#/definitions/layerFields/opacity"},
+            "path": {"$ref": "#/definitions/layerFields/path"},
+            "kind": {"const": "particles"},
+            "shape": {"$ref": "#/definitions/layerFields/shape"},
+            "alignment": {"$ref": "#/definitions/layerFields/alignment"},
+            "axis": {"$ref": "#/definitions/layerFields/axis"},
+            "rotation": {"$ref": "#/definitions/layerFields/particlesRotation"},
+            "angularVelocity": {"$ref": "#/definitions/layerFields/angularVelocity"},
+            "width": {"$ref": "#/definitions/layerFields/width"},
+            "spread": {"$ref": "#/definitions/layerFields/spread"},
+            "count": {"$ref": "#/definitions/layerFields/count"},
+            "rate": {"$ref": "#/definitions/layerFields/rate"},
+            "particleLife": {"$ref": "#/definitions/layerFields/particleLife"},
+            "velocity": {"$ref": "#/definitions/layerFields/velocity"},
+            "accel": {"$ref": "#/definitions/layerFields/accel"},
+            "blend": {"$ref": "#/definitions/layerFields/blend"},
+            "material": {"$ref": "#/definitions/layerFields/material"}
+          },
+          "required": ["id", "kind", "life"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {"$ref": "#/definitions/layerFields/id"},
+            "name": {"$ref": "#/definitions/layerFields/name"},
+            "start": {"$ref": "#/definitions/layerFields/start"},
+            "life": {"$ref": "#/definitions/layerFields/life"},
+            "offset": {"$ref": "#/definitions/layerFields/offset"},
+            "color": {"$ref": "#/definitions/layerFields/color"},
+            "opacity": {"$ref": "#/definitions/layerFields/opacity"},
+            "path": {"$ref": "#/definitions/layerFields/path"},
+            "kind": {"const": "mesh"},
+            "shape": {"$ref": "#/definitions/layerFields/shape"},
+            "scale": {"$ref": "#/definitions/layerFields/scale"},
+            "blend": {"$ref": "#/definitions/layerFields/blend"},
+            "material": {"$ref": "#/definitions/layerFields/material"}
+          },
+          "required": ["id", "kind", "life"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {"$ref": "#/definitions/layerFields/id"},
+            "name": {"$ref": "#/definitions/layerFields/name"},
+            "start": {"$ref": "#/definitions/layerFields/start"},
+            "life": {"$ref": "#/definitions/layerFields/life"},
+            "offset": {"$ref": "#/definitions/layerFields/offset"},
+            "color": {"$ref": "#/definitions/layerFields/color"},
+            "opacity": {"$ref": "#/definitions/layerFields/opacity"},
+            "path": {"$ref": "#/definitions/layerFields/path"},
+            "kind": {"const": "light"},
+            "range": {"$ref": "#/definitions/layerFields/range"},
+            "intensity": {"$ref": "#/definitions/layerFields/intensity"}
+          },
+          "required": ["id", "kind", "life"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {"$ref": "#/definitions/layerFields/id"},
+            "name": {"$ref": "#/definitions/layerFields/name"},
+            "start": {"$ref": "#/definitions/layerFields/start"},
+            "life": {"$ref": "#/definitions/layerFields/life"},
+            "offset": {"$ref": "#/definitions/layerFields/offset"},
+            "color": {"$ref": "#/definitions/layerFields/color"},
+            "opacity": {"$ref": "#/definitions/layerFields/opacity"},
+            "kind": {"const": "decal"},
+            "size": {"$ref": "#/definitions/layerFields/size"},
+            "normal": {"$ref": "#/definitions/layerFields/normal"},
+            "material": {"$ref": "#/definitions/layerFields/material"}
+          },
+          "required": ["id", "kind", "life"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {"$ref": "#/definitions/layerFields/id"},
+            "name": {"$ref": "#/definitions/layerFields/name"},
+            "start": {"$ref": "#/definitions/layerFields/start"},
+            "life": {"$ref": "#/definitions/layerFields/life"},
+            "offset": {"$ref": "#/definitions/layerFields/offset"},
+            "color": {"$ref": "#/definitions/layerFields/color"},
+            "opacity": {"$ref": "#/definitions/layerFields/opacity"},
+            "path": {"$ref": "#/definitions/layerFields/path"},
+            "kind": {"const": "volume"},
+            "materialId": {"$ref": "#/definitions/layerFields/materialId"},
+            "size": {"$ref": "#/definitions/layerFields/size"},
+            "radius": {"$ref": "#/definitions/layerFields/radius"},
+            "heightScale": {"$ref": "#/definitions/layerFields/heightScale"},
+            "densityByHeight": {"$ref": "#/definitions/layerFields/densityByHeight"},
+            "density": {"$ref": "#/definitions/layerFields/density"},
+            "rotation": {"$ref": "#/definitions/layerFields/volumeRotation"},
+            "emission": {"$ref": "#/definitions/layerFields/emission"},
+            "baseColor": {"$ref": "#/definitions/layerFields/baseColor"},
+            "hotColor": {"$ref": "#/definitions/layerFields/hotColor"},
+            "twist": {"$ref": "#/definitions/layerFields/volumeTwist"},
+            "frequency": {"$ref": "#/definitions/layerFields/frequency"},
+            "slices": {"$ref": "#/definitions/layerFields/slices"},
+            "resolution": {"$ref": "#/definitions/layerFields/resolution"},
+            "material": {"$ref": "#/definitions/layerFields/material"}
+          },
+          "required": ["id", "kind", "life"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "group": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/definitions/id"},
+        "name": {"type": "string"},
+        "layers": {"type": "array", "items": {"$ref": "#/definitions/layer"}, "minItems": 1, "maxItems": 256}
+      },
+      "required": ["id", "layers"],
+      "additionalProperties": false
+    }
+  }
+}

@@ -28,26 +28,35 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         let wantedEarly = readsCopy and Render3d.SceneList.needsEarlyCopyWith(list, carriedLists);
         let wantedLate = readsCopy and Render3d.SceneList.needsLateCopyWith(list, carriedLists);
         let possible = (wantedEarly or wantedLate) and Render3d.WebGpuScreenPasses.canCopy(target#format);
-        if (not readsCopy) encodePart(r, host, target, staged, onto, ScenePart.Whole)
+        let volumes = if (Render3d.WebGpuRenderer.LitPipelines.isColorPass(staged#spec) and Render3d.WebGpuScreenPasses.canCopy(target#format))
+                      List.filter(v -> v#language == Scene3d.RayLanguage.Wgsl, staged#scene#rayVolumes) else Nil;
+        if (not List.isEmpty(volumes)) encodeSplit(r, host, target, staged, onto, wantedEarly, wantedLate, volumes)
+        else if (not readsCopy) encodePart(r, host, target, staged, onto, ScenePart.Whole)
         else if (not possible) encodePart(r, host, target, staged, onto, ScenePart.Single)
-        else encodeSplit(r, host, target, staged, onto, wantedEarly, wantedLate)
+        else encodeSplit(r, host, target, staged, onto, wantedEarly, wantedLate, Nil)
 
     /// 写しの前の pass・写しの pass・写しの後の pass を積む。映り込みだけの行を描く時（early）は、写し 1 の pass と、その行とデカールの板の pass を間に挟む。
     /// 奥が透ける行と半透明の行を描く時（late）は、その前に写し 2 を作り直す。
     // WhyNot: encodeScene の本文に並べない — 大きな record の型（StagedPass・SceneTarget・PassTarget）が 1 つの本文に集まり、Typer が重い。
     @DontInline
-    def encodeSplit(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, onto: PassTarget, early: Bool, late: Bool): Unit \ IO =
+    def encodeSplit(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, onto: PassTarget, early: Bool, late: Bool, volumes: List[Scene3d.RayVolume]): Unit \ IO =
         let {screen = screen | _} = storesOf(r);
         let proj = Render3d.matrixArray(Camera3d.projectionMatrix(staged#scene#camera, Scene3d.aspectOf(staged#scene)));
         let source = { width = target#width, height = target#height, color = target#color, depth = target#depth, multisampled = target#samples > 1 };
         let carryOn = { clear = None | onto };
         encodePart(r, host, target, staged, onto, ScenePart.Early(early));
-        let first = Render3d.WebGpuScreenPasses.encodeOpaqueCopy(screen, host, target#copy, source, proj);
-        if (early) {
+        let first = if (early or late) Render3d.WebGpuScreenPasses.encodeOpaqueCopy(screen, host, target#copy, source, proj) else None;
+        let copy = if (early) {
             encodePart(r, host, target, staged, carryOn, ScenePart.Mid(first));
-            let second = if (late) Render3d.WebGpuScreenPasses.encodeOpaqueCopy(screen, host, target#copy, source, proj) else first;
-            encodePart(r, host, target, staged, carryOn, ScenePart.Late(second))
-        } else encodePart(r, host, target, staged, carryOn, ScenePart.Late(first))
+            if (late) Render3d.WebGpuScreenPasses.encodeOpaqueCopy(screen, host, target#copy, source, proj) else first
+        } else first;
+        if (List.isEmpty(volumes)) encodePart(r, host, target, staged, carryOn, ScenePart.Late(copy))
+        else {
+            if (late) encodePart(r, host, target, staged, carryOn, ScenePart.LateOpaque(copy)) else ();
+            Render3d.WebGpuScreenPasses.encodeVolumes(screen, host, {format = target#format, samples = target#samples, depth = target#depth},
+                {color = onto#color, resolve = onto#resolve, viewport = onto#viewport, scissor = onto#scissor}, staged#scene, volumes);
+            encodePart(r, host, target, staged, carryOn, ScenePart.Transparent(copy))
+        }
 
     /// encodeScene が 1 つの pass に描く行の範囲。Whole = 行の順（写しを読む行が無い pass と奥行きの書き出し）・
     /// Early(mid) = 写し 1 の前（写しを読まない不透明の行 → ビルボード。mid が偽ならデカールの板も）・
@@ -58,16 +67,22 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         case Early(Bool)
         case Mid(Option[WebGpuMaterials.CopyBinding])
         case Late(Option[WebGpuMaterials.CopyBinding])
+        case LateOpaque(Option[WebGpuMaterials.CopyBinding])
+        case Transparent(Option[WebGpuMaterials.CopyBinding])
         case Single
     }
 
     def isLate(part: ScenePart): Bool = match part {
+        case ScenePart.LateOpaque(_) => true
+        case ScenePart.Transparent(_) => true
         case ScenePart.Late(_) => true
         case ScenePart.Mid(_)  => true
         case _                 => false
     }
 
     def copyOfPart(part: ScenePart): Option[WebGpuMaterials.CopyBinding] = match part {
+        case ScenePart.LateOpaque(c) => c
+        case ScenePart.Transparent(c) => c
         case ScenePart.Late(c) => c
         case ScenePart.Mid(c)  => c
         case _                 => None
@@ -106,11 +121,15 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         let copy = copyOfPart(part);
         let carriedBefore = match part {
             case ScenePart.Whole   => CarriedPart.Whole
+            case ScenePart.LateOpaque(_) => CarriedPart.LateCopy
             case ScenePart.Late(_) => CarriedPart.LateCopy
             case ScenePart.Mid(_)  => CarriedPart.EarlyCopy
             case _                 => CarriedPart.BeforeCopy
         };
-        runCarried(r, host, target, staged, initial, carriedBefore, copy);
+        match part {
+            case ScenePart.Transparent(_) => ()
+            case _ => runCarried(r, host, target, staged, initial, carriedBefore, copy)
+        };
         // WhyNot: bundle を流した後に group 0 を付け直さずに描かない — bundle を流すと pass の bind group と頂点の buffer は付いていない形に戻る。
         bind(initial, List.isEmpty(staged#carried));
         let mp = materialPassOf(r, target, staged, { base = valuesBase, values = WebGpuMaterials.valuesBufferOf(materials), programs = WebGpuMaterials.currentPrograms(materials),
@@ -149,6 +168,8 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
                 case ScenePart.Whole    => draw(Int32.max(0, split), n)
                 case ScenePart.Early(mid) => { draw(0, fc); draw(fb, fl); if (mid) () else draw(fl, fd) }
                 case ScenePart.Mid(_)   => { draw(fc, fx); draw(fl, fd) }
+                case ScenePart.LateOpaque(_) => draw(fx, fb)
+                case ScenePart.Transparent(_) => draw(fd, n)
                 case ScenePart.Late(_)  => { draw(fx, fb); draw(fd, n) }
                 case ScenePart.Single   => { draw(0, fc); draw(fb, fl); carriedThen(CarriedPart.EarlyCopy, fc, fx); draw(fl, fd); carriedThen(CarriedPart.LateCopy, fx, fb); draw(fd, n) }
             }

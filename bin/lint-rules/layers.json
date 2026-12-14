@@ -365,6 +365,7 @@
     "Terrain",
     "Tile",
     "Transition",
+    "Vfx",
     "View",
     "Viewport",
     "Wall",
@@ -566,6 +567,7 @@
     "Terrain",
     "Tile",
     "Transition",
+    "Vfx",
     "View",
     "Wall",
     "Water"

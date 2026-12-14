@@ -108,6 +108,22 @@
       "dest": "docs/glossary.md"
     },
     {
+      "src": "docs/vfx.schema.json",
+      "dest": "docs/vfx.schema.json"
+    },
+    {
+      "src": "bench/scene3d/assets/vfx",
+      "dest": "bench/scene3d/assets/vfx"
+    },
+    {
+      "src": "bench/scene3d/src/render/VortexField.flix",
+      "dest": "bench/scene3d/src/render/VortexField.flix"
+    },
+    {
+      "src": "docs/vfx3d.md",
+      "dest": "docs/vfx3d.md"
+    },
+    {
       "src": "docs/shader-doc.md",
       "dest": "docs/shader-doc.md"
     },

@@ -1,4 +1,4 @@
-<!-- engine v0.134.0 / 生成: 2026-12-14 -->
+<!-- engine v0.135.0 / 生成: 2026-12-14 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -1898,8 +1898,12 @@
   `pub def unlit(b: Billboard3d): Billboard3d`
 - ビルボードの中身を読む（GL・CPU・鍵が使う）。
   `pub def billboardFieldsOf(b: Billboard3d): BillboardFields`
+- 各バックエンドが対応するマテリアルだけをコンパイルするための言語。
+  `pub enum RayLanguage with Eq { case Glsl case Wgsl }`
+- source の sampleVolume は局所座標・秒・発光倍率・刻み幅を受け取る。seed と parameters は配置ごとの値。
+  `pub type alias RayVolume = { name = String, source = String, language = RayLanguage, seed = Int32, parameters = Vector[Float64], steps = Int32, world = Mat4.Mat4, low = Vec3.Vec3, high = Vec3.Vec3, time = Float64, density = Float64, emission = Float64, tint = Color }`
 - 場面 1 つ。size = 描き物の大きさ（位置は PlacedItem の at。Shader 面と同じ決まり）・zIndex = 2D の並びの中の重なり順・
-  `pub type alias Scene3dCmd = { size = Vec2.Vec2, camera = Camera3d.Camera3d, instances = List[Instance3d], groups = List[StaticGroup], multiMeshes = List[MultiMesh3d.MultiMesh3d], billboards = List[Billboard3d], pointLights = List[PointLight], spotLights = List[SpotLight], directionalLight = Option[DirectionalLight], environment = Environment3d, resolution = Resolution, output = Output, zIndex = Int32, time = Float64, textures = List[Texture3d.Texture3d], sky = Option[Sky3d], environmentMap = Option[EnvironmentMap], unitsPerMeter = Float64, pointShadows = Option[PointShadowMap], lightUnits = LightUnits, psx = PsxLook, screenInputs = Option[ScreenInputs], bakedShadows = Option[BakedShadows], maxPointLights = Option[Int32] }`
+  `pub type alias Scene3dCmd = { size = Vec2.Vec2, camera = Camera3d.Camera3d, instances = List[Instance3d], groups = List[StaticGroup], multiMeshes = List[MultiMesh3d.MultiMesh3d], billboards = List[Billboard3d], pointLights = List[PointLight], spotLights = List[SpotLight], directionalLight = Option[DirectionalLight], environment = Environment3d, resolution = Resolution, output = Output, zIndex = Int32, time = Float64, textures = List[Texture3d.Texture3d], sky = Option[Sky3d], environmentMap = Option[EnvironmentMap], unitsPerMeter = Float64, pointShadows = Option[PointShadowMap], lightUnits = LightUnits, psx = PsxLook, screenInputs = Option[ScreenInputs], bakedShadows = Option[BakedShadows], maxPointLights = Option[Int32], rayVolumes = List[RayVolume], volumeDivisor = Int32 }`
 - 画面の上の技（SSAO）の入力（閉じた型。作るのは Scene3d.screenInputs）。
   `pub type alias ScreenInputs = ScreenInputsData`
 - ScreenInputs の中身。depth = 奥行きの Pass の名前（R32Float・赤が目からの距離 / depthRange）・depthRange = その range（Scene3d.Internal.ScreenInputs.depthRangeOf）・

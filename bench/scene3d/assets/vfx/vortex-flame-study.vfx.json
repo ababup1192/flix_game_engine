@@ -1,0 +1,393 @@
+{
+  "note": "fire-swirl の各リボンの width と path で炎の筋の太さと軌道を調整する。",
+  "version": 1,
+  "duration": 7.4,
+  "groups": [
+    {
+      "id": "fire-swirl",
+      "name": "\u708e\u306e\u7b4b",
+      "layers": [
+        {
+          "id": "filament-0",
+          "kind": "ribbon",
+          "life": 7.4,
+          "start": 0,
+          "path": {
+            "radius": 0.16,
+            "endRadius": 1.35,
+            "height": 3.75,
+            "turns": -0.62,
+            "spin": 0.42,
+            "phase": 0.0,
+            "travel": [
+              0.35,
+              0,
+              0.04
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.25
+            ],
+            [
+              0.18,
+              0.85
+            ],
+            [
+              0.52,
+              1.35
+            ],
+            [
+              0.76,
+              1.18
+            ],
+            [
+              0.92,
+              0.56
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": 1,
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-43",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 43), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.32, 0.57, body) * tip"
+            }
+          }
+        },
+        {
+          "id": "filament-1",
+          "kind": "ribbon",
+          "life": 7.4,
+          "start": 0,
+          "path": {
+            "radius": 0.2,
+            "endRadius": 1.52,
+            "height": 3.96,
+            "turns": -0.652,
+            "spin": 0.432,
+            "phase": 0.2,
+            "travel": [
+              0.35,
+              0,
+              0.04
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.25
+            ],
+            [
+              0.18,
+              0.85
+            ],
+            [
+              0.52,
+              1.35
+            ],
+            [
+              0.76,
+              1.18
+            ],
+            [
+              0.92,
+              0.56
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": 1,
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-44",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 44), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.32, 0.57, body) * tip"
+            }
+          }
+        },
+        {
+          "id": "filament-2",
+          "kind": "ribbon",
+          "life": 7.4,
+          "start": 0,
+          "path": {
+            "radius": 0.24,
+            "endRadius": 1.6900000000000002,
+            "height": 4.17,
+            "turns": -0.6839999999999999,
+            "spin": 0.444,
+            "phase": 0.4,
+            "travel": [
+              0.35,
+              0,
+              0.04
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.25
+            ],
+            [
+              0.18,
+              0.85
+            ],
+            [
+              0.52,
+              1.35
+            ],
+            [
+              0.76,
+              1.18
+            ],
+            [
+              0.92,
+              0.56
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": 1,
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-45",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 45), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.32, 0.57, body) * tip"
+            }
+          }
+        },
+        {
+          "id": "filament-3",
+          "kind": "ribbon",
+          "life": 7.4,
+          "start": 0,
+          "path": {
+            "radius": 0.28,
+            "endRadius": 1.86,
+            "height": 4.38,
+            "turns": -0.716,
+            "spin": 0.45599999999999996,
+            "phase": 0.6,
+            "travel": [
+              0.35,
+              0,
+              0.04
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.25
+            ],
+            [
+              0.18,
+              0.85
+            ],
+            [
+              0.52,
+              1.35
+            ],
+            [
+              0.76,
+              1.18
+            ],
+            [
+              0.92,
+              0.56
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": 1,
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-46",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 46), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.32, 0.57, body) * tip"
+            }
+          }
+        },
+        {
+          "id": "filament-4",
+          "kind": "ribbon",
+          "life": 7.4,
+          "start": 0,
+          "path": {
+            "radius": 0.32,
+            "endRadius": 2.0300000000000002,
+            "height": 4.59,
+            "turns": -0.748,
+            "spin": 0.46799999999999997,
+            "phase": 0.8,
+            "travel": [
+              0.35,
+              0,
+              0.04
+            ]
+          },
+          "segments": 48,
+          "width": [
+            [
+              0,
+              0.25
+            ],
+            [
+              0.18,
+              0.85
+            ],
+            [
+              0.52,
+              1.35
+            ],
+            [
+              0.76,
+              1.18
+            ],
+            [
+              0.92,
+              0.56
+            ],
+            [
+              1,
+              0.01
+            ]
+          ],
+          "color": "#fff3dc",
+          "opacity": 1,
+          "blend": "alpha",
+          "material": {
+            "version": 2,
+            "name": "flame-47",
+            "shared": [
+              [
+                "n",
+                "shift(fbm(uv, octaves: 3, scale: 8.0, seed: 47), dx: -0.19 * param.vfxTime, dy: 0.11 * param.vfxTime)"
+              ],
+              [
+                "edge",
+                "1.0 - abs(uv.y * 2.0 - 1.0)"
+              ],
+              [
+                "body",
+                "n * 0.65 + edge * 0.64"
+              ],
+              [
+                "tip",
+                "smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.77, 1.0, uv.x))"
+              ]
+            ],
+            "out": {
+              "kind": "fill",
+              "shade": "gradient(body, [0.0: #9d210a, 0.44: #e84b08, 0.68: #ff850e, 0.86: #ffbd24, 1.0: #fff49e])",
+              "alpha": "smoothstep(0.32, 0.57, body) * tip"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

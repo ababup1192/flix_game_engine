@@ -216,7 +216,7 @@ pub mod DrawHash {
         // WhyNot: Legacy の光で unitsPerMeter を鍵に入れない — 描き方を変えない値（m で受ける後がけが読むだけ）で、同じ絵が別の鍵になる。Physical の光では逆二乗が読むので入れる。
         // WhyNot: 集まりを別の印で書かない — 集まりは instances と同じ絵なので、中の物を instances の後ろに並べた場面と同じ鍵にする。
         // WhyNot: MultiMesh を 1 体ずつに開いて書かない — 撮りの毎コマに全部の体の Instance3d を作ることになる。鍵は instances に開いた場面と別の値になるが、比べるのは同じ版どうし。
-        case { size = size, camera = camera, instances = _, groups = _, multiMeshes = multiMeshes, billboards = billboards,
+        case { size = size, camera = camera, instances = _, groups = _, multiMeshes = multiMeshes, billboards = billboards, rayVolumes = rayVolumes, volumeDivisor = volumeDivisor,
                pointLights = pointLights, spotLights = spotLights, directionalLight = _, environment = environment,
                resolution = resolution, output = output, zIndex = zIndex, time = time, textures = textures, sky = sky, environmentMap = environmentMap, unitsPerMeter = unitsPerMeter,
                pointShadows = pointShadows, lightUnits = lightUnits, psx = psx, screenInputs = screenInputs, bakedShadows = bakedShadows, maxPointLights = _ } =>
@@ -258,7 +258,24 @@ pub mod DrawHash {
             if (lightUnits == Scene3d.LightUnits.Physical) { out.writeByte(0x55); putF(out, unitsPerMeter) } else ();
             if (Scene3d.Psx.isOn(psx)) putPsx(out, psx) else ();
             screenInputs |> Option.forEach(i -> putScreenInputs(out, Scene3d.screenInputsFieldsOf(i)));
-            bakedShadows |> Option.forEach(b -> { out.writeByte(0x56); putStr(out, Scene3d.Internal.Baked.uidOf(b)) })
+            bakedShadows |> Option.forEach(b -> { out.writeByte(0x56); putStr(out, Scene3d.Internal.Baked.uidOf(b)) });
+            if (List.isEmpty(rayVolumes)) () else {
+                out.writeByte(0x72);
+                if (volumeDivisor > 1) { out.writeByte(0x73); out.writeInt(Int32.min(8, volumeDivisor)) } else ();
+                putSize(out,List.length(rayVolumes));
+                rayVolumes |> List.forEach(v -> {
+                    if (v#language == Scene3d.RayLanguage.Wgsl) {
+                        out.writeByte(0x77); out.writeInt(v#seed);
+                        putSize(out,Vector.length(v#parameters));
+                        Vector.forEach(putF(out),v#parameters)
+                    } else ();
+                    putStr(out,v#source);
+                    Mat4.toColumns(v#world) |> Vector.forEach(putF(out));
+                    putVec3(out,v#low); putVec3(out,v#high);
+                    putF(out,v#time); putF(out,v#density); putF(out,v#emission);
+                    putColor(out,v#tint); out.writeInt(v#steps)
+                })
+            }
     }
 
     // WhyNot: 技の無い場面に印を書かない — 欄を足す前の鍵の字を保ち、キャッシュの PNG を塗り直させない。

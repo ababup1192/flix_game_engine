@@ -7,6 +7,7 @@
     "plugins/live2d/java_web/src/fge/live2d/web/WebLive2dCore.java::teavm-jso-outside-fge-web": "Live2D Web プラグインの境界クラス。engine_web や fge-web.jar に Live2D 固有コードを入れないため plugins/live2d/java_web に隔離し、プリミティブ配列・String のみを受け渡す",
     "examples/netplay-demo/shared/GameWorld.flix::physics-step-direct": "決定論マルチプレイのサーバー権威シミュレーションおよび FrameBatch 再生では、App.addPhysics3d を介さず固定 20Hz の stepFrame 内で PhysicsWorld3d.step を直接進める必要があるため",
     "examples/netplay-demo/client/src/Shared/GameWorld.flix::physics-step-direct": "examples/netplay-demo/shared/GameWorld.flix への symlink のため",
-    "examples/netplay-demo/server/src/Shared/GameWorld.flix::physics-step-direct": "examples/netplay-demo/shared/GameWorld.flix への symlink のため"
+    "examples/netplay-demo/server/src/Shared/GameWorld.flix::physics-step-direct": "examples/netplay-demo/shared/GameWorld.flix への symlink のため",
+    "render_gl/src/Render3d/VolumeShaders.flix::render3d-shader-entry-by-hand": "実行時に登録する GLSL/WGSL の sampleVolume 関数を結合するボリュームの入口と、GL の viewport ローカルな深度コピー・WebGPU の MSAA 深度アタッチメントに合わせて座標とサンプルを対応付ける合成パスに限定する。"
   }
 }
