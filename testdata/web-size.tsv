@@ -1,5 +1,5 @@
 # web-load-check が比べるブラウザ版の classes.wasm.br のバイト数（--draft の書き出し）。書き換えは make web-size-update。
-game-starter	795589
+game-starter	820748
+game-starter-3d	1570300
 retro3d-horror-starter	1720575
 rpg-starter	1130599
-game-starter-3d	1570300
