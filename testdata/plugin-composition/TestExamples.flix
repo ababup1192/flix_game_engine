@@ -1,8 +1,21 @@
 // ゲーム側の接続例は配色と時間を呼び手から受け取り、既存の配置を残す。
 mod TestExamples {
     use Plugin.Daylight
+    use Plugin.ProfileMesh
     use Plugin.Population
     use fge::{Camera3d, Color, Mesh3d, Mesh3dShapes, MultiMesh3d, Scene3d, Vec3}
+
+    @Test
+    def testPartsSharePlacementAndTime(): Unit \ Assert =
+        let c = Color.rgb8(105, 203, 255);
+        let mesh = Mesh3d.fromPolygons(ProfileMesh.revolve((0.0, 0.0) :: (0.6, 0.4) :: Nil, 6, c));
+        let part = {mesh = mesh, material = Scene3d.solidMaterial(c), color = (_: Int32) -> c};
+        let draw = PopulationExample.parts(part :: {material = Scene3d.emissiveMaterial(c, 1.5) | part} :: Nil,
+            { count = 2, place = _ -> Population.at(Vec3.v3(1.0, 0.0, 0.0)),
+              motion = Population.Motion.Drift(Vec3.v3(2.0, 0.0, 0.0)), bob = None });
+        let scene = Scene3d.scene(Camera3d.camera(Vec3.zero(), 0.0, 0.0, 1.0), {x = 320.0, y = 180.0});
+        let xs = List.map(m -> Vector.get(3, MultiMesh3d.fieldsOf(m)#transforms), draw({time = 3.0 | scene})#multiMeshes);
+        Assert.assertEq(expected = 7.0 :: 7.0 :: Nil, xs)
 
     @Test
     def testLayerOrderAndTime(): Unit \ Assert =

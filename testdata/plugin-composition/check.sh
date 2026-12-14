@@ -7,18 +7,20 @@ game=$(cd "${1:?pass a generated game directory}" && pwd)
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/plugin-composition-test.XXXXXX")
 echo "$work"
-for mode in daylight population both; do
+for mode in profile-mesh daylight population all; do
   dir="$work/$mode"
   mkdir -p "$dir/src/Plugin" "$dir/test" "$dir/lib"
   cp "$game/flix.toml" "$dir/"
   cp -RL "$game/lib/github" "$game/lib/external" "$dir/lib/"
   echo '{}' > "$dir/project.json"
-  for name in daylight population; do
-    if [ "$mode" = both ] || [ "$mode" = "$name" ]; then
-      (cd "$dir" && "$root/bin/fge" plugin add "$name" --example --engine "$root")
+  for name in profile-mesh daylight population; do
+    if [ "$mode" = all ] || [ "$mode" = "$name" ]; then
+      set -- plugin add "$name" --engine "$root"
+      if [ -f "$root/plugins/$name/example.flix" ]; then set -- "$@" --example; fi
+      (cd "$dir" && "$root/bin/fge" "$@")
     fi
   done
-  if [ "$mode" = both ]; then
+  if [ "$mode" = all ]; then
     cp "$root/testdata/plugin-composition/"Test*.flix "$dir/test/"
   fi
   echo "$mode"

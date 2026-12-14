@@ -1,0 +1,9 @@
+{
+  "name": "profile-mesh",
+  "summary": "3D の回転体とロフト。断面の中心・太さ・向きを変えて曲がりや先細りを作る。Plugin.ProfileMesh",
+  "code": "copy",
+  "uses": ["core", "3d"],
+  "requires": [],
+  "engine": "",
+  "usage": "use Plugin.ProfileMesh。下から (高さ, 半径) を並べて ProfileMesh.revolve((0.0, 0.0) :: (h, radius) :: (top, 0.0) :: Nil, segments, color)。任意の断面は ProfileMesh.loft(sections, segments, color)。sections は {center = 中心, u = 横の半径ベクトル, v = 奥の半径ベクトル} の List（各欄は Vec3）。どちらも初期化時に Mesh3d.fromPolygons へ渡す。端を閉じるには半径0の点を足す。"
+}

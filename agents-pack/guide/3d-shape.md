@@ -1,12 +1,13 @@
 ### 3D の形を JSON で作る
 summary: 3D の形を JSON で書いて Blender で glb へ組む（bin/fge shape）
-keywords: shape, カプセル, 人形, shape, shape.json, --stats, 組み合わせ, bin/fge shape, Blender, bpy, 形, 小物, 建物, 部品, 当たり, COL_, MK_, マーカー, 灯り, lights.json, bake, AO, ベイク, 歯車, 凹み, glb を作る
+keywords: profile-mesh, 回転体, 曲線, ロフト, shape, カプセル, 人形, shape, shape.json, --stats, 組み合わせ, bin/fge shape, Blender, bpy, 形, 小物, 建物, 部品, 当たり, COL_, MK_, マーカー, 灯り, lights.json, bake, AO, ベイク, 歯車, 凹み, glb を作る
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 欄・型・既定値・範囲の正は engine の `docs/shape.schema.json`（description に意味がある）。見本は engine の `docs/shapes/` と、3D のテンプレートの `assets/shapes/`。
 
 | やりたいこと | 使う道具 |
 |---|---|
+| コードで丸い輪郭や曲がった枝、管を作る | `bin/fge plugin add profile-mesh --example`。高さごとの半径から `Plugin.ProfileMesh.revolve`、下から順に並べた (中心, 半径) から `ProfileMeshExample.strand`。回転した断面は `Plugin.ProfileMesh.loft`。初期化時に面を合わせて `Mesh3d.fromPolygons` へ |
 | 3D の小物・建物・地形の形を作る（Blender の Python を書きかけた） | `assets/shapes/<名前>.shape.json` に部品を並べ `bin/fge shape assets/shapes/<名前>.shape.json` → `assets/models/<名前>.glb`（`import bpy` の .py を足さない・`game-blender-python` が止める） |
 | 組んだ結果を見る | 当たり `<名前>.col.glb`・4 方向の絵 `build/shapes/<名前>.png`・数と誤り `build/shapes/<名前>.report.json` |
 | JSON の誤りだけを見る（Blender なし） | `bin/fge shape --check <file か dir>` |

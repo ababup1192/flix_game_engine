@@ -4,7 +4,7 @@ mod TestRules {
 
     use fge::{Num, SortingLayer, Vec3}
 
-    pub def res(): Res.Res = Res.defaults(Nil)
+    pub def res(): Res.Res = Res.withLevel(Nil, Level.buildOn(Stage.Ground.Plaza))
 
     /// 遊びの途中（表紙を抜けた所）。
     pub def w0(): World.World = World.begin(res(), World.initial())
@@ -30,6 +30,18 @@ mod TestRules {
     /// 前から後へ足元が奥行き（z）方向へ進んだ距離（センチ）。どちらかに足元が無ければ None。
     def walkedZ(before: World.World, after: World.World): Option[Float64] =
         World.feetOf(before) |> Option.flatMap(a -> World.feetOf(after) |> Option.map(b -> cm(b#z - a#z)))
+
+    @Test
+    def testFloorWithoutStartUsesGroundHeight(): Unit \ Assert =
+        let r = Res.withLevel(Nil, Level.buildOn(Stage.Ground.Floor(Surface.neutral())));
+        Assert.assertEq(expected = Some(0.0), feetY(World.begin(r, World.initial())))
+
+    @Test
+    def testFloorWalksThroughPlazaCenter(): Unit \ Assert =
+        let level = Level.buildOn(Stage.Ground.Floor(Surface.neutral()));
+        let r = Res.withLevel(Nil, level);
+        let w = holdWith(r, input(1.0), 40, World.placeAt(r, Vec3.v3(0.0, 0.0, -2.0), 0.0, World.initial()));
+        Assert.assertEq(expected = Some(true), World.feetOf(w) |> Option.map(p -> p#z > 1.7 and cm(p#y) == 0.0))
 
     @Test
     def testGameStartsAtTheTitle(): Unit \ Assert =

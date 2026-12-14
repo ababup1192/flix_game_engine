@@ -24,6 +24,8 @@ sync: 2026-10-26
 
 ## 既知の落とし穴リスト
 
+- `Unexpected character '%'` は剰余の演算子を確認。Int32 の番号を正の個数 n で繰り返す場合は `Int32.modulo(i, n)`。
+
 ### 1. 予約語の使用（パースエラー）
 
 **症状**: `Unexpected token` / `Parse error` が変数名や import 文で発生

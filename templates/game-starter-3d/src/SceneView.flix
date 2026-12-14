@@ -27,8 +27,8 @@ mod SceneView {
         let pov = v#pov;
         let pose = { feet = pov#feet, heading = pov#heading, phase = pov#steps, walking = pov#walking, t = v#t };
         let sky = Scene3d.gradientSky(l#skyTop, l#skyHorizon, l#skyGround)
-            |> Scene3d.withSkySun({ intensity = 3.0, angularDiameter = 4.0 | Scene3d.skySun(sunDirection(l)) });
-        let scene = { instances = List.append(v#level#instances, Hero.instances(v#hero, pose)),
+            |> Scene3d.withSkySun({ intensity = Stage.sunDiscIntensity(), angularDiameter = 4.0 | Scene3d.skySun(sunDirection(l)) });
+        let scene = { instances = List.append(v#level#instances, if (Stage.showHero()) Hero.instances(v#hero, pose) else Nil),
                       directionalLight = Some(sunOf(l)), sky = Some(sky), time = v#t,
                       environment = { ambient = l#ambient, hemisphere = l#hemisphere, toonSteps = 0,
                                       fog = Some({ color = l#fog, near = l#fogNear, far = l#fogFar }), background = None }

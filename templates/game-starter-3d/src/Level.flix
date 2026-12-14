@@ -3,7 +3,7 @@ mod Level {
     use fge::{Color, CollisionShape3d, CollisionWorld3d, Mat4, Mesh3d, Mesh3dShapes, Num, Scene3d, Vec3}
     use Shapes.{Rgb, v, color, jitter}
 
-    pub type alias Built = { layers = List[Scene3d.Scene3dCmd -> Scene3d.Scene3dCmd], instances = List[Scene3d.Instance3d], boxes = List[CollisionShape3d.Box3d], world = CollisionWorld3d.CollisionWorld3d }
+    pub type alias Built = { startY = Float64, layers = List[Scene3d.Scene3dCmd -> Scene3d.Scene3dCmd], instances = List[Scene3d.Instance3d], boxes = List[CollisionShape3d.Box3d], world = CollisionWorld3d.CollisionWorld3d }
 
     def edge(): Float64 = 14.0
 
@@ -18,9 +18,21 @@ mod Level {
     def bark(): Rgb = (0.34, 0.22, 0.13)
     def dirt(): Rgb = (0.62, 0.50, 0.32)
 
-    pub def build(): Built =
+    pub def build(): Built = { layers = Scenery.build() | buildOn(Stage.ground()) }
+
+    pub def buildOn(stage: Stage.Ground): Built = match stage {
+        case Stage.Ground.Plaza => plaza()
+        case Stage.Ground.Floor(tint) =>
+            let e = edge();
+            let floor = Shapes.flat(0.0 - e, e, 0.0 - e, e, 0.0, tint);
+            let bs = bounds(e);
+            { startY = 0.0, layers = Nil, instances = meshNamed("ground", floor :: Nil) :: Nil,
+              boxes = bs, world = CollisionWorld3d.build(2.0, bs) }
+    }
+
+    def plaza(): Built =
         let bs = boxes();
-        { layers = Scenery.build(), instances = meshNamed("ground", ground()) :: meshNamed("paving", paving()) :: meshNamed("terrain", terrain()) :: meshNamed("props", props()) :: Nil,
+        { startY = platformTop(), layers = Nil, instances = meshNamed("ground", ground()) :: meshNamed("paving", paving()) :: meshNamed("terrain", terrain()) :: meshNamed("props", props()) :: Nil,
           boxes = bs, world = CollisionWorld3d.build(2.0, bs) }
 
     def at(x: Float64, y: Float64, z: Float64, yaw: Float64): Mat4.Mat4 =
@@ -97,6 +109,13 @@ mod Level {
         b(-3.7, 1.075, -2.9, 0.34, 0.475, 0.34) :: b(-3.05, 0.96, -3.5, 0.28, 0.36, 0.28) :: b(6.2, 0.44, -2.6, 0.33, 0.44, 0.33) ::
         b(7.6, 0.275, -0.9, 0.55, 0.275, 0.55) :: b(8.7, 0.15, -1.7, 0.35, 0.15, 0.35) :: b(-6.3, 0.21, -6.4, 0.45, 0.21, 0.45) :: b(3.4, 2.0, 2.6, 0.08, 1.4, 0.08) ::
         b(-8.5, 1.2, 3.5, 0.25, 1.2, 0.25) :: b(-10.2, 0.8, -2.4, 0.2, 0.8, 0.2) :: b(9.8, 0.9, 6.4, 0.25, 0.9, 0.25) ::
+        walls(e)
+
+    def bounds(e: Float64): List[CollisionShape3d.Box3d] =
+        CollisionShape3d.box3d(v(0.0, -1.0, 0.0), v(e + 1.0, 1.0, e + 1.0)) :: walls(e)
+
+    def walls(e: Float64): List[CollisionShape3d.Box3d] =
+        let b = (cx: Float64, cy: Float64, cz: Float64, hx: Float64, hy: Float64, hz: Float64) -> CollisionShape3d.box3d(v(cx, cy, cz), v(hx, hy, hz));
         b(0.0, 2.0, e + 0.5, e + 1.0, 2.0, 0.5) :: b(0.0, 2.0, 0.0 - e - 0.5, e + 1.0, 2.0, 0.5) ::
         b(e + 0.5, 2.0, 0.0, 0.5, 2.0, e + 1.0) :: b(0.0 - e - 0.5, 2.0, 0.0, 0.5, 2.0, e + 1.0) :: Nil
 
