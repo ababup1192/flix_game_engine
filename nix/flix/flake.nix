@@ -14,6 +14,7 @@
       versions = {
         "0.78.0" = "0mq96fkh2qm5qadakimmh16yfr4zak8xsmb2x8d7asg23xx2ka7n";
         "0.80.0" = "187xq5hwccbggn9n5vz4wxsbb008kx4qgqd2mdgdl6h7jcgfr78f";
+        "0.81.0" = "0x4v5irqjclgq507mbwiamxsh5zb6a0490kp2sm2fqia1vb21p4a";
       };
       attrName = version: "flix_${builtins.replaceStrings [ "." ] [ "_" ] version}";
       systems = builtins.attrNames flix-nix.packages;
