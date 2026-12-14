@@ -1,6 +1,6 @@
 {
   "name": "population",
-  "summary": "3Dの装飾用。直線移動・往復・上下動。位置、回転、縮尺、色、位相を指定できる。Plugin.Population",
+  "summary": "群れの大量配置・直線移動・往復・浮遊・個体差。位置、回転、縮尺、色、位相を指定できる。Plugin.Population",
   "code": "copy",
   "uses": [
     "core",

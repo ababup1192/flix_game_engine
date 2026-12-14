@@ -1,6 +1,6 @@
 {
   "name": "novel-stage",
-  "summary": "画風・画面比に依存しないノベル舞台（既存 6 プラグインの合成・Yarn コマンド配線・ライブエディタ接続口）。描く物は持たず ViewModel だけ返す。Plugin.NovelStage",
+  "summary": "台詞・選択肢・立ち絵・背景・履歴をまとめるノベル舞台。描く物は持たず ViewModel だけ返す。Plugin.NovelStage",
   "code": "copy",
   "uses": [
     "core"

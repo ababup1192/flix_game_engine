@@ -1,6 +1,6 @@
 {
   "name": "daylight",
-  "summary": "3D の夜明け・昼の空、太陽と環境光をまとめて設定。発光体は Scene3d.emissiveMaterial。Plugin.Daylight",
+  "summary": "夜明け・昼の空・太陽と環境光。発光体は Scene3d.emissiveMaterial。Plugin.Daylight",
   "code": "copy",
   "uses": [
     "core",

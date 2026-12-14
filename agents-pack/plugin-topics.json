@@ -1,0 +1,9 @@
+{
+  "grid-move": ["2d-pixel", "2d-smooth"],
+  "grid-pick": ["2d-pixel", "2d-smooth"],
+  "novel-stage": ["novel"],
+  "platformer-body": ["2d-pixel", "2d-smooth"],
+  "rig2d": ["2d-smooth", "novel"],
+  "save": ["all"],
+  "vitals": ["all"]
+}

@@ -502,6 +502,15 @@ func buildAgentsDoc(root string, r *Rules, game, version string, choice agentdoc
 	if style != "" {
 		parts = append(parts, "", style)
 	}
+	if core.Split {
+		hints, err := pluginHints(root, game, choice)
+		if err != nil {
+			return agentsDoc{}, err
+		}
+		if hints != "" {
+			parts = append(parts, "", hints)
+		}
+	}
 	// WhyNot: スキル 1 本ずつの一覧を載せない — Claude Code は skill_listing で説明つきの一覧を別に常駐させるので二重になる。Codex は AGENTS.md だけを読むので、置き場の 1 行は残す。
 	parts = append(parts, "", "## 配られているスキル（sync-agents が自動生成。手で編集しない）", "",
 		"スキルは `.claude/skills/<名前>/SKILL.md`（一覧は `ls .claude/skills`）。")
