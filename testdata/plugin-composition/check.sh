@@ -7,13 +7,13 @@ game=$(cd "${1:?pass a generated game directory}" && pwd)
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/plugin-composition-test.XXXXXX")
 echo "$work"
-for mode in profile-mesh daylight population all; do
+for mode in profile-mesh daylight population water-surface all; do
   dir="$work/$mode"
   mkdir -p "$dir/src/Plugin" "$dir/test" "$dir/lib"
   cp "$game/flix.toml" "$dir/"
   cp -RL "$game/lib/github" "$game/lib/external" "$dir/lib/"
   echo '{}' > "$dir/project.json"
-  for name in profile-mesh daylight population; do
+  for name in profile-mesh daylight population water-surface; do
     if [ "$mode" = all ] || [ "$mode" = "$name" ]; then
       set -- plugin add "$name" --engine "$root"
       if [ -f "$root/plugins/$name/example.flix" ]; then set -- "$@" --example; fi

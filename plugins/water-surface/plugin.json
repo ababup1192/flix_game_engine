@@ -1,0 +1,9 @@
+{
+  "name": "water-surface",
+  "summary": "海・湖・運河の水面。波のメッシュとさざ波の法線を自動生成。Plugin.WaterSurface",
+  "code": "copy",
+  "uses": ["core", "3d"],
+  "requires": [],
+  "engine": "",
+  "usage": "use Plugin.WaterSurface。初期化時に WaterSurface.build(center, size, settings) の Ok(layer) を保存し、毎フレーム layer(scene)。size は X と Z の長さ。静水は Water3d.defaults()、海は {waves = Scene3d.waves(18.0, 0.25) | Water3d.defaults()}。"
+}
