@@ -1,6 +1,6 @@
-version 0.131.0
-sha c11a5abd1fec442bbdddadbc0992b6769b2a1b1a
+version 0.132.0
+sha b94a9bcc47e076117efb613c47dda484bc03850d
 gates release-guard sync test-release go-test-full gl-parity determinism physics2d-same new-game-check smoke-devtools-game-starter webgpu-v1-check-web-game-starter
 used 
 ran release-guard sync test-release go-test-full gl-parity determinism physics2d-same new-game-check smoke-devtools-game-starter webgpu-v1-check-web-game-starter
-at 2026-12-11T03:02:40Z
+at 2026-12-14T01:50:40Z
