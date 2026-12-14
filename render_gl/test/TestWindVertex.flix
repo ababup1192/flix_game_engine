@@ -49,9 +49,10 @@ mod Render3d.TestWindVertex {
                 let t = frame(x -> x);
                 _ -> {position=(t,zero,zero),rotation=(zero,zero,zero),scale=(one,one,one)}
             });
-        let r = MultiMesh3d.fieldsOf(make(())(4.0));
+        let animated = make(())(4.0);
+        let r = MultiMesh3d.fieldsOf(animated);
         let mat = Scene3d.materialFieldsOf(Option.getWithDefault(solidMaterial(),r#material));
-        Assert.assertTrue(Option.nonEmpty(r#cpuMotion) and Vector.get(3,r#transforms) == 4.0
+        Assert.assertTrue(Option.nonEmpty(MultiMesh3d.Backend.blocksOf(animated)#cpuMotion) and Vector.get(3,r#transforms) == 4.0
             and Scene3d.Internal.Wind.uniformOf(mat) == Scene3d.Internal.Wind.uniformOf(windFields(0.7)))
     }
 
