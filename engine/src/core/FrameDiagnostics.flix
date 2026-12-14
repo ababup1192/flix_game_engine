@@ -226,12 +226,23 @@ pub mod FrameDiagnostics {
           drawItems = 0, glyphsAdded = 0, textureUploads = Nil, gpuNs = None, gpuPasses = Nil,
           draw2dCounts = emptyDraw2dCounts(), scene3dCounts = emptyScene3dCounts() }
 
+    def reuseLines(c: Scene3dCounts): List[String] =
+        let grouped = c#instanceKinds#grouped;
+        let multi = c#instanceKinds#multiMesh;
+        let maps = c#shadowMapsReused + c#shadowMapsRedrawn;
+        if (grouped == 0 and multi == 0 and maps == 0) Nil
+        else {
+            let shadows = if (maps == 0) "" else " / shadow reuse ${c#shadowMapsReused}/${maps}";
+            "3D grouped ${grouped}/${c#instances} / multi ${multi}${shadows}" :: Nil
+        }
+
     /// 画面の隅に出す数行（ms は小数 2 桁）。描くのはゲームの字の部品（出す所と見た目はゲームが決める）。
     /// 診断は view か hudView の ctx#diagnostics から取る。
     /// World へ写さない — 系で Frame#diagnostics を読むと遊んだ記録と再生が食い違う。出すかどうかの切り替えだけを World に置く。
     /// 1 行目 CPU（submit・swap）・2 行目 GPU（全体と描き先ごと）・3 行目 3D の数（ビルボードの行と絵の種類・落とした光があれば末尾に）・4 行目 2D の描く物とシェーダー・
     /// 5 行目 2D の draw call の数と、続けられなかった理由のうち一番多い物。
     /// 3D を置いたコマだけ、続けて上げ直した物と捨てた物・3D の描き手の CPU の区間・3D の draw call が分かれた理由を足す。
+    /// 集約・MultiMesh・影の利用時は末尾に内訳を出す。grouped は明示したグループも含む。
     /// WhyNot: 字は ASCII だけ — ゲームは欧文だけのフォントで描くことがあり、日本語の字は □ に化ける。
     pub def summaryLines(d: Diagnostics): List[String] =
         let gpu = match d#gpuNs {
@@ -248,7 +259,7 @@ pub mod FrameDiagnostics {
         ("2D draw calls ${Int32.toString(d#draw2dCounts#drawCalls)}" + topBreakText(draw2dBreakList(d#draw2dCounts#batchBreaks))) ::
         (if (c#instances == 0) Nil
          else ("3D uploads ${uploadsText(c)}") :: ("3D cpu ${cpuPhasesText(c)}") ::
-              ("3D batch breaks ${breaksText(scene3dBreakList(c#batchBreaks))}") :: Nil)
+              ("3D batch breaks ${breaksText(scene3dBreakList(c#batchBreaks))}") :: reuseLines(c))
 
     // ── JSON ──
 

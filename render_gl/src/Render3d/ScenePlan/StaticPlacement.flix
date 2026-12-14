@@ -82,6 +82,17 @@ pub mod Render3d.ScenePlan.StaticPlacement {
             else shifted(s, rest, pos + 1, limit)
     }
 
+    // WhyNot: an effect inserted before a rebuilt background shifts the run without
+    // preserving list identity. Try at most one full value comparison per batch.
+    def rebuiltShift(s: Span, tail: Items, pos: Int32, limit: Int32): Option[Span] \ IO = match (s#source, tail) {
+        case (first :: _, x :: xs) =>
+            if (pos != s#start and unchanged(first, x))
+                if (matches(s#source, tail, s#count, s#more)) Some({ start = pos | s }) else None
+            else if (pos >= limit) None
+            else rebuiltShift(s, xs, pos + 1, limit)
+        case _ => None
+    }
+
     def findBatch(batches: List[Batch], items: Items): Option[Batch] \ IO = match batches {
         case Nil => None
         case b :: rest =>
@@ -90,7 +101,12 @@ pub mod Render3d.ScenePlan.StaticPlacement {
             else {
                 // WhyNot: scanning the entire list for each old background makes a miss expensive.
                 let start = Int32.max(0, s#start - 8);
-                match shifted(s, List.drop(start, items), start, s#start + 8) {
+                let tail = List.drop(start, items);
+                let hit = match shifted(s, tail, start, s#start + 8) {
+                    case None => rebuiltShift(s, tail, start, s#start + 8)
+                    case found => found
+                };
+                match hit {
                     case Some(span) => Some({ span = span | b })
                     case None => findBatch(rest, items)
                 }

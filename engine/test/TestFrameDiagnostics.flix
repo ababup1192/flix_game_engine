@@ -17,6 +17,14 @@ mod TestFrameDiagnostics {
 
     // 上限を超えて落とした光があれば、3D の行の末尾に種類ごとの数が出る。
     @Test
+    def testSummaryLinesShowGroupingAndPartialShadowReuse(): Unit \ Assert =
+        let empty = FrameDiagnostics.emptyScene3dCounts();
+        let kinds = { grouped = 64, multiMesh = 16, loose = 20 | empty#instanceKinds };
+        let c = { instances = 100, instanceKinds = kinds, shadowMapsReused = 2, shadowMapsRedrawn = 1 | empty };
+        let lines = FrameDiagnostics.summaryLines({ scene3dCounts = c | FrameDiagnostics.empty() });
+        Assert.assertEq(expected = Some("3D grouped 64/100 / multi 16 / shadow reuse 2/3"), List.nth(8, lines))
+
+    @Test
     def testSummaryLinesShowDroppedLights(): Unit \ Assert =
         let d = { scene3dCounts = { instances = 3, drawn = 3, drawCalls = 4, droppedPointLights = 2, droppedSpotLights = 1 | FrameDiagnostics.emptyScene3dCounts() } | FrameDiagnostics.empty() };
         Assert.assertEq(expected = Some("3D placed 3 / drawn 3 / draw calls 4 / dropped lights point 2 / spot 1"),

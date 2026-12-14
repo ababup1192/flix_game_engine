@@ -102,6 +102,18 @@ mod Render3d.TestStaticPlacement {
         Assert.assertEq(expected = (64, 64, 64, true), (count(first), count(next), List.length(next#instances), current))
 
     @Test
+    def testRebuiltBackgroundTracksEffectsWithoutHidingEdits(): Unit \ {Assert, IO} =
+        let cache = StaticPlacement.fresh();
+        discard placed(cache, 1i64, mixed(64, 1.0));
+        discard placed(cache, 2i64, mixed(64, 2.0));
+        discard placed(cache, 3i64, mixed(64, 3.0));
+        let added = placed(cache, 4i64, tile(-1.0) :: mixed(64, 4.0));
+        let removed = placed(cache, 5i64, mixed(64, 5.0));
+        let edited = placed(cache, 6i64, tile(-2.0) :: List.append(mixed(63, 6.0), tile(6.0) :: tile(-3.0) :: Nil));
+        Assert.assertEq(expected = (64, 65, 64, 0, 129),
+                        (count(added), List.length(added#instances), count(removed), count(edited), List.length(edited#instances)))
+
+    @Test
     def testMovingActorsDoNotCountTowardMinimum(): Unit \ {Assert, IO} =
         let cache = StaticPlacement.fresh();
         discard placed(cache, 1i64, mixed(63, 1.0));
