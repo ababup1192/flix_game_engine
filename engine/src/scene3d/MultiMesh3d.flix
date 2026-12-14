@@ -300,12 +300,12 @@ pub mod MultiMesh3d {
     /// 体を原点に置いた 1 体（描き手と engine_tools 専用。材質のプログラム・絵の名前・先に用意する物を 1 体で決める時に使う）。
     pub def headOf(mm: MultiMesh3d): Scene3d.Instance3d =
         let MultiMeshData.MultiMeshData(r) = mm;
-        applyMaterialAndShadows(r, Scene3d.meshInstance(r#mesh, Mat4.identity()))
+        applyMaterialAndShadows(r#material, r#castShadows, Scene3d.meshInstance(r#mesh, Mat4.identity()))
 
     // WhyNot: headOf と toInstances に同じ式を 2 つ書かない — toInstances は headOf を通らず、片方の直し忘れで CPU と GPU の描き手の絵が食い違う。
-    def applyMaterialAndShadows(r: Fields[t], placed: Scene3d.Instance3d): Scene3d.Instance3d =
-        let shadowed = Scene3d.withInstanceCastShadows(r#castShadows, placed);
-        match r#material {
+    def applyMaterialAndShadows(material: Option[Scene3d.Material3d], castShadows: Bool, placed: Scene3d.Instance3d): Scene3d.Instance3d =
+        let shadowed = Scene3d.withInstanceCastShadows(castShadows, placed);
+        match material {
             case Some(m) => Scene3d.withMaterial(m, shadowed)
             case None    => shadowed
         }
@@ -322,6 +322,6 @@ pub mod MultiMesh3d {
             let o = i * 12;
             let world = Mat4.mul(Mat4.translate(Vec3.v3(t(o + 3), t(o + 7), t(o + 11))),
                                  Mat4.ofLinearRows(Vec3.v3(t(o), t(o + 1), t(o + 2)), Vec3.v3(t(o + 4), t(o + 5), t(o + 6)), Vec3.v3(t(o + 8), t(o + 9), t(o + 10))));
-            applyMaterialAndShadows(r, Scene3d.withTint(colorAt(r#colors, i), Scene3d.meshInstance(r#mesh, world)))
+            applyMaterialAndShadows(r#material, r#castShadows, Scene3d.withTint(colorAt(r#colors, i), Scene3d.meshInstance(r#mesh, world)))
         })
 }
