@@ -8,6 +8,7 @@
 pub mod MultiMesh3d {
     import java.lang.Throwable
 
+    // cpuMotion は描画時の診断用。公開する MultiMeshFields の形は保つ。
     type alias Fields[t] = { mesh = Mesh3d.Mesh3d, transforms = t, colors = Option[Vector[Float64]],
                              material = Option[Scene3d.Material3d], blendRequested = Bool, bounds = Option[Mesh3d.Bounds],
                              cpuMotion = Option[String],
@@ -19,9 +20,10 @@ pub mod MultiMesh3d {
     /// colors = 1 体 3 個（sRGB の rgb。頂点の色に掛ける。None なら白）・material = 材質（半透明は withMaterial で落としてある）・
     /// blendRequested = withMaterial に半透明の材質を渡されたか（描き手が知らせる）・bounds = 群れ全体の world の境界（頂点の無い形と 0 体は None）・
     /// simulation = 体の変換を描き手が見た目の仕事（Simulation3d）から求める時の宣言（その時 transforms は空か、描き手が置き換えた物）・
-    /// cpuMotion = 動きの計算を CPU に切り替えた理由（描画時の診断用）・
     /// castShadows = 影の地図（太陽・スポット・点光源）に描くか（既定 真。withCastShadows）。
-    pub type alias MultiMeshFields = Fields[Vector[Float64]]
+    pub type alias MultiMeshFields = { mesh = Mesh3d.Mesh3d, transforms = Vector[Float64], colors = Option[Vector[Float64]],
+                                       material = Option[Scene3d.Material3d], blendRequested = Bool, bounds = Option[Mesh3d.Bounds],
+                                       simulation = Option[Simulation3d.Simulation3d[Simulation3d.Elements]], castShadows = Bool }
 
     enum MultiMeshData { case MultiMeshData(Fields[Vector[Block]]) }
 
@@ -278,7 +280,8 @@ pub mod MultiMesh3d {
         let blocks = r#transforms;
         let rows = if (Vector.length(blocks) == 1) Vector.get(0, blocks)#rows
                    else Vector.flatten(Vector.map(b -> b#rows, blocks));
-        { transforms = rows | r }
+        { mesh = r#mesh, transforms = rows, colors = r#colors, material = r#material,
+          blendRequested = r#blendRequested, bounds = r#bounds, simulation = r#simulation, castShadows = r#castShadows }
 
     /// 置く体の数。
     pub def countOf(mm: MultiMesh3d): Int32 =

@@ -1,4 +1,4 @@
-<!-- engine v0.132.0 / 生成: 2026-12-14 -->
+<!-- engine v0.133.0 / 生成: 2026-12-14 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -1171,7 +1171,7 @@
 
 ## MultiMesh3d — `engine/src/scene3d/MultiMesh3d.flix`
 - 中身（描き手と engine_tools 専用。ゲームは build・withColors・withMaterial で作る）。
-  `pub type alias MultiMeshFields = Fields[Vector[Float64]]`
+  `pub type alias MultiMeshFields = { mesh = Mesh3d.Mesh3d, transforms = Vector[Float64], colors = Option[Vector[Float64]], material = Option[Scene3d.Material3d], blendRequested = Bool, bounds = Option[Mesh3d.Bounds], simulation = Option[Simulation3d.Simulation3d[Simulation3d.Elements]], castShadows = Bool }`
 - `pub type alias MultiMesh3d = MultiMeshData`
 - 動きを表すスカラー式。F は定数、+ - * は演算子で書ける。入力は animated から受け取る。
   `pub enum Signal with Eq, Order { case Input(Slot), F(Float64) case Add(Signal, Signal), Sub(Signal, Signal), Mul(Signal, Signal) case Sin(Signal), Cos(Signal), Abs(Signal), Fract(Signal) case Min(Signal, Signal), Max(Signal, Signal), Mix(Signal, Signal, Signal) }`
