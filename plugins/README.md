@@ -6,9 +6,21 @@
 
 - `bin/fge plugin list` — 名前・種類（`engine` / `copy`）・summary
 - `bin/fge plugin check` — 全部の `plugin.json` を検査（知らない scope 名・requires の循環と未宣言・`code` の値・フォルダ名・置き方）
-- `bin/fge plugin add <名前> [--force]` — ゲームのフォルダで流す。`requires` の親も同じ流れで足し、`project.json` の `plugins` へ宣言する
+- `bin/fge plugin add <名前> [--example] [--force]` — ゲームのフォルダで流す。`requires` の親も同じ流れで足し、`project.json` の `plugins` へ宣言する
   - `code: copy` — `src/Plugin.flix`（無ければ）・`src/Plugin/**`・`test/**` を元のバイトのまま写す。先に在って元と違う物があれば、何も書かずに止まる（`--force` で元へ戻す）
   - `code: engine` — 宣言だけ（src は engine に入っている）
+  - `--example` は list に表示される部品だけ。ゲームが編集する `src/<名前>Example.flix` も写す。例の変更は `--force` でも上書きしない。部品だけを更新する時は `--example` を外す。
+
+## 接続例を設計・検証する
+
+`plugins/<名前>/example.flix` にゲーム側の mod を1つ置く。例として `grid-move` なら `GridMoveExample`。先頭の `// ` 行は導入時に表示する。接続先、初期化のタイミング、必要な値の作り方を書く。形や色、配置、速度、背景など作品を決める値は呼び手に渡す。3Dスターターの Scenery.build ではレイヤーを一度作り、各フレームにリストの順で適用する。別の部品が作った配置や背景を維持する。
+
+部品が2〜3個増えたら次を1周する。
+
+1. 単体と併用を確認。動きと照明は `bash testdata/plugin-composition/check.sh templates/game-starter-3d` で実際の導入、順序、時刻の変化を検査。新しい組み合わせにもテストを足す。
+2. 同じモデル・推論設定・時間枠で、独立した新規ゲームを2本以上作る。用途と画風を変え、API名や手法を指示しない。例えば自然物の往復と工業製品の循環。次の周では未使用のお題も入れる。
+3. 発見、導入、呼び出し、実画面で要件が成立したかを別々に記録。他の手段で達成しても成功。開始直後と数秒後の画面で輪郭、動き、配色、背景、視点を比べ、スターター由来の共通点と例由来の共通点を分ける。性能は同条件で測れた値だけ記録する。
+4. 最初につまずいた箇所を1つ選び、型、部品、案内のどこを直すか決める。完成済みの絵を例に足さず、初回の成果物を保存し、同じお題を新しい会話で再試行する。少数の試行で効果を断定しない。
 
 手順は `bin/fge guide plugin`。
 

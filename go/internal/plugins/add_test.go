@@ -395,3 +395,62 @@ func TestAddUnknownNameStops(t *testing.T) {
 		t.Error("知らない名前は止める")
 	}
 }
+
+func TestExampleIsOptionalAndOwnedByGame(t *testing.T) {
+	engine, decls := newEngine(t)
+	decls[1].Root = filepath.Join(engine, "plugins/vitals")
+	game := newGame(t)
+	src := filepath.Join(engine, "plugins/vitals/example.flix")
+	dst := filepath.Join(game, "src/VitalsExample.flix")
+	if _, err := AddWithExample(decls, engine, game, "vitals", false); err == nil || exists(filepath.Join(game, "src/Plugin.flix")) {
+		t.Fatal("missing example changed the game")
+	}
+	write(t, src, "// call build\nmod VitalsExample {}\n")
+	if _, err := Add(decls, engine, game, "vitals", false); err != nil || exists(dst) {
+		t.Fatalf("ordinary add: %v", err)
+	}
+	for i := 0; i < 2; i++ {
+		result, err := AddWithExample(decls, engine, game, "vitals", false)
+		if err != nil || result.ExampleUsage != "call build\n" || len(result.Written) != 1-i {
+			t.Fatalf("add %d: %v %v", i, result, err)
+		}
+	}
+	write(t, dst, "mod VitalsExample { // my work\n}\n")
+	if _, err := AddWithExample(decls, engine, game, "vitals", true); err == nil {
+		t.Fatal("force must not overwrite edited game code")
+	}
+	if b, err := os.ReadFile(dst); err != nil || !strings.Contains(string(b), "my work") {
+		t.Fatal("lost edits")
+	}
+	if _, err := Add(decls, engine, game, "vitals", true); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestExampleConflictBeforeAnyWrites(t *testing.T) {
+	engine, decls := newEngine(t)
+	decls[1].Root = filepath.Join(engine, "plugins/vitals")
+	game := newGame(t)
+	write(t, filepath.Join(engine, "plugins/vitals/example.flix"), "mod VitalsExample {}\n")
+	write(t, filepath.Join(game, "src/Other.flix"), "mod VitalsExample {}\n")
+	if _, err := AddWithExample(decls, engine, game, "vitals", true); err == nil || exists(filepath.Join(game, "src/Plugin.flix")) {
+		t.Fatal("module collision")
+	}
+	if b, err := os.ReadFile(filepath.Join(game, "project.json")); err != nil || string(b) != gameJSON {
+		t.Fatal("project changed")
+	}
+}
+
+func TestExampleRejectsDanglingLink(t *testing.T) {
+	engine, decls := newEngine(t)
+	decls[1].Root = filepath.Join(engine, "plugins/vitals")
+	game := newGame(t)
+	write(t, filepath.Join(engine, "plugins/vitals/example.flix"), "mod VitalsExample {}\n")
+	target := filepath.Join(t.TempDir(), "outside.flix")
+	if err := os.Symlink(target, filepath.Join(game, "src/VitalsExample.flix")); err != nil {
+		t.Skip(err)
+	}
+	if _, err := AddWithExample(decls, engine, game, "vitals", true); err == nil || exists(target) {
+		t.Fatal("example followed symlink")
+	}
+}

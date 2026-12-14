@@ -5,8 +5,9 @@ keywords: plugin, daylight, 夜明け, 環境光, population, 群衆, 浮遊, �
 
 | やりたいこと | 使う道具 |
 |---|---|
-| 3D の夜明け・日中の空と環境光 | `bin/fge plugin add daylight` → 読み込み時に `Plugin.Daylight.lighting(Plugin.Daylight.preset(Plugin.Daylight.Time.Dawn))` を保存し、View で scene に適用。背景を保持。光る材質は `Scene3d.emissiveMaterial(color, intensity)` |
-| 3D の群衆や浮遊物を流す・繰り返す | `bin/fge plugin add population` → `use Plugin.Population`。初期化時に `Population.animate`、配置は `Population.at(p)`、View は `sample(seconds) :: scene#multiMeshes` で加える。影と衝突が要らない装飾用。自分で式を組むなら MultiMesh3d.animated |
+| 3D の動きや光をどこにつなぐか | `bin/fge plugin list` で対応を確認。`bin/fge plugin add <名前> --example` で編集用の src/*Example.flix も追加。3Dスターターでは <ゲーム>/src/Scenery.flix の build から呼ぶ。形・色・配置は自作。編集済みの例は --force でも保護する |
+| 3D の夜明け・日中の空と環境光 | `bin/fge plugin add daylight --example` → `DaylightExample.build(time, sunColor, ambient)`。既存の背景を保持する。光る材質は `Scene3d.emissiveMaterial(color, intensity)` |
+| 3D の群衆や浮遊物を流す・繰り返す | `bin/fge plugin add population --example` → `PopulationExample.build(mesh, material, count, position, color, motion)`。影と衝突が要らない装飾用。独自の式は MultiMesh3d.animated |
 | 何があるか見る（名前・種類・1 行説明） | `bin/fge plugin list`（`engine` は engine に同梱・`copy` はゲームへ写す） |
 | 足す（ゲームのフォルダで） | `bin/fge plugin add <名前>`（copy は src/Plugin/・test/ へ写し、project.json の plugins へ宣言する） |
 | 足した後に確かめる | `bin/fge check` → `make test`（写したテストは単体で緑・ゲームの Mod を引かない） |

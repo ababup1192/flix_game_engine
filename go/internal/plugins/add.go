@@ -17,6 +17,7 @@ var ErrNotGame = errors.New("ゲームのフォルダで流してください（
 
 // Result は Add が何をしたか。
 type Result struct {
+	ExampleUsage      string
 	Asked             Decl
 	Written           []string // 新しく書いた写し（ゲームの根からの / 区切り）
 	Replaced          []string // --force で元へ戻した写し
@@ -50,6 +51,15 @@ var modLine = regexp.MustCompile(`(?m)^(?:pub\s+)?mod\s+([A-Za-z_][\w.]*)`)
 // 先に全部の写し先・二重 mod・project.json を調べ、止める物が 1 つでもあれば何も書かない。
 // force は「元と違う写し」を元へ戻すだけで、二重 mod・templates の下・壊れた project.json・ゲームの根でない所は越えない。
 func Add(decls []Decl, engine, game, name string, force bool) (*Result, error) {
+	return add(decls, engine, game, name, force, false)
+}
+
+// AddWithExample はゲームから呼ぶ編集用の例も一緒に検査してから書く。
+func AddWithExample(decls []Decl, engine, game, name string, force bool) (*Result, error) {
+	return add(decls, engine, game, name, force, true)
+}
+
+func add(decls []Decl, engine, game, name string, force, example bool) (*Result, error) {
 	asked, ok := Find(decls, name)
 	if !ok {
 		return nil, fmt.Errorf("Plugin %s は plugins/ にありません（一覧は bin/fge plugin list）", name)
@@ -88,9 +98,38 @@ func Add(decls []Decl, engine, game, name string, force bool) (*Result, error) {
 		}
 	}
 
+	if example {
+		sample, err := exampleFile(asked)
+		if err != nil {
+			return nil, err
+		}
+		if seen[sample.rel] {
+			return nil, fmt.Errorf("例の置き場が Plugin と重複しています: %s", sample.rel)
+		}
+		dst := filepath.Join(game, filepath.FromSlash(sample.rel))
+		if info, err := os.Lstat(dst); err == nil && !info.Mode().IsRegular() {
+			return nil, fmt.Errorf("%s は通常のファイルではありません（何も書いていません）", sample.rel)
+		} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		files = append(files, sample)
+		for _, line := range strings.Split(string(sample.data), "\n") {
+			if !strings.HasPrefix(line, "// ") {
+				break
+			}
+			res.ExampleUsage += strings.TrimSpace(line[3:]) + "\n"
+		}
+	}
 	plans, differ, err := planFiles(game, files, res)
 	if err != nil {
 		return nil, err
+	}
+	if example {
+		// WhyNot: ゲーム側で形や動きを編集した後は --force でも差し戻さない。
+		last := plans[len(plans)-1]
+		if last.exists && !last.same {
+			return nil, fmt.Errorf("%s は編集済みです。残して --example なしで追加してください（何も書いていません）", last.f.rel)
+		}
 	}
 	if err := checkDuplicateMods(game, files, plans); err != nil {
 		return nil, err
@@ -406,4 +445,39 @@ func (r *Result) Lines() []string {
 		next(fmt.Sprintf("型・引数は bin/fge api Plugin.%s・宣言の一覧は bin/fge refactor outline src/Plugin/%s.flix。写した物は直さない（直すなら先に engine の plugins/ を）", r.Mod, r.Mod))
 	}
 	return out
+}
+
+// ExampleName はゲーム側で編集するファイルの名前。例のない Plugin なら空。
+func ExampleName(d Decl) string {
+	if d.Code != CodeCopy || d.Root == "" {
+		return ""
+	}
+	info, err := os.Lstat(filepath.Join(d.Root, "example.flix"))
+	if err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	parts := strings.Split(d.Name, "-")
+	for i, part := range parts {
+		if part == "" || strings.ContainsAny(part, "/\\.") {
+			return ""
+		}
+		parts[i] = strings.ToUpper(part[:1]) + part[1:]
+	}
+	return strings.Join(parts, "") + "Example"
+}
+
+func exampleFile(d Decl) (srcFile, error) {
+	mod := ExampleName(d)
+	if mod == "" {
+		return srcFile{}, fmt.Errorf("%s に例はありません。bin/fge plugin add %s で追加できます", d.Name, d.Name)
+	}
+	data, err := os.ReadFile(filepath.Join(d.Root, "example.flix"))
+	if err != nil {
+		return srcFile{}, err
+	}
+	names := modsOf(data)
+	if len(names) != 1 || names[0] != mod {
+		return srcFile{}, fmt.Errorf("%s/example.flix は mod %s を1つ宣言してください", d.Name, mod)
+	}
+	return srcFile{plugin: d.Name, rel: "src/" + mod + ".flix", data: data, mods: names}, nil
 }

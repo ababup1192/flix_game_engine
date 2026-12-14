@@ -3,7 +3,7 @@ mod Level {
     use fge::{Color, CollisionShape3d, CollisionWorld3d, Mat4, Mesh3d, Mesh3dShapes, Num, Scene3d, Vec3}
     use Shapes.{Rgb, v, color, jitter}
 
-    pub type alias Built = { instances = List[Scene3d.Instance3d], boxes = List[CollisionShape3d.Box3d], world = CollisionWorld3d.CollisionWorld3d }
+    pub type alias Built = { layers = List[Scene3d.Scene3dCmd -> Scene3d.Scene3dCmd], instances = List[Scene3d.Instance3d], boxes = List[CollisionShape3d.Box3d], world = CollisionWorld3d.CollisionWorld3d }
 
     def edge(): Float64 = 14.0
 
@@ -20,7 +20,7 @@ mod Level {
 
     pub def build(): Built =
         let bs = boxes();
-        { instances = meshNamed("ground", ground()) :: meshNamed("paving", paving()) :: meshNamed("terrain", terrain()) :: meshNamed("props", props()) :: Nil,
+        { layers = Scenery.build(), instances = meshNamed("ground", ground()) :: meshNamed("paving", paving()) :: meshNamed("terrain", terrain()) :: meshNamed("props", props()) :: Nil,
           boxes = bs, world = CollisionWorld3d.build(2.0, bs) }
 
     def at(x: Float64, y: Float64, z: Float64, yaw: Float64): Mat4.Mat4 =

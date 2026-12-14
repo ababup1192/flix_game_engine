@@ -102,6 +102,10 @@ func checkLayout(d Decl) []string {
 		rel = filepath.ToSlash(rel)
 		switch {
 		case rel == "plugin.json":
+		case rel == "example.flix":
+			if _, err := exampleFile(d); err != nil {
+				out = append(out, err.Error())
+			}
 		case strings.HasPrefix(e.Name(), "."):
 			out = append(out, fmt.Sprintf("プラグイン %s に隠しファイル %s があります", d.Name, rel))
 		case !strings.HasSuffix(rel, ".flix"):

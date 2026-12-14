@@ -39,8 +39,11 @@ sync で AGENTS.md に入るので、重複して書かない。書いたらこ�
 ## 3D の場面を作り替えるとき
 
 - 最初にお題の数・動き・視点を確認し、完成時に起動画面と照合する。タイトルは project.json と assets/*.game.json、空・光・霧・後処理は assets/*.look.json が優先。Doc の defaults だけを変えても既存の JSON は変わらない。
-- 形を作る前に `bin/fge plugin list` を見る。空と太陽は daylight、大量に同じ物を動かすときは population。どちらも `bin/fge plugin add 名前` でゲームへ写せる。水は `bin/fge guide Water3d`。
-- 動く群れは Level.build で `Population.animate` の戻り値を一度作って Built に持たせる。SceneView.sceneOf で `multiMeshes = v#level#sample(v#t) :: scene#multiMeshes` を場面に渡す。個体数、色、位置はゲームで決める。静的な地形と動く物を一つのメッシュに結合すると個別に動かせない。
+- 動きが主役なら、まず1種類を動かしてから背景や固定物を足す。Level.props にまとめるのは固定物だけ。材質は Scene3d.solidMaterial(色) から始められる。
+- 仕上げに主役の輪郭と動き、周辺の地形、空と光（assets/*.look.json）、開始視点がお題に合うか確認。スターターの風景がそのまま残っていないか見直す。
+- 動く物や光は src/Scenery.flix の build に足せる。初期化時に一度作り、返した関数を毎フレーム順に適用する。複数なら light :: swarm :: Nil。既存のレイヤーを残す。
+- 形を作る前に bin/fge plugin list。多数の動きは bin/fge plugin add population --example、環境光は bin/fge plugin add daylight --example で接続例を追加できる。src/*Example.flix はゲーム用。形・配色・配置・動きはお題から決めて Scenery.build から呼ぶ。個別に動かす物を地形と同じメッシュに固めない。水は bin/fge guide Water3d。
+- 完成を報告する前に、依頼された個数と動きがゲームで実際に使われているか確認する。テストが通っても未実装の要件があれば作業を続ける。
 
 ## 絵の道
 

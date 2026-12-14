@@ -33,6 +33,7 @@ mod SceneView {
                       environment = { ambient = l#ambient, hemisphere = l#hemisphere, toonSteps = 0,
                                       fog = Some({ color = l#fog, near = l#fogNear, far = l#fogFar }), background = None }
                       | Scene3d.scene(cameraOf(v), { x = World.width(), y = World.height() }) };
-        let coarse = { resolution = Scene3d.Resolution.Design, psx = Scene3d.psxPreset() | scene };
-        if (l#psx) coarse else scene
+        let composed = List.foldLeft((s, layer) -> layer(s), scene, v#level#layers);
+        let coarse = { resolution = Scene3d.Resolution.Design, psx = Scene3d.psxPreset() | composed };
+        if (l#psx) coarse else composed
 }
