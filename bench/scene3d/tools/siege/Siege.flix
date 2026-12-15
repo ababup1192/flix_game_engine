@@ -3,6 +3,9 @@ mod Siege {
     import java.nio.ByteBuffer
     import java.nio.channels.FileChannel
     import java.lang.System
+    import java.util.concurrent.Callable
+    import java.util.concurrent.ForkJoinPool
+    import java.util.concurrent.FutureTask
     import siege.Crowd
     import java.io.FileOutputStream
 
@@ -354,37 +357,45 @@ mod Siege {
                 mass(8,h -> tx(Mat4.rotateY(arc(h,8)),box(0.0,0.079,0.212,0.022,0.022,0.234,gold()))))))
         });
         let banners = build(flag(c));
+        // Eight stride phases and nine attack weights. Share local poses across ranks.
+        let palette = (k,lift) -> {
+            let step = Num.sin(arc(k,8));
+            let y = if(team==0 and rem(k,2)==0) 0.812 else 1.0;
+            Vector.range(0,9) |> Vector.map(w -> {
+                let slash = ease(f(w)/8.0);
+                let swing = Mat4.trs(v(0.371-0.119*slash,y*(1.203+0.231*slash+0.074*step),0.263+0.183*slash),
+                    v(-0.925+slash*1.34+step*0.13,0.2-0.64*slash,0.0),v(1.0,1.0,1.0));
+                let guard = Mat4.trs(v(-0.318,y*(1.14+0.586*lift),0.38+0.055*step),v(-1.15*lift,-0.24-0.45*slash,0.0),v(1.0,1.0,1.0));
+                (swing,guard)
+            })
+        };
+        let neutral = Vector.range(0,8) |> Vector.map(k -> palette(k,0.0));
         (t,rows) -> {
+            let u = volleyAge(t)-1.57;
+            let lift = if(team==0) ease((u+0.61)*3.0)*(1.0-ease((u-0.33)*3.0)) else 0.0;
+            let raised = if(lift==0.0) neutral else Vector.range(0,8) |> Vector.map(k -> palette(k,lift));
             let offset = List.foldLeft((acc,i) -> acc+integer(Vector.get(i,rows))*6,48,List.range(0,team*24));
-            let phase = 0;
             let flags = mm(banners,48,j -> pose(rows,Vector.length(rows)-576+6*(team*48+j),0.0));
             let (_,groups) = List.foldLeft((state,j) -> {
                 let (start,out) = state;
                 let n = integer(Vector.get(team*24+j,rows));
-                let k = rem(j+phase,8);
+                let k = rem(j,8);
                 let step = Num.sin(arc(k,8));
                 let short = team==0 and rem(j,2)==0;
                 let body = Vector.get((j/8)*8+k+(if(short) 24 else 0),models);
                 if(n==0) state else {
-                    let root = i -> pose(rows,start+6*i,step);
+                    let root = i -> {
+                        let p = start+6*i;
+                        let table = if(Vector.get(p+2,rows)<0.0) raised else neutral;
+                        let w = integer(Vector.get(p+5,rows))/8192;
+                        let (swing,guard) = Vector.get(w,Vector.get(k,table));
+                        (pose(rows,p,step),swing,guard)
+                    };
                     let parts = MultiMesh3d.buildParts(n,root,part -> {
-                        let group = part(body,(_,m) -> m);
+                        let group = part(body,(_,rig) -> { let (m,_,_) = rig; m });
                         let detail = if(j<8) 0 else 1;
-                        let y = if(short) 0.812 else 1.0;
-                        let action = i -> {
-                            ease(f(integer(Vector.get(start+6*i+5,rows))/8192)/8.0)
-                        };
-                        let blade = part(Vector.get(detail,blades),(i,m) -> {
-                            let slash = action(i);
-                            let swing = Mat4.trs(v(0.371-0.119*slash,y*(1.203+0.231*slash+0.074*step),0.263+0.183*slash),
-                                v(-0.925+slash*1.34+step*0.13,0.2-0.64*slash,0.0),v(1.0,1.0,1.0));
-                            mul(m,swing)
-                        });
-                        let shield = part(Vector.get(detail,shields),(i,m) -> {
-                            let u = volleyAge(t)-1.57;
-                            let lift = if(team==0 and Vector.get(start+6*i+2,rows)<0.0) ease((u+0.61)*3.0)*(1.0-ease((u-0.33)*3.0)) else 0.0;
-                            mul(m,Mat4.trs(v(-0.318,y*(1.14+0.586*lift),0.38+0.055*step),v(-1.15*lift,-0.24-0.45*action(i),0.0),v(1.0,1.0,1.0)))
-                        });
+                        let blade = part(Vector.get(detail,blades),(_,rig) -> { let (m,swing,_) = rig; mul(m,swing) });
+                        let shield = part(Vector.get(detail,shields),(_,rig) -> { let (m,_,guard) = rig; mul(m,guard) });
                         let group2 = if(j>=16) noShadow(group) else MultiMesh3d.withMaterial(mat,group);
                         List#{group2,noShadow(blade),noShadow(shield)}
                     });
@@ -725,7 +736,8 @@ mod Siege {
         let origin = Mat4.trs(v(get(0),0.0,get(1)),v(0.0,get(2),0.0),v(size,size,size));
         let twist = (if(lead) 0.53 else -0.28)*clash-0.87*wind+0.11*Num.sin(3.4*t);
         let body = Mat4.trs(v(0.0,h,z),v(0.109+0.27*clash-0.36*recoil,0.0-twist,0.08*s*recoil),v(1.0,1.0,1.0));
-        let head = mul(body,mul(pos(0.0,0.599,0.0),mul(Mat4.rotateY(twist),Mat4.rotateX(-0.15*clash+0.19*recoil))));
+        let unit = v(1.0,1.0,1.0);
+        let head = mul(body,Mat4.trs(v(0.0,0.599,0.0),v(-0.15*clash+0.19*recoil,twist,0.0),unit));
         let a = Mat4.apply(body,v(0.309,0.464,0.0));
         let b = Mat4.apply(body,v(-0.309,0.464,0.0));
         let sweep = if(style==1.0) 0.47 else if(style==2.0) -0.29 else 0.14;
@@ -736,7 +748,7 @@ mod Siege {
         let lock = clash;
         let tip = Vec3.add(rest,Vec3.mul(Vec3.sub(dest,rest),lock));
         let delta = Vec3.sub(tip,hand);
-        let blade = mul(Mat4.translate(hand),mul(Mat4.rotateY(Num.atan2(delta#x,delta#z)),Mat4.rotateX(Num.atan2(0.0-delta#y,Num.sqrt(delta#x*delta#x+delta#z*delta#z)))));
+        let blade = Mat4.trs(hand,v(Num.atan2(0.0-delta#y,Num.sqrt(delta#x*delta#x+delta#z*delta#z)),Num.atan2(delta#x,delta#z),0.0),unit);
         let elbow = (p,q,sign) -> Vec3.add(Vec3.mul(Vec3.add(p,q),0.5),v(sign*(0.136-0.073*clash),-0.15,-0.074));
         let e = elbow(a,hand,1.0);
         let g = elbow(b,guard,-1.0);
@@ -753,8 +765,8 @@ mod Siege {
         };
         let (l,m,n) = leg(1.0);
         let (r,p,q) = leg(-1.0);
-        let cape = mul(body,mul(pos(0.0,0.49,-0.17),Mat4.rotateX(0.28+0.22*clash+0.135*Num.sin(t*6.2))));
-        Vector#{body,head,blade,mul(Mat4.translate(guard),Mat4.rotateY(-0.61)),strip(a,e,1.0),strip(e,hand,1.0),strip(b,g,1.0),strip(g,guard,1.0),
+        let cape = mul(body,Mat4.trs(v(0.0,0.49,-0.17),v(0.28+0.22*clash+0.135*Num.sin(t*6.2),0.0,0.0),unit));
+        Vector#{body,head,blade,Mat4.trs(guard,v(0.0,-0.61,0.0),unit),strip(a,e,1.0),strip(e,hand,1.0),strip(b,g,1.0),strip(g,guard,1.0),
           Mat4.translate(a),Mat4.translate(b),Mat4.translate(hand),Mat4.translate(guard),l,m,r,p,n,q,cape} |> Vector.map(j -> mul(origin,j))
 
     def melee(mail:Scene3d.Material3d): (Float64,Bool,Vector[Float64]) -> List[MultiMesh3d.MultiMesh3d] =
@@ -938,20 +950,59 @@ mod Siege {
                 let runs = List#{true};
                 List.forEach(on -> {
                     let sim = new Crowd();
-                    List.forEach(frame -> {
+                    let wallStart = System.nanoTime();
+                    let prepare = frame -> {
                         let t = f(frame)/30.0;
-                        let start = System.nanoTime();
-                        sim.advance(frame);
-                        let tick = System.nanoTime() - start;
+                        let tick = sim.awaitFrame(frame);
                         let focus = unsafe { Read[Global] } as IO { Array.toVector(sim.focus()) };
                         let cam = camera(t,focus);
                         let dir = Camera3d.forward(cam);
-                        let rows = unsafe { Read[Global] } as IO { Array.toVector(sim.pose(cam#eye#x,cam#eye#y,cam#eye#z,dir#x,dir#y,dir#z)) };
+                        let up = Camera3d.up(cam);
+                        let rows = unsafe { Read[Global] } as IO { Array.toVector(sim.pose(cam#eye#x,cam#eye#y,cam#eye#z,dir#x,dir#y,dir#z,up#x,up#y,up#z,Num.sin(cam#fovY*0.5)/Num.cos(cam#fovY*0.5),16.0/9.0)) };
                         let detail = unsafe { Read[Global] } as IO { Array.toVector(sim.detail(cam#eye#x,cam#eye#y,cam#eye#z)) };
+                        let hits = sim.melee();
+                        let launches = sim.thrown();
+                        let air = sim.airborne();
+                        let spells = sim.blast();
+                        let giants = sim.trampled();
+                        let charges = sim.charged();
+                        let pairs = sim.engagements();
                         let packed = System.nanoTime();
+                        if(mode != 0 and frame<2519 and (mode != 1 or rem(frame,90)!=22 and rem(frame,90)!=21)) sim.prepareNext(frame+1) else ();
                         let loc = List.range(0,9) |> List.map(j -> v(Crowd.giantX(j,t),0.0,Crowd.giantZ(j,t))) |> List.toVector;
                         let scene = make(t,on,rows,loc,cam,detail,focus);
-                        let assembled = System.nanoTime();
+                        let assembled = Crowd.afterScene(List.length(scene#multiMeshes));
+                        (scene,focus,tick,hits,launches,air,spells,giants,charges,pairs,assembled-packed)
+                    };
+                    // Only immutable frame data crosses the boundary. Dawn stays on the render thread.
+                    let queue = frame -> unsafe { Read[Global], Write[Global] } as IO {
+                        let cell = Ref.fresh(Static,None);
+                        let task = new FutureTask(new Callable[String] {
+                            def call(_this: Callable[String]): String \ IO = unsafe { Read[Global], Write[Global] } as IO {
+                                Ref.put(Some(prepare(frame)),cell);
+                                ""
+                            }
+                        });
+                        ForkJoinPool.commonPool().execute(task);
+                        () -> {
+                            discard task.get();
+                            match Ref.get(cell) {
+                                case Some(value) => value
+                                case None => bug!("missing scene")
+                            }
+                        }
+                    };
+                    let pending = unsafe { Write[Global] } as IO { Ref.fresh(Static,None) };
+                    List.forEach(frame -> {
+                        let t = f(frame)/30.0;
+                        let start = System.nanoTime();
+                        let (scene,focus,tick,hits,launches,air,spells,giants,charges,pairs,assembly) =
+                            match unsafe { Read[Global] } as IO { Ref.get(pending) } {
+                                case Some(take) => take()
+                                case None => prepare(frame)
+                            };
+                        let next = if(mode != 0 and frame<2519 and (mode != 1 or rem(frame,90)!=22)) Some(queue(frame+1)) else None;
+                        unsafe { Write[Global] } as IO { Ref.put(next,pending) };
                         let view = PostStack.build({size = size, clear = clear,world = Render.scene3d(Vec2.zero(),scene) :: Nil}, stack);
                         WebGpuPaint.handleGpuResources(p,fonts,() ->
                             WebGpuPaint.handleTarget(p,() ->
@@ -965,13 +1016,17 @@ mod Siege {
                         let d = WebGpuPaint.consumeDiagnostics(p);
                         let c = d#scene3dCounts;
                         let gpuNs = List.foldLeft((_,s) -> s#gpuNs,0i64,WebGpuPaint.takeGpuSamples(p));
-                        println("ROW ${on} ${t} ${elapsed} ${d#submitNs} ${gpuNs} ${c#instances} ${c#drawCalls} ${c#meshUploads} ${List.length(scene#rayVolumes)} ${tick} ${sim.melee()} ${sim.thrown()} ${sim.airborne()} ${sim.blast()} ${sim.trampled()} ${sim.charged()} ${assembled-packed} ${sim.engagements()} ${Vector.get(3,focus)} ${Vector.get(4,focus)}");
-                        if(mode==1 and rem(frame,90)!=22) () else {
+                        println("ROW ${on} ${t} ${elapsed} ${d#submitNs} ${gpuNs} ${c#instances} ${c#drawCalls} ${c#meshUploads} ${List.length(scene#rayVolumes)} ${tick} ${hits} ${launches} ${air} ${spells} ${giants} ${charges} ${assembly} ${pairs} ${Vector.get(3,focus)} ${Vector.get(4,focus)}");
+                        if(mode==3 or (mode==1 and rem(frame,90)!=22)) () else {
                             WebGpuPaint.readFrame(p,pixels);
                             discard pixels.clear();
                             writePixels(channel,pixels)
                         }
-                    },times)
+                    },times);
+                    if(mode==3) {
+                        WebGpuPaint.readFrame(p,pixels);
+                        println("WALL ${System.nanoTime()-wallStart}")
+                    } else ()
                 },runs);
                 file.close();
                 WebGpuPaint.release(p);
@@ -982,5 +1037,6 @@ mod Siege {
     pub def preview(): Unit \ IO = runScene(0)
     pub def measure(): Unit \ IO = runScene(1)
     pub def film(): Unit \ IO = runScene(2)
+    pub def throughput(): Unit \ IO = runScene(3)
 
 }

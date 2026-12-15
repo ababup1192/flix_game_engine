@@ -5,6 +5,11 @@ import java.util.Random;
 
 /** Fixed 30 Hz, deterministic local steering. All agents persist across camera cuts. */
 public final class Crowd {
+    // Force the scene dependency before sampling the assembly time.
+    public static long afterScene(int groups){
+        if(groups<1) throw new IllegalStateException("empty scene");
+        return System.nanoTime();
+    }
     static final int SIDE=4096, N=2*SIDE, W=128, H=128;
     static final double DT=1.0/30;
     final double[] x=new double[N], z=new double[N], y=new double[N], vx=new double[N], vz=new double[N],
@@ -278,6 +283,28 @@ public final class Crowd {
         peak=Math.max(peak,active);
         frame++;
     }
+    // Offline playback has no new inputs. Queue only the next step, after copying the
+    // frame's render data and counters. join() propagates failure before any state read.
+    private java.util.concurrent.CompletableFuture<Void> pending;
+    private long stepNs;
+    private void simulate(int index){
+        long start=System.nanoTime();
+        advance(index);
+        stepNs=System.nanoTime()-start;
+    }
+    public long awaitFrame(int index){
+        if(pending==null)simulate(index);
+        else{
+            pending.join();
+            pending=null;
+            if(frame!=index+1)throw new IllegalStateException("frame mismatch");
+        }
+        return stepNs;
+    }
+    public void prepareNext(int index){
+        if(pending!=null || index!=frame)throw new IllegalStateException("not the next frame");
+        pending=java.util.concurrent.CompletableFuture.runAsync(()->simulate(index));
+    }
     public void advance(int index){
         if(index<frame-1)throw new IllegalArgumentException("clock moved backwards");
         while(frame<=index)tick();
@@ -360,7 +387,11 @@ public final class Crowd {
         return Arrays.copyOf(data,p);
     }
     // Buckets by faction and distance. Preserve full population and stable pose phases.
-    public double[] pose(double cx,double cy,double cz,double fx,double fy,double fz){
+    public double[] pose(double cx,double cy,double cz,double fx,double fy,double fz,
+                         double ux,double uy,double uz,double tanY,double aspect){
+        double tanX=tanY*aspect;
+        double verticalPad=4*Math.sqrt(1+tanY*tanY),horizontalPad=4*Math.sqrt(1+tanX*tanX);
+        double rx=uy*fz-uz*fy,ry=uz*fx-ux*fz,rz=ux*fy-uy*fx;
         Arrays.fill(counts,0);Arrays.fill(near,0);Arrays.fill(bucket,-1);
         int a=subject(),b=a<0?-1:rival[a];
         for(int i=0;i<N;i++){
@@ -369,6 +400,9 @@ public final class Crowd {
             double depth=dx*fx+dy*fy+dz*fz+8;
             if(depth<0 || depth*depth<.39*d){order[i]=-1; continue;}
             double along=depth-8;
+            // Far LOD has no shadow pass. Keep a 4 m sphere for gear and tumbling.
+            if(d>=29*29 && (Math.abs(dx*ux+dy*uy+dz*uz)>along*tanY+verticalPad ||
+                Math.abs(dx*rx+dy*ry+dz*rz)>along*tanX+horizontalPad)){order[i]=-1;continue;}
             // Fade-out substitute for actors directly between the lens and the subject.
             if(b>=0 && i!=a && i!=b && along<2.32 && d-along*along<3.14){order[i]=-1;continue;}
             if(y[i]==0 && stagger[i]==0 && d<13*13 && along> -1.8 && (d<20 || along*along>.20*d)){

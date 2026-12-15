@@ -18,11 +18,16 @@ public final class CheckCrowd {
   return count;
  }
  public static void main(String[] args){
-  Crowd a=new Crowd();
+  Crowd a=new Crowd(), queued=new Crowd();
   long overlaps=0, contacts=0;
   long time=System.nanoTime();
   for(int k=0;k<2520;k++){
     a.advance(k);
+    queued.awaitFrame(k);
+    if(!java.util.Arrays.equals(a.x,queued.x) || !java.util.Arrays.equals(a.y,queued.y) ||
+       !java.util.Arrays.equals(a.z,queued.z) || !java.util.Arrays.equals(a.rival,queued.rival) ||
+       a.melee()!=queued.melee())throw new AssertionError("asynchronous divergence at "+k);
+    if(k<2519)queued.prepareNext(k+1);
     if(k%10==0)overlaps+=closePairs(a);
     for(int i=0;i<Crowd.N;i++){
       int j=a.rival[i];
@@ -33,7 +38,7 @@ public final class CheckCrowd {
     if(a.subject()>=0 && a.rival[a.subject()]<0)throw new AssertionError("camera lost subject");
     if(k%120==119){
       // Check every submitted soldier and the 96 banners in a wide view.
-      double[] rows=a.pose(0,10,-160,0,0,1);
+      double[] rows=a.pose(0,10,-160,0,0,1,0,1,0,2,16.0/9);
       int visible=0;
       for(int b=0;b<48;b++)visible+=(int)rows[b];
       if(rows.length!=48+6*(visible+96))throw new AssertionError("instance count");
@@ -64,6 +69,6 @@ public final class CheckCrowd {
   }
   if(contacts!=a.melee() || a.peakPairs()<100)throw new AssertionError("contact count");
   System.out.println("overlaps="+overlaps+" samples=252 peak="+a.peakPairs());
-  System.out.printf("tick %.2fms%n",(System.nanoTime()-time)/2520e6);
+  System.out.printf("dual simulation check %.2fms%n",(System.nanoTime()-time)/2520e6);
  }
 }

@@ -7,12 +7,15 @@ import sys
 root = Path(sys.argv[1])
 takes = sys.argv[2:] or ["measure"]
 data = {}
+wall = {}
 for take in takes:
     log = (root/(take+".log")).read_text().splitlines()
     if "ERRORS 0" not in log:
         raise ValueError(f"Incomplete run {take}")
     rows = []
     for line in log:
+        if line.startswith("WALL "):
+            wall[take] = int(line.split()[1])
         if line.startswith("ROW "):
             _, flag, t, *values = line.split()
             if flag!="true" or abs(float(t)*30-len(rows))>.001 or len(values)!=18:
@@ -20,7 +23,7 @@ for take in takes:
             rows.append(tuple(map(int, values[:-2]))+tuple(map(float,values[-2:])))
     if len(rows)!=2520:
         raise ValueError(f"Bad frame count {take}")
-    if data and any(a[8:14]!=b[8:14] for a,b in zip(rows,next(iter(data.values())))):
+    if data and any(a[8:14]+a[15:] != b[8:14]+b[15:] for a,b in zip(rows,next(iter(data.values())))):
         raise ValueError("Simulation diverged")
     data[take] = rows
 
@@ -39,10 +42,12 @@ with (root/"siege.csv").open("w", newline="") as out:
         gpu = [r[2]/1e6 for r in rows if r[2]>0]
         print(f"{mode}  {fps(rows):.2f} fps  median {median(times):.2f} ms  p95 {times[2393]:.2f} ms")
         print(f"Simulation median {median(r[7] for r in rows)/1e6:.2f} ms  scene assembly median {median(r[14] for r in rows)/1e6:.3f} ms  GPU median {median(gpu) if gpu else 0:.2f} ms")
+        if mode in wall:
+            print(f"Wall including final GPU readback and logging {wall[mode]/1e9:.3f} s  {len(rows)*1e9/wall[mode]:.2f} fps")
         for hz in (60,120):
             print(f"Frames within {hz} fps budget  {sum(t<=1000/hz for t in times)/len(times):.1%}")
         seconds = [fps(rows[i:i+30]) for i in range(0,len(rows),30)]
-        print(f"1s minimum {min(seconds):.1f} at {seconds.index(min(seconds))}s, maximum {max(seconds):.1f}, below 60 fps {sum(f<60 for f in seconds)}/84")
+        print(f"1s minimum {min(seconds):.1f} at {seconds.index(min(seconds))}s, maximum {max(seconds):.1f}, below 60 fps {sum(f<60 for f in seconds)}/84, below 120 fps {sum(f<120 for f in seconds)}/84")
 
 rows = next(iter(data.values()))
 print("Peak concurrent pairs",max(r[15] for r in rows),"contacts",rows[-1][8],"tracked contacts",sum(r[16]==0 and r[17]>=0 for r in rows))
