@@ -1,10 +1,36 @@
 package siege;
 public final class CheckCrowd {
+ static long closePairs(Crowd sim){
+  // Rebuild after the solver. Count unordered ground pairs closer than a torso diameter.
+  int[] head=new int[Crowd.W*Crowd.H],next=new int[Crowd.N];
+  java.util.Arrays.fill(head,-1);
+  long count=0;
+  for(int i=0;i<Crowd.N;i++){
+   if(sim.y[i]>.22)continue;
+   int h=Crowd.cell(sim.x[i],sim.z[i]);
+   for(int dz=-Crowd.W;dz<=Crowd.W;dz+=Crowd.W)for(int dx=-1;dx<=1;dx++)
+    for(int j=head[h+dz+dx];j!=-1;j=next[j]){
+     double x=sim.x[i]-sim.x[j],z=sim.z[i]-sim.z[j];
+     if(x*x+z*z<.64*.64)count++;
+    }
+   next[i]=head[h];head[h]=i;
+  }
+  return count;
+ }
  public static void main(String[] args){
   Crowd a=new Crowd();
+  long overlaps=0, contacts=0;
   long time=System.nanoTime();
   for(int k=0;k<2520;k++){
     a.advance(k);
+    if(k%10==0)overlaps+=closePairs(a);
+    for(int i=0;i<Crowd.N;i++){
+      int j=a.rival[i];
+      if(j>=0 && (a.rival[j]!=i || a.contact[j]!=a.contact[i] || a.lead[i]==a.lead[j] ||
+          (i<Crowd.SIDE)==(j<Crowd.SIDE) || a.stagger[i]>0))throw new AssertionError("broken pair");
+      if(a.last[i]==k)contacts++;
+    }
+    if(a.subject()>=0 && a.rival[a.subject()]<0)throw new AssertionError("camera lost subject");
     if(k%120==119){
       // Check every submitted soldier and the 96 banners in a wide view.
       double[] rows=a.pose(0,10,-160,0,0,1);
@@ -21,6 +47,8 @@ public final class CheckCrowd {
           seen[id]=true;
         }
       }
+      double[] detail=a.detail(0,10,-160);
+      if(detail.length!=4+16*(detail[0]+detail[1]+detail[2])+5*detail[3])throw new AssertionError("detail stride");
       int red=0, blue=0,alive=0;
       double middle=0;
       for(int i=0;i<a.N;i++){
@@ -34,6 +62,8 @@ public final class CheckCrowd {
       if(k<780 && red!=0)throw new AssertionError("wall");
     }
   }
+  if(contacts!=a.melee() || a.peakPairs()<100)throw new AssertionError("contact count");
+  System.out.println("overlaps="+overlaps+" samples=252 peak="+a.peakPairs());
   System.out.printf("tick %.2fms%n",(System.nanoTime()-time)/2520e6);
  }
 }

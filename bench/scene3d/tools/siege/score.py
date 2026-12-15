@@ -72,12 +72,21 @@ for t in [2.5,26.28,26.51,26.87,27.2]:
 for j in range(135):
     t=26.28+rng.random()**2*2.48
     voice(t,.36,160+rng.random()*1000,.126,.002,4.2,rng.uniform(-1,1),slide=360,noise=.88)
-# Match the shared contact clock and soften the score for the close shots.
-for cycle in range(14):
-    for j,offset in enumerate([.72,1.82,2.83,4.11,5.49]):
-        t=cycle*6+offset
-        if int(t//3) not in (1,4,5,11,18,19,25,26) or t>79: continue
-        side=.26*(-1)**(j+cycle)
+# Use the same contact events as the rendered picture, including interruptions.
+from pathlib import Path
+events = [line.split() for line in (Path(sys.argv[1]).parent/"film.log").read_text().splitlines() if line.startswith("ROW ")]
+if len(events)!=2520:
+    raise ValueError("Incomplete film")
+previous=0
+for i,row in enumerate(events):
+    t=i/30
+    total=int(row[11])
+    if total>previous and i%7==0:
+        voice(t,.151,1480+rng.random()*892,.041,.001,4,rng.uniform(-.9,.9),noise=.42)
+    previous=total
+    if float(row[-1])>=0 and float(row[-2])==0:
+        j=i%5
+        side=.26*(-1)**i
         for ch in track:
             for i in range(int((t-.21)*sr),int((t+.29)*sr)):
                 ch[i]*=1-.32*min(1,(i/sr-t+.21)*10,(t+.29-i/sr)*7)
@@ -94,8 +103,6 @@ for j in range(14):
         voice(t+dt,.089,242,.103,.001,4,pan,slide=660)
         voice(t+dt,.59,1760,.059,.033,3,-pan,slide=1334,noise=.96)
         voice(t+dt+1.43,.134,124,.121,.003,5,pan,slide=574,noise=.65)
-drum(78.74,.85)
-voice(79.19,1.3,156,.41,.01,4.6,slide=513,noise=.89)
 out = array('h')
 for i in range(frames):
     for ch in range(2):
