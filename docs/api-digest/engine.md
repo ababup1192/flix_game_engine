@@ -1,4 +1,4 @@
-<!-- engine v0.135.0 / 生成: 2026-12-14 -->
+<!-- engine v0.135.0 / 生成: 2026-12-15 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -1185,6 +1185,8 @@
   `pub def animated(rc: Region[r], setup: { mesh = Mesh3d.Mesh3d, count = Int32, seed = Int32 -> s, color = Int32 -> Color, material = Scene3d.Material3d }, describe: (Input[s, Read[r] + Write[r]], Input[f, Read[r] + Write[r]]) -> (k -> Motion) \ Read[r] + Write[r]): (k -> Animation[f]) \ Read[r] + Write[r]`
 - mesh を n 体、i 体目を worldOf(i) の行列で置く（行列の下の行は読まない）。群れ全体の境界もここで出す。
   `pub def build(mesh: Mesh3d.Mesh3d, n: Int32, worldOf: Int32 -> Mat4.Mat4): MultiMesh3d`
+- 複数の部品で個体の姿勢を共有する。poseOf は個体ごとに 1 回だけ評価する。
+  `pub def buildParts(count: Int32, poseOf: Int32 -> a, assemble: ((Mesh3d.Mesh3d, (Int32, a) -> Mat4.Mat4) -> MultiMesh3d) -> List[MultiMesh3d]): List[MultiMesh3d]`
 - 全体の行列だけを更新する。色・材質・影の設定は元の群れから引き継ぐ。
   `pub def withTransforms(worldOf: Int32 -> Mat4.Mat4, mm: MultiMesh3d): MultiMesh3d`
 - [start, end) に入る体だけ worldOf に元の添字を渡す。範囲外は無視する。

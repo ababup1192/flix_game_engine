@@ -103,6 +103,15 @@ pub mod MultiMesh3d {
         let blocks = buildBlocks(mesh, count, worldOf);
         MultiMeshData.MultiMeshData({ mesh = mesh, transforms = blocks, colors = None, material = None, blendRequested = false, cpuMotion = None, bounds = combinedBounds(blocks), simulation = None, castShadows = true })
 
+    /// 複数の部品で個体の姿勢を共有する。poseOf は個体ごとに 1 回だけ評価する。
+    /// part(mesh, (i, pose) -> world) は build と同じ群れを返し、部品別に材質や影を選べる。
+    /// 例: buildParts(n, worldAt, part -> List#{part(body, (_, m) -> m), part(rotor, (_, m) -> Mat4.mul(m, spin))})
+    pub def buildParts(count: Int32, poseOf: Int32 -> a,
+                       assemble: ((Mesh3d.Mesh3d, (Int32, a) -> Mat4.Mat4) -> MultiMesh3d) -> List[MultiMesh3d]): List[MultiMesh3d] =
+        let n = Int32.max(0, count);
+        let poses = Vector.range(0, n) |> Vector.map(poseOf);
+        assemble((mesh, worldOf) -> build(mesh, n, i -> worldOf(i, Vector.get(i, poses))))
+
     /// 全体の行列だけを更新する。色・材質・影の設定は元の群れから引き継ぐ。
     pub def withTransforms(worldOf: Int32 -> Mat4.Mat4, mm: MultiMesh3d): MultiMesh3d =
         withTransformsIn({ start = 0, end = countOf(mm) }, worldOf, mm)

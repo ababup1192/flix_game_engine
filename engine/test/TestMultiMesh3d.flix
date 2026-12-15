@@ -118,6 +118,23 @@ mod TestMultiMesh3d {
             case Ok(_) => false
         })
 
+    /// 部品別に build した時と同じ順番・変換・境界になり、空の群れも作れる。
+    @Test
+    def testSharedParts(): Unit \ {Assert, IO} =
+        let mesh = box();
+        let offset = Mat4.translate(Vec3.v3(0.5, 1.0, 2.0));
+        let parts = n -> MultiMesh3d.buildParts(n, worldAt, part ->
+            List#{part(mesh, (_, m) -> m), part(mesh, (_, m) -> Mat4.mul(m, offset))});
+        List.forEach(n -> {
+            let expected = List#{MultiMesh3d.build(mesh, n, worldAt),
+                                  MultiMesh3d.build(mesh, n, i -> Mat4.mul(worldAt(i), offset))};
+            let snapshot = group -> {
+                let fields = MultiMesh3d.fieldsOf(group);
+                (MultiMesh3d.countOf(group), boundsOf(group), fields#transforms)
+            };
+            Assert.assertEq(expected = List.map(snapshot, expected), List.map(snapshot, parts(n)))
+        }, List#{-1, 0, 1, 257, 513})
+
     /// 最後の 1 体を外へ動かし、元へ戻すと全体の境界も元へ戻る。
     @Test
     def testLastBlockShrinks(): Unit \ {Assert, IO} =
