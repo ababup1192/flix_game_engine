@@ -7,8 +7,10 @@ mod Render3d.GlStatic {
     import fge.gl.GlConst
     import fge.gl.GlContext
     import java.nio.FloatBuffer
-    use Render3d.{State, instanceTextureUnit}
-    use Render3d.Material.{MaterialTable, resolveMaterials}
+    use Render3d.GlState.{State}
+    use Render3d.{instanceTextureUnit}
+    use Render3d.Material.{MaterialTable}
+    use Render3d.GlMaterial.{resolveMaterials}
     use Render3d.ScenePlan.{MaterialRequest}
     use Render3d.StaticRows
     use Render3d.StaticRows.{CarriedRows}
@@ -105,7 +107,7 @@ mod Render3d.GlStatic {
         found
     }
 
-    def prepareMesh(gl: GlContext, state: State, gen: Int64, mesh: Mesh3d.Mesh3d): Unit \ IO = discard Render3d.Internal.Meshes.meshEntry(gl, state, gen, mesh)
+    def prepareMesh(gl: GlContext, state: State, gen: Int64, mesh: Mesh3d.Mesh3d): Unit \ IO = discard Render3d.Internal.GlMeshes.meshEntry(gl, state, gen, mesh)
 
     def prepareMaterial(gl: GlContext, state: State, gen: Int64, request: MaterialRequest): Unit \ IO = discard resolveMaterials(gl, state, gen, Vector#{request})
 

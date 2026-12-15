@@ -1,6 +1,6 @@
 // Scene3d.PointShadows — 3D の場面（Scene3d）の部品。点光源の影の約束（影を落とす灯りの選び・atlas の並び・面の写し）。座標の約束は scene3d/Scene3d.flix の頭。
 
-/// 点光源の影（Scene3d.withPointShadows）を描き手（GL・WebGPU・CPU）が同じ式で描くための材料。ゲームは呼ばない。
+/// 点光源の影（Scene3d.PointShadowMap）を描き手（GL・WebGPU・CPU）が同じ式で描くための材料。ゲームは呼ばない。
 pub mod Scene3d.PointShadows {
 
     /// 影を落とす点光源 1 本の材料。pointIndex = pickLights の後の点光源の並びの番号・slot = atlas の塊の番号（0 から）・
@@ -20,11 +20,11 @@ pub mod Scene3d.PointShadows {
 
     /// 点光源の影の約束（GL・WebGPU・CPU で同じ）。scene は pickLights の後の場面。
     ///   None: pointShadows が None・maxShadowedLights か mapSize が 0 以下・Output.Depth・置いた物が無い。Some なら影を落とす灯りが 0 本でも Some（lights = Nil）。
-    ///   選び: pointPickScoreOf が Some の点光源を点数の小さい順（画面の真ん中に近い順）に min(maxShadowedLights, Scene3d.maxShadowedPointLights()) 本。slot は選んだ順。
+    ///   選び: pointPickScoreOf が Some の点光源を点数の小さい順（画面の真ん中に近い順）に min(maxShadowedLights, Scene3d.shadowLimits()#pointLights) 本。slot は選んだ順。
     ///   境の重み: 候補が本数より多く本数が 2 以上なら、最後の 1 本の strength に clamp01((次の候補の点数 − 点数) / (次の候補の点数 − 1 つ前の点数)) を掛ける
     ///     （1 つ前と入れ替わる時は 1・次の候補と入れ替わる時は 0。影がぱっと出たり消えたりしない）。
     ///   atlas: 塊の横の数 = 本数が 1 なら 1・ほかは 2。width = 3 S × 横・height = 2 S × ceil(本数 / 横)（本数は設定の上限で決め、今のコマの本数で変えない）。
-    ///     S = max(16, mapSize) を width・height が Scene3d.maxShadowMapSize() に収まるまで縮めた物。pcfRadius は 0..Scene3d.maxShadowPcfRadius() と S / 4 − 2 以下に縮める。
+    ///     S = max(16, mapSize) を width・height が Scene3d.shadowLimits()#mapSize に収まるまで縮めた物。pcfRadius は 0..Scene3d.shadowLimits()#pcfRadius と S / 4 − 2 以下に縮める。
     ///   面 f の画素の原点（行 0 が ndc.y = −1 の数え方）= tileOriginOf。面の行列は faceMatrixOf。
     ///   受ける点の光の量に影の割合を掛ける（拡散と鏡面）。受ける点の写しと影の割合の式は LightModel3d.PointShadowCodegen（GL・WebGPU・CPU の関数をそこから作る）。
     pub def atlasOf(scene: Scene3d.Scene3dCmd): Option[Atlas] =

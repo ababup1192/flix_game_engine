@@ -1,6 +1,6 @@
 // RenderPaint.Internal.WebGpuSurfaces — WebGPU の塗りのコア（WebGpuPaint）の面（ShaderDoc）の分: 面の program の表（ShaderGen.Wgsl の WGSL を組んだ shader module）・
 // 面の pipeline・面の行 1 つを描く draw（面の値を uniform として読む bind group を draw ごとに作る）。
-// program は Spec の名前で引き、中身が同じなら作り直さない（GL の RenderPaint.buildProgram と同じ決まり）。組めない Spec は単色の代わり（WebGpuShader.surfaceFallbackWgsl）で塗る。
+// program は Spec の名前で引き、中身が同じなら作り直さない（GL の RenderPaint.GlPaint.buildProgram と同じ決まり）。組めない Spec は単色の代わり（WebGpuShader.surfaceFallbackWgsl）で塗る。
 // pipeline は program × blend × 描き先の形式 × 標本の数 × stencil の使い方ごとに 1 本で、初めて要る時に作って控える。
 pub mod RenderPaint.Internal.WebGpuSurfaces {
     import fge.webgpu.BindGroup

@@ -155,7 +155,7 @@ mod Render3d.StaticRows {
         let (lit, shadow, requests, members) = grouped;
         let (plain, materials) = splitGroups(lit, orders);
         let opaque = inBindingOrder(planner, materialsInOrder(planner, materials));
-        let total = List.sumWith(b -> b#count, plain) + List.sumWith(d -> d#batch#count, opaque) + List.sumWith(b -> b#count, shadow);
+        let total = List.sumWith(b -> b#count, plain) + List.sumWith(d -> Render3d.Batch.batchOfMaterialBatch(d)#count, opaque) + List.sumWith(b -> b#count, shadow);
         let raw = ByteBuffer.allocateDirect(Int32.max(4, 4 * floatsPerInstance() * total)).order(ByteOrder.LITTLE_ENDIAN);
         let out = raw.asFloatBuffer();
         let scratch = Array.repeat(Static, floatsPerInstance(), 0.0f32);
@@ -168,7 +168,7 @@ mod Render3d.StaticRows {
             numbered
         };
         let numberedPlain = List.map(numberLit, plain);
-        let numberedOpaque = opaque |> List.map(d -> { handle = d#handle, order = d#order, kind = d#kind, material = d#material, batch = numberLit(d#batch) });
+        let numberedOpaque = opaque |> List.map(d -> Render3d.Batch.makeMaterialBatch(Render3d.Batch.handleOfMaterialBatch(d), Render3d.Batch.orderOfMaterialBatch(d), Render3d.Batch.kindOfMaterialBatch(d), Render3d.Batch.materialOfMaterialBatch(d), numberLit(Render3d.Batch.batchOfMaterialBatch(d))));
         let numberedShadow = List.map(numberSpan(out, scratch, Int32.maxValue(), next, members, PackMode.ShadowDepth), shadow);
         let ctx = contextOf(tables, scene);
         let list = buildSceneList(ctx, { plain = numberedPlain, skinned = Nil, opaque = numberedOpaque, blended = Nil, billboards = Nil });
@@ -199,9 +199,9 @@ mod Render3d.StaticRows {
         let runs = MutList.empty(rc);
         let candidates = Ref.fresh(rc, (Map.empty(): Map[(Int32, Int32, List[String]), List[Int32]]));
         batches |> List.forEach(d ->
-            if (d#batch#count <= 0 or d#kind#lightmap) pushRun(rc, runs, d)
+            if (Render3d.Batch.batchOfMaterialBatch(d)#count <= 0 or Render3d.ProgramKey.lightmapOfKind(Render3d.Batch.kindOfMaterialBatch(d))) pushRun(rc, runs, d)
             else {
-                let key = (d#order, d#handle, Scene3d.Backend.materialTexReadsOf(d#material) |> List.map(fst));
+                let key = (Render3d.Batch.orderOfMaterialBatch(d), Render3d.Batch.handleOfMaterialBatch(d), Scene3d.Backend.materialTexReadsOf(Render3d.Batch.materialOfMaterialBatch(d)) |> List.map(fst));
                 let found = Map.getWithDefault(key, Nil, Ref.get(candidates)) |> List.find(i -> Render3d.SceneList.isSameBinding(headOfRun(runs, i), d));
                 match found {
                     case Some(i) => MutList.push(d, MutList.get(i, runs))

@@ -48,8 +48,8 @@ pub mod Model3d {
     /// - alphaMode・alphaCutoff（既定 0.5）・doubleSided = glTF の欄のまま（glb の読み込みは材質のある部品に alphaMode と doubleSided を当てる — BLEND は半透明・MASK は alphaCutoff で抜く・doubleSided は glTF の値のまま）
     /// - baseColorTexture・normalTexture・emissiveTexture = 読めた絵の名前（Texture3d.name。読めなかった絵は None）
     /// - emissive = emissiveFactor × KHR_materials_emissive_strength（既定 0。factor は画面の値〔sRGB の値〕として読み、strength は線形の倍率）
-    /// - metallic・roughness = pbrMetallicRoughness の metallicFactor・roughnessFactor（書いていなければ glTF の既定の 1。材質に付いたかは part#material を
-    ///   Scene3d.metallicRoughnessOf で見る — pbrMetallicRoughness が無い・baseColorFactor だけの材質は付かない）
+    /// - metallic・roughness = pbrMetallicRoughness の metallicFactor・roughnessFactor（書いていなければ glTF の既定の 1。材質に付いたかは part#material の
+    ///   metallicRoughness 欄で見る — pbrMetallicRoughness が無い・baseColorFactor だけの材質は付かない）
     /// - metallicRoughnessTexture = 読めた metallicRoughnessTexture の絵の名前（Texture3d.name。読めなかった絵は None）
     /// - occlusionTexture = 読めた occlusionTexture の絵の名前（project.json の "gltf": { "pbr": true, "occlusion": true } で metallic・roughness の付いた材質だけ読む。
     ///   ほかは None。ARM の絵なら metallicRoughnessTexture と同じ名前）・occlusionStrength = occlusionTexture の strength（書いていなければ glTF の既定の 1）

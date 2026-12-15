@@ -53,6 +53,26 @@ pub mod Texture3d {
     /// 辺の上限（GL 3.3 が約束する大きさより大きいが、今の GPU なら作れる）。
     pub def maxSide(): Int32 = 8192
 
+    /// 繰り返し貼れる高さ（行優先、単位は画素）から接空間の法線マップを作る。
+    /// 左右と上下をつないで中央差分を取る。ロード時に一度作り、強さと流れは材質で指定する。
+    pub def normalFromHeights(width: Int32, height: Int32, heights: Vector[Float64]): Result[String, Texture3d] =
+        checkSides("Texture3d.normalFromHeights", width, height) |> Result.flatMap(_ ->
+            if (Vector.length(heights) != width * height) Err("Texture3d.normalFromHeights: 高さの数が ${width} × ${height} でない")
+            else {
+                let sample = (x, y) -> Vector.get(Int32.modulo(y, height) * width + Int32.modulo(x, width), heights);
+                let pixels = Vector.mapWithIndex((i, _) -> {
+                    let x = Int32.remainder(i, width);
+                    let y = i / width;
+                    let dx = (sample(x - 1, y) - sample(x + 1, y)) * 0.5;
+                    let dy = (sample(x, y - 1) - sample(x, y + 1)) * 0.5;
+                    let k = 127.0 / Num.sqrt(dx * dx + dy * dy + 1.0);
+                    let r = Num.roundInt(128.0 + dx * k);
+                    let g = Num.roundInt(128.0 + dy * k);
+                    -16777216 + r * 65536 + g * 256 + Num.roundInt(128.0 + k)
+                }, heights);
+                fromArgb(width, height, pixels)
+            })
+
     /// ARGB（行優先・行 0 が絵の上）から作る。数の食い違い・辺が 0 以下・辺が maxSide() を超える、は Err。
     pub def fromArgb(width: Int32, height: Int32, argb: Vector[Int32]): Result[String, Texture3d] =
         checkSides("Texture3d.fromArgb", width, height) |> Result.flatMap(_ ->

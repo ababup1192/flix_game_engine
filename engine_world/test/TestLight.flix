@@ -9,7 +9,7 @@ mod TestLight {
         { at = { x = 100.0, y = 80.0 }, radius = 40.0, color = orange(), halo = 0.6 }
 
     /// テスト用 holeFrac。engine_world は engine_tools（RadialGlow の所属先）に依存できない
-    /// ため直接参照できず、値を複製する。RadialGlow.defaultHoleFrac() と揃えておかないと
+    /// ため直接参照できず、値を複製する。発光マスク生成時の穴の半径の比率 と揃えておかないと
     /// 実際に生成するテクスチャと maskScale の前提がずれる — 変えたときは両方揃えて直すこと。
     def holeFrac(): Float64 = 0.5
 

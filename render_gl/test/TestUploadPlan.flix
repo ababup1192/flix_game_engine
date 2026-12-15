@@ -2,7 +2,7 @@
 // Stream ごとに (GPU の buffer の bytes, 使った bytes, 送る bytes) を渡し、(submit するか, (送った後の GPU の buffer の bytes, 送る位置の bytes)) を読む。
 // WhyNot: mod TestUploadPlan にしない — planUpload は WebGpuPaint の中の pub でない関数で、子のモジュールからしか呼べない。
 mod RenderPaint.Internal.WebGpuPaint.TestUploadPlan {
-    use RenderPaint.Internal.WebGpuPaint.planUpload
+    use RenderPaint.Internal.WebGpuPaint.Streams.planUpload
 
     /// 3 本とも空きに入れば submit せず、使った所の後ろへ送る（大きさはそのまま）。
     @Test

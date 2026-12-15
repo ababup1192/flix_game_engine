@@ -1,20 +1,22 @@
 // Render3d.GlRows — 3D の場面の行（Render3d.SceneList）を GL で流す所（GL の backend）と、場面を描く時に場面の外から渡す物。約束は Render3d.flix の頭。
-// 1 つの場面は uploadRows（形と絵を上げる）→ drawRows（ビルボードの行の前までを描く）→（ビルボードの行・Render3d.drawBillboards が drawBillboardRuns で）→ drawBlendedRows（半透明の行を重ねる）の順に通る。
+// 1 つの場面は uploadRows（形と絵を上げる）→ drawRows（ビルボードの行の前までを描く）→（ビルボードの行・Render3d.GlRenderer.drawBillboards が drawBillboardRuns で）→ drawBlendedRows（半透明の行を重ねる）の順に通る。
 // 行の欄の意味は Render3d.SceneList の頭。
 mod Render3d.GlRows {
     import fge.gl.GlConst
     import fge.gl.GlContext
-    use Render3d.{CameraData, MaterialEntry, MaterialPass, MeshDraw, ProgramUniforms, SceneShadows, State, TextureRead, TextureSource, Programs, drawMeshRange, putDepthRange, useMeshProgram, warnMissingTexture}
-    use Render3d.Internal.Meshes.{ensureTangents, meshEntry, meshEntryAt}
-    use Render3d.Internal.Programs.{programsOf, skinnedProgramsOf}
+    use Render3d.{CameraData, MaterialEntry, MaterialPass, MeshDraw, ProgramUniforms, SceneShadows, TextureRead, TextureSource}
+    use Render3d.GlState.{State, Programs, drawMeshRange, putDepthRange, useMeshProgram, warnMissingTexture}
+    use Render3d.Internal.GlMeshes.{ensureTangents, meshEntry, meshEntryAt}
+    use Render3d.Internal.GlPrograms.{programsOf, skinnedProgramsOf}
     use Render3d.ProgramKey.{ShaderVariant}
     use Render3d.Batch.{MaterialBatch, MeshBatch}
     use Render3d.Counts.{BatchBreak, countBillboardRuns, countDrawCall, countInstances}
-    use Render3d.Light.{putLights}
-    use Render3d.Material.{HeldTextures, MaterialTable, bindMaterial, drawWithLook, entryAt, freshBound, materialTextureNames, releaseBound, resolveHeldAs, useMaterial}
+    use Render3d.GlLight.{putLights}
+    use Render3d.Material.{HeldTextures, MaterialTable, entryAt, materialTextureNames}
+    use Render3d.GlMaterial.{bindMaterial, drawWithLook, freshBound, releaseBound, resolveHeldAs, useMaterial}
     use Render3d.SceneList.{SceneList, ScenePasses, SceneRowKind, billboardAt, breakSlotAt, countAt, firstInstanceAt, kindAt, materialHandleAt, textureIdAt, valuesAt, firstBillboardRowOf, firstBlendedRowOf, flagCoverage, flagDoubleSided, flagNormalMap, flagSameBinding, hasFlag, headAt, materialAt, meshAt, rowCountOf}
-    use Render3d.Shadow.{putPointShadow, putShadow, putSunShadow}
-    use Render3d.VariantPrograms.{litProgramOfVariant}
+    use Render3d.GlShadow.{putPointShadow, putShadow, putSunShadow}
+    use Render3d.GlVariantPrograms.{litProgramOfVariant}
     use Render3d.Uniforms.{R3dUniform, UniformLocations, put3f}
 
     /// 場面を描く時に場面の外から渡す物。passes = 場面の pass と、その行（計画の答え・列の順に描く）・materials = その prepare の材質の表・
@@ -46,7 +48,7 @@ mod Render3d.GlRows {
         inputs#passes |> List.forEach(pl -> uploadRowsFrom(gl, state, gen, at, snd(pl), 0, rowCountOf(snd(pl))));
         if (Array.get(0, touched) == 1) gl.activeTexture(GlConst.TEXTURE0) else ();
         countInstances(counts, total, Array.get(1, touched));
-        inputs#passes |> List.forEach(pl -> countBillboardRuns(counts, snd(pl)))
+        inputs#passes |> List.forEach(pl -> countBillboardRuns(counts, Render3d.SceneList.billboardTexturesOf(snd(pl))))
     }
 
     /// uploadRows の 1 回で行をまたいで変わらない物。held = 場面の絵の控え・touched = [絵を引いたら 1, 行の描く物の数の合計]。
@@ -182,7 +184,7 @@ mod Render3d.GlRows {
             drawRowsFrom(gl, state, gen, frame, row + 1, n)
         }
 
-    /// drawRows の 1 回で行をまたいで変わらない物。list = 描く pass の行・bound = 今付いているプログラムと貼った unit（Render3d.Material.freshBound）・
+    /// drawRows の 1 回で行をまたいで変わらない物。list = 描く pass の行・bound = 今付いているプログラムと貼った unit（Render3d.GlMaterial.freshBound）・
     /// ready = この pass で場面の値を置き終えたプログラム・held = 場面の絵の控え。
     type alias RowFrame = {
         camera = CameraData, pass = MaterialPass, eye = Vec3.Vec3, source = TextureSource, inputs = SceneInputs, list = SceneList, bound = Array[Int32, Static],

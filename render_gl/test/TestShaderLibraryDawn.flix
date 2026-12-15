@@ -9,7 +9,8 @@ mod Render3d.WebGpuRenderer.TestShaderLibraryDawn {
     import fge.webgpu.ShaderStage
     import fge.webgpu.TextureSampleType
     import fge.webgpu.WebGpu
-    use Render3d.WebGpuRenderer.{Dest, Host, prepare, storesOf}
+    use Render3d.WebGpuRenderer.{Dest, Host, prepare}
+    use Render3d.WebGpuRenderer.Internal.State.{storesOf}
     use Render3d.WebGpuRenderer.Internal.Lifecycle.{createFrom}
     use Render3d.ShaderLibrary.{emptyCollection, unionCollection, collectionKeysOf}
 
@@ -44,7 +45,7 @@ mod Render3d.WebGpuRenderer.TestShaderLibraryDawn {
             Render3d.TestShaderLibrary.scenes() |> List.forEach(scene -> {
                 let v = Render3d.ProgramKey.passVariantOf(scene);
                 let code = Render3d.WebGpuRenderer.layoutCodeOf(v);
-                discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 1, v, (code, Render3d.WebGpuRenderer.sceneLayoutOf(renderer, code)))
+                discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 1, v, (code, Render3d.WebGpuRenderer.Group0.sceneLayoutOf(renderer, code)))
             })
         });
         discard encoder.finish();

@@ -991,7 +991,7 @@ pub mod ShaderJson {
     // ========================================================================
 
     /// path を読んで Spec にする（読めない・崩れているときは Err）。フォールバックは呼び側が
-    /// getWithDefault で与える（LightDoc.load と同じ流儀・fail-open）。
+    /// getWithDefault で与える（fail-open）。
     pub def load(path: String): Result[JsonError, ShaderDoc.Spec] \ Fs.FileRead =
         loadWith(Map.empty(), path)
 

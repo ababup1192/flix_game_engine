@@ -59,7 +59,7 @@ pub mod Render3dWgsl {
     /// R3dLight のバイト数（並びは Render3d.UniformLayout.lightFields）。
     pub def lightValueBytes(): Int32 = Render3d.UniformLayout.bytesOf(Render3d.UniformLayout.lightFields())
 
-    /// 物ごとの値（group 1 の drawBinding() から）。uCutout = cutout の境の α（cutout でない材質は 0。Scene3d.cutoutUniformOf）・法線マップの強さと mip のレベルの数・lightmap の mip のレベルの数と
+    /// 物ごとの値（group 1 の drawBinding() から）。uCutout = cutout の境の α（cutout でない材質は 0。Scene3d.Backend.cutoutUniformOf）・法線マップの強さと mip のレベルの数・lightmap の mip のレベルの数と
     /// 色空間（sRGB なら 1.0）と強さ（LightModel3d.Codegen の WGSL が r3dDraw.uLightmapSrgb・uLightmapIntensity で読む）と atlas の矩形（uLightmapUvRect）。
     /// 法線マップは drawBinding() + 1・+ 2、lightmap は + 3・+ 4（使う版だけ宣言する）。並びは Render3d.MaterialValues の物ごとの値の区画と同じ。
     // WhyNot: 法線マップの読みの v を上下に返す値（GLSL の uNormalFlip）を持たない — WebGPU の描き先の texture は上の行が先で、ほかの絵と同じ向き。
@@ -74,12 +74,12 @@ pub mod Render3dWgsl {
             else if (clearcoat) ", uWindPad0: vec4f, uWindPad1: vec4f, uNormalLayerPad0: vec4f, uNormalLayerPad1: vec4f, uClearcoat: vec2f"
             else if (normalLayers) ", uWindPad0: vec4f, uWindPad1: vec4f, uNormalLayerOffsets: vec4f, uNormalLayerParams: vec4f"
             else "";
-        "struct R3dDraw { uCutout: f32, uNormalStrength: f32, uNormalLevels: f32, uLightmapLevels: f32, uLightmapSrgb: f32, uLightmapIntensity: f32" + bumpFieldDecl + ", uLightmapUvRect: vec4f" + layerFields + " };\n" +
+        "struct R3dDraw { uCutout: f32, uNormalStrength: f32, uNormalLevels: f32, uLightmapLevels: f32, uLightmapSrgb: f32, uLightmapIntensity: f32" + bumpFieldDecl + (if (bumpField) "" else ", uHeightPad: f32") + ", uHeightDepth: f32, uLightmapUvRect: vec4f" + layerFields + " };\n" +
         "@group(1) @binding(${b}) var<uniform> r3dDraw: R3dDraw;\n" +
         (if (normalMapped) "@group(1) @binding(${b + 1}) var uNormalMap: texture_2d<f32>;\n@group(1) @binding(${b + 2}) var uNormalMapSampler: sampler;\n" else "") +
         (if (lightmap) "@group(1) @binding(${b + 3}) var uLightmap: texture_2d<f32>;\n@group(1) @binding(${b + 4}) var uLightmapSampler: sampler;\n" else "")
 
-    /// group 1 の物ごとの値の binding（材質の絵は ShaderGen.Wgsl の 1〜2 × Scene3d.maxMaterialTextures() を使う）。
+    /// group 1 の物ごとの値の binding（材質の絵は ShaderGen.Wgsl の 1〜2 × Scene3d.Backend.maxMaterialTextures() を使う）。
     pub def drawBinding(): Int32 = 16
 
     /// 色の空間の変換（Render3dGlsl.colorSpaceSource と同じ）。
@@ -94,7 +94,7 @@ pub mod Render3dWgsl {
     /// Render3dGlsl.surfaceOutSource と同じ式。
     pub def surfaceOutSource(): String = ShaderAst.Wgsl.print(Render3dShaders.surfaceOut() :: Nil)
 
-    /// 影の地図の PCF（Scene3d.shadowMatrix の doc の約束 1〜5）と、スポットと太陽の影の割合。
+    /// 影の地図の PCF（Scene3d.Backend.shadowMatrix の doc の約束 1〜5）と、スポットと太陽の影の割合。
     /// 地図の画素の数え方は GL と同じ（行 0 が NDC の y = −1）で、読む時だけ行を上下に返す: WebGPU で描いた地図は行 0 が NDC の y = +1。
     // WhyNot: 周りの画素を返した後の行で端にそろえない — 端にそろえる（clamp）のを GL の行で済ませてから返せば、CPU の描き手と同じ画素の組を読む。
     pub def shadowSource(): String = ShaderAst.Wgsl.print(Render3dShaders.spotShadow() :: Render3dShaders.sunLit() :: Render3dShaders.sunLitAt() :: Nil)
@@ -132,8 +132,59 @@ pub mod Render3dWgsl {
     /// 材質の frag の binding の宣言。映り込みを写しの上で辿る材質は、目と射影の行列（group 0 の binding 5）も frag で読む。
     /// 写しの上で辿る材質は映り込みの空に太陽を足すので、R3dScene を空の太陽の欄まで宣言する。
     def materialBindings(surface: Render3d.ProgramKey.ProgramKind): List[ShaderAst.Definition] =
-        let scene = sceneBindingsFor(surface#screenReflections, surface#variant, drawDeclarations(Render3dShaders.isNormalMapped(surface), surface#normalLayers, surface#lightmap, surface#clearcoat, surface#bumpField));
-        if (surface#screenReflections) List.append(scene, billboardCameraBindings(false)) else scene
+        let scene = sceneBindingsFor(Render3d.ProgramKey.screenReflectionsOfKind(surface), Render3d.ProgramKey.variantOfKind(surface), drawDeclarations(Render3dShaders.isNormalMapped(surface), Render3d.ProgramKey.normalLayersOfKind(surface), Render3d.ProgramKey.lightmapOfKind(surface), Render3d.ProgramKey.clearcoatOfKind(surface), Render3d.ProgramKey.bumpFieldOfKind(surface)));
+        let bindings = if (Render3d.ProgramKey.screenReflectionsOfKind(surface)) List.append(scene, billboardCameraBindings(false)) else scene;
+        if (Render3d.ProgramKey.temporalSsr(surface)) Render3dShaders.wgslDeclarations("ssr_history", historySource()) :: bindings else bindings
+
+    // 画素ごとに色と深度・世代を 2 面に交互に記録。前フレームの投影先が一致した時だけ混ぜる。
+    def historySource(): String =
+        "struct SsrHistory { prevView: mat4x4f, seq:u32, pad0:u32,pad1:u32,pad2:u32,data:array<atomic<u32>> }\n@group(1) @binding(${ShaderGen.Wgsl.copyBinding() + 8}) var<storage,read_write> ssrHistory: SsrHistory;\n" +
+        "fn sg_temporalSsr(p: vec3f, n: vec3f, rough: f32, view: mat4x4f, proj: mat4x4f) -> vec4f {\n" +
+        "    let pv = view * vec4f(p,1.0);\n" +
+        "    let clip = proj * pv;\n" +
+        "    let size = textureDimensions(uOpaqueCopy);\n" +
+        "    let st = vec2f(0.5,-0.5);\n" +
+        "    let uv = clip.xy / clip.w * st + 0.5;\n" +
+        "    let xy = min(vec2u(uv * vec2f(size)),size-1u);\n" +
+        "    let frame = ssrHistory.seq;\n" +
+        "    let cells = size.x * size.y;\n" +
+        "    if (frame == 0u || arrayLength(&ssrHistory.data) < cells*4u) { return sg_ssr(p,n,rough,view,proj); }\n" +
+        "    let index = xy.y * size.x + xy.x;\n" +
+        "    let hash = (index ^ (index >> 16u)) * 2246822519u;\n" +
+        "    let seed = (hash ^ (hash >> 13u)) * 3266489917u;\n" +
+        "    let xi = fract(vec2f(vec2u(seed & 65535u, seed >> 16u))/65536.0 + f32(frame % 4096u)*vec2f(0.75487767,0.56984029));\n" +
+        "    let angle = xi.x * 6.2831853;\n" +
+        "    let radius = min(2.5,sqrt(xi.y/max(0.0001,1.0-xi.y))) * rough*rough * 0.55;\n" +
+        "    let axis = select(vec3f(0,0,1),vec3f(1,0,0),abs(n.z)>0.95);\n" +
+        "    let t = normalize(cross(n,axis));\n" +
+        "    let jitter = t*cos(angle)+cross(n,t)*sin(angle);\n" +
+        "    let sampleN = normalize(n + jitter*radius);\n" +
+        "    let hit = sg_ssr(p,sampleN,rough,view,proj);\n" +
+        "    var value = vec4f(hit.rgb*hit.a,hit.a);\n" +
+        "    let prev = ssrHistory.prevView * vec4f(p,1);\n" +
+        "    let oldClip = proj * prev;\n" +
+        "    let oldUv = oldClip.xy / max(0.00001,oldClip.w) * st + 0.5;\n" +
+        "    let bank = frame & 1u;\n" +
+        "    if (frame>1u && oldClip.w>0.0 && all(oldUv>=vec2f(0)) && all(oldUv<vec2f(1))) {\n" +
+        "        let oldXY = min(vec2u(oldUv*vec2f(size)),size-1u);\n" +
+        "        let i = 2u*((1u-bank)*cells + oldXY.y*size.x + oldXY.x);\n" +
+        "        let stampDepth = atomicLoad(&ssrHistory.data[i+1u]);\n" +
+        "        let depth = unpack2x16float(stampDepth).x;\n" +
+        "        let expected = length(prev.xyz);\n" +
+        "        if ((stampDepth>>16u)==((frame-1u)&65535u) && abs(depth-expected)<0.015+0.015*expected) {\n" +
+        "            let enc = unpack4x8unorm(atomicLoad(&ssrHistory.data[i]));\n" +
+        "            let history = vec4f(enc.rgb/max(vec3f(0.0039),vec3f(1)-enc.rgb),enc.a);\n" +
+        "            let change = max(abs(history.a-value.a),length(history.rgb-value.rgb)*0.7);\n" +
+        "            let weight = mix(0.78,0.12,smoothstep(0.08,0.65,change));\n" +
+        "            value = mix(value,history,weight);\n" +
+        "        }\n" +
+        "    }\n" +
+        "    let dst = 2u*(bank*cells+index);\n" +
+        "    atomicStore(&ssrHistory.data[dst],pack4x8unorm(vec4f(value.rgb/(1.0+value.rgb),value.a)));\n" +
+        "    atomicStore(&ssrHistory.data[dst+1u],(frame<<16u) | (pack2x16float(vec2f(length(pv.xyz),0)) & 65535u));\n" +
+        "    return vec4f(value.rgb/max(value.a,0.0001),value.a);\n" +
+        "}\n" +
+        "\n"
 
     /// 奥行きの書き出し（Output.Depth）の形だけの frag（Render3dGlsl.depthFragmentSource と同じ本文）。頂点シェーダーは litVertexSource。入口は fs_main。
     pub def depthFragmentSource(): String =
@@ -174,7 +225,7 @@ pub mod Render3dWgsl {
     pub def cameraSnapAt(): Int32 = 176
 
     /// ビルボードの頂点シェーダー（本文は Render3dShaders.billboardVertex）。入口は vs_main。
-    /// 四角の角は vertex_index の 6 点（GL の Render3d.Internal.Programs.buildQuad と同じ並び・y は下向き）。ビルボードの値は buffer 0（instance ごと・stride は値 1 つ）の location 0〜3
+    /// 四角の角は vertex_index の 6 点（GL の Render3d.Internal.GlPrograms.buildQuad と同じ並び・y は下向き）。ビルボードの値は buffer 0（instance ごと・stride は値 1 つ）の location 0〜3
     /// （並びは Render3d.SceneList.billboardValueFloats: 点と光の当て方・anchor と size・貼る範囲の uv・tint と影を受ける点を板から離す長さ）。影の地図へ描く時も同じ（group 0 が光の目と板の向き）。
     pub def billboardVertexSource(): String = billboardVertexSourceFor(Render3d.ProgramKey.defaultShaderVariant())
 

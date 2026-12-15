@@ -4,11 +4,11 @@
 // z の範囲を match で書く（case を足すと網羅で止まる）。層の並び（どれが手前か）は範囲の底の順。
 // 表は根（画面全体）にだけ置き、層の中は ZStack の積んだ順、部品の中は葉の中の小さな z で決める。
 // 利用例: 場面の絵 → 会話 → 確認の窓 → 指している物 → 切り替え を層にし、
-//         `SortingLayer.compose(ctx, (Layer.Scene, scene) :: (Layer.Talk, talk) :: Nil)` で 1 本の絵の列にする。
-//         場面の奥から出す説明の窓は `ZStack.topLayer(Layer.Pointer, leaf(tip))` で Pointer の層へ送る。
+//         `SortingLayer.compose(ctx, (GameLayer.Scene, scene) :: (GameLayer.Talk, talk) :: Nil)` で 1 本の絵の列にする。
+//         場面の奥から出す説明の窓は `ZStack.topLayer(GameLayer.Pointer, leaf(tip))` で Pointer の層へ送る。
 // 押す物の当たり（pickFrom）: 描く木に積んだ ZStack.hit を、compose と同じ前後で手前から選ぶ（当たりの表を別に書かない）。
-//         `let layers = (Layer.Scene, of(leaf(door) :: hit(Press.Door, doorRect) :: Nil)) ::
-//                       (Layer.Prompt, modal(Layer.Prompt, Some(Press.No), of(leaf(ask) :: hit(Press.Yes, yesRect) :: Nil))) :: Nil;
+//         `let layers = (GameLayer.Scene, of(leaf(door) :: hit(Press.Door, doorRect) :: Nil)) ::
+//                       (GameLayer.Prompt, modal(GameLayer.Prompt, Some(Press.No), of(leaf(ask) :: hit(Press.Yes, yesRect) :: Nil))) :: Nil;
 //          SortingLayer.compose(ctx, layers)          // 描く
 //          SortingLayer.pickFrom(pointer, layers)     // 押した物（窓の間は Door に届かない）`
 //         HUD の木は場面より手前なので `pickIn(点, over(hitsOf(HUD の層), hitsOf(場面の層)))`。

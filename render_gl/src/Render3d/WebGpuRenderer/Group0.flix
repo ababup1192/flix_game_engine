@@ -1,6 +1,9 @@
 // Render3d.WebGpuRenderer.Group0 — WebGPU の 3D の描き手の場面の group 0 のうち、変種が足す binding の layout と、+ao の SSAO の mask の pass。
 // WebGpuRenderer の中身（ゲームは呼ばない）。
 pub mod Render3d.WebGpuRenderer.Group0 {
+    import fge.webgpu.BindGroupLayout
+    use Render3d.ProgramKey.ShaderVariant
+    use Render3d.WebGpuRenderer.Internal.State.{bindingsOf}
     import fge.webgpu.BindGroupLayoutDesc
     import fge.webgpu.BufferBindingType
     import fge.webgpu.SamplerBindingType
@@ -9,7 +12,8 @@ pub mod Render3d.WebGpuRenderer.Group0 {
     import fge.webgpu.TextureView
     use Render3d.PixelBox
     use Render3d.ProgramKey.Group0Binding
-    use Render3d.WebGpuRenderer.{Host, Renderer, RendererData, SceneTarget, stagingOf, storesOf}
+    use Render3d.WebGpuRenderer.{Host, Renderer, RendererData, SceneTarget}
+    use Render3d.WebGpuRenderer.Internal.State.{stagingOf, storesOf}
 
     /// 場面の group 0 の layout の作り方。bindings = 変種が足す binding（Render3d.ProgramKey.group0Of。空なら既定）。
     // WhyNot: 既定の layout に変種の binding を足しておかない — 既定の pipeline の group 0 の layout が変わる（変種を使わない場面は今の layout のまま）。
@@ -65,4 +69,24 @@ pub mod Render3d.WebGpuRenderer.Group0 {
         discard data.putFloat(0, Int32.toFloat32(target#width)).putFloat(4, Int32.toFloat32(target#height));
         discard data.putFloat(8, RenderUtil.f32(affect)).putFloat(12, 0.0f32);
         gpu.writeBuffer(target#aoValues, 0i64, data, 0, 16)
+
+    /// 変種 v の場面の group 0 の形の番号（足す binding の bit の和。0 = 既定。ビルボード・空も同じ場面の pass ではこの layout で作る）。
+    pub def layoutCodeOf(v: ShaderVariant): Int32 =
+        Render3d.ProgramKey.group0Of(v) |> Set.foldLeft((acc, b) -> acc + group0Bit(b), 0)
+
+    /// 形の番号 code の group 0 の layout（変種の物は初めて要る時に作って控える）。
+    pub def sceneLayoutOf(r: Renderer, code: Int32): BindGroupLayout \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        let RendererData.RendererData({gpu = gpu | _}) = r;
+        let {sceneLayout = sceneLayout, variantLayouts = variantLayouts | _} = bindingsOf(r);
+        if (code == 0) sceneLayout
+        else match Map.get(code, Ref.get(variantLayouts)) {
+            case Some(layout) => layout
+            case None =>
+                let bindings = (Group0Binding.LightBuffer :: Group0Binding.PointShadowAtlas :: Group0Binding.AoMask :: Group0Binding.BakedAtlas :: Nil)
+                    |> List.filter(b -> Int32.bitwiseAnd(code, group0Bit(b)) != 0) |> List.toSet;
+                let layout = gpu.createBindGroupLayout(sceneLayoutDesc("fge scene3d variant " + Int32.toString(code), bindings));
+                Ref.put(Map.insert(code, layout, Ref.get(variantLayouts)), variantLayouts);
+                layout
+        }
+    }
 }

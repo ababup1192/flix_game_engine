@@ -148,7 +148,10 @@ pub mod MultiMesh3d {
 
     // WhyNot: 以前の境界に足すだけでは端の体が内側へ移動しても境界が縮まらない。
     def buildBlocks(mesh: Mesh3d.Mesh3d, count: Int32, worldOf: Int32 -> Mat4.Mat4): Vector[Block] =
-        let size = 256;
+        // 小さい形や大量の粒を細かく分けると、判定と転送の費用が節約分を超える。
+        let triangles = Mesh3d.triangleCount(mesh);
+        let size = if (count > 4096 or triangles < 512) 256
+                   else if (triangles >= 2048) 8 else 32;
         let n = (count + size - 1) / size;
         let blockAt = i -> buildBlock(mesh, i * size, Int32.min(size, count - i * size), worldOf, None);
         mapOrdered(count >= 8192 and MultiMesh3d.Internal.Parallel.enabled(), n, blockAt)

@@ -72,4 +72,56 @@ pub mod Mesh3dShapes {
             let moved = List.map(q -> Mat4.apply(m, q), p#points);
             { points = if (isMirror) List.reverse(moved) else moved, color = p#color }
         }, polys)
+
+    type alias Rim = { a = Vec3.Vec3, b = Vec3.Vec3, start = Vec3.Vec3, end = Vec3.Vec3, color = Color, id = Int32 }
+
+    def centerOf(points: List[Vec3.Vec3]): Vec3.Vec3 =
+        Vec3.mul(List.foldLeft(Vec3.add, Vec3.v3(0.0, 0.0, 0.0), points), 1.0 / Int32.toFloat64(List.length(points)))
+
+    def samePoint(a: Vec3.Vec3, b: Vec3.Vec3): Bool =
+        a#x == b#x and a#y == b#y and a#z == b#z
+
+    def oppositeOf(e: Rim, edges: List[Rim]): List[Rim] =
+        List.filter(o -> samePoint(e#a, o#b) and samePoint(e#b, o#a), edges)
+
+    /// 閉じた凸多面体 1 個の全辺を面取りする。各面を中心へ縮める割合 amount は 0〜1 未満（例 0.05）。
+    /// 共有頂点は同じ座標に揃え、外から見て時計回りで渡す。開いた形・範囲外は元のまま。
+    /// 辺数の 2 乗に比例するため、小物を作るときに一度だけ呼び、配置には生成したメッシュを使い回す。
+    pub def bevel(amount: Float64, faces: List[Mesh3d.Polygon]): List[Mesh3d.Polygon] =
+        if (not (amount > 0.0 and amount < 1.0) or not List.forAll(p -> List.length(p#points) >= 3, faces)) faces
+        else {
+            let rings = List.zip(List.range(0, List.length(faces)), faces) |> List.map(pair -> {
+                let (id, p) = pair;
+                let c = centerOf(p#points);
+                let inset = x -> Vec3.add(x, Vec3.mul(Vec3.sub(c, x), amount));
+                let next = List.drop(1, p#points) ::: List.take(1, p#points);
+                List.zip(p#points, next) |> List.map(edge -> {
+                    let (a, b) = edge;
+                    { a = a, b = b, start = inset(a), end = inset(b), color = p#color, id = id }
+                })
+            });
+            let edges = List.flatMap(r -> r, rings);
+            let pairs = List.map(e -> (e, oppositeOf(e, edges)), edges);
+            if (not List.forAll(pair -> match pair {
+                case (e, o :: Nil) => e#id != o#id
+                case _ => false
+            }, pairs)) faces
+            else {
+                let inner = List.map(pair -> {
+                    let (p, ring) = pair;
+                    { points = List.map(e -> e#start, ring), color = p#color }
+                }, List.zip(faces, rings));
+                let joins = List.flatMap(pair -> match pair {
+                    case (e, o :: Nil) =>
+                        let cap = edges |> List.filter(r -> samePoint(r#a, e#a)) |> List.map(r -> r#start) |> centerOf;
+                        let strips = if (e#id < o#id)
+                            {points = List#{e#end, e#start, o#end}, color = e#color} ::
+                            {points = List#{o#end, o#start, e#end}, color = o#color} :: Nil
+                            else Nil;
+                        {points = List#{o#end, e#start, cap}, color = e#color} :: strips
+                    case _ => Nil
+                }, pairs);
+                inner ::: joins
+            }
+        }
 }

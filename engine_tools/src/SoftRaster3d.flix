@@ -7,7 +7,7 @@
 //
 //   色     = 頂点の色 × tint × light
 //   材質のある置いた物: 色 = albedo × tint × light（頂点の色は掛けない。材質の Spec が VertexColor で読む）・fog の後に emission を足す
-//            albedo・α・emission = ShaderEval.evalMaterial3d(world の点・法線・uv・頂点の色, 時刻)。cutout なら α < 材質のしきい値（Scene3d.cutoutThresholdOf）の画素を捨てる（深度も書かない）
+//            albedo・α・emission = ShaderEval.evalMaterial3d(world の点・法線・uv・頂点の色, 時刻)。cutout なら α < 材質のしきい値の画素を捨てる（深度も書かない）
 //            材質の Tex の名前は "tex3d:" なら場面の textures、ほかは全体の登録から引いた絵（drawScene の textures）。
 //            段つきの絵は lod を求めて段を読む（ShaderEval.evalMaterial3dMip。右隣と下隣の画素の入力は、三角形の重みを外へ延ばして求める）。
 //            cutout の α は段 0 で読む。
@@ -74,7 +74,7 @@ pub mod SoftRaster3d {
     // ════════════════════════════════════════════════════════
 
     /// 光の量を 1 点で求める材料（engine の開発用の口。gl-parity の式の行と engine_tools のテストが GL と値をそろえて確かめる）。
-    /// units と unitsPerMeter = 光の量の読み方（Scene3d.withLightUnits・withUnitsPerMeter と同じ）・
+    /// units と unitsPerMeter = 光の量の読み方（光の単位と 1 m あたりの場面の長さ）・
     /// sun = 太陽（toward = 点から太陽への向き（長さ 1）・color = 太陽の color × intensity を書いた値のまま・lit = 太陽の影の割合。影の地図は場面の置いた物から作るので呼ぶ側が決める）。
     /// 字で全部の欄を書かず、`{ units = Scene3d.LightUnits.Physical | SoftRaster3d.lightProbe(env, points, spots) }` の形で書く。
     pub type alias LightProbe = { environment = Scene3d.Environment3d, pointLights = List[Scene3d.PointLight], spotLights = List[Scene3d.SpotLight],

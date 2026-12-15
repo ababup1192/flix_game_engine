@@ -1,6 +1,6 @@
 // Scene3d.Psx — 3D の場面（Scene3d）の部品。PS1 風の描き方（Scene3d.PsxLook）の値のそろえ方と、色の丸めの式・ディザの表。
 
-/// PS1 風の描き方（Scene3d.withPsx）を描き手（GL・WebGPU・CPU）が同じ式で描くための材料。
+/// PS1 風の描き方（場面の psx 設定）を描き手（GL・WebGPU・CPU）が同じ式で描くための材料。
 pub mod Scene3d.Psx {
 
     /// 色の 1 成分のビット数を 0（切る）か 1〜8 にそろえた物。

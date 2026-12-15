@@ -215,7 +215,7 @@ mod Render3d.TestJointTexture {
         Assert.assertEq(expected = (0, true), (Map.size(Ref.get(state#joints#texturesRef)), List.memberOf("deleteTexture", Ref.get(log#calls))))
     }
 
-    // ── 1 回の prepare につき 1 回（Render3d.prepareNumbered を通して）──
+    // ── 1 回の prepare につき 1 回（Render3d.GlRenderer.prepareNumbered を通して）──
 
     /// 同じコマに Pass の描き先の場面・Design の場面・影を落とす場面の prepare が 3 回あると、上げるのは 3 回で、テクスチャも 3 枚。
     /// 同じ姿勢を 4 体描いても増えない。draw は Pass・Design・影の場面の色・影の地図の 1 本ずつで、どれも 4 体。影の地図を描いた後は描き先を Pass の番号へ戻さず画面へ戻す。

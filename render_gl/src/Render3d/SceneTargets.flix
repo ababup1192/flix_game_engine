@@ -1,4 +1,4 @@
-// Render3d.SceneTargets — 場面を描く描き先（render target）の寿命の表（前半。GPU を呼ばない）。GL（Design の解像度の FBO・Render3d.designTarget）と
+// Render3d.SceneTargets — 場面を描く描き先（render target）の寿命の表（前半。GPU を呼ばない）。GL（Design の解像度の FBO・Render3d.GlRenderer.designTarget）と
 // WebGPU（場面ごとの描き先・Render3d.WebGpuRenderer.targetOf）が同じ関数を使う。
 // 鍵ごとに描き先の形（大きさ・形式・標本）と最後に使った世代を持ち、形が変われば作り直し、しばらく使わなかった描き先を捨てる物を決める。
 // GPU の描き先を作る・捨てるのは backend の Allocator で、作った物は表が値として預かる（v の中は見ない）。

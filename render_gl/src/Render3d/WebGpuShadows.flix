@@ -389,7 +389,7 @@ mod Render3d.WebGpuShadows {
         rp.end()
 
     /// 変種の場面の R3dLight の値（Render3d.UniformLayout.lightFields の並び）を buf へ詰める: samplings の点光源の影の atlas の値（無ければ全部の slot が −1）と
-    /// 場面の 1 / unitsPerMeter²・PS1 風の値・景色の拡散の光（GL の Render3d.Shadow.putPointShadow と Render3d.Light.putLights が渡す値と同じ）。
+    /// 場面の 1 / unitsPerMeter²・PS1 風の値・景色の拡散の光（GL の Render3d.GlShadow.putPointShadow と Render3d.GlLight.putLights が渡す値と同じ）。
     /// o = R3dLight の欄の位置（Render3d.UniformLayout.lightOffsets を renderer を作る時に 1 回求めた物）。
     pub def packLightValues(buf: ByteBuffer, o: Map[Render3d.UniformLayout.LightField, Int32], scene: Scene3d.Scene3dCmd,
                             samplings: List[Render3d.ShadowMaps.ShadowSampling]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {

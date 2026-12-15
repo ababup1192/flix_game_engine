@@ -59,7 +59,7 @@ pub mod GlOffscreen {
             width = Int32,
             height = Int32,
             glLog = GlCallLog.Opened,
-            paint = RenderPaint.Paint,
+            paint = RenderPaint.GlPaint.Paint,
             fonts = RenderPaint.Fonts,
             design = Vec2.Vec2,
             stamps = Ref[Map[String, (String, Int64, Int64)], Static]
@@ -81,17 +81,17 @@ pub mod GlOffscreen {
     /// 最後に画面へ塗り終えたコマの 2D の draw call の数（WebGPU の描き手の数と比べる時に使う）。
     pub def lastDraw2dCounts(session: Session): FrameDiagnostics.Draw2dCounts \ IO =
         let SessionData.SessionData(s) = session;
-        RenderPaint.lastDraw2dCounts(s#paint)
+        RenderPaint.GlPaint.lastDraw2dCounts(s#paint)
 
     /// 診断（takeScene3dCounts の元）を集めるかを切り替える。切っている間は空の診断が返る。
     pub def setDiagnosticsEnabled(session: Session, on: Bool): Unit \ IO =
         let SessionData.SessionData(s) = session;
-        RenderPaint.setDiagnosticsEnabled(s#paint, on)
+        RenderPaint.GlPaint.setDiagnosticsEnabled(s#paint, on)
 
     /// 前に取り出してから溜まった 3D の数を返して 0 に戻す（影の pass を省いた数などを比べる時に使う）。
     pub def takeScene3dCounts(session: Session): FrameDiagnostics.Scene3dCounts \ IO =
         let SessionData.SessionData(s) = session;
-        RenderPaint.consumeDiagnostics(s#paint)#scene3dCounts
+        RenderPaint.GlPaint.consumeDiagnostics(s#paint)#scene3dCounts
 
     /// 文脈・塗りのコア・テクスチャ・字まで用意した物（FBO と地の色はまだ）。作れるのは prepare だけ。
     /// caps = その文脈の GL の関数表（LWJGL は糸ごとに持つので、塗る糸で付け直す）。
@@ -100,7 +100,7 @@ pub mod GlOffscreen {
             context = Context,
             caps = GLCapabilities,
             glLog = GlCallLog.Opened,
-            paint = RenderPaint.Paint,
+            paint = RenderPaint.GlPaint.Paint,
             fonts = RenderPaint.Fonts,
             config = GameEngine.EngineConfig,
             stamps = Map[String, (String, Int64, Int64)]
@@ -127,13 +127,13 @@ pub mod GlOffscreen {
                     let gl = opened#gl;
                     GL11.glEnable(GL11.GL_BLEND);
                     GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-                    let paint = RenderPaint.create(gl, { designWidth = config#designWidth, designHeight = config#designHeight,
+                    let paint = RenderPaint.GlPaint.create(gl, { designWidth = config#designWidth, designHeight = config#designHeight,
                                                      clearColor = config#clearColor, screenFramebuffer = 0,
                                                      // WhyNot: 窓の無い描き手で先に上げない — 描くコマの数が決まっていて遊びの途中が無く、上げる時間だけが増える。
-                                                     scene3d = Scene3dRenderer.withoutPreload(Render3d.makeRenderer(gl, config, LwjglEnv.drawMode())), gpuTimer = GpuTimer.frameTimer() });
+                                                     scene3d = Scene3dRenderer.withoutPreload(Render3d.GlRenderer.makeRenderer(gl, config, LwjglEnv.drawMode())), gpuTimer = GpuTimer.frameTimer() });
                     // 組み込みのフォント（受け皿）とロゴを先に載せる（窓の起動画面と同じ並び）。
-                    RenderPaint.addTextures(RenderSplash.install(gl), paint);
-                    let fonts = RenderPaint.loadAssets(gl, paint, LwjglAssets.loader(), config, (_, _, _) -> checked_ecast(()));
+                    RenderPaint.GlPaint.addTextures(RenderSplash.install(gl), paint);
+                    let fonts = RenderPaint.GlPaint.loadAssets(gl, paint, LwjglAssets.loader(), config, (_, _, _) -> checked_ecast(()));
                     let stamps = config#textureManifest
                         |> List.foldLeft((acc, entry) -> Map.insert(entry#name, stampOf(entry#path), acc), Map.empty());
                     Ok(PreparedData.PreparedData({ context = context, caps = caps, glLog = opened, paint = paint, fonts = fonts,
@@ -180,10 +180,10 @@ pub mod GlOffscreen {
 
     /// paint0 の描き先を fbo に、地の色を background にした塗りのコア。
     /// history は毎回透明（App.Internal.Paint.paintOnce は字が欠けると描き直すので、写すと 2 回目以降が 1 回目の結果を読んで描き出しと割れる）。
-    def offscreenPaintOf(paint0: RenderPaint.Paint, fbo: Int32, background: Color): RenderPaint.Paint =
+    def offscreenPaintOf(paint0: RenderPaint.GlPaint.Paint, fbo: Int32, background: Color): RenderPaint.GlPaint.Paint =
         { screenFramebuffer = fbo, keepHistory = false, frameArgsBase = withClearColor(background, paint0#frameArgsBase) | paint0 }
 
-    def withClearColor(background: Color, args: RenderFrame.FrameArgs): RenderFrame.FrameArgs = { clearColor = background | args }
+    def withClearColor(background: Color, args: RenderFrame.Internal.GlRows.FrameArgs): RenderFrame.Internal.GlRows.FrameArgs = { clearColor = background | args }
 
     /// 別の糸で用意している途中の物（prepareInBackground が作る）。
     enum PendingData {
@@ -375,8 +375,8 @@ pub mod GlOffscreen {
                 let (_, size, _) = now;
                 if (size < 0i64) count
                 else {
-                    Option.forEach(info -> RenderTexture.deleteTexture(glLog#gl, info), RenderPaint.textureInfo(paint, entry#name));
-                    RenderPaint.putTexture(entry#name, LwjglAssets.loadTexture(RenderPaint.glUploads(glLog#gl), entry#path, entry#hasAlpha), paint);
+                    Option.forEach(info -> RenderTexture.deleteTexture(glLog#gl, info), RenderPaint.GlPaint.textureInfo(paint, entry#name));
+                    RenderPaint.GlPaint.putTexture(entry#name, LwjglAssets.loadTexture(RenderPaint.GlPaint.glUploads(glLog#gl), entry#path, entry#hasAlpha), paint);
                     count + 1
                 }
             }
@@ -400,7 +400,7 @@ pub mod GlOffscreen {
     /// argb = width × height の行優先の ARGB。
     pub def uploadImage(session: Session, name: String, key: String, width: Int32, height: Int32, argb: Vector[Int32]): Unit \ IO =
         let SessionData.SessionData({glLog = glLog, paint = paint | _}) = session;
-        RenderPaint.ensureTexture(glLog#gl, paint, name, key, width, height, argb)
+        RenderPaint.GlPaint.ensureTexture(glLog#gl, paint, name, key, width, height, argb)
 
     // ── 塗る ──
 
@@ -418,18 +418,18 @@ pub mod GlOffscreen {
         GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
         // WhyNot 並びを変えない: op は内側の handler から順にたどるので、sprite ごとに呼ぶ GpuResources を一番内側に置く。
         // WhyNot: 7 つの handler を 1 つの def で入れ子にしない — 引くエフェクトの式が段ごとに重なり、型検査が 1 つの def で 250MB を超える。
-        RenderPaintHandlers.handleTarget(gl, paint, size, () ->
+        GlPaintHandlers.handleTarget(gl, paint, size, () ->
         handleWindowless(design, () ->
-        RenderPaintHandlers.handleDiagnostics(paint, () ->
+        GlPaintHandlers.handleDiagnostics(paint, () ->
         Platform.runTasksInPlace(() ->
         handleRendering(gl, paint, fonts, size, (_, _) -> onScreenFrame(), f)))))
 
     /// f の中の Platform.Rendering（Draw3d・Draw2d・GpuResources）を paint で受ける（handle の内側の 3 段）。
-    def handleRendering(gl: GlContext, paint: RenderPaint.Paint, fonts: RenderPaint.Fonts, size: Unit -> (Int32, Int32) \ IO,
+    def handleRendering(gl: GlContext, paint: RenderPaint.GlPaint.Paint, fonts: RenderPaint.Fonts, size: Unit -> (Int32, Int32) \ IO,
                         onScreen: (Int64, Int64) -> Unit \ IO, f: Unit -> a \ ef): a \ (ef - Platform.Rendering) + IO =
-        RenderPaintHandlers.handleDraw3d(false, paint, () ->
-        RenderPaintHandlers.handleDraw2d(gl, paint, size, onScreen, () ->
-        RenderPaintHandlers.handleGpuResources(gl, paint, fonts, f)))
+        GlPaintHandlers.handleDraw3d(false, paint, () ->
+        GlPaintHandlers.handleDraw2d(gl, paint, size, onScreen, () ->
+        GlPaintHandlers.handleGpuResources(gl, paint, fonts, f)))
 
     /// 窓の無い所の入力・窓・時計・注釈: 何も押されていない・閉じない・1/60 秒ずつ進む・注釈は書かない（WebGPU の 1 枚撮りの session も使う）。
     pub def handleWindowless(design: Vec2.Vec2, f: Unit -> a \ ef): a \ ef - Platform.Input - Platform.Window - Platform.FrameClock - Platform.Annotation =
@@ -663,7 +663,7 @@ pub mod GlOffscreen {
     /// 深度つきで塗り、画素の深度（gl_FragCoord.z = NDC の z × 0.5 + 0.5。何も無い画素は 1）を size × size 個の Float32 で返す。
     /// 行 0 が NDC の y = −1 側（3D の描き手の影の地図と同じ）。面は表も裏も塗る。組めなければ Err(理由)。
     /// 塗った後は描き先を 0（既定の FBO）・program と VAO を 0 にし、深度の判定は切る。viewport と面の裏の間引きは戻さない（呼ぶ側が置き直す）。
-    /// 正射影の三角形の道（SoftRaster3d.depthMapOf）と GL の clip を gl-parity が突き合わせる口。
+    /// 正射影の三角形の道（CPU の深度マップ）と GL の clip を gl-parity が突き合わせる口。
     pub def drawDepthTriangles(positions: Vector[Float64], indices: Vector[Int32], matrix: Mat4.Mat4,
                                size: Int32): Result[String, Vector[Float32]] \ IO =
         let vertex = "#version 330 core\nlayout(location = 0) in vec3 aPos;\nuniform mat4 uMatrix;\nvoid main() {\n    gl_Position = uMatrix * vec4(aPos, 1.0);\n}\n";

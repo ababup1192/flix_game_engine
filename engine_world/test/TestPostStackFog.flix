@@ -102,7 +102,7 @@ mod TestPostStackFog {
             case Some(Render.Item.Shader(sh)) =>
                 let d = distance / camera()#far;
                 let compiled = ShaderEval.compile(ShaderDoc.bindParams(sh#params, sh#spec),
-                    Map#{ PostStack.sceneName() => flat(0.0, 0.0, 0.0), PostStack.depthName() => flat(d, d, d) });
+                    Map#{ PostStack.sceneName() => flat(0.0, 0.0, 0.0), PostStack.depthName() => flat(d, d, d), "probe-test" => flat(1.0, 0.0, 0.0) });
                 let (r, _, _, _) = ShaderEval.evalCompiled(compiled, u, v, sh#t);
                 r
             case _ => -1.0
@@ -127,6 +127,16 @@ mod TestPostStackFog {
     def testSunScatterLeavesTheFogAwayFromTheSun(): Unit \ Assert =
         let world = sunScene(Vec3.v3(0.0, 0.0, 1.0)) :: Nil;
         Assert.assertEq(expected = fogAt(world, fogged(greyFog()), 30.0, 0.5, 0.5), fogAt(world, fogged({ sunScatter = 1.0 | greyFog() }), 30.0, 0.5, 0.5))
+
+    @Test
+    def testSunShaftsUseVisibleSky(): Unit \ Assert =
+        let world = sunScene(Vec3.v3(0.0, 0.0, -1.0)) :: Nil;
+        let base = fogged({ sunScatter = 0.05 | greyFog() });
+        let rays = PostStack.withSunShafts(true, base);
+        let read = (s, d) -> fogAt(world, s, d, 0.5, 0.5);
+        Assert.assertTrue(read(rays, camera()#far) > read(base, camera()#far));
+        Assert.assertEq(expected = read(base, 30.0), read(rays, 30.0));
+        Assert.assertEq(expected = read(base, camera()#far), read(PostStack.withSunShafts(false, rays), camera()#far))
 
     @Test
     def testSunScatterWithoutSunLeavesTheFog(): Unit \ Assert =
@@ -273,4 +283,32 @@ mod TestPostStackFog {
     @Test
     def testDocNullRemovesTheHeightFog(): Unit \ Assert =
         Assert.assertEq(expected = Some(true), parsed("{\"heightFog\": null}") |> Result.toOption |> Option.map(x -> Option.isEmpty(PostStack.fieldsOf(x)#heightFog)))
+
+    /// 体積の外や寸法ゼロでは光を加えない。テクスチャは赤一色。
+    @Test
+    def testLightGridBounds(): Unit \ Assert =
+        let world = sceneWith(Nil) :: Nil;
+        let sample = (x, rows) -> {
+            let grid = {texture="probe-test", cells={x=4,y=rows,z=5}, min=Vec3.v3(x,0.0,9.0),
+                        max=Vec3.v3(x+6.0,4.0,50.0), strength=0.02, distance=20.0};
+            let stack = fogged(glowFog()) |> PostStack.withLightGrid(Some(grid));
+            fogAt(world, stack, 20.0, 0.5, 0.5)
+        };
+        Assert.assertEq(expected=(true,true,true),(sample(-3.0,3)>0.1,sample(7.0,3)<0.001,sample(-3.0,0)<0.001))
+
+    @Test
+    def testScatterOnlySplitsLargeLightGrid(): Unit \ Assert =
+        let grid = {texture="probe-test",cells={x=4,y=3,z=5},min=Vec3.v3(-3.0,0.0,9.0),
+                    max=Vec3.v3(3.0,4.0,50.0),strength=0.02,distance=20.0};
+        let scales = (sz, volume) -> {
+            let s = fogged(glowFog()) |> PostStack.withLightGrid(volume);
+            let world = Render.scene3d(Vec2.zero(), Scene3d.scene(camera(),sz)) :: Nil;
+            let plan = PostStack.build({size=sz,clear=Color.rgb(0.0,0.0,0.0),world=world},s)#plan;
+            plan#passes |> List.filter(p -> p#name == "ps_fog" or p#name == "ps_fog_scatter")
+                |> List.map(p -> (p#name,Render.targetDescriptorOf(plan,p#name)#scale))
+        };
+        let full = Vec2.v2(1920.0,1080.0);
+        let one = ("ps_fog",1.0) :: Nil;
+        Assert.assertEq(expected=(one,one,("ps_fog_scatter",0.5) :: one),
+            (scales(size(),Some(grid)),scales(full,None),scales(full,Some(grid))))
 }

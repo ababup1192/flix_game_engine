@@ -6,7 +6,8 @@ pub mod RenderPaint.Internal.WebGpuPaint.VertexBuffers {
     import java.nio.ByteOrder
     use RenderFrame.Internal.RenderList
     use RenderPaint.Internal.TileTable
-    use RenderPaint.Internal.WebGpuPaint.{Paint, PaintData, buffersOf, createStreamBuffer, flushPending, vertexUsage}
+    use RenderPaint.Internal.WebGpuPaint.{Paint, PaintData, buffersOf, flushPending}
+    use RenderPaint.Internal.WebGpuPaint.Streams.{createStreamBuffer, vertexUsage}
 
     /// 頂点の buffer の次の番号。
     def takeBufferNumber(paint: Paint): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {

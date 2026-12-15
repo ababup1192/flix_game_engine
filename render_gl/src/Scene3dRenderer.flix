@@ -10,7 +10,7 @@ mod Scene3dRenderer {
     /// readsTexture(isName, scenes) = 場面のどれかのビルボードが、名前が isName に当たる絵を貼るか（材質の Tex は数えない。Pass が自分の前のコマの写しを読むかを決める）。
     /// preload の引数 = (世代, 2D の絵の登録を名前で引く関数, 先に上げる物の宣言)。その場で上げ（前と同じ key なら上げ直さない）、集まりの作りかけを進めて
     /// 進み具合を返す。コマの描き始めの前に呼ぶ。
-    /// 置き場と世代を持つので、1 つの値は 1 つの RenderPaint にだけ渡す（Render3d.makeRenderer を RenderPaint ごとに呼ぶ）。
+    /// 置き場と世代を持つので、1 つの値は 1 つの RenderPaint にだけ渡す（Render3d.GlRenderer.makeRenderer を RenderPaint ごとに呼ぶ）。
     pub type alias Renderer = {
         prepare = (Int64, String -> Option[RegisteredTexture] \ IO, Dest, List[Scene3d.RenderCmd]) -> Prepared \ IO,
         endFrame = Int64 -> Unit \ IO,

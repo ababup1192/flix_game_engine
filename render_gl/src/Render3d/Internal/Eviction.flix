@@ -1,25 +1,7 @@
-// Render3d.Internal.Eviction — 予算を超えた形を古い順に捨てる所と、毎コマ作り直しが続いた時の知らせ。
-
 pub mod Render3d.Internal.Eviction {
-
-    use Render3d.Material.{budgetEvictions}
+    use Render3d.Internal.CacheBudget.{budgetEvictions}
     use Render3d.Counts.{Counter, count}
-    use Render3d.{State, rebuildStreakLimit, vertexBudget, warnDroppedMeshes}
-    use Render3d.Internal.Meshes.{meshAllocator}
-    import fge.gl.GlContext
-
-    /// 頂点の合計が上限に収まるまで、形を捨てる（捨てる順は meshEvictions・選ぶのは Render3d.MeshTable.trim）。捨てた形があれば真。
-    pub def trimToBudget(gl: GlContext, state: State, gen: Int64): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let { preloadRef = preloadRef, meshes = meshes, counts = counts, planner = planner | _ } = state;
-        let preloaded = Ref.get(preloadRef)#meshes;
-        let victims = Render3d.MeshTable.trim(meshes, meshAllocator(gl, state), gen, vertexBudget(), preloaded);
-        // WhyNot: 捨てる物が無いコマで知らせない — 今のコマで使う形だけで上限を超えていると、毎コマ同じ知らせが出る。
-        if (List.isEmpty(victims)) false
-        else {
-            noteEvictions(counts, planner, victims, preloaded);
-            true
-        }
-    }
+    use Render3d.{rebuildStreakLimit, vertexBudget, warnDroppedMeshes}
 
     pub def noteEvictions(counts: Render3d.Counts.Holders, planner: Render3d.ScenePlan.Planner, victims: List[String], preloaded: Set[String]): Unit \ IO =
         count(counts, Counter.MeshEvictions, List.length(victims));

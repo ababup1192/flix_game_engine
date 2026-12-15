@@ -22,8 +22,8 @@ mod Render3d.TestPointShadowVariants {
 
     def kindOf(b: List[Bool]): Render3d.ProgramKey.ProgramKind =
         let at = (i: Int32) -> List.nth(i, b) |> Option.getWithDefault(false);
-        { skinned = false, uv = at(0), normalMap = at(1), lightmap = at(2), blend = at(3), doubleSided = at(4), coverage = at(5),
-          metallicRoughness = at(6), screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false } }
+        Render3d.TestKind.pack({ skinned = false, uv = at(0), normalMap = at(1), lightmap = at(2), blend = at(3), doubleSided = at(4), coverage = at(5),
+          metallicRoughness = at(6), screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false } })
 
     def defaultGlsl(): String =
         Render3dGlsl.lightSource() + Render3dGlsl.litFragmentSource() + Render3dGlsl.billboardFragmentSource() +
@@ -41,7 +41,26 @@ mod Render3d.TestPointShadowVariants {
 
     @Test
     def testDefaultWgslIsUnchanged(): Unit \ Assert =
-        Assert.assertEq(expected = "999b720c1bb66ac7938d07bdb110b21549ee6d397ada46208d3d6eaf7cc730ea", sha256(defaultWgsl()))
+        Assert.assertEq(expected = "8a7e75b61876c77adb26105db38f181bbe8b7f8f4bb663f84ec0a8c823f2c526", sha256(defaultWgsl()))
+
+    @Test
+    def testParallaxRequiresNormalUvAndOpaque(): Unit \ Assert =
+        let base = kindOf(Nil);
+        let normal = Render3d.TestKind.pack({ uv = true, normalMap = true | Render3d.TestKind.unpack(base) });
+        let fragment = k -> Render3dWgsl.materialFragmentSource(solidWgsl(), k);
+        let containsRay = k -> String.contains(substr = "if (r3dDraw.uHeightDepth > 0.0)", fragment(k));
+        Assert.assertTrue(containsRay(normal));
+        Assert.assertTrue(String.contains(substr = "materialEval(pomUv,", fragment(normal)));
+        let src = fragment(normal);
+        Assert.assertTrue(String.contains(substr = "let albedo = material.albedo;", src));
+        Assert.assertTrue(String.contains(substr = "best = score; pomIndex = i;", src));
+        Assert.assertTrue(not String.contains(substr = "pomIndex = i;", fragment(base)));
+        Assert.assertTrue(String.contains(substr = "r3d_sunLit *= 1.0 - pomBlocked", src));
+        Assert.assertTrue(String.contains(substr = "r3d_pom.y", src));
+        Assert.assertTrue(String.contains(substr = "i == i32(r3d_pom.x)", src));
+        Assert.assertTrue(not containsRay(base));
+        Assert.assertTrue(not containsRay(Render3d.TestKind.pack({ blend = true | Render3d.TestKind.unpack(normal) })));
+        Assert.assertTrue(not containsRay(Render3d.TestKind.pack({ normalLayers = true | Render3d.TestKind.unpack(normal) })))
 
     // ── 変種の鍵と字（GL）──
 
@@ -60,18 +79,18 @@ mod Render3d.TestPointShadowVariants {
     @Test
     def testVariantKeysAppendPsAndPu(): Unit \ Assert =
         Assert.assertEq(expected = "3d" :: "3d+ps" :: "3d+pu" :: "3d+ps+pu" :: Nil,
-            keyPrefix(plainKind()) :: keyPrefix({ variant = { pointShadows = true | plainKind()#variant } | plainKind() }) :: keyPrefix({ variant = { physicalUnits = true | plainKind()#variant } | plainKind() })
-                :: keyPrefix({ variant = { pointShadows = true, physicalUnits = true | plainKind()#variant } | plainKind() }) :: Nil)
+            keyPrefix(plainKind()) :: keyPrefix(Render3d.TestKind.pack({ variant = { pointShadows = true | Render3d.ProgramKey.variantOfKind(plainKind()) } | Render3d.TestKind.unpack(plainKind()) })) :: keyPrefix(Render3d.TestKind.pack({ variant = { physicalUnits = true | Render3d.ProgramKey.variantOfKind(plainKind()) } | Render3d.TestKind.unpack(plainKind()) }))
+                :: keyPrefix(Render3d.TestKind.pack({ variant = { pointShadows = true, physicalUnits = true | Render3d.ProgramKey.variantOfKind(plainKind()) } | Render3d.TestKind.unpack(plainKind()) })) :: Nil)
 
     @Test
     def testPointShadowMaterialFillsPointLitBeforeLight(): Unit \ Assert =
-        let source = Render3dGlsl.materialFragmentSource(solidGlsl(), { variant = { pointShadows = true | plainKind()#variant } | plainKind() });
+        let source = Render3dGlsl.materialFragmentSource(solidGlsl(), Render3d.TestKind.pack({ variant = { pointShadows = true | Render3d.ProgramKey.variantOfKind(plainKind()) } | Render3d.TestKind.unpack(plainKind()) }));
         let fill = String.indexOf(substr = "    r3d_pointShadowsAt(vWorld, normalize(vNormal), n);\n", source) |> Option.getWithDefault(-1);
         let light = String.indexOf(substr = "    vec3 light = lightAt(vWorld, n);\n", source) |> Option.getWithDefault(-1);
         Assert.assertTrue(fill >= 0 and fill < light)
 
     /// ベイクした影の変種（+ps+smask）の材質。
-    def bakedKind(): Render3d.ProgramKey.ProgramKind = { uv = true, variant = { pointShadows = true, bakedShadows = true | plainKind()#variant } | plainKind() }
+    def bakedKind(): Render3d.ProgramKey.ProgramKind = Render3d.TestKind.pack({ uv = true, variant = { pointShadows = true, bakedShadows = true | Render3d.ProgramKey.variantOfKind(plainKind()) } | Render3d.TestKind.unpack(plainKind()) })
 
     @Test
     def testBakedMaterialFillsPointLitFromTheBakedAtlasBeforeLight(): Unit \ Assert =
@@ -92,7 +111,7 @@ mod Render3d.TestPointShadowVariants {
 
     @Test
     def testUnbakedMaterialDoesNotReadTheBakedAtlas(): Unit \ Assert =
-        Assert.assertFalse(has("uBaked", Render3dGlsl.materialFragmentSource(solidGlsl(), { variant = { pointShadows = true | plainKind()#variant } | plainKind() })))
+        Assert.assertFalse(has("uBaked", Render3dGlsl.materialFragmentSource(solidGlsl(), Render3d.TestKind.pack({ variant = { pointShadows = true | Render3d.ProgramKey.variantOfKind(plainKind()) } | Render3d.TestKind.unpack(plainKind()) }))))
 
     @Test
     def testBakedValuesOfAnEmptyTableAreUnbaked(): Unit \ Assert =
@@ -182,7 +201,7 @@ mod Render3d.TestPointShadowVariants {
 
     @Test
     def testWgslPointShadowFillsPointLitBeforeLight(): Unit \ Assert =
-        let source = Render3dWgsl.materialFragmentSource(solidWgsl(), { variant = { pointShadows = true | plainKind()#variant } | plainKind() });
+        let source = Render3dWgsl.materialFragmentSource(solidWgsl(), Render3d.TestKind.pack({ variant = { pointShadows = true | Render3d.ProgramKey.variantOfKind(plainKind()) } | Render3d.TestKind.unpack(plainKind()) }));
         let fill = String.indexOf(substr = "    r3d_pointShadowsAt(i.vWorld, normalize(i.vNormal), n);\n", source) |> Option.getWithDefault(-1);
         let light = String.indexOf(substr = "    let light = lightAt(i.vWorld, n);\n", source) |> Option.getWithDefault(-1);
         Assert.assertTrue(fill >= 0 and fill < light)

@@ -189,7 +189,7 @@ World に Doc・アトラス・シェーダーの Spec・音の Mixer を平ら�
 | `Light.Light` | 開いたレコード | 無し | 欄が増えるなら作る関数を足す |
 | `Lifetime.Lifetime` | 開いたレコード | `Lifetime.fire` | そのまま |
 | `Vec2`・`Vec3`・`Rect2` | 開いたレコード | 無し | そのまま（欄が増えない値） |
-| render_gl の pub の型（`Render3d.State`・`RenderPaint.Frame` など） | 開いたレコード | render_gl の中 | そのまま（ゲームは触らない） |
+| render_gl の pub の型（`Render3d.GlState.State`・`RenderPaint.Frame` など） | 開いたレコード | render_gl の中 | そのまま（ゲームは触らない） |
 
 ## 層を置く物差し（抽象の境目は実装が 2 つある所にだけ）
 
@@ -200,7 +200,7 @@ World に Doc・アトラス・シェーダーの Spec・音の Mixer を平ら�
 |---|---|---|
 | 機種の handler 一式: `Platform.Services`（`Input`・`Window`・`FrameClock`・`Draw2d`・`Draw3d`・`GpuResources`・`Diagnostics`・`RenderTarget.Target`・`GameEngine.Audio`・`Tasks`）と `Fs.FileRead`・`Fs.FileWrite`・`LoadProgress` | ゲームとエンジンの論理 ／ 機種 | 実機（`LwjglLayer`。描き手は既定の WebGPU（`LwjglLayer.Internal.WebGpuWindowLayer`）と、`FLIX_GE_BACKEND=gl` か WebGPU を使えない機械の GL）・ブラウザ（`WebLayer`。描き手は既定の WebGPU（`WebLayer.Internal.WebGpuLayer`）と、頁の `?fge=webgl2` か WebGPU を使えないブラウザの WebGL2）・画面なしとテスト（`GpuOffscreen`（WebGPU か `GlOffscreen`）・`HeadlessLoad`・偽物の handler）。後でコンシューマ |
 | `RenderList`（値・`RenderFrame.Internal.RenderList`）と 3D の `Render3d.SceneList` | 描き手の前半（何を描くか: 2D の z の並べ・run の切り方・3D の計画） ／ backend（どう描くか） | WebGPU の backend（`RenderPaint.Internal.WebGpuPaint`・`Render3d.WebGpuRenderer`。`WebGpu` の上）・GL の backend（`RenderFrame.Internal.GlRows`・`Render3d.GlRows`。`GlContext` の上・WebGPU の無いブラウザと PC の fallback） |
-| `Scene3dRenderer.Renderer`（値） | 2D の描き手 ／ 3D の描き手 | `Render3d.makeRenderer`・`Scene3dRenderer.none()`（ブラウザは `WebLayer.withProject3d` が前者・`withProject` が場面を描かず知らせる物を渡す） |
+| `Scene3dRenderer.Renderer`（値） | 2D の描き手 ／ 3D の描き手 | `Render3d.GlRenderer.makeRenderer`・`Scene3dRenderer.none()`（ブラウザは `WebLayer.withProject3d` が `Render3d.GlRenderer.makeRendererWith`・`withProject` が場面を描かず知らせる物を渡す） |
 | `GlContext`（値・`render_gl/java/fge/gl`） | GL の backend（2D と 3D） ／ GL の API | `LwjglGl`（デスクトップの GL 3.3）・`WebGl2`（ブラウザ）・`RecordingGl`（呼び出しを控える包み）。この 2 つの機種のためだけの層 |
 | `WebGpuDevice`（effect・`render_gl/src`）と `fge.webgpu.WebGpu`（interface・`render_gl/java/fge/webgpu`） | WebGPU を使う側（`WebGpuOffscreen`・`WebGpuPaint`・`GpuOffscreen`） ／ WebGPU の実装 | Dawn（`WebGpuDevice.runDawn`・PC）・navigator.gpu（`WebLayer.runBrowserWebGpu`・ブラウザの TeaVM の JSO）。入口で handler を差すだけで、使う側のコードは同じ。GlContext と同じく 2 つの機種のためだけの層 |
 

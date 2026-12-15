@@ -1,6 +1,7 @@
 // Render3d.WebGpuRenderer.LitPipelines — WebGPU の 3D の描き手の、頂点の色の pipeline と、その頂点シェーダーと frag（変種の物は初めて要る時に作る）。
 // WebGpuRenderer の中身（ゲームは呼ばない）。
 pub mod Render3d.WebGpuRenderer.LitPipelines {
+    use Render3d.WebGpuRenderer.LitPipelineKey
     import fge.webgpu.CompareFunction
     import fge.webgpu.CullMode
     import fge.webgpu.FrontFace
@@ -11,7 +12,10 @@ pub mod Render3d.WebGpuRenderer.LitPipelines {
     import fge.webgpu.VertexFormat
     use Render3d.ProgramKey.{ShaderVariant, variantKeyOf}
     use Render3d.ScenePlan.ScenePassSpec
-    use Render3d.WebGpuRenderer.{LitPipelineSlot, Renderer, RendererData, bindingsOf, layoutCodeOf, programsOf, litPipelineSlotOf, sceneDepthFormat, sceneLayoutOf}
+    use Render3d.WebGpuRenderer.{LitPipelineSlot, Renderer, RendererData}
+    use Render3d.WebGpuRenderer.Internal.State.{bindingsOf, programsOf}
+    use Render3d.WebGpuRenderer.Group0.{layoutCodeOf, sceneLayoutOf}
+    use Render3d.WebGpuRenderer.Targets.{sceneDepthFormat}
     use RenderPaint.Internal.WebGpuPipelines
 
     pub def isColorPass(spec: ScenePassSpec): Bool = match spec {
@@ -104,4 +108,6 @@ pub mod Render3d.WebGpuRenderer.LitPipelines {
         Ref.put(Map.insert(key, made, Ref.get(pipelines)), pipelines);
         made
     }
+
+    pub def litPipelineSlotOf(k: LitPipelineKey): LitPipelineSlot = LitPipelineSlot.LitPipelineSlot(k#format, k#samples, k#pass, k#stride, k#skinned, k#variant)
 }

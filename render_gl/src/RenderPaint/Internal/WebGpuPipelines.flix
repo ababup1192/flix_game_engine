@@ -146,7 +146,7 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
     }
 
     /// glBlendFunc と同じ因子を色と alpha の両方に書く。Normal = (src-alpha, 1 − src-alpha)・Add = (src-alpha, 1)・Multiply = (dst, 1 − src-alpha)・
-    /// 場面を貼る（WebGpuRows.blendScene）= (1, 1 − src-alpha)（GL の Render3d.blitDesign と同じ）。
+    /// 場面を貼る（WebGpuRows.blendScene）= (1, 1 − src-alpha)（GL の Render3d.GlRenderer.blitDesign と同じ）。
     /// 頂点の buffer の並びは形ごと: スプライト = instance（152 バイト）・多角形 = 頂点（24 バイト）と view（stride 0）・
     /// 絵つきの多角形 = 頂点（48 バイト）と view（stride 0）・
     /// タイル = タイル 1 枚（40 バイト）と層の値（stride 0）。

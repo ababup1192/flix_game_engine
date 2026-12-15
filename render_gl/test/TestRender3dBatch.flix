@@ -23,7 +23,7 @@ mod Render3d.TestBatch {
     def solidFields(): Scene3d.MaterialFields = Scene3d.materialFieldsOf(solidMaterial())
 
     def plainKind(): Render3d.ProgramKey.ProgramKind =
-        { skinned = false, uv = false, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false } }
+        Render3d.TestKind.pack({ skinned = false, uv = false, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false } })
 
     def surfaceKey(m: Scene3d.MaterialFields, kind: Render3d.ProgramKey.ProgramKind): Option[BatchKey] =
         batchKeyOf(DrawMode.Instanced, plainDraw(1.0, false), Some((m, kind)))
@@ -83,6 +83,12 @@ mod Render3d.TestBatch {
         let bumped = (name: String) -> keyOf({ normalMap = Some({ texture = name, strength = 1.0 }) | solidFields() });
         Assert.assertTrue(bumped("a") != bumped("b"))
 
+    /// 高さマップの深さが違う材質を分ける。
+    @Test
+    def testHeightDepthSplits(): Unit \ Assert =
+        let raised = (d: Float64) -> keyOf({ normalMap = Some({ texture = "n", strength = 1.0 }), heightDepth = d | solidFields() });
+        Assert.assertTrue(raised(0.04) != raised(0.01))
+
     /// 法線マップの強さの違う材質は違う鍵。
     @Test
     def testNormalStrengthSplits(): Unit \ Assert =
@@ -93,7 +99,7 @@ mod Render3d.TestBatch {
     @Test
     def testEveryProgramKindFieldSplits(): Unit \ Assert =
         let base = plainKind();
-        let kinds = base :: { skinned = true | base } :: { uv = true | base } :: { normalMap = true | base } :: { doubleSided = true | base } :: { coverage = true | base } :: { metallicRoughness = true | base } :: Nil;
+        let kinds = base :: Render3d.TestKind.pack({ skinned = true | Render3d.TestKind.unpack(base) }) :: Render3d.TestKind.pack({ uv = true | Render3d.TestKind.unpack(base) }) :: Render3d.TestKind.pack({ normalMap = true | Render3d.TestKind.unpack(base) }) :: Render3d.TestKind.pack({ doubleSided = true | Render3d.TestKind.unpack(base) }) :: Render3d.TestKind.pack({ coverage = true | Render3d.TestKind.unpack(base) }) :: Render3d.TestKind.pack({ metallicRoughness = true | Render3d.TestKind.unpack(base) }) :: Nil;
         Assert.assertEq(expected = 7, kinds |> List.map(k -> surfaceKey(solidFields(), k)) |> List.toSet |> Set.size)
 
     /// 半透明の物は batch にしない。
@@ -104,7 +110,7 @@ mod Render3d.TestBatch {
     /// lightmap つきの版は batch にしない。
     @Test
     def testLightmappedStaysAlone(): Unit \ Assert =
-        Assert.assertTrue(Option.isEmpty(surfaceKey(solidFields(), { lightmap = true | plainKind() })))
+        Assert.assertTrue(Option.isEmpty(surfaceKey(solidFields(), Render3d.TestKind.pack({ lightmap = true | Render3d.TestKind.unpack(plainKind()) }))))
 
     /// OneByOne は全部の物を batch にしない。
     @Test
@@ -258,7 +264,7 @@ mod Render3d.TestBatch {
         let h = ShaderDoc.Field.Fbm({ octaves = 2, scale = 4.0, seed = 7 });
         let m1 = Scene3d.materialFieldsOf(Scene3d.solidMaterial(Color.rgb(0.5, 0.5, 0.5)) |> Scene3d.withBumpField(h, 0.1));
         let m2 = Scene3d.materialFieldsOf(Scene3d.solidMaterial(Color.rgb(0.5, 0.5, 0.5)) |> Scene3d.withBumpField(h, 0.4));
-        let k = { bumpField = true | plainKind() };
+        let k = Render3d.TestKind.pack({ bumpField = true | Render3d.TestKind.unpack(plainKind()) });
         let draw = plainDraw(1.0, false);
         Assert.assertEq(
             expected = (true, false),
@@ -270,7 +276,7 @@ mod Render3d.TestBatch {
     def testBumpFieldGeneratesUBumpStrengthInGlslAndWgsl(): Unit \ Assert =
         let h = ShaderDoc.Field.Const(0.5);
         let m = Scene3d.materialFieldsOf(Scene3d.solidMaterial(Color.rgb(0.5, 0.5, 0.5)) |> Scene3d.withBumpField(h, 0.2));
-        let k = { bumpField = true | plainKind() };
+        let k = Render3d.TestKind.pack({ bumpField = true | Render3d.TestKind.unpack(plainKind()) });
         let glsl = Render3dGlsl.materialFragmentSource(ShaderGen.compile3dWithBump(m#spec, m#emission, m#metallicRoughnessShade, m#bumpField, false, false, false), k);
         let wgsl = Render3dWgsl.materialFragmentSource(ShaderGen.Wgsl.compile3dWithBump(m#spec, m#emission, m#metallicRoughnessShade, m#bumpField, false, 1, false, false), k);
         Assert.assertEq(expected = (true, true), (String.contains(substr = "uBumpStrength", glsl), String.contains(substr = "uBumpStrength", wgsl)))

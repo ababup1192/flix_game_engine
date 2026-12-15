@@ -9,7 +9,10 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
     use Render3d.WebGpuMaterials.{BoundPipeline}
     use Render3d.WebGpuRows.{MeshBuffers, RowDrawer, drawRows, drawRowsSpan}
     use RenderPaint.Internal.{WebGpuPipelines}
-    use Render3d.WebGpuRenderer.{Host, PassTarget, Renderer, RendererData, SceneTarget, StagedPass, bindingsOf, frameStateOf, layoutCodeOf, sceneDepthFormat, sceneLayoutOf, storesOf}
+    use Render3d.WebGpuRenderer.{Host, PassTarget, Renderer, RendererData, SceneTarget, StagedPass}
+    use Render3d.WebGpuRenderer.Internal.State.{bindingsOf, frameStateOf, storesOf}
+    use Render3d.WebGpuRenderer.Group0.{layoutCodeOf, sceneLayoutOf}
+    use Render3d.WebGpuRenderer.Targets.{sceneDepthFormat}
     import fge.webgpu.BindGroup
     import fge.webgpu.Buffer
     import fge.webgpu.RenderCommands
@@ -36,6 +39,15 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         else encodeSplit(r, host, target, staged, onto, wantedEarly, wantedLate, Nil)
     }
 
+    def hasHistoryRow(list: Render3d.SceneList.SceneList, row: Int32, end: Int32): Bool \ IO =
+        if (row >= end) false else
+            let visible = Render3d.SceneList.countAt(list,row) > 0 and Render3d.SceneList.hasFlag(list,row,Render3d.SceneList.flagReadsCopy());
+            let needs = if (visible) match Render3d.SceneList.materialAt(list,row) {
+                case Some(m) => m#transmissionFresnel and Option.nonEmpty(m#normalFlows) and m#reflections == Scene3d.Reflections.ScreenSpace
+                case None => false
+            } else false;
+            needs or hasHistoryRow(list,row+1,end)
+
     /// 写しの前の pass・写しの pass・写しの後の pass を積む。映り込みだけの行を描く時（early）は、写し 1 の pass と、その行とデカールの板の pass を間に挟む。
     /// 奥が透ける行と半透明の行を描く時（late）は、その前に写し 2 を作り直す。
     // WhyNot: encodeScene の本文に並べない — 大きな record の型（StagedPass・SceneTarget・PassTarget）が 1 つの本文に集まり、Typer が重い。
@@ -46,10 +58,13 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         let source = { width = target#width, height = target#height, color = target#color, depth = target#depth, multisampled = target#samples > 1 };
         let carryOn = { clear = None | onto };
         encodePart(r, host, target, staged, onto, ScenePart.Early(early));
-        let first = if (early or late) Render3d.WebGpuScreenPasses.encodeOpaqueCopy(screen, host, target#copy, source, proj) else None;
+        let reflective = (list: Render3d.SceneList.SceneList) ->
+            hasHistoryRow(list,list#firstLateCopy,list#firstBillboard) or hasHistoryRow(list,list#firstBlended,list#count);
+        let camera = if (late and (reflective(staged#list) or List.exists(c -> reflective(c#rows#list),staged#carried))) Some(staged#scene#camera) else None;
+        let first = if (early or late) Render3d.WebGpuScreenPasses.encodeOpaqueCopy(screen, host, target#copy, source, proj, camera, true) else None;
         let copy = if (early) {
             encodePart(r, host, target, staged, carryOn, ScenePart.Mid(first));
-            if (late) Render3d.WebGpuScreenPasses.encodeOpaqueCopy(screen, host, target#copy, source, proj) else first
+            if (late) Render3d.WebGpuScreenPasses.encodeOpaqueCopy(screen, host, target#copy, source, proj, camera, false) else first
         } else first;
         if (List.isEmpty(volumes)) encodePart(r, host, target, staged, carryOn, ScenePart.Late(copy))
         else {

@@ -14,7 +14,7 @@
 //   10=stencil に書いて比べる値（nextMaskRef・0 = mask が無い） 11=values の先頭（surfaceValueAlign() の倍数）。
 // reads は面が読む絵の組（1 つ readFields() 個: 0=絵の番号（無い名前は 0） 1=補間（0 = Nearest・1 = Linear） 2=上下逆に格納された描き先なら 1）。
 // instances は 1 体 instanceFloats() 個（RenderFrame.writeInstAt の並び）。スプライトの行の値は instances の [先頭 × 38, (先頭 + 体数) × 38)。
-// vertices は多角形の頂点（1 頂点 6 個・RenderSprite.writePolyVerts の並び）。絵つきの多角形は 1 頂点 2 枠（RenderSprite.writeTexPolyVerts の並び）。instances も vertices も backend が貸す入れ物で、GPU へそのまま送る。
+// vertices は多角形の頂点（1 頂点 6 個・RenderSprite.writePolyVerts の並び）。絵つきの多角形は 1 頂点 2 枠（RenderSprite.writeTexPolyVertsWith の並び）。instances も vertices も backend が貸す入れ物で、GPU へそのまま送る。
 // values は draw ごとの値（front-end の並び。GL は uniform へ差し、WebGPU は詰め直さずに stride 0 の頂点の buffer として読む）。頭の viewValueFloats() 個はいつも identity の view（多角形の行が指す）。
 //   多角形と static は view 6 個（viewOffset x・y・viewScale x・y・halfDesign x・y）・タイルは 8 個（position x・y・tileSize・tileScale x・y・color r・g・b）。
 // 1 回の renderCommands は (PassSpec, RenderList) の組で描く。2D だけの画面では組は 1 つ。
@@ -457,7 +457,7 @@ pub mod RenderFrame.Internal.RenderList {
         if (last <= 0 or last >= maxMaskRef()) 1 else last + 1
 
     /// 3D の場面を貼る所を 1 行として足す。scene = Scene3dRenderer.Prepared の番号。
-    // WhyNot: 場面の矩形と clip を欄に入れない — 番号で引ける場面の命令が持ち、GL は Render3d.drawItem がそこから出す。行にも写すと 2 か所が食い違いうる。
+    // WhyNot: 場面の矩形と clip を欄に入れない — 番号で引ける場面の命令が持ち、GL は Render3d.GlRenderer.drawItem がそこから出す。行にも写すと 2 か所が食い違いうる。
     pub def appendSceneRow(list: RenderList, scene: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let rows = rowsWithRoom(list);
         putRow(rows, Array.get(0, rows), ListRowKind.Scene3d, scene, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)

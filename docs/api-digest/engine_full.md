@@ -1,4 +1,4 @@
-<!-- engine v0.135.0 / 生成: 2026-12-14 -->
+<!-- engine v0.135.0 / 生成: 2026-12-16 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_full
@@ -16,6 +16,19 @@
   `pub def connect(mode: Mode): Unit \ IO`
 - 場面の World と書く先の PNG のパスの組を、App の view で GPU に塗って書く（make render SHOT= の 1 枚・人と AI が見る絵）。
   `pub def renderShots(mode: Mode, scale: Int32, app: App.App[w, ef], shots: List[(w, String)]): Option[List[String]] \ (ef - GpuOffscreen.HandledEffects) + IO`
+
+## RawTexture3d — `engine_full/src/full/RawTexture3d.flix`
+- `pub def read(path: String, width: Int32, height: Int32): Result[String, Vector[Int32]] \ IO`
+- `pub def load(path: String, width: Int32, height: Int32): Result[String, Texture3d.Texture3d] \ IO`
+- 法線の alpha に変位を詰め、POM と通常の法線描画で同じテクスチャを共有する。
+  `pub def loadPbr(paths: {albedo = String, normal = String, arm = String, height = String}, w: Int32, h: Int32): Result[String, {albedo = Texture3d.Texture3d, normal = Texture3d.Texture3d, arm = Texture3d.Texture3d, height = Texture3d.Texture3d}] \ IO`
+
+## SceneCapture3d — `engine_full/src/full/SceneCapture3d.flix`
+- `pub type alias Image = {name = String, width = Int32, height = Int32, pixels = Vector[Int32]}`
+- path が None のとき最後のフレームだけを読み戻して同期。所要時間はナノ秒。RGBA は下から上。
+  `pub def record(cfg: {width = Int32, height = Int32, frames = Int32, images = List[Image], path = Option[String]}, stack: PostStack.Stack, frame: Int32 -> Scene): Result[String, Int64] \ IO`
+- 静的な物だけを置いたシーンを 6 方向に描画し、箱投影付きの環境マップを適用する関数を返す。
+  `pub def bakeProbe(cfg: {box = Scene3d.EnvironmentBox, faceSize = Int32, intensity = Float64}, scene: Scene): Result[String, Scene -> Scene] \ IO`
 
 ## ShaderVariants — `engine_full/src/full/ShaderVariants.flix`
 - 場面 scenes を描く時に使う鍵のうち、記録 path に無い物の名前（全部あれば Nil）。記録が読めなければ理由の 1 行。

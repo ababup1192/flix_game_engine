@@ -24,14 +24,14 @@ mod TestShaderDump {
             let (uv, normalMap) = un;
             flags() |> List.flatMap(lightmap -> flags() |> List.flatMap(blend -> flags() |> List.flatMap(doubleSided ->
                 flags() |> List.flatMap(coverage -> flags() |> List.map(metallic ->
-                    { skinned = false, uv = uv, normalMap = normalMap, lightmap = lightmap, blend = blend, doubleSided = doubleSided,
-                      coverage = coverage, metallicRoughness = metallic, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = v#pointShadows, physicalUnits = v#physicalUnits, psx = v#psx, skyIrradiance = v#skyIrradiance, ambientOcclusion = v#ambientOcclusion, bakedShadows = false, softShadows = false } })))))
+                    Render3d.TestKind.pack({ skinned = false, uv = uv, normalMap = normalMap, lightmap = lightmap, blend = blend, doubleSided = doubleSided,
+                      coverage = coverage, metallicRoughness = metallic, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = v#pointShadows, physicalUnits = v#physicalUnits, psx = v#psx, skyIrradiance = v#skyIrradiance, ambientOcclusion = v#ambientOcclusion, bakedShadows = false, softShadows = false } }))))))
         })
 
     def kindLabel(k: Render3d.ProgramKey.ProgramKind): String =
         let bit = (b: Bool, ch: String) -> if (b) ch else "-";
-        bit(k#uv, "u") + bit(k#normalMap, "n") + bit(k#lightmap, "l") + bit(k#blend, "b") + bit(k#doubleSided, "d") + bit(k#coverage, "c")
-            + bit(k#metallicRoughness, "m") + "_" + variantLabel(k#variant) + (if (k#materialOcclusion) "+occ" else "")
+        bit(Render3d.ProgramKey.uvOfKind(k), "u") + bit(Render3d.ProgramKey.normalMapOfKind(k), "n") + bit(Render3d.ProgramKey.lightmapOfKind(k), "l") + bit(Render3d.ProgramKey.blendOfKind(k), "b") + bit(Render3d.ProgramKey.doubleSidedOfKind(k), "d") + bit(Render3d.ProgramKey.coverageOfKind(k), "c")
+            + bit(Render3d.ProgramKey.metallicRoughnessOfKind(k), "m") + "_" + variantLabel(Render3d.ProgramKey.variantOfKind(k)) + (if (Render3d.ProgramKey.materialOcclusionOfKind(k)) "+occ" else "")
 
     def fill(name: String, shade: Shade, alpha: Field): ShaderDoc.Spec =
         { name = name, cycleRate = 0.0, bindings = Nil, out = ShaderDoc.Out.Fill({ shade = shade, alpha = alpha }) }
@@ -44,19 +44,19 @@ mod TestShaderDump {
         ("textured", fill("textured", Shade.Rgb({ r = tex(TexChan.R), g = tex(TexChan.G), b = tex(TexChan.B) }), tex(TexChan.A))) :: Nil
 
     def metalOf(k: Render3d.ProgramKey.ProgramKind): Option[Shade] =
-        if (k#metallicRoughness) Some(Shade.Rgb({ r = Field.Param({ name = "metal" }), g = Field.Param({ name = "rough" }), b = Field.Const(0.0) })) else None
+        if (Render3d.ProgramKey.metallicRoughnessOfKind(k)) Some(Shade.Rgb({ r = Field.Param({ name = "metal" }), g = Field.Param({ name = "rough" }), b = Field.Const(0.0) })) else None
 
     def glowOf(): Option[Shade] = Some(Shade.Rgb({ r = Field.Param({ name = "glow" }), g = Field.Const(0.0), b = Field.Const(0.0) }))
 
     /// 全部の変種を回す時の材質の組（全部の組 × 全部の変種は数千になるので、代表の 8 組）。
     def representativeKinds(v: Render3d.ProgramKey.ShaderVariant): List[Render3d.ProgramKey.ProgramKind] =
         surfaceKinds(v) |> List.filter(k ->
-            (not k#blend and not k#coverage and not k#doubleSided) or (k#uv and k#normalMap and k#lightmap and k#doubleSided and k#metallicRoughness and not k#coverage))
+            (not Render3d.ProgramKey.blendOfKind(k) and not Render3d.ProgramKey.coverageOfKind(k) and not Render3d.ProgramKey.doubleSidedOfKind(k)) or (Render3d.ProgramKey.uvOfKind(k) and Render3d.ProgramKey.normalMapOfKind(k) and Render3d.ProgramKey.lightmapOfKind(k) and Render3d.ProgramKey.doubleSidedOfKind(k) and Render3d.ProgramKey.metallicRoughnessOfKind(k) and not Render3d.ProgramKey.coverageOfKind(k)))
 
     /// 材質の AO を読む版（metallic・roughness を持つ組のうち、半透明と coverage でない物・lightmap の有無の両方・+ao の変種も）。
     def materialOcclusionKinds(v: Render3d.ProgramKey.ShaderVariant): List[Render3d.ProgramKey.ProgramKind] =
-        surfaceKinds(v) |> List.filter(k -> k#metallicRoughness and not k#blend and not k#coverage)
-            |> List.flatMap(k -> { materialOcclusion = true | k } :: { materialOcclusion = true, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { ambientOcclusion = true | k#variant } | k } :: Nil)
+        surfaceKinds(v) |> List.filter(k -> Render3d.ProgramKey.metallicRoughnessOfKind(k) and not Render3d.ProgramKey.blendOfKind(k) and not Render3d.ProgramKey.coverageOfKind(k))
+            |> List.flatMap(k -> Render3d.TestKind.pack({ materialOcclusion = true | Render3d.TestKind.unpack(k) }) :: Render3d.TestKind.pack({ materialOcclusion = true, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { ambientOcclusion = true | Render3d.ProgramKey.variantOfKind(k) } | Render3d.TestKind.unpack(k) }) :: Nil)
 
     /// 材質の frag は描き手と同じ道（部品の所が空いた字に部品を入れる・Render3d.ShaderLibrary.withMaterialPart）で作る。
     def materialFragments(): List[(String, String)] \ IO =
@@ -64,8 +64,8 @@ mod TestShaderDump {
         let kinds = surfaceKinds(d) ::: (allVariants() |> List.filter(v -> variantLabel(v) != variantLabel(d)) |> List.flatMap(representativeKinds)) ::: materialOcclusionKinds(d);
         materials() |> List.flatMap(nm -> kinds |> List.map(k -> (nm, k))) |> RenderGlTestCorpus.parMap(nmk -> {
                 let ((name, spec), k) = nmk;
-                let glsl = ShaderGen.compile3d(spec, glowOf(), metalOf(k), k#materialOcclusion);
-                let wgsl = ShaderGen.Wgsl.compile3d(spec, glowOf(), metalOf(k), k#materialOcclusion, 1);
+                let glsl = ShaderGen.compile3d(spec, glowOf(), metalOf(k), Render3d.ProgramKey.materialOcclusionOfKind(k));
+                let wgsl = ShaderGen.Wgsl.compile3d(spec, glowOf(), metalOf(k), Render3d.ProgramKey.materialOcclusionOfKind(k), 1);
                 let glslTemplate = Render3dGlsl.materialFragmentTemplate(k, not List.isEmpty(glsl#texReads));
                 let wgslTemplate = Render3dWgsl.materialFragmentTemplate(k, not List.isEmpty(wgsl#texReads));
                 ("glsl/frag-material-${name}-${kindLabel(k)}.frag",
@@ -218,22 +218,22 @@ mod TestShaderDump {
             let materials = flags() |> List.flatMap(skinned -> surfaces |> List.flatMap(un -> {
                 let (uv, normalMap) = un;
                 (if (skinned) false :: Nil else flags()) |> List.map(lightmap -> {
-                    let k = { skinned = skinned, uv = uv, normalMap = normalMap, lightmap = lightmap, blend = false, doubleSided = false,
-                              coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = v };
+                    let k = Render3d.TestKind.pack({ skinned = skinned, uv = uv, normalMap = normalMap, lightmap = lightmap, blend = false, doubleSided = false,
+                              coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = v });
                     (Render3dGlsl.materialVertexSourceFor({ skinned = skinned, uv = uv, lightmap = lightmap }, psx),
                      Render3dWgsl.materialVertexSourceFor(uv, lightmap, skinned, psx), Render3dShaders.materialInputs(k))
                 })
             }));
             let windy = (false :: true :: Nil) |> List.map(skinned -> {
-                let k = { skinned = skinned, uv = true, normalMap = false, lightmap = false, blend = false, doubleSided = true,
-                          coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = true, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = v };
+                let k = Render3d.TestKind.pack({ skinned = skinned, uv = true, normalMap = false, lightmap = false, blend = false, doubleSided = true,
+                          coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = true, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = v });
                 (Render3dGlsl.materialVertexSourceOf({ skinned = skinned, uv = true, lightmap = false }, psx, true),
                  Render3dWgsl.materialVertexSourceOf(true, false, skinned, psx, true), Render3dShaders.materialInputs(k))
             });
             // 頂点の tint の版は GLSL だけ（WGSL の字は無い）。WGSL の側は tint の無い版を並べる（出口の並びは同じ）。
             let tinted = (false :: true :: Nil) |> List.map(uv -> {
-                let k = { skinned = false, uv = uv, normalMap = false, lightmap = false, blend = false, doubleSided = false,
-                          coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = true, bumpField = false, variant = v };
+                let k = Render3d.TestKind.pack({ skinned = false, uv = uv, normalMap = false, lightmap = false, blend = false, doubleSided = false,
+                          coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = true, bumpField = false, variant = v });
                 (Render3dGlsl.materialVertexSourceTinted({ skinned = false, uv = uv, lightmap = false }, psx, false, true),
                  Render3dWgsl.materialVertexSourceFor(uv, false, false, psx), Render3dShaders.materialInputs(k))
             });

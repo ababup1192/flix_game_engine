@@ -138,4 +138,16 @@ mod TestSurface3d {
         let i = Scene3d.instanceFieldsOf(item);
         let names = Option.map(m -> {let f = Scene3d.materialFieldsOf(m); f#params}, i#material);
         Assert.assertEq(expected = Some(Map.insert("x", 42.0, Map.empty())), names)
+
+    @Test
+    def testThinSheetDistinctFromDoubleSided(): Unit \ Assert =
+        let base = Scene3d.solidMaterial(Color.rgb8(40, 90, 10));
+        let sheet = Scene3d.materialFieldsOf(Scene3d.withThinSheet(base));
+        let plain = Scene3d.materialFieldsOf(Scene3d.withDoubleSided(true, base));
+        Assert.assertEq(expected = (true, true, false), (sheet#doubleSided, sheet#thinSheet, plain#thinSheet))
+
+    @Test
+    def testScreenGlass(): Unit \ Assert =
+        let m = Scene3d.materialFieldsOf(Surface3d.glass({transmittance = {r = 0.9, g = 0.92, b = 0.95}, distortion = 0.003, roughness = 0.1}));
+        Assert.assertEq(expected = (true, true, true), (force m#seesThrough, m#transmissionFresnel, m#reflections == Scene3d.Reflections.ScreenSpace))
 }

@@ -248,16 +248,16 @@ mod TestWgslDawn {
             let (uv, normalMap) = un;
             flags |> List.flatMap(lightmap -> flags |> List.flatMap(blend -> flags |> List.flatMap(doubleSided ->
                 flags |> List.flatMap(coverage -> flags |> List.map(metallic ->
-                    { skinned = false, uv = uv, normalMap = normalMap, lightmap = lightmap, blend = blend, doubleSided = doubleSided,
-                      coverage = coverage, metallicRoughness = metallic, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false } })))))
+                    Render3d.TestKind.pack({ skinned = false, uv = uv, normalMap = normalMap, lightmap = lightmap, blend = blend, doubleSided = doubleSided,
+                      coverage = coverage, metallicRoughness = metallic, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false } }))))))
         });
-        plain ::: (plain |> List.filter(k -> k#normalMap) |> List.map(k -> { normalLayers = true | k }))
+        plain ::: (plain |> List.filter(k -> Render3d.ProgramKey.normalMapOfKind(k)) |> List.map(k -> Render3d.TestKind.pack({ normalLayers = true | Render3d.TestKind.unpack(k) })))
 
     def kindLabel(k: Render3d.ProgramKey.ProgramKind): String =
         let bit = (b: Bool, ch: String) -> if (b) ch else "-";
-        bit(k#uv, "u") + bit(k#normalMap, "n") + bit(k#normalLayers, "L") + bit(k#lightmap, "l") + bit(k#blend, "b") + bit(k#doubleSided, "d") + bit(k#coverage, "c") + bit(k#metallicRoughness, "m")
-            + bit(k#variant#pointShadows, "s") + bit(k#variant#physicalUnits, "p") + bit(k#variant#psx, "x")
-            + bit(k#variant#ambientOcclusion, "o") + bit(k#screenAoOnBlend, "a") + bit(k#opaqueCopy, "C")
+        bit(Render3d.ProgramKey.uvOfKind(k), "u") + bit(Render3d.ProgramKey.normalMapOfKind(k), "n") + bit(Render3d.ProgramKey.normalLayersOfKind(k), "L") + bit(Render3d.ProgramKey.lightmapOfKind(k), "l") + bit(Render3d.ProgramKey.blendOfKind(k), "b") + bit(Render3d.ProgramKey.doubleSidedOfKind(k), "d") + bit(Render3d.ProgramKey.coverageOfKind(k), "c") + bit(Render3d.ProgramKey.metallicRoughnessOfKind(k), "m")
+            + bit(Render3d.ProgramKey.variantOfKind(k)#pointShadows, "s") + bit(Render3d.ProgramKey.variantOfKind(k)#physicalUnits, "p") + bit(Render3d.ProgramKey.variantOfKind(k)#psx, "x")
+            + bit(Render3d.ProgramKey.variantOfKind(k)#ambientOcclusion, "o") + bit(Render3d.ProgramKey.screenAoOnBlendOfKind(k), "a") + bit(Render3d.ProgramKey.opaqueCopyOfKind(k), "C")
 
     /// 写しを読む材質（葉 SceneColor と SceneDepthDifference）の変種。ガラス（法線マップの傾きでずらす）と、絵を読んで床に刺さる所を薄くする粒子。
     def copyVariants(): List[(String, ShaderDoc.Spec, Option[Shade], Option[Shade])] =
@@ -274,7 +274,7 @@ mod TestWgslDawn {
 
     /// 写しを読む材質の frag: 写しを読む版の kind（opaqueCopy 真）の、法線マップの有無・両面・metallicRoughness の組。
     def copyFragments(): List[(String, String)] =
-        let kinds = programKinds() |> List.filter(k -> (not k#blend) and (not k#coverage) and (not k#lightmap)) |> List.map(k -> { opaqueCopy = true | k });
+        let kinds = programKinds() |> List.filter(k -> (not Render3d.ProgramKey.blendOfKind(k)) and (not Render3d.ProgramKey.coverageOfKind(k)) and (not Render3d.ProgramKey.lightmapOfKind(k))) |> List.map(k -> Render3d.TestKind.pack({ opaqueCopy = true | Render3d.TestKind.unpack(k) }));
         copyVariants() |> List.flatMap(v -> {
             let (name, spec, glow, metal) = v;
             let m = ShaderGen.Wgsl.compile3dOpaqueCopy(spec, glow, metal, false, 1, true, false);
@@ -284,16 +284,16 @@ mod TestWgslDawn {
     /// 3D の材質の frag の変種: 絵を読む材質と読まない材質は ProgramKind の全部の組・ほかの材質は 2 つの組。
     def materialFragments(): List[(String, String)] \ IO =
         let kinds = programKinds();
-        let few = kinds |> List.filter(k -> (not k#blend) and (not k#coverage) and (not k#lightmap));
+        let few = kinds |> List.filter(k -> (not Render3d.ProgramKey.blendOfKind(k)) and (not Render3d.ProgramKey.coverageOfKind(k)) and (not Render3d.ProgramKey.lightmapOfKind(k)));
         materialVariants() |> List.flatMap(v -> {
             let (name, spec, glow, metal) = v;
             let m = ShaderGen.Wgsl.compile3d(spec, glow, metal, false, 1);
             let chosen = if (name == "scene3d-field" or name == "textured-metal") kinds else few;
-            let variants = if (name == "textured-metal") few |> List.flatMap(k -> { variant = { ambientOcclusion = true | k#variant } | k } :: { variant = { pointShadows = true | k#variant } | k } :: { variant = { physicalUnits = true | k#variant } | k } :: { variant = { pointShadows = true, physicalUnits = true | k#variant } | k } :: { variant = { psx = true | k#variant } | k } :: { variant = { pointShadows = true, psx = true | k#variant } | k }
-                :: { blend = true, screenAoOnBlend = true, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { ambientOcclusion = true | k#variant } | k } :: Nil) else Nil;
-            let occluded = if (name == "textured-metal") few |> List.filter(k -> k#metallicRoughness) |> List.flatMap(k -> { materialOcclusion = true | k } :: { materialOcclusion = true, lightmap = true | k }
-                :: { materialOcclusion = true, clearcoat = true | k }
-                :: { materialOcclusion = true, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { ambientOcclusion = true | k#variant } | k } :: Nil) else Nil;
+            let variants = if (name == "textured-metal") few |> List.flatMap(k -> Render3d.TestKind.pack({ variant = { ambientOcclusion = true | Render3d.ProgramKey.variantOfKind(k) } | Render3d.TestKind.unpack(k) }) :: Render3d.TestKind.pack({ variant = { pointShadows = true | Render3d.ProgramKey.variantOfKind(k) } | Render3d.TestKind.unpack(k) }) :: Render3d.TestKind.pack({ variant = { physicalUnits = true | Render3d.ProgramKey.variantOfKind(k) } | Render3d.TestKind.unpack(k) }) :: Render3d.TestKind.pack({ variant = { pointShadows = true, physicalUnits = true | Render3d.ProgramKey.variantOfKind(k) } | Render3d.TestKind.unpack(k) }) :: Render3d.TestKind.pack({ variant = { psx = true | Render3d.ProgramKey.variantOfKind(k) } | Render3d.TestKind.unpack(k) }) :: Render3d.TestKind.pack({ variant = { pointShadows = true, psx = true | Render3d.ProgramKey.variantOfKind(k) } | Render3d.TestKind.unpack(k) })
+                :: Render3d.TestKind.pack({ blend = true, screenAoOnBlend = true, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { ambientOcclusion = true | Render3d.ProgramKey.variantOfKind(k) } | Render3d.TestKind.unpack(k) }) :: Nil) else Nil;
+            let occluded = if (name == "textured-metal") few |> List.filter(k -> Render3d.ProgramKey.metallicRoughnessOfKind(k)) |> List.flatMap(k -> Render3d.TestKind.pack({ materialOcclusion = true | Render3d.TestKind.unpack(k) }) :: Render3d.TestKind.pack({ materialOcclusion = true, lightmap = true | Render3d.TestKind.unpack(k) })
+                :: Render3d.TestKind.pack({ materialOcclusion = true, clearcoat = true | Render3d.TestKind.unpack(k) })
+                :: Render3d.TestKind.pack({ materialOcclusion = true, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { ambientOcclusion = true | Render3d.ProgramKey.variantOfKind(k) } | Render3d.TestKind.unpack(k) }) :: Nil) else Nil;
             let mo = ShaderGen.Wgsl.compile3d(spec, glow, metal, true, 1);
             ((chosen ::: variants) |> RenderGlTestCorpus.parMap(k -> ("frag ${name} ${kindLabel(k)}", Render3dWgsl.materialFragmentSource(m, k)))) :::
             (occluded |> RenderGlTestCorpus.parMap(k -> ("frag ${name} ${kindLabel(k)}+occ", Render3dWgsl.materialFragmentSource(mo, k))))
@@ -442,6 +442,6 @@ mod TestWgslDawn {
     @Test
     def testNormalMappedFragmentDoesNotFlipRows(): Unit \ Assert =
         let textured = fill("textured", 0.0, Nil, Shade.Solid(red()), Field.Tex({ name = "albedo", chan = TexChan.A }));
-        let kind = { skinned = false, uv = true, normalMap = true, lightmap = true, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false } };
+        let kind = Render3d.TestKind.pack({ skinned = false, uv = true, normalMap = true, lightmap = true, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false } });
         Assert.assertFalse(String.contains(substr = "Flip", Render3dWgsl.materialFragmentSource(ShaderGen.Wgsl.compile3d(textured, None, None, false, 1), kind)))
 }

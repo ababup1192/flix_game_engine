@@ -7,8 +7,8 @@ pub mod Terrain {
 
     /// 表の1行(Surfaces.Entry の一般形)。spec = Material.Spec なので、
     /// 立体感(持ち上げ壁)は spec#height = Material.HeightProfile.Lifted({...}) で表に乗る
-    /// — height のために別フィールドは持たない(Doc からの接続は TerrainDoc.specOf)。
-    /// 責務の線引き: spec は TerrainDoc.specOf が EntryDoc+resolver から生成する
+    /// — height のために別フィールドは持たない。
+    /// 責務の線引き: TerrainDoc が EntryDoc と resolver から spec を生成する
     /// (色と height の解決は TerrainDoc の責務)。Terrain は spec を消費するだけ。
     /// flagsAt = 角の埋まり方の読み方、cells = このセル種の座標集合(表面演出と岸の判定用)、
     /// z = 塗り・フチの stroke・表面(粒とむら)の重なり順。

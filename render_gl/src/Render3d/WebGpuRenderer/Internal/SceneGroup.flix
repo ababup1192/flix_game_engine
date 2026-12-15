@@ -6,7 +6,9 @@ pub mod Render3d.WebGpuRenderer.Internal.SceneGroup {
     use Render3d.ScenePlan.{ScenePassSpec}
     use Render3d.ShadowMaps.{ShadowPass, ShadowSampling}
     use Render3d.{WebGpuSceneValues, WebGpuShadows}
-    use Render3d.WebGpuRenderer.{Renderer, RendererData, SceneTarget, bindingsOf, frameStateOf, layoutCodeOf, sceneLayoutOf, storesOf}
+    use Render3d.WebGpuRenderer.{Renderer, RendererData, SceneTarget}
+    use Render3d.WebGpuRenderer.Internal.State.{bindingsOf, frameStateOf, storesOf}
+    use Render3d.WebGpuRenderer.Group0.{layoutCodeOf, sceneLayoutOf}
     import fge.webgpu.BindGroup
     import fge.webgpu.BindGroupDesc
     import fge.webgpu.Texture
@@ -77,7 +79,7 @@ pub mod Render3d.WebGpuRenderer.Internal.SceneGroup {
         case ShadowSampling.Point(_, _) => 2
     }
 
-    /// pass spec の地の色（GL の Render3d.drawScene の beginScene と drawSky と同じ）: 空の無い場面は background（無ければ透明）。
+    /// pass spec の地の色（GL の Render3d.GlRenderer.drawScene の beginScene と drawSky と同じ）: 空の無い場面は background（無ければ透明）。
     /// 奥行きの書き出しは空の有無に関わらず一番奥の白（透明な黒で消すと、置き換えで貼る ps_depth_far の空が距離 0 になり高さの霧が積もらない）。
     pub def clearOf(spec: ScenePassSpec, scene: Scene3d.Scene3dCmd): (Float64, Float64, Float64, Float64) =
         let background = if (Option.isEmpty(scene#sky)) scene#environment#background else None;

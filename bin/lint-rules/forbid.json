@@ -42,17 +42,17 @@
     {
       "id": "render-gl-body-desktop-import",
       "prefixes": ["render_gl/src/"],
-      "basenames": ["Sprite.flix", "Paint.flix", "Frame.flix", "Target.flix", "Static.flix", "Shader.flix", "Buf.flix", "RenderTexture.flix", "PaintHandlers.flix", "Scene3dRenderer.flix", "Render3d.flix", "Render3dGlsl.flix", "Material.flix", "Shadow.flix", "Light.flix", "Counts.flix", "Preload.flix"],
+      "basenames": ["Sprite.flix", "Paint.flix", "Frame.flix", "Target.flix", "Static.flix", "Shader.flix", "Buf.flix", "RenderTexture.flix", "GlPaintHandlers.flix", "GlPaint.flix", "Scene3dRenderer.flix", "Render3d.flix", "Render3dGlsl.flix", "Material.flix", "Shadow.flix", "Light.flix", "Counts.flix", "Preload.flix", "GlRenderer.flix", "GlState.flix", "GlMaterial.flix", "GlLight.flix", "GlPreload.flix", "GlShadow.flix"],
       "pattern": "^\\s*import\\s+(org\\.lwjgl|java\\.awt|fge\\.gl\\.(LwjglGl|RecordingGl))",
       "rawLine": true,
-      "hint": "render_gl の描き手の本体（ブラウザでも同じ物を使う）は LWJGL と AWT を直に呼ばない。GL は引数の gl: GlContext（fge.gl。LWJGL 版を作るのは LwjglLayer・GlOffscreen だけ）、定数は GlConst、直接バッファは gl.allocFloats など。画像のデコードや字の生成は RenderPaint.AssetLoader（デスクトップは LwjglAssets）へ"
+      "hint": "render_gl の描き手の本体（ブラウザでも同じ物を使う）は LWJGL と AWT を直に呼ばない。GL は引数の gl: GlContext（fge.gl。LWJGL 版を作るのは LwjglLayer・GlOffscreen だけ）、定数は GlConst、直接バッファは gl.allocFloats など。画像のデコードや字の生成は RenderPaint.GlPaint.AssetLoader（デスクトップは LwjglAssets）へ"
     },
     {
       "id": "render-gl-body-desktop-module",
       "prefixes": ["render_gl/src/"],
-      "basenames": ["Sprite.flix", "Paint.flix", "Frame.flix", "Target.flix", "Static.flix", "Shader.flix", "Buf.flix", "RenderTexture.flix", "PaintHandlers.flix", "Scene3dRenderer.flix"],
+      "basenames": ["Sprite.flix", "Paint.flix", "Frame.flix", "Target.flix", "Static.flix", "Shader.flix", "Buf.flix", "RenderTexture.flix", "GlPaintHandlers.flix", "GlPaint.flix", "Scene3dRenderer.flix"],
       "pattern": "\\b(GpuTimer|Render3d|RenderFont|RenderFontCache|RenderGlyphGrow|RenderSplash|GlReadback|GlOffscreen|GlCallLog|LwjglLayer|LwjglAssets|LwjglEnv|LwjglInput|LwjglLoad|SdlPad|RenderAudio)\\.",
-      "hint": "render_gl の描き手の本体からデスクトップ専用の mod（LWJGL を直に呼ぶ物）を名前で呼ばない（ブラウザの組み立てが静的にたどって LWJGL に届く）。作る側が渡す値（Scene3dRenderer.Renderer・RenderPaint.FrameTimer・RenderPaint.AssetLoader）を通す"
+      "hint": "render_gl の描き手の本体からデスクトップ専用の mod（LWJGL を直に呼ぶ物）を名前で呼ばない（ブラウザの組み立てが静的にたどって LWJGL に届く）。作る側が渡す値（Scene3dRenderer.Renderer・RenderPaint.FrameTimer・RenderPaint.GlPaint.AssetLoader）を通す"
     },
     {
       "id": "pass-spec-of-map",
@@ -500,15 +500,15 @@
       "prefixes": ["render_gl/src/Render3d/", "render_gl/src/Render3d.flix", "engine_web/src/"],
       "rawLine": true,
       "pattern": "(?:Render3d(?:Glsl|Wgsl)\\.\\w+Source(?:For)?|Render3d(?:Glsl|Wgsl)\\.materialFragmentTemplate|ShaderAst\\.(?:Glsl|Wgsl)\\.(?:fragment|vertex|print))\\(|use Render3d(?:Glsl|Wgsl)\\.\\{[^}]*(?:Source|materialFragmentTemplate)|use ShaderAst\\.(?:Glsl|Wgsl)\\.",
-      "hint": "3D の描き手はシェーダーの字を直に作らない（ブラウザの wasm に木と printer が残る）。字は描き手が持つ API（Render3d.ShaderLibrary の glslOrBug・optionalWgsl・materialGlsl など）から鍵（Render3d.ShaderSourceKey）で引く。新しい pass は ShaderSourceKey に case を足し、Render3dShaders.makeRuntimeProvider の match に足す。PC の既定の API を作るのは Render3d.makeRenderer と Render3d.WebGpuRenderer.createWith だけ"
+      "hint": "3D の描き手はシェーダーの字を直に作らない（ブラウザの wasm に木と printer が残る）。字は描き手が持つ API（Render3d.ShaderLibrary の glslOrBug・optionalWgsl・materialGlsl など）から鍵（Render3d.ShaderSourceKey）で引く。新しい pass は ShaderSourceKey に case を足し、Render3dShaders.makeRuntimeProvider の match に足す。PC の既定の API を作るのは Render3d.GlRenderer.makeRenderer と Render3d.WebGpuRenderer.createWith だけ"
     },
     {
       "id": "web-shader-runtime-provider",
       "suffixes": [".flix"],
       "prefixes": ["engine_web/src/"],
       "rawLine": true,
-      "pattern": "(?:Render3dShaders\\.makeRuntimeProvider|Render3d\\.makeRenderer|Render3d\\.WebGpuRenderer\\.(?:create|createWith|makeScenes))\\(",
-      "hint": "ブラウザの束からシェーダーの字をその場で作る道へ届かない（wasm に ShaderAst の木と printer が残る）。3D の描き手は Render3d.makeRendererWith と Render3d.WebGpuRenderer.makeScenesWithPlatformImages に、書き出しの時に作った表の API（WebLayer.Internal.WebShaderLibrary.provider）を渡して作る"
+      "pattern": "(?:Render3dShaders\\.makeRuntimeProvider|Render3d\\.(?:GlRenderer\\.)?makeRenderer|Render3d\\.WebGpuRenderer\\.(?:create|createWith|makeScenes))\\(",
+      "hint": "ブラウザの束からシェーダーの字をその場で作る道へ届かない（wasm に ShaderAst の木と printer が残る）。3D の描き手は Render3d.GlRenderer.makeRendererWith と Render3d.WebGpuRenderer.makeScenesWithPlatformImages に、書き出しの時に作った表の API（WebLayer.Internal.WebShaderLibrary.provider）を渡して作る"
     },
     {
       "id": "scene3d-linear-color-flag",

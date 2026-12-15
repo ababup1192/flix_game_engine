@@ -639,6 +639,20 @@ pub mod Mesh3d {
     /// 頂点の色（頂点ごとに r・g・b の 3 つ）。
     pub def colors(m: Mesh3d): Vector[Float64] = recOf(m)#vertices#colors
 
+    /// 形の座標・法線・今の RGB から頂点色を焼き込む。UV・スキン・形は保つ。
+    /// 静的な照明や地形の着色用。全頂点を読むのでロード時に一度だけ作る。
+    pub def mapVertexColors(fn: (Vec3.Vec3, Vec3.Vec3, Color) -> Color, m: Mesh3d): Mesh3d =
+        let r = recOf(m);
+        let v = r#vertices;
+        let rgb = Vector.range(0, vertexCount(m)) |> Vector.flatMap(k -> {
+            let old = vec3At(v#colors, k);
+            let c = fn(vec3At(v#positions, k), vec3At(v#normals, k), Color.rgb(old#x, old#y, old#z));
+            Vector#{ c#r, c#g, c#b }
+        });
+        let base = arraysDigestOf(v#positions, v#normals, rgb, r#indices, v#skin);
+        Mesh3dData.Mesh3dData(withDigests(surfaceDigestOf(base, v#uvSet, v#uvs2), base,
+            { vertices = { colors = rgb | v } | r }))
+
     /// 頂点ごとに 4 つのジョイントの番号（スキンの中の何番目か）。ジョイントの無い形は None。
     pub def skinJoints(m: Mesh3d): Option[Vector[Int32]] = recOf(m)#vertices#skin |> Option.map(sw -> sw#joints)
 

@@ -10,6 +10,13 @@ mod Render3d.MaterialCacheCheck {
     /// known = 同じプログラムを生むと確かめた材質の参照（最近使った順・knownLimit() 個まで）。
     pub type alias Built = { spec = ShaderDoc.Spec, emission = Option[ShaderDoc.Shade], metallicRoughness = Option[ShaderDoc.Shade], known = List[KnownRef] }
 
+    /// 直前と同じ材質なら参照の並びもキャッシュの木も更新不要。
+    pub def isMostRecent(built: Built, m: Scene3d.MaterialFields): Bool =
+        match built#known {
+            case k :: _ => isSameRef(m, k)
+            case Nil    => false
+        }
+
     /// 材質 m から組んだ entry の木と、最初の参照の控え。
     pub def makeBuilt(m: Scene3d.MaterialFields): Built =
         { spec = m#spec, emission = m#emission, metallicRoughness = m#metallicRoughnessShade, known = refOf(m) :: Nil }

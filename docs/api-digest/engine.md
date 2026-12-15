@@ -1,4 +1,4 @@
-<!-- engine v0.135.0 / 生成: 2026-12-15 -->
+<!-- engine v0.135.0 / 生成: 2026-12-16 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -319,7 +319,7 @@
   `pub def toHex(h: Int64): String`
 
 ## Curve3d — `engine/src/scene3d/Curve3d.flix`
-- `pub enum Shape { case Torus({radius = Float64, thickness = Float64, segments = Int32, sides = Int32}) case Tube({path = Vector[Vec3.Vec3], radius = Float64, sides = Int32}) case Sweep({path = Vector[Vec3.Vec3], section = Vector[Vec2.Vec2], up = Vec3.Vec3}) case Lathe({profile = Vector[Vec2.Vec2], segments = Int32}) case RoundedBox({size = Vec3.Vec3, radius = Float64, steps = Int32}) }`
+- `pub enum Shape { case Torus({radius = Float64, thickness = Float64, segments = Int32, sides = Int32}) case Tube({path = Vector[Vec3.Vec3], radius = Float64, sides = Int32}) case Sweep({path = Vector[Vec3.Vec3], section = Vector[Vec2.Vec2], up = Vec3.Vec3}) case Loft({sections = Vector[Vector[Vec3.Vec3]]}) case Lathe({profile = Vector[Vec2.Vec2], segments = Int32}) case RoundedBox({size = Vec3.Vec3, radius = Float64, steps = Int32}) }`
 - 不正な寸法、退化、反転する経路、131072 頂点を超える分割は Err。自己交差の検出はしない。
   `pub def build(shape: Shape, color: Color): Result[String, Mesh3d.Mesh3d]`
 
@@ -837,10 +837,14 @@
   `pub def lightingModel(): Vec3Expr`
 - 変種 v の lightingModel。
   `pub def lightingModelFor(v: LightVariant): Vec3Expr`
+- 薄い面では直接光の拡散成分だけに透過を加える。
+  `pub def lightingModelForSheet(v: LightVariant, thin: Bool): Vec3Expr`
 - lightmap のある面に当たる光（ambient と hemisphere の代わりにベイクした光を足す）。
   `pub def lightmapLightingModel(): Vec3Expr`
 - 変種 v の lightmapLightingModel。
   `pub def lightmapLightingModelFor(v: LightVariant): Vec3Expr`
+- 薄い面では直接光の拡散成分だけに透過を加える。
+  `pub def lightmapLightingModelForSheet(v: LightVariant, thin: Bool): Vec3Expr`
 - 色 Color に距離のかすみを掛けた色。
   `pub def fogModel(): Vec3Expr`
 - 向き SkyDirection の空の色（太陽の円盤とにじみを足した後）。
@@ -871,6 +875,8 @@
   `pub def packSpotLights(lights: List[Scene3d.SpotLight]): Vector[Float64]`
 
 ## LightModel3d.Codegen — `engine/src/scene3d/LightModel3d/Codegen.flix`
+- POM の自己遮蔽を調べる光源を選び、方向 l と点光源の番号 pomIndex を設定する。
+  `pub def wgslPomLightSelection(): String`
 - 生成する CPU の光の関数が呼ぶ engine_tools の名前（影の地図の型と、地図・スポットの並びの位置・world の点 → 影の割合の関数）。
   `pub type alias CpuHooks = { shadowType = String, shadowFunction = String, countLitFunction = String }`
 - 生成した CPU の光の関数（engine_tools の gen/SoftRaster3dLight.flix）のソースの全部（engine の開発用。ゲームは使わない）。
@@ -881,6 +887,8 @@
   `pub def toGlsl(name: String, perPixel: List[Vec3Input], e: Vec3Expr): String`
 - 式 e を WGSL の関数 `fn name(…) -> vec3f` に生成した字（toGlsl と同じ木・同じ引数の並び）。場面の値は `r3d` の欄（Render3dWgsl の struct）で読み、
   `pub def toWgsl(name: String, perPixel: List[Vec3Input], e: Vec3Expr): String`
+- WebGPU 描画用。pom の時だけ r3d_pom の x で選んだ点光源に y の遮蔽率を掛ける。
+  `pub def toWgslFor(name: String, perPixel: List[Vec3Input], e: Vec3Expr, pom: Bool): String`
 
 ## LightModel3d.PointShadowCodegen — `engine/src/scene3d/LightModel3d/PointShadowCodegen.flix`
 - GLSL の float r3d_pointShadowLit(int i, vec3 p, vec3 g, vec3 n)（uniform の宣言は ShaderAst が読んだ handle から出す）。
@@ -1070,6 +1078,8 @@
   `pub def normals(m: Mesh3d): Vector[Float64]`
 - 頂点の色（頂点ごとに r・g・b の 3 つ）。
   `pub def colors(m: Mesh3d): Vector[Float64]`
+- 形の座標・法線・今の RGB から頂点色を焼き込む。UV・スキン・形は保つ。
+  `pub def mapVertexColors(fn: (Vec3.Vec3, Vec3.Vec3, Color) -> Color, m: Mesh3d): Mesh3d`
 - 頂点ごとに 4 つのジョイントの番号（スキンの中の何番目か）。ジョイントの無い形は None。
   `pub def skinJoints(m: Mesh3d): Option[Vector[Int32]]`
 - 頂点ごとに 4 つの重み（足して 1）。ジョイントの無い形は None。
@@ -1096,6 +1106,8 @@
   `pub def plane(size: Vec2.Vec2, color: Color): List[Mesh3d.Polygon]`
 - 多角形の列を行列 m で動かす（移動・回転・拡大縮小。塔 = 箱 + 錐のように、複数の形を 1 つの Mesh3d にまとめる時に使う）。
   `pub def transformed(m: Mat4.Mat4, polys: List[Mesh3d.Polygon]): List[Mesh3d.Polygon]`
+- 閉じた凸多面体 1 個の全辺を面取りする。各面を中心へ縮める割合 amount は 0〜1 未満（例 0.05）。
+  `pub def bevel(amount: Float64, faces: List[Mesh3d.Polygon]): List[Mesh3d.Polygon]`
 
 ## Mip — `engine/src/scene3d/Mip.flix`
 - 段を作る時の、4 つのテクセルの色の平均の仕方。SrgbCurve = 8bit の値を sRGB の曲線の値と見て、線形の量へ戻して平均し、
@@ -1748,7 +1760,7 @@
 - 材質の映り込みの元。EnvironmentMap = 環境マップ（無ければ空の色）・ScreenSpace = 不透明の写しの上で反射の線を辿り、当たらない所だけ環境マップへ戻す。
   `pub enum Reflections with Eq, ToString { case EnvironmentMap case ScreenSpace }`
 - 材質の中身。spec の Out の色 = 光を当てる前の色・params = spec の Param・
-  `pub type alias MaterialFields = { spec = ShaderDoc.Spec, params = Map[String, Float64], cutout = Bool, emission = Option[ShaderDoc.Shade], normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64, metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64], texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, decal = Bool, occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset], normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool], readsOffset = Lazy[Bool], reflections = Reflections, transmissionFresnel = Bool, clearcoat = Option[Clearcoat], bumpField = Option[BumpField] }`
+  `pub type alias MaterialFields = { spec = ShaderDoc.Spec, params = Map[String, Float64], cutout = Bool, emission = Option[ShaderDoc.Shade], normalMap = Option[NormalMap], heightDepth = Float64, wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64, metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64], texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, decal = Bool, occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset], normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool], readsOffset = Lazy[Bool], reflections = Reflections, thinSheet = Bool, transmissionFresnel = Bool, clearcoat = Option[Clearcoat], bumpField = Option[BumpField] }`
 - 高さ場（ShaderDoc.Field）から GPU で画面空間微分法線を計算するプロシージャルバンプ（strength = 凹凸の強さ）。
   `pub type alias BumpField = { height = ShaderDoc.Field, strength = Float64 }`
 - 頂点シェーダーが world の頂点を動かす量（Unreal の材質の World Position Offset）。Wind = 風で揺らす・Waves = Gerstner 波で揺らし、法線も波から出す。
@@ -1803,6 +1815,8 @@
   `pub def withAlphaBlend(on: Bool, m: Material3d): Material3d`
 - on が真なら裏の面も描く（ガラスの板・網・葉など、裏から見ても見える物）。裏の面は光の計算の法線を裏返す
   `pub def withDoubleSided(on: Bool, m: Material3d): Material3d`
+- 葉、紙、布などの薄い両面材質。裏から届く直接光を拡散透過する。
+  `pub def withThinSheet(m: Material3d): Material3d`
 - 光の計算の後に足す、自分で光る色（かすみに沈まない）。名前は替えなくてよい（GL は spec と emission の中身の鍵でプログラムを引く）。
   `pub def withEmission(s: ShaderDoc.Shade, m: Material3d): Material3d`
 - emission を外す（glb の emissive で光らせたくない時）。emissionIntensity も 1 に戻す。
@@ -1823,6 +1837,8 @@
   `pub def withOcclusionTexture(texture: String, strength: Float64, m: Material3d): Material3d`
 - 法線マップを 1 通り、止めて読む（withNormalLayers の流れは外す。後に呼んだ方が勝つ）。
   `pub def withNormalMap(n: NormalMap, m: Material3d): Material3d`
+- RGB に接線空間の法線、α に高さ（白が表面、黒が底）を入れた 1 枚のテクスチャを使う。
+  `pub def withHeightMap(n: { texture = String, strength = Float64, depth = Float64 }, m: Material3d): Material3d`
 - 法線マップの絵 texture（1 枚）を、倍率と流れの違う 1 通り a と、あれば 2 通り目 b で重ねて流す（水・溶岩・川・同じ絵の細かい凹凸）。
   `pub def withNormalLayers(texture: String, a: NormalLayer, b: Option[NormalLayer], m: Material3d): Material3d`
 - 映り込みの元を替える（濡れた床・磨いた床・氷・水面）。ScreenSpace は withMetallicRoughness の付いた材質だけに効き、写しの上で反射の線を辿る。
@@ -2886,6 +2902,8 @@
   `pub def materialWithAtlas(atlas: Atlas, s: Settings): Scene3d.Material3d`
 - 描画直前にカメラの位置を渡す。他の材質と既存のパラメータには触れない。
   `pub def view(eye: Vec3.Vec3, item: Scene3d.Instance3d): Scene3d.Instance3d`
+- 背景を屈折して映すガラス。透過率は線形 RGB、distortion は UV 単位。
+  `pub def glass(g: {transmittance = {r = Float64, g = Float64, b = Float64}, distortion = Float64, roughness = Float64}): Scene3d.Material3d`
 
 ## SurfaceField — `engine/src/scene3d/SurfaceField.flix`
 - ヘアラインの高さ。axis は筋を横切る UV 軸。整数周期で境界の高さと傾きを揃える。
@@ -2957,6 +2975,8 @@
 - `pub type alias Texture3d = Texture3dData`
 - 辺の上限（GL 3.3 が約束する大きさより大きいが、今の GPU なら作れる）。
   `pub def maxSide(): Int32`
+- 繰り返し貼れる高さ（行優先、単位は画素）から接空間の法線マップを作る。
+  `pub def normalFromHeights(width: Int32, height: Int32, heights: Vector[Float64]): Result[String, Texture3d]`
 - ARGB（行優先・行 0 が絵の上）から作る。数の食い違い・辺が 0 以下・辺が maxSide() を超える、は Err。
   `pub def fromArgb(width: Int32, height: Int32, argb: Vector[Int32]): Result[String, Texture3d]`
 - 機種の側に解いて持つ絵から作る（ImageData.ImageDecoder の platformImage が返した物）。辺の決まりは fromArgb と同じ。

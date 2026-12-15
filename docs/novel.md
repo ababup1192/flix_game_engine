@@ -1,7 +1,6 @@
-# ノベルを作る（手本 sound-novel-starter の口）
+# ノベルを作る
 
-ノベルの機能は手本 `templates/sound-novel-starter` にある。機能ごとの書く所と読む所の表は、手本の README.md の
-「ノベルゲームの機能と、どこで読むか」。この文書は、エージェントの早見表（`agents-pack/guide/novel.md`）から外した細かい決まりを置く。
+旧テンプレート sound-novel-starter は配布を終了した。この文書は旧作の保守用に当時の構成を記録している。新規制作では `plugins/novel-stage/src/Plugin/NovelStage.flix` と `engine_world/test/TestYarnNovel.flix` を参照する。
 
 ## 縦が基本（スマホ）
 
@@ -61,7 +60,7 @@ flow の reader は命令が出した待ちの間は押さない。移行の記�
 - `"nodes": {"from": [{"doc": …, "path": "opening"}]}`
 - `"nodeRefs"`（あるかだけ見る・届かないノードの起点に混ぜない）
 - `"vars"`（表示名の無い変数を知らせる）
-- `bin/fge yarn check <Doc>` は、その Doc を from に書いた語彙のフォルダを見る（手本 `templates/sound-novel-starter/src/Talk.flix` の vocabJson・場面は `templates/sound-novel-starter/assets/novel.shots.json`）
+- `bin/fge yarn check <Doc>` は、その Doc を from に書いた語彙のフォルダを見る。コマンドの引数の例は `go/internal/yarn/testdata/command-args.json` を参照する。
 
 ## ライターにシナリオを読ませる（`bin/fge yarn script`）
 

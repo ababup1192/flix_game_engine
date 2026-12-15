@@ -435,9 +435,15 @@ pub mod App.Internal.Paint {
             Unit \ Platform.Rendering =
         submitGpuItemsWith(None, warnOnce, items, tiles, staticLayers)
 
+    /// 以前の pass で描画済みのターゲット名。
+    type alias PassTargets = Set[String]
+
+    /// 通常描画とキャプチャは同じフレームの表を共有し、単独の描画では None を渡す。
+    type alias FrameFacts = Option[Render.Internal.SpecFacts.Table]
+
     /// submitGpuItems の、面の Spec の答えを facts（App の 1 コマの表）から引く形。None は 1 回きりの呼び出し（Render の pub の関数がそれぞれの表で引く）。
     // WhyNot: None の代わりに SpecFacts.fresh() を渡さない — 純粋な表は closure の中へ畳まれて面ごとに空になりうる（Render.drawShaders の WhyNot）。
-    def submitGpuItemsWith(facts: Option[Render.Internal.SpecFacts.Table], warnOnce: WarnSink.WarnSink, items: List[Render.PlacedItem],
+    def submitGpuItemsWith(facts: FrameFacts, warnOnce: WarnSink.WarnSink, items: List[Render.PlacedItem],
                            tiles: List[GameEngine.TileMapRenderCmd], staticLayers: List[GameEngine.StaticLayerCmd]):
             Unit \ Platform.Rendering =
         let sceneCmds = Render.drawScenes3d(items);
@@ -459,7 +465,7 @@ pub mod App.Internal.Paint {
         Platform.Draw2d.renderCommands(sprites, tiles, polygons, staticLayers)
 
     /// 面の描画依頼（facts が None なら 1 回きりの Render.drawShaders）。
-    def drawShadersFrom(facts: Option[Render.Internal.SpecFacts.Table], programOf: ShaderDoc.Spec -> GpuHandle.ShaderProgram \ ef,
+    def drawShadersFrom(facts: FrameFacts, programOf: ShaderDoc.Spec -> GpuHandle.ShaderProgram \ ef,
                         items: List[Render.PlacedItem]): List[DrawCmd.SurfaceRenderCmd] \ ef =
         match facts {
             case Some(t) => Render.Internal.SpecFacts.drawShadersWith(t, programOf, items)
@@ -472,7 +478,7 @@ pub mod App.Internal.Paint {
 
     /// 面か 3D の場面のある画面で、面か場面の後ろに同じ z の描き物を並べた z・面と場面を同じ z に並べた z と、
     /// 値の渡されていない Param を知らせてから shaderCmds を返す（面も場面も無ければ見ない）。
-    def noteSurfaceZ(note: WarnSink.WarnSink, facts: Option[Render.Internal.SpecFacts.Table], items: List[Render.PlacedItem], sceneCmds: List[d], shaderCmds: List[c]): List[c] =
+    def noteSurfaceZ(note: WarnSink.WarnSink, facts: FrameFacts, items: List[Render.PlacedItem], sceneCmds: List[d], shaderCmds: List[c]): List[c] =
         if (List.isEmpty(shaderCmds) and List.isEmpty(sceneCmds)) shaderCmds
         else
             let lines = Render.surfaceZShared(items) |> List.map(z ->
@@ -481,7 +487,7 @@ pub mod App.Internal.Paint {
             if (List.isEmpty(shaderCmds)) zNoted else noteMissingParams(note, facts, items, zNoted)
 
     /// 面の Spec の Param のうち値の渡されていない物を知らせてから shaderCmds を返す（その値は 0 で描く）。
-    def noteMissingParams(note: WarnSink.WarnSink, facts: Option[Render.Internal.SpecFacts.Table], items: List[Render.PlacedItem], shaderCmds: List[c]): List[c] =
+    def noteMissingParams(note: WarnSink.WarnSink, facts: FrameFacts, items: List[Render.PlacedItem], shaderCmds: List[c]): List[c] =
         let missing = match facts {
             case Some(t) => Render.Internal.SpecFacts.missingParamsWith(t, items)
             case None    => Render.missingShaderParams(items)
@@ -493,7 +499,7 @@ pub mod App.Internal.Paint {
         noteWorld3dOnSurface(note, facts, items, WarnSink.warnAllThen(note, lines, shaderCmds))
 
     /// World / Normal を読む Spec が 2D の面に置かれていることを知らせてから shaderCmds を返す（その値は 0 で描く）。
-    def noteWorld3dOnSurface(note: WarnSink.WarnSink, facts: Option[Render.Internal.SpecFacts.Table], items: List[Render.PlacedItem], shaderCmds: List[c]): List[c] =
+    def noteWorld3dOnSurface(note: WarnSink.WarnSink, facts: FrameFacts, items: List[Render.PlacedItem], shaderCmds: List[c]): List[c] =
         let readers = match facts {
             case Some(t) => Render.Internal.SpecFacts.world3dReadersWith(t, items)
             case None    => Render.shadersReadingWorld3d(items)
@@ -563,7 +569,7 @@ pub mod App.Internal.Paint {
                     { plan = swapped#plan, items = swapped#items | framed }
             };
             let facts = Render.Internal.SpecFacts.tableFrom(tileCache#specFacts);
-            let plan = notePassIssues(warnOnce, Render.Internal.PassReads.resolveWith(facts, tileCache#passTargets, frame#plan));
+            let plan = resolveFramePasses(warnOnce, facts, tileCache#passTargets, frame#plan);
             let letterboxItems = letterboxItemsOf(app, design, ctx, world);
             // タイル層と静的層は GPU 側でカメラを掛けるので、見え方（F8 のズーム・パン）を掛けられない。
             // 見え方が等倍でない間だけ、ほかの絵と同じ PlacedItem に直して一緒に掛ける。
@@ -706,7 +712,7 @@ pub mod App.Internal.Paint {
     /// レンダーターゲットの列を本編より先に描く（宣言順・resolvePassReads を通した後の計画）。ターゲットの中は
     /// design 座標そのままで、Shader 面と 3D の場面も本編と同じ道（submitGpuItems）で描く。
     /// テクセル寸法は RenderTarget.texelSizeOf（名前の作り方と、描き手の画素の倍率 Target.pixelScale）。
-    def renderPasses(warnOnce: WarnSink.WarnSink, facts: Option[Render.Internal.SpecFacts.Table], design: Vec2.Vec2, plan: Render.PassPlan):
+    def renderPasses(warnOnce: WarnSink.WarnSink, facts: FrameFacts, design: Vec2.Vec2, plan: Render.PassPlan):
             Unit \ (Platform.Rendering + RenderTarget.Target) =
         let pixelScale = RenderTarget.Target.pixelScale();
         List.forEach(p -> {
@@ -730,7 +736,7 @@ pub mod App.Internal.Paint {
     /// （Platform.Draw2d.fillLetterbox）。
     // WhyNot: テクセルを design の大きさにしない — 余りは窓いっぱいに広げてぼかして見せる所で、小さく描いて 2 つの画素の間をなめらかにつないで広げる方が
     //   ぼけが強く、ぼかしの shader を塗る画素も 1/16 で済む。
-    def drawLetterbox(warnOnce: WarnSink.WarnSink, facts: Option[Render.Internal.SpecFacts.Table], design: Vec2.Vec2, items: List[Render.PlacedItem]):
+    def drawLetterbox(warnOnce: WarnSink.WarnSink, facts: FrameFacts, design: Vec2.Vec2, items: List[Render.PlacedItem]):
             Unit \ (Platform.Rendering + RenderTarget.Target) =
         let size = n -> Int32.max(1, Float64.tryToInt32(Float64.round(n)) |> Option.getWithDefault(1));
         RenderTarget.Target.beginTarget({ name = letterboxTarget(), width = size(design#x / 4.0), height = size(design#y / 4.0),
@@ -756,11 +762,22 @@ pub mod App.Internal.Paint {
     /// known = これまでに作ったターゲットの名前（コマをまたいで増える。実機の TileCache#passTargets と同じ役）。返すのは次の known。
     /// 実機の外で GL に描く所（VideoOut の GPU の道）が、App を持たずに同じ道を通るための口。
     /// warnOnce = 計画の問題・同じ z の並び・Param の渡し忘れの知らせ（毎コマ呼ばれるので、同じ字を 1 回にまとめるのは渡す側）。
-    pub def drawPassPlan(warnOnce: WarnSink.WarnSink, design: Vec2.Vec2, known: Set[String], plan: Render.PassPlan):
-            Set[String] \ (Platform.Rendering + RenderTarget.Target) =
+    pub def drawPassPlan(warnOnce: WarnSink.WarnSink, design: Vec2.Vec2, known: PassTargets, plan: Render.PassPlan):
+            PassTargets \ (Platform.Rendering + RenderTarget.Target) =
         let resolved = notePassIssues(warnOnce, Render.resolvePassReads(known, plan));
         renderPasses(warnOnce, None, design, resolved);
         resolved#passes |> List.foldLeft((acc, p) -> Set.insert(p#name, acc), known)
+
+    def resolveFramePasses(note: WarnSink.WarnSink, facts: Render.Internal.SpecFacts.Table, known: PassTargets, plan: Render.PassPlan): Render.PassPlan =
+        notePassIssues(note, Render.Internal.PassReads.resolveWith(facts, known, plan))
+
+    /// 連続キャプチャでも通常プレイと同じ表を全パスと最後の合成で共有する。
+    pub def drawCapture(facts: Render.Internal.SpecFacts.Table, design: Vec2.Vec2, plan: Render.PassPlan, present: Render.PlacedItem):
+            Unit \ (Platform.Rendering + RenderTarget.Target) =
+        let note = WarnSink.quiet();
+        let resolved = resolveFramePasses(note, facts, Set.empty(), plan);
+        renderPasses(note, Some(facts), design, resolved);
+        submitGpuItemsWith(Some(facts), note, present :: Nil, Nil, Nil)
 
     /// 計画の問題を知らせてから、書き換えた計画を返す。
     def notePassIssues(note: WarnSink.WarnSink, resolved: { plan = Render.PassPlan, issues = List[Render.PassPlanIssue] }): Render.PassPlan =

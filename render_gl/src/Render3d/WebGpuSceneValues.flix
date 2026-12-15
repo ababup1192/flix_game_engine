@@ -1,5 +1,5 @@
 // Render3d.WebGpuSceneValues — WebGPU の場面の値（R3dScene）を buffer へ詰める。欄の位置は Render3d.UniformLayout の表から引く（WGSL の struct の字も同じ表から作る）。
-// GL の Render3d.Light.putLights・Render3d.Shadow.putShadow・putSunShadow・Render3d.putDepthRange が uniform へ渡す値と同じ値を、同じ名前の欄へ入れる。
+// GL の Render3d.GlLight.putLights・Render3d.GlShadow.putShadow・putSunShadow・Render3d.GlState.putDepthRange が uniform へ渡す値と同じ値を、同じ名前の欄へ入れる。
 mod Render3d.WebGpuSceneValues {
     import java.nio.ByteBuffer
     use Render3d.LightData
@@ -24,41 +24,43 @@ mod Render3d.WebGpuSceneValues {
         discard buf.putInt(at(SceneField.FogOn), d#fogOn);
         putFloatAt(buf, at(SceneField.FogRange), 0, Array.get(0, d#fogRange));
         putFloatAt(buf, at(SceneField.FogRange), 1, Array.get(1, d#fogRange));
-        discard buf.putInt(at(SceneField.PointCount), d#pointCount);
-        discard buf.putInt(at(SceneField.SpotCount), d#spotCount);
+        let Render3d.LocalLightValues.LocalLightValues(pointCount, pointPos, pointColor, pointRange, spotCount, spotPos, spotDir, spotColor, spotRange, spotCone) = d#localLights;
+        discard buf.putInt(at(SceneField.PointCount), pointCount);
+        discard buf.putInt(at(SceneField.SpotCount), spotCount);
         putVec3(buf, at(SceneField.SunDir), d#sunDir, 0);
         putVec3(buf, at(SceneField.SunColor), d#sunColor, 0);
         // WhyNot: 太陽の影の fade の幅を 0 のままにしない — 影を切っていて読まれないが、0 で割る式を残さない。
         putFloatAt(buf, at(SceneField.SunFade), 1, 1.0f32);
-        putVec3(buf, at(SceneField.Zenith), d#reflectZenith, 0);
-        discard buf.putFloat(at(SceneField.Curve), d#reflectCurve);
-        putVec3(buf, at(SceneField.Horizon), d#reflectHorizon, 0);
-        discard buf.putInt(at(SceneField.EnvOn), d#envOn);
-        putVec3(buf, at(SceneField.Ground), d#reflectGround, 0);
-        discard buf.putInt(at(SceneField.EnvBoxOn), d#envBoxOn);
-        putVec3(buf, at(SceneField.EnvBoxMin), d#envBoxMin, 0);
-        discard buf.putFloat(at(SceneField.EnvLevels), d#envLevels);
-        putVec3(buf, at(SceneField.EnvBoxMax), d#envBoxMax, 0);
-        discard buf.putFloat(at(SceneField.EnvIntensity), d#envIntensity);
-        discard buf.putInt(at(SceneField.EnvSrgb), d#envSrgb);
-        putVec3(buf, at(SceneField.EnvBoxCenter), d#envBoxCenter, 0);
-        putVec4(buf, at(SceneField.SkySunDir), d#skySunDir);
-        putVec4(buf, at(SceneField.SkySunDisk), d#skySunDisk);
-        putVec4(buf, at(SceneField.SkySunGlow), d#skySunGlow);
+        let Render3d.ReflectionValues.ReflectionValues(reflectZenith, reflectHorizon, reflectGround, reflectCurve, skySunDir, skySunDisk, skySunGlow, envOn, envBoxOn, envBoxMin, envBoxMax, envBoxCenter, envLevels, envIntensity, envSrgb) = d#reflections;
+        putVec3(buf, at(SceneField.Zenith), reflectZenith, 0);
+        discard buf.putFloat(at(SceneField.Curve), reflectCurve);
+        putVec3(buf, at(SceneField.Horizon), reflectHorizon, 0);
+        discard buf.putInt(at(SceneField.EnvOn), envOn);
+        putVec3(buf, at(SceneField.Ground), reflectGround, 0);
+        discard buf.putInt(at(SceneField.EnvBoxOn), envBoxOn);
+        putVec3(buf, at(SceneField.EnvBoxMin), envBoxMin, 0);
+        discard buf.putFloat(at(SceneField.EnvLevels), envLevels);
+        putVec3(buf, at(SceneField.EnvBoxMax), envBoxMax, 0);
+        discard buf.putFloat(at(SceneField.EnvIntensity), envIntensity);
+        discard buf.putInt(at(SceneField.EnvSrgb), envSrgb);
+        putVec3(buf, at(SceneField.EnvBoxCenter), envBoxCenter, 0);
+        putVec4(buf, at(SceneField.SkySunDir), skySunDir);
+        putVec4(buf, at(SceneField.SkySunDisk), skySunDisk);
+        putVec4(buf, at(SceneField.SkySunGlow), skySunGlow);
         discard buf.putInt(at(SceneField.ShadowSpot), -1);
         let p = Scene3d.maxPointLights();
         let sp = Scene3d.maxSpotLights();
-        putVec3Array(buf, at(SceneField.PointPos), d#pointPos, p);
-        putVec3Array(buf, at(SceneField.PointColor), d#pointColor, p);
-        putScalarArray(buf, at(SceneField.PointRange), d#pointRange, 1, p);
-        putVec3Array(buf, at(SceneField.SpotPos), d#spotPos, sp);
-        putVec3Array(buf, at(SceneField.SpotDir), d#spotDir, sp);
-        putVec3Array(buf, at(SceneField.SpotColor), d#spotColor, sp);
-        putScalarArray(buf, at(SceneField.SpotRange), d#spotRange, 1, sp);
-        putScalarArray(buf, at(SceneField.SpotCone), d#spotCone, 2, sp)
+        putVec3Array(buf, at(SceneField.PointPos), pointPos, p);
+        putVec3Array(buf, at(SceneField.PointColor), pointColor, p);
+        putScalarArray(buf, at(SceneField.PointRange), pointRange, 1, p);
+        putVec3Array(buf, at(SceneField.SpotPos), spotPos, sp);
+        putVec3Array(buf, at(SceneField.SpotDir), spotDir, sp);
+        putVec3Array(buf, at(SceneField.SpotColor), spotColor, sp);
+        putScalarArray(buf, at(SceneField.SpotRange), spotRange, 1, sp);
+        putScalarArray(buf, at(SceneField.SpotCone), spotCone, 2, sp)
     }
 
-    /// 影の地図を引く値 samplings（スポットと太陽が 1 つずつまで）を R3dScene の並びで buf へ詰める（GL の Render3d.Shadow.putShadow と putSunShadow が渡す欄と同じ値）。
+    /// 影の地図を引く値 samplings（スポットと太陽が 1 つずつまで）を R3dScene の並びで buf へ詰める（GL の Render3d.GlShadow.putShadow と putSunShadow が渡す欄と同じ値）。
     /// 地図の無い方は on の欄（uShadowOn・uSunShadowOn）を 0 にするだけで、ほかの欄は packSceneValues が書いた切る値か、前の場面の値のまま読まれない。packSceneValues の後に呼ぶ。
     pub def packShadowValues(buf: ByteBuffer, o: Map[SceneField, Int32], samplings: List[ShadowSampling]): Unit \ IO =
         let at = f -> offsetOf(o, f);
@@ -87,7 +89,7 @@ mod Render3d.WebGpuSceneValues {
             case ShadowSampling.Point(_, _) => ()
         })
 
-    /// pass spec の奥行きの書き出しの欄を R3dScene の並びで buf へ詰める: uDepthRange（GL の Render3d.putDepthRange と同じく幅は 0 にしない）と uDepthOut。
+    /// pass spec の奥行きの書き出しの欄を R3dScene の並びで buf へ詰める: uDepthRange（GL の Render3d.GlState.putDepthRange と同じく幅は 0 にしない）と uDepthOut。
     /// 色の pass では uDepthOut が 0 で、uDepthRange は読まれない（0 で割る式を残さないよう幅は 1）。
     pub def packPassValues(buf: ByteBuffer, o: Map[SceneField, Int32], spec: ScenePassSpec): Unit \ IO =
         let (near, range, on) = match spec {

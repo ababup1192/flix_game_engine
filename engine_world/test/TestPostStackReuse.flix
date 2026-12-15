@@ -239,4 +239,19 @@ mod TestPostStackReuse {
         let p = PostStack.noParams() |> PostStack.withParamsFloats(Map#{ "blurAmount" => 0.04, "extra" => 1.5 });
         let r = reuse(None, s, p, w);
         Assert.assertEq(expected = Some(Map#{ "blurAmount" => 0.04, "extra" => 1.5 }), shaderParamsOfPass(r#plan, "my_after"))
+
+    @Test
+    def testFogReuseTracksLightCountAndDepth(): Unit \ Assert =
+        let s = base() |> PostStack.withHeightFog(Some({lightGlow = 0.5, density = 0.02 | PostStack.heightFog()}));
+        let world = (x, far) -> {
+            let lamp = Scene3d.pointLight(Vec3.v3(x, 1.0, 0.0), 15.0);
+            Render.scene3d(Vec2.zero(), {pointLights = lamp :: Nil | Scene3d.scene(camera(far), size())}) :: Nil
+        };
+        let next = (r: PostStack.Reused, w) -> reuse(Some(r#skeleton), s, PostStack.noParams(), w);
+        let a = reuse(None, s, PostStack.noParams(), worldOf(100.0));
+        let b = next(a, world(1.0, 100.0));
+        let c = next(b, world(2.0, 100.0));
+        let d = next(c, world(2.0, 50.0));
+        let check = (r,w) -> textOfReused(r) == planText(fresh(s,w));
+        Assert.assertEq(expected = true, check(b,world(1.0,100.0)) and check(c,world(2.0,100.0)) and check(d,world(2.0,50.0)))
 }

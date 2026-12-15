@@ -5,7 +5,8 @@
 pub mod Render3d.GlRows.JointTexture {
     import fge.gl.GlConst
     import fge.gl.GlContext
-    use Render3d.{State, jointTextureUnit}
+    use Render3d.GlState.{State}
+    use Render3d.{jointTextureUnit}
     use Render3d.GlRows.DataTexture.{bufferFor, heightFor, takeTexture}
     use Render3d.Counts.{Counter, count}
     use Render3d.PoseRows.{PoseRows, floatCountOf, packRows, posesInRowOrder}

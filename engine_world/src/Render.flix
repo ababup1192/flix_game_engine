@@ -39,7 +39,7 @@ pub mod Render {
         /// 頂点は置き場所からの相対座標（draw が置き場所を全頂点に加算する）。
         /// grad = Some(色列) で頂点ごとの色になり面の中で滑らかに混ざる（gradPolygon / vgrad で作る。
         /// 扇割りのため凸の形で使う）。None = color 一色。
-        /// triangles = Some(列) は割り方を読み込みの時に済ませた形（RawDraw.polygonWithTriangles）。
+        /// triangles = Some(列) は割り方を読み込みの時に済ませた形。
         /// texture = Some(絵と uv) は面に絵を貼る（texturedPolygon で作る。color は絵に掛ける色）。
         case Poly({ vertices = List[Vec2.Vec2], color = Color, alpha = Float64, zIndex = Int32,
                     blend = DrawCmd.BlendMode, grad = Option[List[DrawCmd.VertexTint]],
@@ -940,7 +940,7 @@ pub mod Render {
             case leaf => (leaf, clip)
         }
 
-    /// World 由来 Drawable 群に camera のズーム倍率を適用する（位置は `Projection.applyToWorldPos` で
+    /// World 由来 Drawable 群に camera のズーム倍率を適用する（位置は `ViewTransform による座標変換` で
     /// screenPos を出した後の共通後処理）。render-from-World の各オーバーレイ（ユニット / 背景 / 範囲表示 /
     /// フォグ等）が共有する camera 適用 spine。Drawable の scale は sprite の拡大率・box の px サイズを表し、
     /// どちらも zoom で乗算するのが正しい camera 適用。

@@ -6,7 +6,8 @@ mod Render3d.Batch {
     import java.util.Objects
     use Render3d.{DrawMode, MeshDraw}
     use Render3d.ProgramKey.{ProgramKind}
-    use Render3d.ScenePlan.{isSkinned}
+
+    pub def isSkinned(d: MeshDraw): Bool = Option.nonEmpty(d#pose)
 
     /// 答え合わせの見本の batch（描く物を列で持つ形・batchOf と shapeBatches が返す）。head = 頭の物・draws = 描く物（間引いた物を除く・来た順）・count = 描く物の数。
     pub type alias PlannedBatch = { head = MeshDraw, draws = List[MeshDraw], count = Int32 }
@@ -22,7 +23,33 @@ mod Render3d.Batch {
     /// 材質のある物の batch（backend が使えると答えた材質だけ）。handle = backend の材質の表の番号（Render3d.ScenePlan.MaterialRequest の聞いた並び）・order = backend が返す材質の順の番号（描く順と、前の batch と同じ材質かを決める）・
     /// kind = プログラムの版・material = 頭の物の材質。emissionIntensity だけは 1 体ごとに描く物の材質から読む。
     // WhyNot: backend の材質の控え（GL のプログラムと uniform の番号）を持たない — 計画が GL を知ることになり、WebGPU の backend が同じ計画を使えない。
-    pub type alias MaterialBatch[b] = { handle = Int32, order = Int32, kind = ProgramKind, material = Scene3d.MaterialFields, batch = b }
+    pub enum MaterialBatch[b] {
+        case MaterialBatch(Int32, Int32, ProgramKind, Scene3d.MaterialFields, b)
+    }
+
+    pub def makeMaterialBatch(handle: Int32, order: Int32, kind: ProgramKind, material: Scene3d.MaterialFields, batch: b): MaterialBatch[b] =
+        MaterialBatch.MaterialBatch(handle, order, kind, material, batch)
+
+    pub def handleOfMaterialBatch(d: MaterialBatch[b]): Int32 =
+        let MaterialBatch.MaterialBatch(handle, _, _, _, _) = d;
+        handle
+
+    pub def orderOfMaterialBatch(d: MaterialBatch[b]): Int32 =
+        let MaterialBatch.MaterialBatch(_, order, _, _, _) = d;
+        order
+
+    pub def kindOfMaterialBatch(d: MaterialBatch[b]): ProgramKind =
+        let MaterialBatch.MaterialBatch(_, _, kind, _, _) = d;
+        kind
+
+    pub def materialOfMaterialBatch(d: MaterialBatch[b]): Scene3d.MaterialFields =
+        let MaterialBatch.MaterialBatch(_, _, _, material, _) = d;
+        material
+
+    pub def batchOfMaterialBatch(d: MaterialBatch[b]): b =
+        let MaterialBatch.MaterialBatch(_, _, _, _, batch) = d;
+        batch
+
 
     /// 同じ形の中で、同じ batch へ入れてよい物の鍵。Shape = 材質の無い物（骨つきか）・Surface = 材質のある物。
     /// 材質の絵の名前は鍵に入れない（読むのに材質の木を辿るので、同じ鍵の中を絵の名前の並びで分ける）。
@@ -31,10 +58,10 @@ mod Render3d.Batch {
         case Surface(SurfaceKey)
     }
 
-    /// プログラムの版（kindBits）・木の鍵（MaterialFields#shaderHash）・wrap が Clamp か・cutout の境の α（Scene3d.Backend.cutoutUniformOf）・params・法線マップの (絵の名前, 強さ)・mip のレベルの数の上限・
+    /// プログラムの版（kindBits）・木の鍵（MaterialFields#shaderHash）・wrap が Clamp か・cutout の境の α（Scene3d.Backend.cutoutUniformOf）・params・法線マップの (絵の名前, 強さ, 深さ)・mip のレベルの数の上限・
     /// 風の値（Scene3d.Internal.Wind.uniformOf）と法線マップの流れの鍵（Scene3d.Internal.NormalLayers.keyOf。時刻を含まない）。
     // WhyNot: 同じ shaderHash の木を比べて確かめない — 比べるのは物の数だけ木を辿る手間で、batch の分だけ材質の解決を減らした意味が消える。64 ビットの鍵の衝突は、batch の頭の木で描く絵の誤りになるだけで止まらない。
-    pub type alias SurfaceKey = (Int32, Int64, Bool, Float64, Map[String, Float64], Option[(String, Float64)], Int32, (Vector[Float64], List[Float64], (Float64, Float64), Option[Float64]))
+    pub type alias SurfaceKey = (Int32, Int64, Bool, Float64, Map[String, Float64], Option[(String, Float64, Float64)], Int32, (Vector[Float64], List[Float64], (Float64, Float64), Option[Float64]))
 
     /// 置いた物 d の鍵（batch にしない物は None）。surface = 描く材質とプログラムの版（無ければ頂点の色で描く）。
     /// DrawMode.OneByOne は全部の物を batch にしない。
@@ -43,17 +70,17 @@ mod Render3d.Batch {
         match surface {
             case _ if mode == DrawMode.OneByOne              => None
             case None                                        => Some(BatchKey.Shape(isSkinned(d)))
-            case Some((m, kind)) if m#blend or kind#lightmap => None
+            case Some((m, kind)) if m#blend or Render3d.ProgramKey.lightmapOfKind(kind) => None
             case Some((m, kind))                             =>
                 Some(BatchKey.Surface((kindBits(kind), force m#shaderHash, m#wrap == Scene3d.Wrap.Clamp, Scene3d.Backend.cutoutUniformOf(m), m#params,
-                                       m#normalMap |> Option.map(n -> (n#texture, n#strength)), m#maxMipLevels,
+                                       m#normalMap |> Option.map(n -> (n#texture, n#strength, m#heightDepth)), m#maxMipLevels,
                                        (Scene3d.Internal.Wind.uniformOf(m), Scene3d.Internal.NormalLayers.keyOf(m), Scene3d.Backend.clearcoatUniformOf(m), m#bumpField |> Option.map(bf -> bf#strength)))))
         }
 
     /// 鍵に入るプログラムの版（lightmap と blend は batch にしないので入らない）。
     def kindBits(kind: ProgramKind): Int32 =
         let bit = (on, value) -> if (on) value else 0;
-        bit(kind#skinned, 1) + bit(kind#uv, 2) + bit(kind#normalMap, 4) + bit(kind#doubleSided, 8) + bit(kind#coverage, 16) + bit(kind#metallicRoughness, 32) + bit(kind#materialOcclusion, 64) + bit(kind#wind, 128) + bit(kind#normalLayers, 256) + bit(kind#opaqueCopy, 512) + bit(kind#screenReflections, 1024) + bit(kind#transmissionFresnel, 2048) + bit(kind#vertexTint, 4096) + bit(kind#variant#bakedShadows, 8192) + bit(kind#clearcoat, 16384) + bit(kind#bumpField, 32768)
+        bit(Render3d.ProgramKey.skinnedOfKind(kind), 1) + bit(Render3d.ProgramKey.uvOfKind(kind), 2) + bit(Render3d.ProgramKey.normalMapOfKind(kind), 4) + bit(Render3d.ProgramKey.doubleSidedOfKind(kind), 8) + bit(Render3d.ProgramKey.coverageOfKind(kind), 16) + bit(Render3d.ProgramKey.metallicRoughnessOfKind(kind), 32) + bit(Render3d.ProgramKey.materialOcclusionOfKind(kind), 64) + bit(Render3d.ProgramKey.windOfKind(kind), 128) + bit(Render3d.ProgramKey.normalLayersOfKind(kind), 256) + bit(Render3d.ProgramKey.opaqueCopyOfKind(kind), 512) + bit(Render3d.ProgramKey.screenReflectionsOfKind(kind), 1024) + bit(Render3d.ProgramKey.transmissionFresnelOfKind(kind), 2048) + bit(Render3d.ProgramKey.vertexTintOfKind(kind), 4096) + bit(Render3d.ProgramKey.variantOfKind(kind)#bakedShadows, 8192) + bit(Render3d.ProgramKey.clearcoatOfKind(kind), 16384) + bit(Render3d.ProgramKey.thinSheetOfKind(kind), 65536) + bit(Render3d.ProgramKey.bumpFieldOfKind(kind), 32768)
 
     // ── 答え合わせの見本（groupInOrder・groupByTextures・batchOf・shapeBatches）──
     // WhyNot: 計画の本番（Render3d.ScenePlan.groupWith）から呼ばない・消さない — 本番は材質の値ごとの控えと配列で同じ並びを作り、

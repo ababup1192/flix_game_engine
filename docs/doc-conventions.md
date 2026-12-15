@@ -314,8 +314,9 @@ app |> App.withPostStackParams(w -> w#post, w -> PostStack.noParams())
   直すのは作る元（`bin/fge check codes --md` なら flixlint の go/checkres の表）。
 - 古い記録の文書（`notes/<年-月>.md` など）は文書ごと `<ゲーム>/bin/lint-rules/doc-refs.local.json` の skip へ。
 - `.flix` のコメント（`///` と `//`）も同じ記法で読む。拾うのは ` ` の中と、地の文の語のうち `Mod.name`・`/` を含むパス・
-  `path:行` の形の物だけ（ほかの地の文は見ない）。`.flix` の物は上限で数える: `bin/fge doc-refs` はリポごとの
-  `lint/doc-refs/flix.json`（`{"limit": N}`。無ければ 0）と比べ、増えたら止め、減ったら上限を下げるまで止める。
+  `path:行` の形の物だけ（ほかの地の文は見ない）。`bin/fge doc-refs` は、コメント内の参照切れを既定で 0 件までとする。
+  既存の参照切れを段階的に減らす場合は、`bin/lint-rules/doc-refs.json` の `flixLimitFile` が指すファイルに
+  `{"limit": N}` を置く。件数が増えると検査に失敗する。減ったら上限を下げ、0 件になったら上限ファイルを削除する。
   `lint/limits/` には置かない（flixlint の上限の置き場で、知らない id の上限を flixlint が止める。古い置き場に残っていれば
   doc-refs が移すよう言って止まる）。
   コミットでは触った `.flix` の、HEAD の中身より増えた物だけを止める（古い件で関係の無いコミットを止めない）。

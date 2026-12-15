@@ -9,7 +9,8 @@ mod Render3d.WebGpuRenderer.TestWebGpuStaticDawn {
     import fge.webgpu.ShaderStage
     import fge.webgpu.TextureSampleType
     import fge.webgpu.WebGpu
-    use Render3d.WebGpuRenderer.{Dest, Host, afterSubmit, endFrameWithin, prepare, storesOf, takeCounts}
+    use Render3d.WebGpuRenderer.{Dest, Host, afterSubmit, endFrameWithin, prepare, takeCounts}
+    use Render3d.WebGpuRenderer.Internal.State.{storesOf}
 
     def camera(): Camera3d.Camera3d = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 1.0, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
 

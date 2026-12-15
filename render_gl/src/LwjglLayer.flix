@@ -1,5 +1,5 @@
 // LwjglLayer — ウィンドウ表示・入力の読み取り・音の再生を実機で受け持ち、Platform の effect と Audio の
-// ハンドラを effect ごとの関数に分けて重ねる（入力は LwjglInput・塗りは RenderPaintHandlers）。ゲーム側はこの入口越しに描画や入力を頼むだけで、GL や OpenAL の
+// ハンドラを effect ごとの関数に分けて重ねる（入力は LwjglInput・塗りは GlPaintHandlers）。ゲーム側はこの入口越しに描画や入力を頼むだけで、GL や OpenAL の
 // 細部を知らずに済む。
 // 利用例: `withLwjgl(config, ...)` でウィンドウを開き、ゲームループを回す。
 // 注意: GL / OpenAL / シェーダ / テクスチャ / フォントベイク / フレーム描画 / 音声デコードは
@@ -444,9 +444,9 @@ pub mod LwjglLayer {
         // 窓なしで動画を塗る GlOffscreen も同じ RenderPaint で塗る（窓・入力・音・swap はここが持つ）。
         let opened = GlCallLog.open();
         let gl = opened#gl;
-        let paint = RenderPaint.create(gl, { designWidth = config#designWidth, designHeight = config#designHeight,
+        let paint = RenderPaint.GlPaint.create(gl, { designWidth = config#designWidth, designHeight = config#designHeight,
                                          clearColor = config#clearColor, screenFramebuffer = 0,
-                                         scene3d = Render3d.makeRenderer(gl, config, LwjglEnv.drawMode()), gpuTimer = GpuTimer.frameTimer() });
+                                         scene3d = Render3d.GlRenderer.makeRenderer(gl, config, LwjglEnv.drawMode()), gpuTimer = GpuTimer.frameTimer() });
 
         // macOS ではリサイズ中に glfwPollEvents がブロックされるため、
         // フレームバッファサイズ変更コールバックで再描画を行う。
@@ -459,7 +459,7 @@ pub mod LwjglLayer {
                 if (hidden) ()
                 else {
                     Array.put((width, height), 0, framebufferSizeHolder);
-                    RenderPaint.paintFrame(gl, paint, width, height, RenderPaint.lastFrame(paint));
+                    RenderPaint.GlPaint.paintFrame(gl, paint, width, height, RenderPaint.GlPaint.lastFrame(paint));
                     GLFW.glfwSwapBuffers(cbWindow)
                 }
             }
@@ -468,7 +468,7 @@ pub mod LwjglLayer {
         // ===== 起動画面 =====
         // ここから下は読み込みで数秒〜十数秒止まる。ウィンドウは既に出ているので、何も描かないと
         // 固まったように見える。組み込みの絵だけで進み具合を出し続ける。
-        RenderPaint.addTextures(RenderSplash.install(gl), paint);
+        RenderPaint.GlPaint.addTextures(RenderSplash.install(gl), paint);
         let splashState = RenderSplash.newState();
         let (splashShotTaken, splashShotAt, frameShotTaken, polledAt) = unsafe { Read[Global], Write[Global] } as IO {
             (Array#{0} @ Static, Array#{0i64} @ Static, Array#{0} @ Static, Array#{0i64} @ Static)
@@ -479,9 +479,9 @@ pub mod LwjglLayer {
         // macOS では画面を出すたびにイベントを汲まないとウィンドウが「応答なし」になる。
         let drawSplash = (ds: List[GameEngine.Drawable]) -> unsafe { Read[Global], Write[Global] } as IO {
             let splashFrame = { sprites = ds | RenderPaint.emptyFrame() };
-            RenderPaint.rememberFrame(paint, splashFrame);
+            RenderPaint.GlPaint.rememberFrame(paint, splashFrame);
             let (splashW, splashH) = Array.get(0, framebufferSizeHolder);
-            RenderPaint.paintFrame(gl, paint, splashW, splashH, splashFrame);
+            RenderPaint.GlPaint.paintFrame(gl, paint, splashW, splashH, splashFrame);
             Option.forEach(path -> splashShot(path, splashW, splashH, splashShotTaken, splashShotAt), env#splashShotPath);
             GLFW.glfwSwapBuffers(window);
             GLFW.glfwPollEvents();
@@ -494,7 +494,7 @@ pub mod LwjglLayer {
         RenderSplash.show(splashState, drawSplash, design, "starting up...", 0, 0);
 
         // テクスチャ・フォント・組み込みの放射テクスチャを読み、塗りのコアの登録簿へ載せる（起動画面に進み具合を出しながら）。
-        let fonts = RenderPaint.loadAssets(gl, paint, LwjglAssets.loader(), config, splash);
+        let fonts = RenderPaint.GlPaint.loadAssets(gl, paint, LwjglAssets.loader(), config, splash);
 
         RenderSplash.show(splashState, drawSplash, design, "starting audio...", 0, 0);
         let audio = openAudio(config, muted, splash);
@@ -557,16 +557,16 @@ pub mod LwjglLayer {
         let result =
             handleLoadProgress({ looping = looping, splash = splash, polledAt = polledAt, devices = devices }, () ->
             handleAudio(audio#state, () ->
-            RenderPaintHandlers.handleTarget(gl, paint, framebufferSize, () ->
+            GlPaintHandlers.handleTarget(gl, paint, framebufferSize, () ->
             handleAnnotation(annotation, () ->
-            RenderPaintHandlers.handleDiagnostics(paint, () ->
+            GlPaintHandlers.handleDiagnostics(paint, () ->
             handleTasks(() ->
-            RenderPaintHandlers.handleDraw3dWith(LwjglEnv.isPreloadAhead(env), LwjglEnv.isPreloadAheadBeforeLoop(env), paint, () ->
+            GlPaintHandlers.handleDraw3dWith(LwjglEnv.isPreloadAhead(env), LwjglEnv.isPreloadAheadBeforeLoop(env), paint, () ->
             handleFrameClock({ fixedDt = env#fixedDt, maxDeltaTime = config#maxDeltaTime, last = timeHolder }, () ->
             handleWindow(windowState, gl, paint, () ->
-            RenderPaintHandlers.handleDraw2d(gl, paint, framebufferSize, (paintFrom, paintTo) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Some((paintFrom, paintTo)), present#screenPainted); opened#onScreenFrame() }, () ->
+            GlPaintHandlers.handleDraw2d(gl, paint, framebufferSize, (paintFrom, paintTo) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Some((paintFrom, paintTo)), present#screenPainted); opened#onScreenFrame() }, () ->
             LwjglInput.handleInput(devices, () ->
-            RenderPaintHandlers.handleGpuResources(gl, paint, fonts, f))))))))))));
+            GlPaintHandlers.handleGpuResources(gl, paint, fonts, f))))))))))));
 
         List.forEach(c -> GLFW.glfwDestroyCursor(c), cursors#handles);
         closeAudio(audio);
@@ -637,7 +637,7 @@ pub mod LwjglLayer {
     /// 塗ったコマを画面へ出す（swap・FrameStats・撮る口）ための状態。screenPainted = 前の presentFrame の後に画面へ塗ったコマの塗りの始まりと終わり（無ければ None）。
     /// finishAfterSwap = swap の後に GPU の完了を待つか（Windows だけ。withLwjgl の finishAfterSwap の所）。
     type alias PresentState = {
-        window = Int64, paint = RenderPaint.Paint, framebufferSize = Array[(Int32, Int32), Static],
+        window = Int64, paint = RenderPaint.GlPaint.Paint, framebufferSize = Array[(Int32, Int32), Static],
         frameStats = Option[RenderFrameStats.Stats], frameShotDir = Option[String], frameShotTaken = Array[Int32, Static],
         finishAfterSwap = Bool, screenPainted = Ref[Option[(Int64, Int64)], Static]
     }
@@ -651,7 +651,7 @@ pub mod LwjglLayer {
     }
 
     /// Platform.Window を GLFW の窓で受ける。
-    def handleWindow(ws: WindowState, gl: GlContext, paint: RenderPaint.Paint, f: Unit -> a \ ef): a \ (ef - Platform.Window) + IO =
+    def handleWindow(ws: WindowState, gl: GlContext, paint: RenderPaint.GlPaint.Paint, f: Unit -> a \ ef): a \ (ef - Platform.Window) + IO =
         // WhyNot: 隠しウィンドウでは 1 に戻さない — 見えないウィンドウの swap は 1 回が 1 秒級に落ちる（ウィンドウを作る所と同じ理由）。
         let onLoopStart = () -> GLFW.glfwSwapInterval(if (ws#hidden or ws#noVsync) 0 else 1);
         let capture = () -> {
@@ -662,7 +662,7 @@ pub mod LwjglLayer {
             let fbW = wBuf.get(0);
             let fbH = hBuf.get(0);
             discard MemoryStack.stackPop();
-            RenderPaint.paintFrame(gl, paint, fbW, fbH, RenderPaint.lastFrame(paint));
+            RenderPaint.GlPaint.paintFrame(gl, paint, fbW, fbH, RenderPaint.GlPaint.lastFrame(paint));
             framebufferImage(fbW, fbH)
         };
         handleGlfwWindow(ws, onLoopStart, () -> presentScreen(ws#present), capture, f)
@@ -812,11 +812,11 @@ pub mod LwjglLayer {
                 Ref.put(None, ws#screenPainted);
                 let swapFrom = System.nanoTime();
                 let (fbW, fbH) = Array.get(0, ws#framebufferSize);
-                Option.forEach(stats -> RenderFrameStats.record(stats, paintFrom, paintTo, () -> RenderPaint.lastDraw2dCounts(ws#paint), () -> GpuTimer.samplesText(ws#paint#gpuTimer#takeSamples())), ws#frameStats);
+                Option.forEach(stats -> RenderFrameStats.record(stats, paintFrom, paintTo, () -> RenderPaint.GlPaint.lastDraw2dCounts(ws#paint), () -> GpuTimer.samplesText(ws#paint#gpuTimer#takeSamples())), ws#frameStats);
                 frameShot(ws#frameShotDir, fbW, fbH, ws#frameShotTaken);
                 GLFW.glfwSwapBuffers(ws#window);
                 if (ws#finishAfterSwap) GL11.glFinish() else ();
-                RenderPaint.noteFrame(ws#paint, 0i64, System.nanoTime() - swapFrom, () -> 0)
+                RenderPaint.GlPaint.noteFrame(ws#paint, 0i64, System.nanoTime() - swapFrom, () -> 0)
         }
     }
 
@@ -838,7 +838,7 @@ pub mod LwjglLayer {
 
     /// Platform.Annotation の handler の状態。
     type alias AnnotationState = {
-        window = Int64, config = GameEngine.EngineConfig, gl = GlContext, paint = RenderPaint.Paint, design = Vec2.Vec2, shutterSource = Int32
+        window = Int64, config = GameEngine.EngineConfig, gl = GlContext, paint = RenderPaint.GlPaint.Paint, design = Vec2.Vec2, shutterSource = Int32
     }
 
     /// Platform.Annotation を、直前に塗ったコマの読み戻しとファイルへの書き出しで受ける。
@@ -858,7 +858,7 @@ pub mod LwjglLayer {
             let fbW = wBuf.get(0);
             let fbH = hBuf.get(0);
             discard MemoryStack.stackPop();
-            RenderPaint.paintFrame(gl, paint, fbW, fbH, RenderPaint.lastFrame(paint));
+            RenderPaint.GlPaint.paintFrame(gl, paint, fbW, fbH, RenderPaint.GlPaint.lastFrame(paint));
             framebufferImage(fbW, fbH)
         };
         run f() with handler Platform.Annotation {

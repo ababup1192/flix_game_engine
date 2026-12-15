@@ -1,4 +1,4 @@
-// Render3d.WebGpuBillboards — 3D のビルボードの WebGPU の backend（GL の Render3d.drawBillboards と対）。場面の行（Render3d.SceneList）のビルボードの行（同じ絵の板の並び）を
+// Render3d.WebGpuBillboards — 3D のビルボードの WebGPU の backend（GL の Render3d.GlRenderer.drawBillboards と対）。場面の行（Render3d.SceneList）のビルボードの行（同じ絵の板の並び）を
 // 1 行 1 回の instanced draw で描く。
 // bind group は 0 = 場面（WebGpuRenderer の group 0。光・かすみ・奥行きの書き出しの値とカメラの向き）・1 = 貼る絵（2D の描き手の絵の group をそのまま借りる）。
 // ビルボードの値は行の values（Render3d.SceneList.billboardValueFloats）を、材質の値の buffer から instance ごとの頂点の buffer 0（stride = 値 1 つ）として読む。

@@ -4,18 +4,22 @@ pub mod Render3d.WebGpuRenderer.Preloader {
     use Render3d.Counts.{Phase, noteMaterialBuild, timed}
     use Render3d.MeshTable
     use Render3d.ProgramKey.ShaderVariant
-    use Render3d.ScenePlan.{ScenePassSpec, isSkinned}
+    use Render3d.ScenePlan.{ScenePassSpec}
+    use Render3d.Batch.{isSkinned}
     use Render3d.WebGpuMaterials
     use Render3d.WebGpuMaterials.BoundPipeline
     use Render3d.WebGpuRows.MeshBuffers
     use Render3d.WebGpuStatic
-    use Render3d.WebGpuRenderer.{Host, Preloaded, Renderer, RendererData, bindingsOf, countingAllocator, layoutCodeOf, registeredOf, sceneLayoutOf, staticBuilderOf, storesOf}
+    use Render3d.WebGpuRenderer.{Host, Preloaded, Renderer, RendererData}
+    use Render3d.WebGpuRenderer.Internal.State.{bindingsOf, storesOf}
+    use Render3d.WebGpuRenderer.Internal.SceneResources.{countingAllocator, registeredOf, staticBuilderOf}
+    use Render3d.WebGpuRenderer.Group0.{layoutCodeOf, sceneLayoutOf}
 
-    /// 宣言 cmd の形と絵と材質の program と、画面の形式（RGBA8・標本 1）の pipeline を上げ（GL の Render3d.Preload.upload と同じ約束。
+    /// 宣言 cmd の形と絵と材質の program と、画面の形式（RGBA8・標本 1）の pipeline を上げ（GL の Render3d.GlPreload.upload と同じ約束。
     /// 最後に上げた宣言と同じ key なら上げ直さず、cmd の中身も読まない）、宣言の集まりをこのコマの予算まで先に作って進み具合を返す。
     // WhyNot: pipeline を場面の描き先の形式ごとに作らない — 描き先の形式と標本は場面ごとに決まり、宣言の時には分からない（GL の coverageVersions と同じ）。
     //   画面へ直に描く場面の形だけを作り、ほかは初めて描くコマで作る。
-    // WhyNot: instances を集まりと同じ 1 コマの予算で分けて上げない — GL の Render3d.Preload.upload と同じ（候補分けと program の組みを途中で止められない）。
+    // WhyNot: instances を集まりと同じ 1 コマの予算で分けて上げない — GL の Render3d.GlPreload.upload と同じ（候補分けと program の組みを途中で止められない）。
     pub def preload(r: Renderer, host: Host, cmd: Scene3d.PreloadCmd): Scene3d.PreloadProgress \ IO =
         let RendererData.RendererData({counts = counts | _}) = r;
         preloadUpload(r, host, cmd);

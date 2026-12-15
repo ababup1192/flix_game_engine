@@ -283,7 +283,7 @@ pub mod Render3d.WebGpuScreenPasses {
     /// 写しの元になる描き先の大きさと色と深度。color = 1 標本の色（標本つきの描き先は resolve の先）・depth = 深度（multisampled なら標本つき）。
     pub type alias CopySource = { width = Int32, height = Int32, color = Texture, depth = Texture, multisampled = Bool }
 
-    pub type alias OpaqueCopyTargets = { texture = Texture, frame = Buffer, values = Buffer, group = BindGroup }
+    pub type alias OpaqueCopyTargets = { texture = Texture, frame = Buffer, history = Buffer, bytes = Int64, seq = Ref[Int32,Static], projection = Ref[Option[Array[Float32,Static]],Static], previous = Ref[Array[Float32,Static],Static], header = ByteBuffer, values = Buffer, group = BindGroup }
 
     /// 場面の描き先の形式 format で不透明の写しを作れるか（奥行きの書き出しの R32Float の描き先は写さない）。標本つきの描き先は標本つきの奥行きを標本 0 で読む。
     pub def canCopy(format: RenderTarget.Format): Bool = format != RenderTarget.Format.R32Float
@@ -291,10 +291,14 @@ pub mod Render3d.WebGpuScreenPasses {
     def uniformUsage(): Int32 = Int32.bitwiseOr(BufferUsage.UNIFORM, BufferUsage.COPY_DST)
 
     /// target の写しの作業の絵（無ければ作る）。
-    def copyTargetsOf(sp: ScreenPasses, holder: Ref[Option[OpaqueCopyTargets], Static], target: CopySource): OpaqueCopyTargets \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def copyTargetsOf(sp: ScreenPasses, holder: Ref[Option[OpaqueCopyTargets], Static], target: CopySource, temporal: Bool): OpaqueCopyTargets \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        // WebGPU の storage binding の標準上限を超える時は通常の SSR に戻す。
+        let requested = 80i64 + 16i64 * Int32.toInt64(target#width) * Int32.toInt64(target#height);
+        let bytes = if (temporal and requested <= 134217728i64) requested else 96i64;
         match Ref.get(holder) {
-            case Some(made) => made
-            case None =>
+            case Some(made) if made#bytes == bytes or bytes == 96i64 => made
+            case _ =>
+                destroyCopy(holder);
                 let texture = sp#gpu.createTexture("fge scene3d opaque copy", target#width, target#height, TextureFormat.RGBA16_FLOAT,
                                                    Int32.bitwiseOr(TextureUsage.RENDER_ATTACHMENT, TextureUsage.TEXTURE_BINDING), 1, 1);
                 let frame = sp#gpu.createBuffer("fge scene3d opaque copy frame", 16i64, uniformUsage());
@@ -304,7 +308,8 @@ pub mod Render3d.WebGpuScreenPasses {
                 sp#gpu.writeBuffer(frame, 0i64, data, 0, 16);
                 let desc = new BindGroupDesc("fge scene3d opaque copy", copyLayoutOf(sp, target#multisampled));
                 discard desc.buffer(0, values, 0i64, Int32.toInt64(Render3d.OpaqueCopyPass.valueBytes())).textureView(1, target#color.defaultView()).textureView(2, target#depth.defaultView());
-                let made = { texture = texture, frame = frame, values = values, group = sp#gpu.createBindGroup(desc) };
+                let history = sp#gpu.createBuffer("fge SSR history", bytes, Int32.bitwiseOr(BufferUsage.STORAGE,BufferUsage.COPY_DST));
+                let made = { texture = texture, frame = frame, history = history, bytes = bytes, seq = Ref.fresh(Static,0), projection = Ref.fresh(Static,None), previous = Ref.fresh(Static,Array.repeat(Static,16,0.0f32)), header = ByteBuffer.allocateDirect(80).order(ByteOrder.LITTLE_ENDIAN), values = values, group = sp#gpu.createBindGroup(desc) };
                 Ref.put(Some(made), holder);
                 made
         }
@@ -317,7 +322,7 @@ pub mod Render3d.WebGpuScreenPasses {
         Ref.get(holder) |> Option.forEach(c -> {
             c#group.release();
             c#texture.destroy();
-            c#frame.destroy();
+            c#frame.destroy(); c#history.destroy();
             c#values.destroy()
         });
         Ref.put(None, holder)
@@ -325,9 +330,26 @@ pub mod Render3d.WebGpuScreenPasses {
 
     /// 場面の描き先 target の色と深度から写し（RGBA16F・rgb = 色・a = 目からの直線の距離）を作る pass を積み、写しの束ね先を返す（frag の字が無ければ None）。
     /// proj = 場面の射影の行列（列優先 16 個。[2][0]・[2][1] のレンズシフトも距離を戻す式に入れる）。標本つきの描き先は、呼ぶ前の pass が色を resolve の先へ書き終えている前提（Render3d.WebGpuRenderer.Internal.Encode）。写しの行は上が 0・矩形は描き先の全面。
-    pub def encodeOpaqueCopy(sp: ScreenPasses, host: Render3d.WebGpuRenderer.Host, holder: Ref[Option[OpaqueCopyTargets], Static], target: CopySource, proj: Array[Float32, Static]): Option[Render3d.WebGpuMaterials.CopyBinding] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def encodeOpaqueCopy(sp: ScreenPasses, host: Render3d.WebGpuRenderer.Host, holder: Ref[Option[OpaqueCopyTargets], Static], target: CopySource, proj: Array[Float32, Static], camera: Option[Camera3d.Camera3d], advance: Bool): Option[Render3d.WebGpuMaterials.CopyBinding] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         copyPipelineOf(sp, target#multisampled) |> Option.map(pipeline -> {
-            let copy = copyTargetsOf(sp, holder, target);
+            let copy = copyTargetsOf(sp, holder, target, Option.nonEmpty(camera));
+            if (advance and copy#bytes > 96i64) match camera {
+                case None => Ref.put(0,copy#seq)
+                case Some(cam) =>
+                let eyeMatrix = Render3d.matrixArray(Camera3d.viewMatrix(cam));
+                let previous = Ref.get(copy#previous);
+                let sameProjection = match Ref.get(copy#projection) {
+                    case None => false
+                    case Some(old) => not List.exists(i -> Array.get(i,old) != Array.get(i,proj), List.range(0,16))
+                };
+                let tick = if (sameProjection) Ref.get(copy#seq) + 1 else 1;
+                Ref.put(Some(proj),copy#projection);
+                List.range(0,16) |> List.forEach(i -> discard copy#header.putFloat(i*4,Array.get(i,previous)));
+                discard copy#header.putInt(64,tick);
+                sp#gpu.writeBuffer(copy#history,0i64,copy#header,0,80);
+                Ref.put(eyeMatrix,copy#previous);
+                Ref.put(tick,copy#seq)
+            } else ();
             let data = sp#cpu;
             discard data.putFloat(0, Array.get(0, proj)).putFloat(4, Array.get(5, proj)).putFloat(8, Array.get(10, proj)).putFloat(12, Array.get(14, proj));
             discard data.putFloat(16, 0.0f32).putFloat(20, 0.0f32).putFloat(24, Int32.toFloat32(target#width)).putFloat(28, Int32.toFloat32(target#height));
@@ -345,7 +367,7 @@ pub mod Render3d.WebGpuScreenPasses {
             rp.setBindGroup(0, copy#group);
             rp.draw(3, 1, 0, 0);
             rp.end();
-            { view = view, frame = copy#frame }
+            { view = view, frame = copy#frame, history = copy#history, bytes = copy#bytes }
         })
     }
 

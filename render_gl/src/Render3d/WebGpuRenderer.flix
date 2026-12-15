@@ -12,6 +12,11 @@
 // WhyNot: 兄弟（Render3d.GlRows など）と同じく pub を外さない — 呼び手の RenderPaint.Internal.WebGpuPaint は Render3d の子孫でなく、pub でない子の mod には届かない
 //   （親の Render3d が pub でないので、別のパッケージのゲームからは見えない）。
 pub mod Render3d.WebGpuRenderer {
+    use Render3d.WebGpuRenderer.Internal.State.{programsOf, bindingsOf, frameStateOf, stagingOf, storesOf}
+    use Render3d.WebGpuRenderer.Internal.Buffers.{storageAlignBytes, sizeOf}
+    use Render3d.WebGpuRenderer.Targets.{targetAllocator}
+    use Render3d.WebGpuRenderer.Internal.Submission.{flushHost}
+    use Render3d.WebGpuRenderer.Internal.SceneResources.{staticBuilderOf, countingAllocator, registeredOf}
     use Render3d.WebGpuRenderer.Internal.Lifecycle.{createFrom, releaseBindings, releaseParts, releasePrograms, releaseStores}
     use Render3d.WebGpuRenderer.Internal.SceneGroup.{clearOf, sceneGroupOf}
     use Render3d.WebGpuRenderer.Internal.Encode.{drawShadowBillboardRow, drawShadowBillboardRowFrom, encodeScene}
@@ -19,21 +24,18 @@ pub mod Render3d.WebGpuRenderer {
     import fge.webgpu.BindGroup
     import fge.webgpu.BindGroupLayout
     import fge.webgpu.Buffer
-    import fge.webgpu.BufferUsage
     import fge.webgpu.CommandEncoder
     import fge.webgpu.RenderPassDesc
     import fge.webgpu.RenderPipeline
     import fge.webgpu.Sampler
     import fge.webgpu.ShaderModule
     import fge.webgpu.Texture
-    import fge.webgpu.TextureFormat
     import fge.webgpu.TextureView
     import fge.webgpu.WebGpu
     import java.nio.ByteBuffer
-    import java.nio.ByteOrder
     import java.lang.Object
     use Render3d.{MeshDraw, PixelBox, TextureSlot, TextureSource, clipBox, sceneRect}
-    use Render3d.ProgramKey.{Group0Binding, ShaderVariant, passVariantOf}
+    use Render3d.ProgramKey.{ShaderVariant, passVariantOf}
     use Render3d.Batch.{SpanBatch}
     use Render3d.ScenePlan.{Group, GroupedScene, MaterialRequest, PlanCaps, Planner, ScenePassSpec, ScenePlan, groupScenesWith, planScenes}
     use Render3d.SceneList.{SceneList, ScenePasses, sourceOf}
@@ -105,7 +107,7 @@ pub mod Render3d.WebGpuRenderer {
     pub def makeScenes(gpu: WebGpu, pasteLayout: BindGroupLayout, imageLayout: BindGroupLayout): Scenes \ IO =
         scenesOf(create(gpu, pasteLayout, imageLayout))
 
-    /// makeScenes の、project.json の絵の置き場の上限（scene3dTextureBudgetMB・Count。GL の Render3d.makeRendererWith と同じ値）を使う版。
+    /// makeScenes の、project.json の絵の置き場の上限（scene3dTextureBudgetMB・Count。GL の Render3d.GlRenderer.makeRendererWith と同じ値）を使う版。
     pub def makeScenesFor(config: GameEngine.EngineConfig, gpu: WebGpu, pasteLayout: BindGroupLayout, imageLayout: BindGroupLayout): Scenes \ IO =
         scenesOf(createFrom(gpu, pasteLayout, imageLayout, ValuesBinding.Uniform, Render3d.ShaderLibrary.recordingFromEnv(Render3dShaders.makeRuntimeProvider()),
                             textureBudgetOf(config), Some(Render3d.Internal.SimulationHooks.webGpu(gpu))))
@@ -118,13 +120,13 @@ pub mod Render3d.WebGpuRenderer {
         let scenes = scenesOf(r);
         { endFrame = () -> { scenes#endFrame(); Render3d.ScenePlan.forgetSunDirections(planner) } | scenes }
 
-    /// config の 2 つのキーから場面の絵の置き場の上限を組む（GL の Render3d.fresh と同じく、どちらも 1 以上）。
-    def textureBudgetOf(config: GameEngine.EngineConfig): Render3d.Material.Budget =
+    /// config の 2 つのキーから場面の絵の置き場の上限を組む（GL の Render3d.GlRenderer.fresh と同じく、どちらも 1 以上）。
+    def textureBudgetOf(config: GameEngine.EngineConfig): Render3d.Internal.CacheBudget.Budget =
         let b = Render3d.textureBudgetOf(config);
         { count = Int32.max(1, b#count), size = Int32.toInt64(Int32.max(1, b#megabytes)) * 1048576i64 }
 
     /// project.json を読まない時（テスト）の絵の置き場の上限（GameEngine の既定）。
-    def defaultTextureBudget(): Render3d.Material.Budget =
+    def defaultTextureBudget(): Render3d.Internal.CacheBudget.Budget =
         { count = GameEngine.defaultScene3dTextureBudgetCount(), size = Int32.toInt64(GameEngine.defaultScene3dTextureBudgetMB()) * 1048576i64 }
 
     /// makeScenesFor の、機種の側に持つ絵（Texture3d.Source.PlatformImage）を copy で GPU へ写す版（ブラウザの頁）。
@@ -161,7 +163,7 @@ pub mod Render3d.WebGpuRenderer {
     enum RendererData {
         case RendererData({
             gpu = WebGpu,
-            textureBudget = Render3d.Material.Budget,
+            textureBudget = Render3d.Internal.CacheBudget.Budget,
             planner = Planner,
             counts = Render3d.Counts.Holders,
             gen = Array[Int64, Static],
@@ -266,23 +268,7 @@ pub mod Render3d.WebGpuRenderer {
 
     enum StoresOf(StoreFields)
 
-    def programsOf(r: Renderer): ProgramFields = match r { case RendererData.RendererData({programs = ProgramsOf.ProgramsOf(x) | _}) => x }
-
-    def bindingsOf(r: Renderer): BindingFields = match r { case RendererData.RendererData({bindings = BindingsOf.BindingsOf(x) | _}) => x }
-
-    def frameStateOf(r: Renderer): FrameStateFields = match r { case RendererData.RendererData({frameState = FrameStateOf.FrameStateOf(x) | _}) => x }
-
-    def stagingOf(r: Renderer): StagingFields = match r { case RendererData.RendererData({staging = StagingOf.StagingOf(x) | _}) => x }
-
-    def storesOf(r: Renderer): StoreFields = match r { case RendererData.RendererData({stores = StoresOf.StoresOf(x) | _}) => x }
-
     pub type alias Renderer = RendererData
-
-    /// 1 体ごとの値の buffer の始めの大きさ（体の数）。
-    def initialInstances(): Int32 = 1024
-
-    /// 姿勢の buffer の始めの大きさ（バイト）。
-    def initialPoseBytes(): Int32 = 65536
 
     /// 1 回の prepare の姿勢の行の数の上限（計画へ渡す）。姿勢の予算（poseBudgetBytes）を、ジョイントが一番多い行（Skin3d.maxJoints() 本の mat4）で割った数。
     // WhyNot: device の maxStorageBufferBindingSize から求めない — 予算の 64 MiB はスマホ（12.24 の S24 Ultra の 128 MiB）の内で、core の最低保証（128 MiB）の内でもある。
@@ -290,9 +276,6 @@ pub mod Render3d.WebGpuRenderer {
 
     /// 1 回の prepare の姿勢に使ってよいバイト数。
     def poseBudgetBytes(): Int32 = 64 * 1048576
-
-    /// storage の binding の位置のそろえ（core の minStorageBufferOffsetAlignment の上限）。
-    def storageAlignBytes(): Int32 = 256
 
     /// device の上に shader module・layout・代わりの絵・1 体ごとの値の buffer を作る。pasteLayout = 貼る形の group 1（WebGpuPipelines の持ち物）・
     /// imageLayout = 2D の描き手の絵の group の layout（ビルボードの group 1・2D の描き手の持ち物）。材質の値は uniform の区画で読む（12.28）。
@@ -304,39 +287,8 @@ pub mod Render3d.WebGpuRenderer {
         createFrom(gpu, pasteLayout, imageLayout, binding, Render3d.ShaderLibrary.recordingFromEnv(Render3dShaders.makeRuntimeProvider()),
                    defaultTextureBudget(), Some(Render3d.Internal.SimulationHooks.webGpu(gpu)))
 
-    def emptyPreloaded(): Preloaded =
-        { builtKey = None, meshes = Set.empty(), textures = Set.empty(), rebuilds = Nil, pairs = Vector.empty(), settled = Set.empty(), kept = Vector.empty() }
-
-    /// 変種 v の場面の group 0 の形の番号（足す binding の bit の和。0 = 既定。ビルボード・空も同じ場面の pass ではこの layout で作る）。
-    pub def layoutCodeOf(v: ShaderVariant): Int32 =
-        Render3d.ProgramKey.group0Of(v) |> Set.foldLeft((acc, b) -> acc + Render3d.WebGpuRenderer.Group0.group0Bit(b), 0)
-
-    /// 形の番号 code の group 0 の layout（変種の物は初めて要る時に作って控える）。
-    def sceneLayoutOf(r: Renderer, code: Int32): BindGroupLayout \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let RendererData.RendererData({gpu = gpu | _}) = r;
-        let {sceneLayout = sceneLayout, variantLayouts = variantLayouts | _} = bindingsOf(r);
-        if (code == 0) sceneLayout
-        else match Map.get(code, Ref.get(variantLayouts)) {
-            case Some(layout) => layout
-            case None =>
-                let bindings = (Group0Binding.LightBuffer :: Group0Binding.PointShadowAtlas :: Group0Binding.AoMask :: Group0Binding.BakedAtlas :: Nil)
-                    |> List.filter(b -> Int32.bitwiseAnd(code, Render3d.WebGpuRenderer.Group0.group0Bit(b)) != 0) |> List.toSet;
-                let layout = gpu.createBindGroupLayout(Render3d.WebGpuRenderer.Group0.sceneLayoutDesc("fge scene3d variant " + Int32.toString(code), bindings));
-                Ref.put(Map.insert(code, layout, Ref.get(variantLayouts)), variantLayouts);
-                layout
-        }
-    }
-
-    /// 場面の描き先の深度の形式（描き先・pipeline・持ち越した集まりの bundle で同じ物）。
-    def sceneDepthFormat(): TextureFormat = TextureFormat.DEPTH24_PLUS
-
-    def directBytes(bytes: Int32): ByteBuffer \ IO = ByteBuffer.allocateDirect(Int32.max(4, bytes)).order(ByteOrder.LITTLE_ENDIAN)
-
-    def createInstanceBuffer(gpu: WebGpu, bytes: Int32): Buffer \ IO =
-        gpu.createBuffer("fge scene3d instances", Int32.toInt64(bytes), Int32.bitwiseOr(BufferUsage.STORAGE, Int32.bitwiseOr(BufferUsage.VERTEX, BufferUsage.COPY_DST)))
-
-    def createPoseBuffer(gpu: WebGpu, bytes: Int32): Buffer \ IO =
-        gpu.createBuffer("fge scene3d poses", Int32.toInt64(bytes), Int32.bitwiseOr(BufferUsage.STORAGE, BufferUsage.COPY_DST))
+    /// 場面の group 0 の layout の番号。
+    pub def layoutCodeOf(v: ShaderVariant): Int32 = Render3d.WebGpuRenderer.Group0.layoutCodeOf(v)
 
     /// device の上に作った物を全部手放す（pasteLayout は持ち主が手放す）。この後 r は使えない。
     pub def release(r: Renderer): Unit \ IO =
@@ -351,22 +303,8 @@ pub mod Render3d.WebGpuRenderer {
     // WhyNot: WebGpuPaint から Render3d.readsTexture を直に呼ばない — 親の Render3d は pub でない mod で、Render3d の子孫でない WebGpuPaint からは届かない（この mod の頭）。
     pub def readsTexture(isName: String -> Bool, scenes: List[Scene3d.RenderCmd]): Bool = Render3d.readsTexture(isName, scenes)
 
-    /// 2D の描き手が encoder を submit した後に呼ぶ（1 体ごとの値の buffer と場面の値を頭から書き直せる）。
-    pub def afterSubmit(r: Renderer): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let RendererData.RendererData({materials = materials | _}) = r;
-        let {epoch = epoch, instanceUsed = instanceUsed, poseGroups = poseGroups, posesUsed = posesUsed, written = written | _} = frameStateOf(r);
-        let {screen = screen, shadows = shadows | _} = storesOf(r);
-        Render3d.WebGpuRenderer.Internal.Visibility.afterSubmit(frameStateOf(r)#visibility);
-        Array.put(0, 0, instanceUsed);
-        Array.put(0, 0, posesUsed);
-        Array.put(Array.get(0, epoch) + 1i64, 0, epoch);
-        Ref.get(poseGroups) |> List.forEach(g -> g.release());
-        Ref.put(Nil, poseGroups);
-        WebGpuShadows.afterSubmit(shadows);
-        WebGpuMaterials.afterSubmit(materials);
-        Render3d.WebGpuScreenPasses.afterSubmit(screen);
-        Ref.put(Set.empty(), written)
-    }
+    /// 2D の描き手が encoder を submit した後に呼ぶ。
+    pub def afterSubmit(r: Renderer): Unit \ IO = Render3d.WebGpuRenderer.Internal.Submission.resetAfterSubmit(r)
 
     /// 前に呼んでからの 3D の数（FrameDiagnostics.Scene3dCounts）を返して 0 に戻す。
     pub def takeCounts(r: Renderer): FrameDiagnostics.Scene3dCounts \ IO =
@@ -391,7 +329,7 @@ pub mod Render3d.WebGpuRenderer {
         endFrameWithin(r, { vertices = Render3d.vertexBudget(), textures = textureBudget })
 
     /// endFrame の、形の頂点の上限 vertices と材質の絵の置き場の上限 textures を受ける版。
-    def endFrameWithin(r: Renderer, limits: { vertices = Int32, textures = Render3d.Material.Budget }): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def endFrameWithin(r: Renderer, limits: { vertices = Int32, textures = Render3d.Internal.CacheBudget.Budget }): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({counts = counts, gen = genHolder, gpu = gpu, materials = materials, planner = planner | _}) = r;
         let {sceneGroups = sceneGroups | _} = frameStateOf(r);
         let {meshes = meshes, meshStore = meshStore, preloaded = preloadedRef, shadows = shadows, statics = statics, targets = targets | _} = storesOf(r);
@@ -412,7 +350,7 @@ pub mod Render3d.WebGpuRenderer {
         WebGpuStatic.endFrame(statics, gen, { meshes = MeshTable.takeDropped(meshes), textures = Render3d.TextureTable3d.takeDropped(WebGpuMaterials.texturesOf(materials)) });
         let dropped = List.length(victims);
         Render3d.Counts.count(counts, Render3d.Counts.Counter.MeshEvictions, dropped);
-        // WhyNot: 捨てる物が無いコマで知らせない — 今のコマで使う形だけで上限を超えていると、毎コマ同じ知らせが出る（GL の Render3d.Internal.Eviction.trimToBudget と同じ）。
+        // WhyNot: 捨てる物が無いコマで知らせない — 今のコマで使う形だけで上限を超えていると、毎コマ同じ知らせが出る（GL の Render3d.Internal.GlEviction.trimToBudget と同じ）。
         if (dropped == 0) ()
         else Log.warn("scene3d: メッシュの置き場が頂点 ${limits#vertices} を超えたので、古い形を ${dropped} 個捨てた")
     }
@@ -577,21 +515,6 @@ pub mod Render3d.WebGpuRenderer {
     def drawScenes(r: Renderer, host: Host, dest: Dest, split: SplitScenes, original: List[Scene3d.RenderCmd]): Prepared \ IO =
         List.zip(split#plans,original) |> List.mapWithIndex((i, pair) -> prepareScene(r, host, dest, split#inputs, i, fst(pair), snd(pair)#scene)) |> List.toVector
 
-    /// 持ち越す集まりの行を作る材料（Render3d.WebGpuStatic）。
-    def staticBuilderOf(r: Renderer, host: Host): WebGpuStatic.Builder \ IO =
-        let RendererData.RendererData({counts = counts, gpu = gpu, materials = materials, planner = planner | _}) = r;
-        { gpu = gpu, planner = planner, materials = materials, allocator = countingAllocator(r),
-          noteBuild = name -> noteMaterialBuild(counts, name, FrameDiagnostics.BuildReason.First),
-          tables = tablesOf(r, host), sourceOf = scene -> sourceOf(host#textureOf, scene), registered = registeredOf(r, host) }
-
-    /// 前半の行の番号を振る表（今のコマの世代）。
-    def tablesOf(r: Renderer, host: Host): Render3d.SceneList.Tables \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let RendererData.RendererData({gen = gen, materials = materials | _}) = r;
-        let {layouts = layouts, meshes = meshes | _} = storesOf(r);
-        { meshes = meshes, textures = WebGpuMaterials.texturesOf(materials), layouts = layouts, gen = Array.get(0, gen), gpuMip = false,
-          textureOf = host#textureOf, flipsTargetV = false }
-    }
-
     /// 1 回の prepare の場面をまたいで変わらない物。members = batch の描く物（Render3d.ScenePlan.Grouped#members）・poses = その prepare の姿勢（無ければ None）。
     type alias PrepareInputs = { members = MutList[MeshDraw, Static], poses = Option[Poses] }
 
@@ -613,7 +536,7 @@ pub mod Render3d.WebGpuRenderer {
         else {
             let (width, height, samples) = match cmd#scene#resolution {
                 case Scene3d.Resolution.Native => (rect#width, rect#height, dest#samples)
-                // WhyNot: Design の解像度の描き先に標本を持たせない — GL の Render3d.renderDesign と同じ（ドット絵と画素をそろえる場面にふちのならしは要らない）。
+                // WhyNot: Design の解像度の描き先に標本を持たせない — GL の Render3d.GlRenderer.renderDesign と同じ（ドット絵と画素をそろえる場面にふちのならしは要らない）。
                 case Scene3d.Resolution.Design => (Int32.max(1, Num.floorInt(cmd#scene#size#x + 0.5)), Int32.max(1, Num.floorInt(cmd#scene#size#y + 0.5)), 1)
             };
             let target = targetOf(r, host, (dest#key, index), { width = width, height = height, format = dest#format, samples = samples });
@@ -809,7 +732,7 @@ pub mod Render3d.WebGpuRenderer {
     def hasBillboardRows(list: SceneList): Bool = firstBillboardRowOf(list) < firstBlendedRowOf(list)
 
     /// 場面の環境マップの絵と mip のレベルの数（環境マップの無い場面は None）。絵が見つからなければ代わりの絵（透明な黒・mip 無し）で読み、名前ごとに 1 回知らせる
-    /// （GL の Render3d.Material.bindEnvironmentMap と同じ）。
+    /// （GL の Render3d.GlMaterial.bindEnvironmentMap と同じ）。
     def ensureEnvironment(r: Renderer, host: Host, source: TextureSource, gen: Int64, scene: Scene3d.Scene3dCmd): Option[(Texture, Int32)] \ IO =
         let RendererData.RendererData({materials = materials, planner = planner | _}) = r;
         let {blankImage = blankImage | _} = bindingsOf(r);
@@ -841,13 +764,6 @@ pub mod Render3d.WebGpuRenderer {
             (first, second)
         })
 
-    /// 形を作るたびに MeshUploads を数える、形の表へ渡す関数の組。
-    def countingAllocator(r: Renderer): MeshTable.MeshAllocator =
-        let RendererData.RendererData({counts = counts, gpu = gpu | _}) = r;
-        let {meshStore = meshStore | _} = storesOf(r);
-        let inner = meshAllocator(gpu, meshStore);
-        { create = (handle, mesh) -> { Render3d.Counts.count(counts, Render3d.Counts.Counter.MeshUploads, 1); inner#create(handle, mesh) }, destroy = inner#destroy, ensureTangents = inner#ensureTangents }
-
     /// 1 体ごとの値 instanceBytes・材質の値 valueBytes・姿勢 poseBytes（そろえの余りを含む）の、どれかが今の encoder の空きに入らないか。
     def needsFlush(r: Renderer, instanceBytes: Int32, valueBytes: Int32, poseBytes: Int32): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({materials = materials | _}) = r;
@@ -857,9 +773,7 @@ pub mod Render3d.WebGpuRenderer {
             or (poseBytes > 0 and Array.get(0, posesUsed) + poseBytes > sizeOf(Array.get(0, poses)))
     }
 
-    def sizeOf(b: Buffer): Int32 \ IO =Int64.tryToInt32(b.size()) |> Option.getWithDefault(Int32.maxValue())
-
-    /// 場面の置いた物と描く物の数と、行ごとの draw call と分かれた理由を数える（GL の Render3d.GlRows.uploadRows と drawMeshRange と Render3d.drawBillboards と同じ欄）。
+    /// 場面の置いた物と描く物の数と、行ごとの draw call と分かれた理由を数える（GL の Render3d.GlRows.uploadRows と drawMeshRange と Render3d.GlRenderer.drawBillboards と同じ欄）。
     /// 描く行は描く物のある頂点の色の行・骨つきの行と、値のある材質の行とビルボードの行（ビルボードは描く物の数に入れない）。
     /// 数えるのは描く前（GL は描いた時）なので、描く時に pipeline か group が付かずに飛ばした行も数に残る（その行は host#skip にも出る）。
     /// 影の地図の pass の行は draw call と分かれた理由だけを数える（描く物の数は GL と同じく場面の pass の分）。
@@ -875,7 +789,7 @@ pub mod Render3d.WebGpuRenderer {
         let placed = StaticRows.placedCountOf(scene, List.map(c -> c#rows, carried));
         countInstances(counts, placed + StaticRows.multiMeshCountOf(scene), drawn);
         StaticRows.countKinds(counts, scene);
-        passes |> List.forEach(pl -> Render3d.Counts.countBillboardRuns(counts, snd(pl)));
+        passes |> List.forEach(pl -> Render3d.Counts.countBillboardRuns(counts, Render3d.SceneList.billboardTexturesOf(snd(pl))));
         let (callsAfter, meshAfter) = Render3d.Counts.drawCallsSoFar(counts);
         Render3d.ScenePlan.noteDrawCallHint(planner, callsAfter - callsBefore, meshAfter - meshBefore);
         Render3d.ScenePlan.noteStaticGroupHint(planner, placed, scene);
@@ -900,18 +814,6 @@ pub mod Render3d.WebGpuRenderer {
         depth = TextureView, viewport = (Int32, Int32, Int32, Int32), scissor = (Int32, Int32, Int32, Int32)
     }
 
-    /// 積んだ pass を submit し、1 体ごとの値と場面の値を頭から書けるようにする（積んだ pass が無く submit しなかった時も、書いた物を読む pass が無いので頭から書いてよい）。
-    def flushHost(r: Renderer, host: Host): Unit \ IO =
-        host#flush();
-        afterSubmit(r)
-
-    /// 材質が全体の登録の絵を読む道（2D の描き手の絵と、その段つきの写しを作る pass を積む encoder）。
-    def registeredOf(r: Renderer, host: Host): WebGpuMaterials.Registered =
-        let RendererData.RendererData({counts = counts | _}) = r;
-        let {encoder = encoder, notePass = notePass, textureById = textureById | _} = host;
-        { textureById = textureById, encoding = { encoder = encoder, notePass = notePass },
-          noteCopy = () -> Render3d.Counts.count(counts, Render3d.Counts.Counter.MipCopies, 1) }
-
     // ── 描き先と pipeline ──
 
     /// 鍵 key の描き先の値（場面の値（空の向きの材料を含む）・目・貼る矩形）を今の encoder で書いたと控える。
@@ -934,11 +836,8 @@ pub mod Render3d.WebGpuRenderer {
         fst(Render3d.SceneTargets.ensure(targets, targetAllocator(r), Array.get(0, gen), key, shape))
     }
 
-    def targetAllocator(r: Renderer): Render3d.SceneTargets.Allocator[SceneTarget] = { create = Render3d.WebGpuRenderer.Targets.createTarget(r), destroy = Render3d.WebGpuRenderer.Targets.destroyTarget }
-
     /// 頂点の色の pipeline の鍵（format = formatCode・pass = LitPipelines.passCodeOf・stride = 頂点のバイト数・skinned = 骨つきか・variant = variantKeyOf）。
     type alias LitPipelineKey = { format = Int32, samples = Int32, pass = Int32, stride = Int32, skinned = Bool, variant = String }
     // WhyNot: レコードを Map の鍵に直に使わない — レコードは Order を持てない。並べ方は litPipelineSlotOf の 1 か所だけにして、呼ぶ側は欄の名前で書く。
     enum LitPipelineSlot with Eq, Order { case LitPipelineSlot(Int32, Int32, Int32, Int32, Bool, String) }
-    def litPipelineSlotOf(k: LitPipelineKey): LitPipelineSlot = LitPipelineSlot.LitPipelineSlot(k#format, k#samples, k#pass, k#stride, k#skinned, k#variant)
 }

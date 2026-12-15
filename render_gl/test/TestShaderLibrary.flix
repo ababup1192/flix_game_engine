@@ -27,7 +27,7 @@ mod Render3d.TestShaderLibrary {
 
     def kindsOf(v: Render3d.ProgramKey.ShaderVariant): List[Render3d.ProgramKey.ProgramKind] =
         let kinds = plainKindsOf(v);
-        kinds ::: (kinds |> List.filter(k -> k#metallicRoughness) |> List.map(k -> { materialOcclusion = true | k }))
+        kinds ::: (kinds |> List.filter(k -> Render3d.ProgramKey.metallicRoughnessOfKind(k)) |> List.map(k -> Render3d.TestKind.pack({ materialOcclusion = true | Render3d.TestKind.unpack(k) })))
 
     def plainKindsOf(v: Render3d.ProgramKey.ShaderVariant): List[Render3d.ProgramKey.ProgramKind] =
         let surfaces = (false, false) :: (true, false) :: (true, true) :: Nil;
@@ -35,12 +35,12 @@ mod Render3d.TestShaderLibrary {
             let (uv, normalMap) = un;
             flags() |> List.flatMap(lightmap -> flags() |> List.flatMap(blend -> flags() |> List.flatMap(doubleSided ->
                 flags() |> List.flatMap(coverage -> flags() |> List.map(metallic ->
-                    { skinned = false, uv = uv, normalMap = normalMap, lightmap = lightmap, blend = blend, doubleSided = doubleSided,
-                      coverage = coverage, metallicRoughness = metallic, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = v })))))
+                    Render3d.TestKind.pack({ skinned = false, uv = uv, normalMap = normalMap, lightmap = lightmap, blend = blend, doubleSided = doubleSided,
+                      coverage = coverage, metallicRoughness = metallic, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = v }))))))
         })
 
     def metalOf(k: Render3d.ProgramKey.ProgramKind): Option[Shade] =
-        if (k#metallicRoughness) Some(Shade.Rgb({ r = Field.Param({ name = "metal" }), g = Field.Param({ name = "rough" }), b = Field.Const(0.0) })) else None
+        if (Render3d.ProgramKey.metallicRoughnessOfKind(k)) Some(Shade.Rgb({ r = Field.Param({ name = "metal" }), g = Field.Param({ name = "rough" }), b = Field.Const(0.0) })) else None
 
     def variants(): List[Render3d.ProgramKey.ShaderVariant] =
         Render3d.ProgramKey.defaultShaderVariant() ::
@@ -50,8 +50,8 @@ mod Render3d.TestShaderLibrary {
     def materialPairs(): List[(String, String, String)] \ IO =
         variants() |> List.flatMap(v -> kindsOf(v) |> List.flatMap(k -> specs() |> List.map(spec -> (k, spec)))) |> RenderGlTestCorpus.parMap(ks -> {
             let (k, spec) = ks;
-            let glsl = ShaderGen.compile3d(spec, None, metalOf(k), k#materialOcclusion);
-            let wgsl = ShaderGen.Wgsl.compile3d(spec, None, metalOf(k), k#materialOcclusion, 1);
+            let glsl = ShaderGen.compile3d(spec, None, metalOf(k), Render3d.ProgramKey.materialOcclusionOfKind(k));
+            let wgsl = ShaderGen.Wgsl.compile3d(spec, None, metalOf(k), Render3d.ProgramKey.materialOcclusionOfKind(k), 1);
             let name = spec#name + ":" + Render3d.ShaderSourceKey.toKeyString(Render3d.ShaderSourceKey.MaterialFragmentTemplate(k, false));
             ("glsl:" + name, Render3dGlsl.materialFragmentSource(glsl, k),
              Render3d.ShaderLibrary.withMaterialPart(Render3dGlsl.materialFragmentTemplate(k, not List.isEmpty(glsl#texReads)), Render3d.ShaderLibrary.glslPartText(glsl), glsl#cutoutAlpha)) ::
@@ -86,8 +86,8 @@ mod Render3d.TestShaderLibrary {
     // ── 記録のファイル ──
 
     def sampleCollection(): CollectionKeys =
-        let kind = { skinned = false, uv = true, normalMap = false, lightmap = false, blend = false, doubleSided = true, coverage = false,
-                     metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { psx = true | Render3d.ProgramKey.defaultShaderVariant() } };
+        let kind = Render3d.TestKind.pack({ skinned = false, uv = true, normalMap = false, lightmap = false, blend = false, doubleSided = true, coverage = false,
+                     metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { psx = true | Render3d.ProgramKey.defaultShaderVariant() } });
         unionCollection(Render3d.ShaderLibrary.shapeKeys(kind, true, true), variantKeys({ pointShadows = true | Render3d.ProgramKey.defaultShaderVariant() }))
 
     def keysOf(c: CollectionKeys): (Set[String], Set[String]) = (Map.keysOf(c#variants), Map.keysOf(c#materialShapes))
@@ -116,8 +116,8 @@ mod Render3d.TestShaderLibrary {
                         (Set.memberOf("material.fs+uv+ds+cov+tex/+psx", names), Set.memberOf("material.fs+uv+ds+tex/+psx", names)))
 
     def decalCollection(): CollectionKeys =
-        let kind = { skinned = false, uv = true, normalMap = false, lightmap = false, blend = true, doubleSided = false, coverage = false,
-                     metallicRoughness = false, screenAoOnBlend = true, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { ambientOcclusion = true | Render3d.ProgramKey.defaultShaderVariant() } };
+        let kind = Render3d.TestKind.pack({ skinned = false, uv = true, normalMap = false, lightmap = false, blend = true, doubleSided = false, coverage = false,
+                     metallicRoughness = false, screenAoOnBlend = true, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { ambientOcclusion = true | Render3d.ProgramKey.defaultShaderVariant() } });
         Render3d.ShaderLibrary.shapeKeys(kind, false, true)
 
     /// 記録に SSAO を受ける半透明の形（デカールの板）があれば、書き出しはその +ab の frag を作る。
@@ -132,8 +132,8 @@ mod Render3d.TestShaderLibrary {
         Assert.assertEq(expected = Ok(keysOf(decalCollection())), collectionOfJson(collectionToJson(decalCollection())) |> Result.map(keysOf))
 
     def occlusionCollection(): CollectionKeys =
-        let kind = { skinned = false, uv = true, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false,
-                     metallicRoughness = true, screenAoOnBlend = false, materialOcclusion = true, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = Render3d.ProgramKey.defaultShaderVariant() };
+        let kind = Render3d.TestKind.pack({ skinned = false, uv = true, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false,
+                     metallicRoughness = true, screenAoOnBlend = false, materialOcclusion = true, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = Render3d.ProgramKey.defaultShaderVariant() });
         Render3d.ShaderLibrary.shapeKeys(kind, false, true)
 
     /// 記録に材質の AO の形があれば、書き出しはその +occ の frag を作る。
@@ -144,8 +144,8 @@ mod Render3d.TestShaderLibrary {
 
     /// ベイクした影の場面（+ps+smask）の材質の形（uv つき・絵を読む）。
     def smaskKind(): Render3d.ProgramKey.ProgramKind =
-        { skinned = false, uv = true, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false,
-          metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = true, bakedShadows = true | Render3d.ProgramKey.defaultShaderVariant() } }
+        Render3d.TestKind.pack({ skinned = false, uv = true, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false,
+          metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = true, bakedShadows = true | Render3d.ProgramKey.defaultShaderVariant() } })
 
     def smaskNames(): Set[String] =
         Render3d.ShaderLibrary.requiredKeysOf(Render3d.ShaderLibrary.shapeKeys(smaskKind(), false, true)) |> List.map(Render3d.ShaderSourceKey.toKeyString) |> List.toSet
@@ -153,7 +153,7 @@ mod Render3d.TestShaderLibrary {
     /// +smask の場面の記録から、同じ場面のベイクしていない物が引く +ps の材質の frag も作る。
     @Test
     def testBakedShadowShapeAlsoExpandsToThePointShadowFragment(): Unit \ Assert =
-        let unbaked = Render3d.ShaderSourceKey.MaterialFragmentTemplate({ variant = { bakedShadows = false | smaskKind()#variant } | smaskKind() }, true);
+        let unbaked = Render3d.ShaderSourceKey.MaterialFragmentTemplate(Render3d.TestKind.pack({ variant = { bakedShadows = false | Render3d.ProgramKey.variantOfKind(smaskKind()) } | Render3d.TestKind.unpack(smaskKind()) }), true);
         Assert.assertTrue(Set.memberOf(Render3d.ShaderSourceKey.toKeyString(unbaked), smaskNames()))
 
     /// +smask の場面の記録から、+smask の材質の frag も作る。
@@ -164,14 +164,14 @@ mod Render3d.TestShaderLibrary {
     /// +smask の場面の記録から、頂点の色の物が引く +ps の lit の frag を作る（+smask の lit は作らない）。
     @Test
     def testBakedShadowSceneExpandsToThePointShadowLitFragment(): Unit \ Assert =
-        let v = smaskKind()#variant;
+        let v = Render3d.ProgramKey.variantOfKind(smaskKind());
         Assert.assertEq(expected = (true, false),
             (Set.memberOf(Render3d.ShaderSourceKey.toKeyString(Render3d.ShaderSourceKey.LitFragment({ bakedShadows = false | v })), smaskNames()),
              Set.memberOf(Render3d.ShaderSourceKey.toKeyString(Render3d.ShaderSourceKey.LitFragment(v)), smaskNames())))
 
     def copyCollection(on: Bool): CollectionKeys =
-        let kind = { skinned = false, uv = true, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false,
-                     metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = on, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = Render3d.ProgramKey.defaultShaderVariant() };
+        let kind = Render3d.TestKind.pack({ skinned = false, uv = true, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false,
+                     metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = on, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = Render3d.ProgramKey.defaultShaderVariant() });
         Render3d.ShaderLibrary.shapeKeys(kind, false, true)
 
     /// 記録に写しを読む材質があれば、書き出しは写しの pass の frag も作る（写しを読む材質の無い記録は作らない）。
@@ -256,7 +256,7 @@ mod Render3d.TestShaderLibrary {
     /// 表 table だけを引く描き手で場面 all を target へ描いた時の (標準エラー, instanced の draw の数)。
     def paintWith(table: Map[String, String], target: Scene3dRenderer.Dest, all: List[Scene3d.Scene3dCmd]): (String, Int32) \ IO =
         let shaders = Render3d.ShaderLibrary.withoutRecording(Render3d.ShaderLibrary.providerOfTable(table));
-        let state = Render3d.fresh({ megabytes = 64, count = 64 }, Render3d.DrawMode.Instanced, shaders);
+        let state = Render3d.GlRenderer.fresh({ megabytes = 64, count = 64 }, Render3d.DrawMode.Instanced, shaders);
         let log = freshRecorded();
         let said = stderrOf(() -> paintTo(recordingGl(log), state, target, all |> List.map(cmdOf)));
         (said, timesCalled("drawElementsInstanced", log))
@@ -279,7 +279,7 @@ mod Render3d.TestShaderLibrary {
     @Test
     def testKeysRecordedByOneRendererCoverAnother(): Unit \ {Assert, IO} =
         let path = tempPath("recorded.json");
-        let state = Render3d.fresh({ megabytes = 64, count = 64 }, Render3d.DrawMode.Instanced, Render3d.ShaderLibrary.recordingTo(path, Render3dShaders.makeRuntimeProvider()));
+        let state = Render3d.GlRenderer.fresh({ megabytes = 64, count = 64 }, Render3d.DrawMode.Instanced, Render3d.ShaderLibrary.recordingTo(path, Render3dShaders.makeRuntimeProvider()));
         discard stderrOf(() -> paintTo(recordingGl(freshRecorded()), state, passDest(), scenes() |> List.map(cmdOf)));
         let recorded = Render3d.ShaderLibrary.loadCollection(path) |> Result.getWithDefault(emptyCollection());
         Assert.assertFalse(String.contains(substr = "shader-variants.json", fst(paintWith(tableOf(recorded), dest(), scenes()))))

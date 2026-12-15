@@ -21,7 +21,7 @@ pub mod Render3d.ProgramKey {
         case LightBuffer, PointShadowAtlas, AoMask, BakedAtlas
     }
 
-    /// 変種のフラグの表の 1 行。key = 鍵の字（Scene3d.preloadVariantKey と同じ）・kindCodeBit = 材質の版を 1 つの数にする時の bit・
+    /// 変種のフラグの表の 1 行。key = 鍵の字（Scene3d.Backend.preloadVariantKey と同じ）・kindCodeBit = 材質の版を 1 つの数にする時の bit・
     /// billboard = ビルボードのプログラムも受けるか・group0 = WebGPU の group 0 に足す binding（2 つのフラグが同じ binding を足しても 1 つ）。
     /// シェーダーの名前のある点ごとの差し込みは Render3dShaders.featureOfFlag。
     // WhyNot: 差し込み（Render3dShaders.ShaderFeature）を行の欄に持たない — 鍵の字を引くだけのブラウザの描き手まで、シェーダーの木を組む関数を wasm に持つ。
@@ -107,24 +107,75 @@ pub mod Render3d.ProgramKey {
     pub def kindCodeBitsOf(v: ShaderVariant): Int32 = rowsOf(v) |> List.foldLeft((acc, row) -> acc + row#kindCodeBit, 0)
 
     /// 材質のプログラムを分ける形。skinned = 骨つき・uv = uv とタンジェントを持つ・normalMap = 法線マップを当てる（uv つきの時だけ真）・
-    /// lightmap = ベイクした光を 2 本目の uv で読む（Scene3d.lightmapOfFields が Some の時だけ真。骨つきには付かない）・
+    /// lightmap = ベイクした光を 2 本目の uv で読む（Scene3d.Backend.lightmapOfFields が Some の時だけ真。骨つきには付かない）・
     /// blend = 半透明（出す α を材質の α に）・doubleSided = 裏の面の光の法線を裏返す・
     /// coverage = cutout を discard でなく alpha to coverage で抜く（isCoverageCutout が真の時だけ）・
     /// metallicRoughness = metallic と roughness を持つ材質（鏡面ハイライトと空の映り込みを足す式のプログラム。持たない材質の GLSL は変わらない）・
     /// screenAoOnBlend = 半透明でも画面の上の SSAO の mask を読む（screenAoOnBlendOf が真の時だけ）・
-    /// occlusion = 材質の AO の絵を環境の光と映り込みに掛ける（Scene3d.hasMaterialOcclusion。metallicRoughness が真の時だけ真）・
+    /// occlusion = 材質の AO の絵を環境の光と映り込みに掛ける（Scene3d.Backend.hasMaterialOcclusion。metallicRoughness が真の時だけ真）・
     /// wind = 頂点シェーダーが world の頂点を風で揺らす（Scene3d.withWind。frag の字は変えない）・
     /// normalLayers = 法線マップを倍率と流れの違う 2 通りで重ねて読む（Scene3d.withNormalLayers。normalMap が真の時だけ真）・
     /// opaqueCopy = 不透明の写しを読む材質（奥が透ける読みか screenReflections。写しの binding と frag の並びが変わる）・
     /// screenReflections = 映り込みを写しの上で辿る（Scene3d.Reflections.ScreenSpace で、metallicRoughness が真の時だけ真。光の式の映り込みの入力が替わる）・
     /// transmissionFresnel = emission に（1 − Fresnel）を掛ける（Scene3d.Internal.MaterialFlags.withTransmissionFresnel で、metallicRoughness が真の時だけ真）・
-    /// clearcoat = 上塗りの透明な光沢層を重ねる（Scene3d.hasClearcoat。metallicRoughness が真の時だけ真）・
+    /// clearcoat = 上塗りの透明な光沢層を重ねる（Scene3d.Backend.hasClearcoat。metallicRoughness が真の時だけ真）・
     /// vertexTint = 頂点ごとの線形の tint（location 8）を 1 体ごとの tint に掛ける（Scene3d.StaticBatch が tint の違う物を繋いだ形。frag の字は変えない）・
     /// variant = 場面のシェーダーの変種。
     // WhyNot: blend・doubleSided・coverage・metallicRoughness・screenAoOnBlend・materialOcclusion と変種を uniform で切り替えない — 使わない材質の GLSL の字が変わり、
     //   どの GPU でも同じ絵になる保証が崩れる。どれも偽の版は、それらを足す前と 1 字も同じ GLSL を組む。
-    pub type alias ProgramKind = { skinned = Bool, uv = Bool, normalMap = Bool, lightmap = Bool, blend = Bool, doubleSided = Bool, coverage = Bool,
-                                   metallicRoughness = Bool, screenAoOnBlend = Bool, materialOcclusion = Bool, wind = Bool, normalLayers = Bool, opaqueCopy = Bool, screenReflections = Bool, transmissionFresnel = Bool, clearcoat = Bool, bumpField = Bool, vertexTint = Bool, variant = ShaderVariant }
+    pub enum ProgramKind {
+        case ProgramKind(Int32, ShaderVariant)
+    }
+
+    /// 材質の版を最初から計画のキーと同じビット配置で持つ。変種用のビットは空けておく。
+    pub def makeKind(skinned: Bool, uv: Bool, normalMap: Bool, lightmap: Bool,
+                     blend: Bool, doubleSided: Bool, coverage: Bool, metallicRoughness: Bool,
+                     screenAoOnBlend: Bool, materialOcclusion: Bool, wind: Bool, normalLayers: Bool,
+                     opaqueCopy: Bool, screenReflections: Bool, thinSheet: Bool, transmissionFresnel: Bool,
+                     clearcoat: Bool, bumpField: Bool, vertexTint: Bool, variant: ShaderVariant): ProgramKind =
+        let bit = (on, value) -> if (on) value else 0;
+        let flags = bit(skinned, 1) + bit(uv, 2) + bit(normalMap, 4) +
+                    bit(lightmap, 8) + bit(blend, 16) + bit(doubleSided, 32) +
+                    bit(coverage, 64) + bit(metallicRoughness, 128) + bit(screenAoOnBlend, 8192) +
+                    bit(materialOcclusion, 16384) + bit(wind, 32768) + bit(normalLayers, 65536) +
+                    bit(opaqueCopy, 131072) + bit(screenReflections, 262144) + bit(thinSheet, 16777216) +
+                    bit(transmissionFresnel, 524288) + bit(clearcoat, 4194304) + bit(bumpField, 8388608) +
+                    bit(vertexTint, 1048576);
+        ProgramKind.ProgramKind(flags, variant)
+
+    def flagsOfKind(k: ProgramKind): Int32 =
+        let ProgramKind.ProgramKind(flags, _) = k;
+        flags
+
+    pub def variantOfKind(k: ProgramKind): ShaderVariant =
+        let ProgramKind.ProgramKind(_, v) = k;
+        v
+
+    pub def codeOfKind(k: ProgramKind): Int32 = flagsOfKind(k) + kindCodeBitsOf(variantOfKind(k))
+
+    pub def skinnedOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 1) != 0
+    pub def uvOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 2) != 0
+    pub def normalMapOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 4) != 0
+    pub def lightmapOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 8) != 0
+    pub def blendOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 16) != 0
+    pub def doubleSidedOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 32) != 0
+    pub def coverageOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 64) != 0
+    pub def metallicRoughnessOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 128) != 0
+    pub def screenAoOnBlendOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 8192) != 0
+    pub def materialOcclusionOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 16384) != 0
+    pub def windOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 32768) != 0
+    pub def normalLayersOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 65536) != 0
+    pub def opaqueCopyOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 131072) != 0
+    pub def screenReflectionsOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 262144) != 0
+    pub def thinSheetOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 16777216) != 0
+    pub def transmissionFresnelOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 524288) != 0
+    pub def clearcoatOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 4194304) != 0
+    pub def bumpFieldOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 8388608) != 0
+    pub def vertexTintOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 1048576) != 0
+
+    /// 多層の流れる法線と透過を持つ SSR 材質だけ履歴を使う。通常の窓や床には不要。
+    pub def temporalSsr(k: ProgramKind): Bool =
+        Render3d.ProgramKey.screenReflectionsOfKind(k) and Render3d.ProgramKey.transmissionFresnelOfKind(k) and Render3d.ProgramKey.normalLayersOfKind(k)
 
     /// 材質 m を変種 v で描く時に、半透明でも SSAO の mask を読むか（Scene3d.MaterialFields#screenAoOnBlend）。
     // WhyNot: 材質の欄をそのまま版に入れない — +ao の無い場面で同じ字のプログラムを 2 回組み、記録の行も増える。
@@ -133,18 +184,18 @@ pub mod Render3d.ProgramKey {
 
     /// kind のプログラムが 2 本目の uv（頂点の location 13・varying の vUv2）を読むか: lightmap を読む版と、ベイクした影を読む版（+smask）。
     // WhyNot: ベイクした影を kind の欄（lightmap の隣）に足さない — ProgramKind を組む所（描き手・記録・テスト）が全部変わる。ベイクした物だけ変種の旗を残せば、鍵と版の bit は表の 1 行で足りる。
-    pub def readsUv2(kind: ProgramKind): Bool = kind#lightmap or kind#variant#bakedShadows
+    pub def readsUv2(kind: ProgramKind): Bool = Render3d.ProgramKey.lightmapOfKind(kind) or Render3d.ProgramKey.variantOfKind(kind)#bakedShadows
 
     /// 材質のプログラムの鍵（2D の Shader 面の鍵 = spec の名前 と重ならない）。骨つき・uv つき・法線マップつき・lightmap つきの版は GLSL が違うので別の鍵。
     /// 材質の側は spec と emission の中身の鍵（MaterialFields#shaderHash）なので、同じ名前で木の違う材質が並んでも組み直さず、ゲームは名前を分けなくてよい。
     /// cutout・params・wrap は uniform と sampler で渡すので鍵に入れない（blend・doubleSided・法線マップ・coverage は kind の側）。
     pub def materialKey(m: Scene3d.MaterialFields, kind: ProgramKind): String =
-        "3d" + (if (kind#skinned) "+skin" else "") + (if (kind#uv) "+uv" else "") + (if (kind#normalMap) "+nm" else "") + (if (kind#lightmap) "+lm" else "")
-            + (if (kind#blend) "+bl" else "") + (if (kind#doubleSided) "+ds" else "") + (if (kind#coverage) "+cov" else "")
-            + (if (kind#metallicRoughness) "+mr" else "") + (if (kind#screenAoOnBlend) "+ab" else "") + (if (kind#materialOcclusion) "+occ" else "") + (if (kind#wind) "+wind" else "") + (if (kind#normalLayers) "+nl" else "") + (if (kind#opaqueCopy) "+oc" else "") + (if (kind#screenReflections) "+sr" else "") + (if (kind#transmissionFresnel) "+tf" else "") + (if (kind#clearcoat) "+cc" else "") + (if (kind#bumpField) "+bf" else "") + (if (kind#vertexTint) "+vt" else "")
-            + variantKeyOf(kind#variant)
+        "3d" + (if (Render3d.ProgramKey.skinnedOfKind(kind)) "+skin" else "") + (if (Render3d.ProgramKey.uvOfKind(kind)) "+uv" else "") + (if (Render3d.ProgramKey.normalMapOfKind(kind)) "+nm" else "") + (if (Render3d.ProgramKey.lightmapOfKind(kind)) "+lm" else "")
+            + (if (Render3d.ProgramKey.blendOfKind(kind)) "+bl" else "") + (if (Render3d.ProgramKey.doubleSidedOfKind(kind)) "+ds" else "") + (if (Render3d.ProgramKey.coverageOfKind(kind)) "+cov" else "")
+            + (if (Render3d.ProgramKey.metallicRoughnessOfKind(kind)) "+mr" else "") + (if (Render3d.ProgramKey.screenAoOnBlendOfKind(kind)) "+ab" else "") + (if (Render3d.ProgramKey.materialOcclusionOfKind(kind)) "+occ" else "") + (if (Render3d.ProgramKey.windOfKind(kind)) "+wind" else "") + (if (Render3d.ProgramKey.normalLayersOfKind(kind)) "+nl" else "") + (if (Render3d.ProgramKey.opaqueCopyOfKind(kind)) "+oc" else "") + (if (Render3d.ProgramKey.screenReflectionsOfKind(kind)) "+sr" else "") + (if (Render3d.ProgramKey.thinSheetOfKind(kind)) "+ts" else "") + (if (Render3d.ProgramKey.transmissionFresnelOfKind(kind)) "+tf" else "") + (if (Render3d.ProgramKey.clearcoatOfKind(kind)) "+cc" else "") + (if (Render3d.ProgramKey.bumpFieldOfKind(kind)) "+bf" else "") + (if (Render3d.ProgramKey.vertexTintOfKind(kind)) "+vt" else "")
+            + variantKeyOf(Render3d.ProgramKey.variantOfKind(kind))
             + ":" + Int64.toString(force m#shaderHash)
-            + (if (kind#wind) motionKey(m) else "")
+            + (if (Render3d.ProgramKey.windOfKind(kind)) motionKey(m) else "")
 
     /// 同じ材質でも動きの式が異なれば別の頂点プログラム。時刻・操作は uniform のみ。
     pub def motionKey(m: Scene3d.MaterialFields): String =

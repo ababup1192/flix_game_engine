@@ -11,7 +11,8 @@ pub mod Render3d.WebGpuRenderer.Simulations {
     use Render3d.Batch.{MeshBatch}
     use Render3d.Internal.SimulationHooks.{SimulationHooks}
     use Render3d.ShadowMaps.{ShadowPass}
-    use Render3d.WebGpuRenderer.{Host, Renderer, RendererData, stagingOf}
+    use Render3d.WebGpuRenderer.{Host, Renderer, RendererData}
+    use Render3d.WebGpuRenderer.Internal.State.{stagingOf}
 
     /// 描き手が持つ受け口の入れ物。hooks = 受け口・zeros = 印の体の数ごとの 0 の並びと、使った世代。
     pub type alias Slots = { hooks = SimulationHooks, zeros = Ref[Map[Int32, (Vector[Float64], Int64)], Static] }

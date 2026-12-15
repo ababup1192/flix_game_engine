@@ -104,7 +104,7 @@ pub mod Render3d.WebGpuMaterials {
             samplers = Array[Sampler, Static],
             blank = Texture,
             emptyCopy = Texture,
-            emptyFrame = Buffer,
+            emptyFrame = Buffer, emptyHistory = Buffer,
             values = Array[Buffer, Static],
             valuesUsed = Array[Int32, Static],
             groups = Ref[List[BindGroup], Static],
@@ -134,7 +134,7 @@ pub mod Render3d.WebGpuMaterials {
     def valueAlignBytes(): Int32 = 4 * MaterialValues.valueAlign()
 
     /// r3dDraw の binding の大きさ（Render3dWgsl の R3dDraw: f32 が 6 つ・16 バイトにそろえた vec4f が 1 つ。風の版は 80・流れる法線マップの版は 112・クリアコートの版は 128）。
-    pub def drawValueBytesOf(kind: Render3d.ProgramKey.ProgramKind): Int64 = if (kind#clearcoat) 128i64 else if (kind#normalLayers) 112i64 else if (kind#wind) 80i64 else 48i64
+    pub def drawValueBytesOf(kind: Render3d.ProgramKey.ProgramKind): Int64 = if (Render3d.ProgramKey.clearcoatOfKind(kind)) 128i64 else if (Render3d.ProgramKey.normalLayersOfKind(kind)) 112i64 else if (Render3d.ProgramKey.windOfKind(kind)) 80i64 else 48i64
 
     /// shaders = 材質の frag と頂点シェーダーの字を引く API。
     pub def create(gpu: WebGpu, binding: ValuesBinding, shaders: Render3d.ShaderLibrary.ShaderSources): Materials \ IO = unsafe { Read[Global], Write[Global] } as IO {
@@ -151,7 +151,7 @@ pub mod Render3d.WebGpuMaterials {
                               sampler("fge material repeat linear", FilterMode.LINEAR, AddressMode.REPEAT),
                               sampler("fge material clamp nearest", FilterMode.NEAREST, AddressMode.CLAMP_TO_EDGE),
                               sampler("fge material clamp linear", FilterMode.LINEAR, AddressMode.CLAMP_TO_EDGE)} @ Static,
-            blank = blank, emptyCopy = emptyCopy, emptyFrame = gpu.createBuffer("fge material empty copy frame", 16i64, Int32.bitwiseOr(BufferUsage.UNIFORM, BufferUsage.COPY_DST)),
+            blank = blank, emptyCopy = emptyCopy, emptyHistory = gpu.createBuffer("empty SSR history",96i64,BufferUsage.STORAGE), emptyFrame = gpu.createBuffer("fge material empty copy frame", 16i64, Int32.bitwiseOr(BufferUsage.UNIFORM, BufferUsage.COPY_DST)),
             values = Array#{createValueBuffer(gpu, initialValueBytes())} @ Static, valuesUsed = Array#{0} @ Static,
             groups = Ref.fresh(Static, Nil), warned = Ref.fresh(Static, Set.empty()), textureEpoch = Array#{0i64} @ Static,
             mipmaps = Render3d.WebGpuMipmaps.create(gpu, shaders),
@@ -213,7 +213,7 @@ pub mod Render3d.WebGpuMaterials {
         Array.forEach(x -> x.release(), s#samplers);
         s#blank.destroy();
         s#emptyCopy.destroy();
-        s#emptyFrame.destroy();
+        s#emptyFrame.destroy(); s#emptyHistory.destroy();
         Array.get(0, s#values).destroy();
         Render3d.WebGpuMipmaps.release(s#mipmaps)
     }
@@ -228,7 +228,7 @@ pub mod Render3d.WebGpuMaterials {
     }
 
     /// 画面のコマの終わりに、材質の絵を置き場の上限 budget で捨て、捨てた鍵を返す。先に上げた絵 preloaded は捨てる順を後へ回す。
-    pub def endFrame(m: Materials, gen: Int64, budget: Render3d.Material.Budget, preloaded: Set[TextureSlot]): List[TextureSlot] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def endFrame(m: Materials, gen: Int64, budget: Render3d.Internal.CacheBudget.Budget, preloaded: Set[TextureSlot]): List[TextureSlot] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         sweepCachedGroups(m, gen);
         Array.put(gen + 1i64, 0, s#frame);
@@ -298,7 +298,7 @@ pub mod Render3d.WebGpuMaterials {
     // ── 材質の program ──
 
     /// 版 kind の材質をこの描き手が描けるか。
-    pub def isDrawable(kind: ProgramKind): Bool = not kind#coverage
+    pub def isDrawable(kind: ProgramKind): Bool = not Render3d.ProgramKey.coverageOfKind(kind)
 
     /// 問い合わせ requests に順の番号で答える（描けない版と組めない材質は 0）。答えた表は current に控え、行の欄 1（問い合わせの番号）で引く。
     /// 初めての材質はここで組み、noteBuild(名前) を呼ぶ。
@@ -361,9 +361,9 @@ pub mod Render3d.WebGpuMaterials {
     def compileProgram(m: Materials, fields: Scene3d.MaterialFields, kind: ProgramKind): Option[Program] \ IO =
         let MaterialsData.MaterialsData(s) = m;
         let (spec, emission, metallicRoughness) = ShaderDoc.limitMaterialTexReads(Scene3d.Backend.maxMaterialTextures(), fields#spec, fields#emission, fields#metallicRoughnessShade);
-        let wgsl = ShaderGen.Wgsl.compile3dWithBump(spec, emission, metallicRoughness, fields#bumpField, kind#materialOcclusion, 1, kind#opaqueCopy, kind#screenReflections);
+        let wgsl = ShaderGen.Wgsl.compile3dWithBump(spec, emission, metallicRoughness, fields#bumpField, Render3d.ProgramKey.materialOcclusionOfKind(kind), 1, Render3d.ProgramKey.opaqueCopyOfKind(kind), Render3d.ProgramKey.screenReflectionsOfKind(kind));
         let fragment = Render3d.ShaderLibrary.materialWgsl(s#shaders, kind, fields#cutout, wgsl);
-        let vertex = Render3d.ShaderLibrary.optionalWgsl(s#shaders, vertexKeyOf(kind#uv, Render3d.ProgramKey.readsUv2(kind), kind#skinned, kind#variant#psx, kind#wind, kind#vertexTint));
+        let vertex = Render3d.ShaderLibrary.optionalWgsl(s#shaders, vertexKeyOf(Render3d.ProgramKey.uvOfKind(kind), Render3d.ProgramKey.readsUv2(kind), Render3d.ProgramKey.skinnedOfKind(kind), Render3d.ProgramKey.variantOfKind(kind)#psx, Render3d.ProgramKey.windOfKind(kind), Render3d.ProgramKey.vertexTintOfKind(kind)));
         match (fragment, vertex) {
             case (Some(f), Some(vs)) => compileModule(m, spec#name, kind, wgsl, valuesDeclared(s#binding, f),
                 valuesDeclared(s#binding, Render3d.ShaderLibrary.withMotion(true,fields,vs)))
@@ -383,7 +383,7 @@ pub mod Render3d.WebGpuMaterials {
                 let id = Array.get(0, s#nextId);
                 Array.put(id + 1, 0, s#nextId);
                 let texCount = List.length(wgsl#texReads);
-                Some({ id = id, kind = kind, fragment = module, layout = createLayout(m, texCount, kind#uv and kind#normalMap, kind#lightmap, kind#wind, kind#opaqueCopy),
+                Some({ id = id, kind = kind, fragment = module, layout = createLayout(m, texCount, Render3d.ProgramKey.uvOfKind(kind) and Render3d.ProgramKey.normalMapOfKind(kind), Render3d.ProgramKey.lightmapOfKind(kind), Render3d.ProgramKey.windOfKind(kind), Render3d.ProgramKey.opaqueCopyOfKind(kind), Render3d.ProgramKey.temporalSsr(kind)),
                        slotCount = List.length(wgsl#slots), texCount = texCount, vertexSource = vertexSource })
         }
     }
@@ -407,7 +407,7 @@ pub mod Render3d.WebGpuMaterials {
     /// group 1 の layout（sg と r3dDraw は dynamic offset で行の値の位置を渡す）: 0 = sg・1 + 2k と 2 + 2k = 材質の絵と sampler・Render3dWgsl.drawBinding() = r3dDraw・その次の 2 つ = 法線マップと sampler・
     /// その次の 2 つ = lightmap と sampler（Render3dWgsl.drawDeclarations と同じ番号）。wind の版は sg と r3dDraw をvertex ステージにも見せる（Render3dWgsl.MeshVertex の風の宣言）。
     // WhyNot: 全部の版で sg と r3dDraw をvertex ステージに見せない — 風を使わない材質の layout まで変わる。
-    def createLayout(m: Materials, texCount: Int32, normalMapped: Bool, lightmapped: Bool, wind: Bool, opaqueCopy: Bool): BindGroupLayout \ IO =
+    def createLayout(m: Materials, texCount: Int32, normalMapped: Bool, lightmapped: Bool, wind: Bool, opaqueCopy: Bool, temporal: Bool): BindGroupLayout \ IO =
         let MaterialsData.MaterialsData(s) = m;
         let kind = match s#binding {
             case ValuesBinding.Uniform => BufferBindingType.UNIFORM
@@ -424,7 +424,8 @@ pub mod Render3d.WebGpuMaterials {
         // 写しは textureLoad（距離・補間なし）と textureSampleLevel（色・Linear）の両方で読む。矩形は行ごとに変わらないので dynamic offset を持たない。
         if (opaqueCopy) {
             let at = ShaderGen.Wgsl.copyBinding();
-            discard desc.texture(at, ShaderStage.FRAGMENT, TextureSampleType.FLOAT).sampler(at + 1, ShaderStage.FRAGMENT, SamplerBindingType.FILTERING).buffer(at + 2, ShaderStage.FRAGMENT, BufferBindingType.UNIFORM)
+            discard desc.texture(at, ShaderStage.FRAGMENT, TextureSampleType.FLOAT).sampler(at + 1, ShaderStage.FRAGMENT, SamplerBindingType.FILTERING).buffer(at + 2, ShaderStage.FRAGMENT, BufferBindingType.UNIFORM);
+            if(temporal) discard desc.buffer(at+8, ShaderStage.FRAGMENT, BufferBindingType.STORAGE) else ()
         } else ();
         s#gpu.createBindGroupLayout(desc)
 
@@ -499,9 +500,9 @@ pub mod Render3d.WebGpuMaterials {
         let (fields, kind) = request;
         let program = if (isDrawable(kind)) programOf(m, noteBuild, fields, kind) else None;
         program |> Option.toList |> List.flatMap(p -> {
-            mesh |> Option.filter(b -> (not p#kind#skinned or Option.nonEmpty(b#skinAt)) and (not Render3d.ProgramKey.readsUv2(p#kind) or Option.nonEmpty(b#uv2At)))
+            mesh |> Option.filter(b -> (not Render3d.ProgramKey.skinnedOfKind(p#kind) or Option.nonEmpty(b#skinAt)) and (not Render3d.ProgramKey.readsUv2(p#kind) or Option.nonEmpty(b#uv2At)))
                  |> Option.forEach(b -> discard pipelineOf(m, mp, p, b));
-            let reads = textureReadsOf(fields, p#texCount, p#kind#normalMap, p#kind#lightmap, head);
+            let reads = textureReadsOf(fields, p#texCount, Render3d.ProgramKey.normalMapOfKind(p#kind), Render3d.ProgramKey.lightmapOfKind(p#kind), head);
             let up = uploadsOf(source, registered, gen);
             reads |> List.forEach(match (name, textureUse) -> ensureTexture(m, up, name, textureUse));
             let MaterialsData.MaterialsData(s) = m;
@@ -580,7 +581,7 @@ pub mod Render3d.WebGpuMaterials {
                 let levels = List.length(chain);
                 let texture = s#gpu.createTexture("fge material ${Texture3d.name(t)}", Texture3d.width(t), Texture3d.height(t), TextureFormat.BGRA8_UNORM,
                                                   Int32.bitwiseOr(TextureUsage.TEXTURE_BINDING, TextureUsage.COPY_DST), levels, 1);
-                chain |> List.forEachWithIndex((level, td) -> s#gpu.writeTexture(texture, level, 0, 0, td#width, td#height, argbBytes(td#pixels), 0, td#width * 4));
+                chain |> List.forEachWithIndex((level, td) -> s#gpu.writeTexture(texture, level, 0, 0, td#width, td#height, RenderTexture.argbBytes(td#pixels), 0, td#width * 4));
                 Ref.put(Map.insert(handle, { texture = texture, levels = levels, serial = nextTextureSerial(m) }, Ref.get(s#store)), s#store);
                 Some({ levels = levels, bytes = List.foldLeft((acc, td) -> acc + Int32.toInt64(td#width * td#height * 4), 0i64, chain) })
             case Texture3d.Source.Rgba16Float(halves) =>
@@ -641,14 +642,6 @@ pub mod Render3d.WebGpuMaterials {
     /// 機種の側の絵 key を上げられなかった事を、key ごとに初回 1 回だけ知らせる。
     def warnPlatformImageOnce(m: Materials, key: String, reason: String): Unit \ IO =
         warnOnce(m, "@platform:${key}", () -> Log.fellBack("scene3d", "機種の側の絵 ${key}", "絵なし（黒）", reason))
-
-    /// ARGB の int の列を little-endian のバイト（B・G・R・A）にする。
-    // WhyNot: 1 要素ずつ put しない — Flix の Vector は JVM の int[] のままで、1 回で写せる（WebGpuPaint.argbBytes と同じ）。
-    def argbBytes(argb: Vector[Int32]): ByteBuffer \ IO =
-        let arr = unchecked_cast(argb as Array[Int32, Static]);
-        let bytes = ByteBuffer.allocateDirect(Int32.max(4, Vector.length(argb) * 4)).order(ByteOrder.LITTLE_ENDIAN);
-        discard bytes.asIntBuffer().put(arr);
-        bytes
 
     def destroyTexture(store: Ref[Map[Int32, GpuTexture], Static]): Int32 -> Unit \ IO =
         handle -> unsafe { Read[Global], Write[Global] } as IO {
@@ -731,7 +724,7 @@ pub mod Render3d.WebGpuMaterials {
 
     /// 写しを読む材質の group 1 へ束ねる写し。view = RGBA16F の写しの絵・frame = 場面の矩形の vec4f（x・上からの y・幅・高さ）の buffer。
     /// 場面が写しを作れない時（作らないコマ・標本つきの描き先）は None で、Materials が持つ何も無い写しを束ねる。
-    pub type alias CopyBinding = { view = TextureView, frame = Buffer }
+    pub type alias CopyBinding = { view = TextureView, frame = Buffer, history = Buffer, bytes = Int64 }
 
     /// 行 row の材質の pipeline と group 1 を pass に付ける（描けない行は偽。骨つきの材質は pass に姿勢の group が無いか、形にジョイントが無ければ偽・
     /// lightmap の材質は形に 2 本目の uv が無ければ偽）。前の材質の行と同じ付け方（flagSameBinding）の行は group を付け直さない。
@@ -741,7 +734,7 @@ pub mod Render3d.WebGpuMaterials {
         let program = if (handle >= 0 and handle < Vector.length(current)) Vector.get(handle, current) else None;
         let valuesOk = valuesAt(list, row) >= 0;
         match program {
-            case Some(p) if valuesOk and (not p#kind#skinned or (mp#hasPoses and Option.nonEmpty(mesh#skinAt))) and (not Render3d.ProgramKey.readsUv2(p#kind) or Option.nonEmpty(mesh#uv2At)) =>
+            case Some(p) if valuesOk and (not Render3d.ProgramKey.skinnedOfKind(p#kind) or (mp#hasPoses and Option.nonEmpty(mesh#skinAt))) and (not Render3d.ProgramKey.readsUv2(p#kind) or Option.nonEmpty(mesh#uv2At)) =>
                 let key = BoundPipeline.Material(p#id, mesh#stride);
                 if (Ref.get(mp#bound) == key) () else {
                     pass.setPipeline(pipelineOf(m, mp, p, mesh));
@@ -766,7 +759,7 @@ pub mod Render3d.WebGpuMaterials {
     def buildGroup(m: Materials, mp: MaterialPass, p: Program, list: SceneList, row: Int32): BindGroup \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         // WhyNot: 写しを読む材質の group を控えない — 写しの絵は場面の描き先ごと・コマごとに変わり、控えの鍵に入らない。
-        if (not mp#cacheable or p#kind#opaqueCopy) {
+        if (not mp#cacheable or Render3d.ProgramKey.opaqueCopyOfKind(p#kind)) {
             let group = makeGroup(m, mp, p, list, row);
             Ref.put(group :: Ref.get(mp#groups), mp#groups);
             group
@@ -800,10 +793,10 @@ pub mod Render3d.WebGpuMaterials {
             let serial = Map.get(readAt(list, row, k, 0), store) |> Option.map(g -> g#serial) |> Option.getWithDefault(0i64);
             discard sb.append('|').append(serial).append(',').append(2 * readAt(list, row, k, 2) + readAt(list, row, k, 1))
         };
-        let normalMapped = p#kind#uv and p#kind#normalMap;
+        let normalMapped = Render3d.ProgramKey.uvOfKind(p#kind) and Render3d.ProgramKey.normalMapOfKind(p#kind);
         List.range(0, p#texCount) |> List.forEach(put);
         if (normalMapped) put(p#texCount) else ();
-        if (p#kind#lightmap) put(MaterialValues.lightmapReadAt(p#texCount, normalMapped)) else ();
+        if (Render3d.ProgramKey.lightmapOfKind(p#kind)) put(MaterialValues.lightmapReadAt(p#texCount, normalMapped)) else ();
         sb.toString()
     }
 
@@ -819,20 +812,24 @@ pub mod Render3d.WebGpuMaterials {
         let textureAt = (k: Int32) -> unsafe { Read[Global], Write[Global] } as IO { Map.get(readAt(list, row, k, 0), store) |> Option.map(g -> g#texture) |> Option.getWithDefault(s#blank) };
         let samplerAt = (k: Int32) -> unsafe { Read[Global], Write[Global] } as IO { Array.get(2 * readAt(list, row, k, 2) + readAt(list, row, k, 1), s#samplers) };
         putTexturesFrom(desc, textureAt, samplerAt, 0, p#texCount);
-        let normalMapped = p#kind#uv and p#kind#normalMap;
+        let normalMapped = Render3d.ProgramKey.uvOfKind(p#kind) and Render3d.ProgramKey.normalMapOfKind(p#kind);
         let draw = Render3dWgsl.drawBinding();
         if (normalMapped) discard desc.textureView(draw + 1, textureAt(p#texCount).defaultView()).sampler(draw + 2, samplerAt(p#texCount)) else ();
-        if (p#kind#lightmap) {
+        if (Render3d.ProgramKey.lightmapOfKind(p#kind)) {
             let k = MaterialValues.lightmapReadAt(p#texCount, normalMapped);
             discard desc.textureView(draw + 3, textureAt(k).defaultView()).sampler(draw + 4, samplerAt(k))
         } else ();
-        if (p#kind#opaqueCopy) {
+        if (Render3d.ProgramKey.opaqueCopyOfKind(p#kind)) {
             let at = ShaderGen.Wgsl.copyBinding();
             let (view, frame) = match mp#copy {
                 case Some(c) => (c#view, c#frame)
                 case None    => (s#emptyCopy.defaultView(), s#emptyFrame)
             };
-            discard desc.textureView(at, view).sampler(at + 1, Array.get(3, s#samplers)).buffer(at + 2, frame, 0i64, 16i64)
+            discard desc.textureView(at, view).sampler(at + 1, Array.get(3, s#samplers)).buffer(at + 2, frame, 0i64, 16i64);
+            if(Render3d.ProgramKey.temporalSsr(p#kind)) match mp#copy {
+                case Some(c) => discard desc.buffer(at+8,c#history,0i64,c#bytes)
+                case None => discard desc.buffer(at+8,s#emptyHistory,0i64,96i64)
+            } else ()
         } else ();
         s#gpu.createBindGroup(desc)
     }
@@ -857,7 +854,7 @@ pub mod Render3d.WebGpuMaterials {
         MaterialPipelineSlot.MaterialPipelineSlot(k#program, k#format, k#samples, k#stride, k#sceneLayout)
 
     /// program p で形 mesh を mp の描き先へ描く pipeline（無ければ作る）。表の面は時計回りで、両面の材質だけ裏を間引かない。深度は LESS で書く。
-    /// 半透明の版は深度を読むが書かず、GL の Render3d.GlRows.drawBlendedRows と同じ混ぜ方（色は SRC_ALPHA・ONE_MINUS_SRC_ALPHA、α は ONE・ONE_MINUS_SRC_ALPHA）で重ねる。
+    /// 半透明の版は深度を読むが書かず、GL の Render3d.GlRows.drawBlendedSpan と同じ混ぜ方（色は SRC_ALPHA・ONE_MINUS_SRC_ALPHA、α は ONE・ONE_MINUS_SRC_ALPHA）で重ねる。
     /// 骨つきの版は group 2（姿勢）と、形の版のジョイントの番号と重み（location 14・15）を読む（呼ぶ側が mesh#skinAt のある形だけを渡す）。
     /// lightmap の版は 2 本目の uv（location 13）を読む（呼ぶ側が mesh#uv2At のある形だけを渡す）。
     def pipelineOf(m: Materials, mp: MaterialPass, p: Program, mesh: MeshBuffers): RenderPipeline \ IO = unsafe { Read[Global], Write[Global] } as IO {
@@ -869,11 +866,11 @@ pub mod Render3d.WebGpuMaterials {
             case Some(found) => found
             case None =>
                 let desc = new RenderPipelineDesc("fge material");
-                let skinned = p#kind#skinned;
+                let skinned = Render3d.ProgramKey.skinnedOfKind(p#kind);
                 discard desc.bindGroupLayout(mp#sceneLayout).bindGroupLayout(p#layout).vertex(vertexModuleOf(m, p), "vs_main").fragment(p#fragment, "fs_main");
                 if (skinned) discard desc.bindGroupLayout(mp#poseLayout) else ();
                 discard desc.vertexBuffer(mesh#stride, false).attribute(VertexFormat.FLOAT32X3, 0, 0).attribute(VertexFormat.FLOAT32X3, 12, 1).attribute(VertexFormat.FLOAT32X3, 24, 2);
-                if (p#kind#uv) discard desc.attribute(VertexFormat.FLOAT32X2, 36, 11).attribute(VertexFormat.FLOAT32X4, 44, 12) else ();
+                if (Render3d.ProgramKey.uvOfKind(p#kind)) discard desc.attribute(VertexFormat.FLOAT32X2, 36, 11).attribute(VertexFormat.FLOAT32X4, 44, 12) else ();
                 if (Render3d.ProgramKey.readsUv2(p#kind) and not skinned) mesh#uv2At |> Option.forEach(at -> discard desc.attribute(VertexFormat.FLOAT32X2, at, 13)) else ();
                 if (skinned) mesh#skinAt |> Option.forEach(at -> discard desc.attribute(VertexFormat.FLOAT32X4, at, 14).attribute(VertexFormat.FLOAT32X4, at + 16, 15)) else ();
                 discard desc.vertexBuffer(Render3dWgsl.instanceBytes(), true);
@@ -882,11 +879,11 @@ pub mod Render3d.WebGpuMaterials {
                 discard desc.attribute(VertexFormat.FLOAT32X4, 64, 7).attribute(VertexFormat.FLOAT32X4, 80, 8);
                 discard desc.attribute(VertexFormat.FLOAT32X4, 96, 9).attribute(VertexFormat.FLOAT32X4, 112, 10);
                 discard desc.colorTarget(WebGpuPipelines.textureFormatOf(mp#format));
-                if (p#kind#blend and mp#format != RenderTarget.Format.R32Float)
+                if (Render3d.ProgramKey.blendOfKind(p#kind) and mp#format != RenderTarget.Format.R32Float)
                     discard desc.blend(BlendFactor.SRC_ALPHA, BlendFactor.ONE_MINUS_SRC_ALPHA, BlendOperation.ADD, BlendFactor.ONE, BlendFactor.ONE_MINUS_SRC_ALPHA, BlendOperation.ADD)
                 else ();
-                discard desc.primitive(PrimitiveTopology.TRIANGLE_LIST, FrontFace.CW, if (p#kind#doubleSided) CullMode.NONE else CullMode.BACK);
-                discard desc.depthStencil(TextureFormat.DEPTH24_PLUS, not p#kind#blend, CompareFunction.LESS).multisample(mp#samples);
+                discard desc.primitive(PrimitiveTopology.TRIANGLE_LIST, FrontFace.CW, if (Render3d.ProgramKey.doubleSidedOfKind(p#kind)) CullMode.NONE else CullMode.BACK);
+                discard desc.depthStencil(TextureFormat.DEPTH24_PLUS, not Render3d.ProgramKey.blendOfKind(p#kind), CompareFunction.LESS).multisample(mp#samples);
                 let made = s#gpu.createRenderPipeline(desc);
                 Ref.put(Map.insert(key, made, Ref.get(s#pipelines)), s#pipelines);
                 made

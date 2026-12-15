@@ -15,7 +15,7 @@ mod Render3d.TestMaterialCacheCheck {
     def colliding(red: Float64): Scene3d.MaterialFields = { shaderHash = lazy 1i64 | materialOf(red) }
 
     def plainKind(): Render3d.ProgramKey.ProgramKind =
-        { skinned = false, uv = false, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false } }
+        Render3d.TestKind.pack({ skinned = false, uv = false, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false } })
 
     def knownCountOf(b: Option[Render3d.MaterialCacheCheck.Built]): Int32 =
         b |> Option.map(x -> List.length(x#known)) |> Option.getWithDefault(-1)
@@ -99,8 +99,8 @@ mod Render3d.TestMaterialCacheCheck {
     // ── GL の表 ──
 
     /// 材質 m を世代 gen で引いたプログラムの番号。
-    def glProgramOf(gl: GlContext, state: Render3d.State, gen: Int64, m: Scene3d.MaterialFields): Int32 \ IO =
-        Vector.get(0, Render3d.Material.resolveMaterials(gl, state, gen, Vector#{(m, plainKind())})#orders)
+    def glProgramOf(gl: GlContext, state: Render3d.GlState.State, gen: Int64, m: Scene3d.MaterialFields): Int32 \ IO =
+        Vector.get(0, Render3d.GlMaterial.resolveMaterials(gl, state, gen, Vector#{(m, plainKind())})#orders)
 
     /// GL: 鍵のぶつかった、木の違う材質は別のプログラムになる。
     @Test

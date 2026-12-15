@@ -144,7 +144,7 @@ pub mod Render3d.ShaderLibrary {
     /// 材質の形（記録の 1 行）。ProgramKind から変種と coverage を除き、材質の cutout と、材質が絵を読むか（readsTextures）を足した物。
     pub type alias MaterialShape = { skinned = Bool, uv = Bool, normalMap = Bool, lightmap = Bool, blend = Bool, doubleSided = Bool,
                                      cutout = Bool, metallicRoughness = Bool, screenAoOnBlend = Bool, materialOcclusion = Bool, readsTextures = Bool, wind = Bool,
-                                     normalLayers = Bool, opaqueCopy = Bool, screenReflections = Bool, transmissionFresnel = Bool, clearcoat = Bool, bumpField = Bool }
+                                     normalLayers = Bool, opaqueCopy = Bool, screenReflections = Bool, thinSheet = Bool, transmissionFresnel = Bool, clearcoat = Bool, bumpField = Bool }
 
     /// 記録した鍵。variants = 変種の鍵の字（variantKeyOf）→ 変種・materialShapes = 形の字 → 形。
     pub type alias CollectionKeys = { variants = Map[String, ShaderVariant], materialShapes = Map[String, MaterialShape] }
@@ -165,11 +165,11 @@ pub mod Render3d.ShaderLibrary {
 
     /// 形 kind（材質の cutout と、絵を読むか readsTextures）の材質を使った記録（変種と形）。
     pub def shapeKeys(kind: ProgramKind, cutout: Bool, readsTextures: Bool): CollectionKeys =
-        let shape = { skinned = kind#skinned, uv = kind#uv, normalMap = kind#normalMap, lightmap = kind#lightmap, blend = kind#blend,
-                      doubleSided = kind#doubleSided, cutout = cutout, metallicRoughness = kind#metallicRoughness,
-                      screenAoOnBlend = kind#screenAoOnBlend, materialOcclusion = kind#materialOcclusion, readsTextures = readsTextures, wind = kind#wind,
-                      normalLayers = kind#normalLayers, opaqueCopy = kind#opaqueCopy, screenReflections = kind#screenReflections, transmissionFresnel = kind#transmissionFresnel, clearcoat = kind#clearcoat, bumpField = kind#bumpField };
-        { variants = Map#{ variantKeyOf(kind#variant) => kind#variant }, materialShapes = Map#{ shapeKeyOf(shape) => shape } }
+        let shape = { skinned = Render3d.ProgramKey.skinnedOfKind(kind), uv = Render3d.ProgramKey.uvOfKind(kind), normalMap = Render3d.ProgramKey.normalMapOfKind(kind), lightmap = Render3d.ProgramKey.lightmapOfKind(kind), blend = Render3d.ProgramKey.blendOfKind(kind),
+                      doubleSided = Render3d.ProgramKey.doubleSidedOfKind(kind), cutout = cutout, metallicRoughness = Render3d.ProgramKey.metallicRoughnessOfKind(kind),
+                      screenAoOnBlend = Render3d.ProgramKey.screenAoOnBlendOfKind(kind), materialOcclusion = Render3d.ProgramKey.materialOcclusionOfKind(kind), readsTextures = readsTextures, wind = Render3d.ProgramKey.windOfKind(kind),
+                      normalLayers = Render3d.ProgramKey.normalLayersOfKind(kind), opaqueCopy = Render3d.ProgramKey.opaqueCopyOfKind(kind), screenReflections = Render3d.ProgramKey.screenReflectionsOfKind(kind), thinSheet = Render3d.ProgramKey.thinSheetOfKind(kind), transmissionFresnel = Render3d.ProgramKey.transmissionFresnelOfKind(kind), clearcoat = Render3d.ProgramKey.clearcoatOfKind(kind), bumpField = Render3d.ProgramKey.bumpFieldOfKind(kind) };
+        { variants = Map#{ variantKeyOf(Render3d.ProgramKey.variantOfKind(kind)) => Render3d.ProgramKey.variantOfKind(kind) }, materialShapes = Map#{ shapeKeyOf(shape) => shape } }
 
     /// 形の字（記録の表の鍵）。
     def shapeKeyOf(s: MaterialShape): String =
@@ -181,7 +181,7 @@ pub mod Render3d.ShaderLibrary {
     def shapeFields(s: MaterialShape): List[(String, Bool)] =
         ("skinned", s#skinned) :: ("uv", s#uv) :: ("normalMap", s#normalMap) :: ("lightmap", s#lightmap) :: ("blend", s#blend) ::
         ("doubleSided", s#doubleSided) :: ("cutout", s#cutout) :: ("metallicRoughness", s#metallicRoughness) :: ("screenAoOnBlend", s#screenAoOnBlend) ::
-        ("materialOcclusion", s#materialOcclusion) :: ("readsTextures", s#readsTextures) :: ("wind", s#wind) :: ("normalLayers", s#normalLayers) :: ("opaqueCopy", s#opaqueCopy) :: ("screenReflections", s#screenReflections) :: ("transmissionFresnel", s#transmissionFresnel) :: ("clearcoat", s#clearcoat) :: ("bumpField", s#bumpField) :: Nil
+        ("materialOcclusion", s#materialOcclusion) :: ("readsTextures", s#readsTextures) :: ("wind", s#wind) :: ("normalLayers", s#normalLayers) :: ("opaqueCopy", s#opaqueCopy) :: ("screenReflections", s#screenReflections) :: ("thinSheet", s#thinSheet) :: ("transmissionFresnel", s#transmissionFresnel) :: ("clearcoat", s#clearcoat) :: ("bumpField", s#bumpField) :: Nil
 
     /// 場面 scene を描く時に使う鍵（描き手を使わない純粋な決め方。描き手の Render3d.ScenePlan と同じ決め方を写す）。
     /// 色の場面は場面の変種・奥行きの場面（Output.Depth）は既定の変種で、cutout か両面か風の材質だけ・半透明は外す。
@@ -249,10 +249,10 @@ pub mod Render3d.ShaderLibrary {
         let variants = if (not v#bakedShadows) v :: Nil
                        else if (s#skinned or s#lightmap) Render3d.ProgramKey.litVariantOf(v) :: Nil
                        else v :: Render3d.ProgramKey.litVariantOf(v) :: Nil;
-        let kindOf = (coverage: Bool, kv: ShaderVariant) -> { skinned = s#skinned, uv = s#uv, normalMap = s#normalMap, lightmap = s#lightmap, blend = s#blend,
-                                           doubleSided = s#doubleSided, coverage = coverage, metallicRoughness = s#metallicRoughness,
-                                           screenAoOnBlend = s#screenAoOnBlend and v#ambientOcclusion, materialOcclusion = s#materialOcclusion, wind = s#wind,
-                                           normalLayers = s#normalLayers, opaqueCopy = s#opaqueCopy, screenReflections = s#screenReflections, transmissionFresnel = s#transmissionFresnel, clearcoat = s#clearcoat, bumpField = s#bumpField, vertexTint = false, variant = kv };
+        let kindOf = (coverage: Bool, kv: ShaderVariant) -> Render3d.ProgramKey.makeKind(s#skinned, s#uv, s#normalMap, s#lightmap, s#blend,
+                                           s#doubleSided, coverage, s#metallicRoughness,
+                                           s#screenAoOnBlend and v#ambientOcclusion, s#materialOcclusion, s#wind,
+                                           s#normalLayers, s#opaqueCopy, s#screenReflections, s#thinSheet, s#transmissionFresnel, s#clearcoat, s#bumpField, false, kv);
         // WhyNot: 材質の頂点の鍵を 1 本にしない — GL は lightmap をそのまま読み、WebGPU は骨つきでない時だけ読むので、骨つきの lightmap の形で鍵が分かれる。
         let vertex = ShaderSourceKey.MaterialVertex({ skinned = s#skinned, uv = s#uv, lightmap = s#lightmap, psx = v#psx, wind = s#wind, tint = false });
         let bakedVertex = ShaderSourceKey.MaterialVertex({ skinned = s#skinned, uv = s#uv, lightmap = s#lightmap and not s#skinned, psx = v#psx, wind = s#wind, tint = false });
@@ -340,7 +340,7 @@ pub mod Render3d.ShaderLibrary {
         { skinned = on("skinned"), uv = on("uv"), normalMap = on("normalMap"), lightmap = on("lightmap"), blend = on("blend"),
           doubleSided = on("doubleSided"), cutout = on("cutout"), metallicRoughness = on("metallicRoughness"),
           screenAoOnBlend = on("screenAoOnBlend"), materialOcclusion = on("materialOcclusion"), readsTextures = on("readsTextures"), wind = on("wind"),
-          normalLayers = on("normalLayers"), opaqueCopy = on("opaqueCopy"), screenReflections = on("screenReflections"), transmissionFresnel = on("transmissionFresnel"), clearcoat = on("clearcoat"), bumpField = on("bumpField") }
+          normalLayers = on("normalLayers"), opaqueCopy = on("opaqueCopy"), screenReflections = on("screenReflections"), thinSheet = on("thinSheet"), transmissionFresnel = on("transmissionFresnel"), clearcoat = on("clearcoat"), bumpField = on("bumpField") }
 
     /// 変種の鍵の字 key（"+ps+psx" の形）の変種（知らないフラグの字は読み飛ばす）。
     pub def variantOfKey(key: String): ShaderVariant =

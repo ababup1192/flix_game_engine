@@ -3,7 +3,8 @@
 pub mod Render3d.GlScreenPasses {
     import fge.gl.GlConst
     import fge.gl.GlContext
-    use Render3d.{PixelBox, State}
+    use Render3d.{PixelBox}
+    use Render3d.GlState.{State}
     use Render3d.ScreenPasses.{ScreenPass, ScreenPassKind}
 
     /// 組んだ画面の上の pass のプログラム（0 は組めなかった物）と、uniform の名前 → location。
@@ -142,7 +143,7 @@ pub mod Render3d.GlScreenPasses {
             gl.activeTexture(GlConst.TEXTURE0 + 1);
             gl.bindTexture(GlConst.TEXTURE_2D, mask);
             gl.activeTexture(GlConst.TEXTURE0);
-            gl.bindVertexArray(Render3d.Internal.Programs.programsOf(gl, state)#quadVao);
+            gl.bindVertexArray(Render3d.Internal.GlPrograms.programsOf(gl, state)#quadVao);
             gl.drawArrays(GlConst.TRIANGLES, 0, 3);
             gl.bindVertexArray(0);
             gl.useProgram(0)
@@ -167,7 +168,7 @@ pub mod Render3d.GlScreenPasses {
             case None =>
                 let vertex = Render3d.ShaderLibrary.glslOrBug(state#shaders, Render3d.ShaderSourceKey.SkyVertex);
                 let program = match Render3d.ShaderLibrary.optionalGlsl(state#shaders, Render3d.ShaderSourceKey.ScreenPassFragment(shared)) {
-                    case Some(fragment) => Render3d.Internal.Programs.compile(gl, vertex, fragment, "scene3d:screen:" + key)
+                    case Some(fragment) => Render3d.Internal.GlPrograms.compile(gl, vertex, fragment, "scene3d:screen:" + key)
                     case None           => 0
                 };
                 let names = Render3d.ScreenPasses.depthName() :: Render3d.ScreenPasses.maskName() :: Render3d.ScreenPasses.uniformNames() :::

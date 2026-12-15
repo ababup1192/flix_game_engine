@@ -7,6 +7,8 @@ pub mod Curve3d {
         case Tube({path = Vector[Vec3.Vec3], radius = Float64, sides = Int32})
         /// 開いた経路と反時計回りの閉断面（始点の再掲なし）。up は最初の断面の +Y の目安。
         case Sweep({path = Vector[Vec3.Vec3], section = Vector[Vec2.Vec2], up = Vec3.Vec3})
+        /// 3D の閉断面を順に結ぶ。各断面は同じ頂点数・同じ巻き順で始点の再掲なし。進行方向を +Z とした XY 面で反時計回り。両端は開く。
+        case Loft({sections = Vector[Vector[Vec3.Vec3]]})
         /// (半径, 高さ) を下から上に並べて Y 軸の周りに回転。縁の折り返し可。終点は始点以上の高さ。両端のみ半径 0 可。
         case Lathe({profile = Vector[Vec2.Vec2], segments = Int32})
         /// 原点中心、size は外寸。steps は各面の片側の丸みに割く分割数。
@@ -47,6 +49,19 @@ pub mod Curve3d {
                     sweep({path = t#path, section = section, up = None}, color)
                 }
             case Shape.Sweep(s) => sweep({path = s#path, section = s#section, up = Some(s#up)}, color)
+            case Shape.Loft(l) =>
+                let last = Vector.length(l#sections) - 1;
+                let n = if (last < 1) 0 else Vector.length(Vector.get(0, l#sections));
+                if (not fits(n, last) or Vector.exists(row -> Vector.length(row) != n, l#sections))
+                    Err("Curve3d.Loft: expected at least two sections with equal vertex counts >= 3 within grid limit")
+                else {
+                    let point = (i, j) -> Vector.get(Int32.remainder(i, n), Vector.get(j, l#sections));
+                    grid({width = n, height = last, faces = 1, poles = 0, at = (i, j, _) -> {
+                        let around = Vec3.sub(point(i + 1, j), point(i + n - 1, j));
+                        let along = Vec3.sub(point(i, Int32.min(last, j + 1)), point(i, Int32.max(0, j - 1)));
+                        {p = point(i, j), n = Vec3.normalized(Vec3.cross(around, along))}
+                    }}, color)
+                }
             case Shape.Lathe(l) =>
                 let last = Vector.length(l#profile) - 1;
                 let point = i -> Vector.get(i, l#profile);

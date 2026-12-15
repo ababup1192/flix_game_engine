@@ -475,7 +475,7 @@ pub mod Annotate {
     /// （例: ("場面", "Talk") / ("台本", "assets/x.script.json scenes[id=op_desk].lines[3]")）。
     /// layers / hudLayers は層の enum（SortingLayer の instance を持つ物）の列。z の範囲は zRange から、
     /// 名前は ToString から作るので、z の数を書き写さない（HUD の層は "Hud.<名前>" で載る）。
-    /// 例: `{ facts = ("場面", "${w#phase}") :: Nil, layers = Layer.Scene :: Layer.Talk :: Nil, hudLayers = HudLayer.Mouse :: Nil }`。
+    /// 例: `{ facts = ("場面", "${w#phase}") :: Nil, layers = GameLayer.Scene :: GameLayer.Talk :: Nil, hudLayers = HudLayer.Mouse :: Nil }`。
     pub type alias Context[t, h] = {
         facts = List[(String, String)],
         layers = List[t],

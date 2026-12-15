@@ -19,7 +19,7 @@ pub mod Light {
     /// "glow_mask"/"glow_halo" 固定）。別名のテクスチャを生成したゲームは自分で
     /// GlowAssets を組み立てて items に渡せばよい。
     /// maskHoleFrac=0.5 は engine_tools（描き出し専用パッケージ、engine_world から依存できない）
-    /// の RadialGlow.defaultHoleFrac() と同じ値 — 生成する側を変えたらここも合わせて直すこと。
+    /// の 発光マスク生成時の穴の半径の比率 と同じ値 — 生成する側を変えたらここも合わせて直すこと。
     pub def defaultGlowAssets(): GlowAssets =
         { maskSprite = "glow_mask", maskSourceSize = 512.0, maskHoleFrac = 0.5,
           haloSprite = "glow_halo", haloSourceSize = 256.0 }
@@ -102,7 +102,7 @@ pub mod Light {
     /// singleLightItems の設定。maskSprite/haloSprite は RadialGlow で生成したテクスチャ名、
     /// maskSourceSize/haloSourceSize はそれぞれの元 px サイズ（正方形前提）。
     /// maskHoleFrac は maskSprite を生成した RadialGlow.maskCurveWithHole の holeFrac と
-    /// 同じ値（既定は RadialGlow.defaultHoleFrac()）— 「穴の実寸半径 = light#radius」を
+    /// 同じ値（既定は 発光マスク生成時の穴の半径の比率）— 「穴の実寸半径 = light#radius」を
     /// 逆算するのに使うため、生成する側と読む側で値が揃っていないと穴のサイズがずれる。
     /// darkness は mask 全体の暗さ0..1（1で穴の外が完全な黒。既定0.95）— 周囲4枚の黒帯と
     /// 同じ値を使うことで、mask の縁（完全減衰）と黒帯の濃度が連続する。

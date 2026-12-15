@@ -472,10 +472,10 @@ pub mod DrawHash {
     // WhyNot: 法線マップの無い材質と Repeat にも印を書かない — 欄を足す前の鍵の字を保ち、前からある材質のキャッシュの PNG を塗り直させない。
     // WhyNot: shaderHash と texReads を書かない — spec と emission から導く値で、その 2 つは下で全部書いている。書くと 3D の描き出しのキャッシュが全部描き直しになる。
     def putMaterial(out: DataOutputStream, m: Scene3d.Material3d): Unit \ IO = match Scene3d.materialFieldsOf(m) {
-        case { spec = spec, params = params, cutout = cutout, emission = emission, normalMap = normalMap, wrap = wrap,
+        case { spec = spec, params = params, cutout = cutout, emission = emission, normalMap = normalMap, heightDepth = heightDepth, wrap = wrap,
                blend = blend, doubleSided = doubleSided, emissionIntensity = emissionIntensity,
                metallicRoughness = metallicRoughness, metallicRoughnessShade = metallicRoughnessShade, shaderHash = _, texReads = _, maxMipLevels = maxMipLevels,
-               screenAoOnBlend = screenAoOnBlend, decal = _, occlusion = _, cutoutThreshold = cutoutThreshold, worldPositionOffset = _, normalFlows = normalFlows, seesThrough = _, readsOffset = _, reflections = reflections, transmissionFresnel = transmissionFresnel, clearcoat = clearcoat, bumpField = bumpField } =>
+               screenAoOnBlend = screenAoOnBlend, decal = _, occlusion = _, cutoutThreshold = cutoutThreshold, worldPositionOffset = _, normalFlows = normalFlows, seesThrough = _, readsOffset = _, reflections = reflections, thinSheet = thinSheet, transmissionFresnel = transmissionFresnel, clearcoat = clearcoat, bumpField = bumpField } =>
             putStr(out, ToString.toString(ShaderJson.toJson(spec)));
             bumpField |> Option.forEach(bf -> { out.writeByte(0x42); putF(out, bf#strength); putStr(out, ToString.toString(ShaderJson.toJson(shadeSpec(ShaderDoc.Shade.Rgb({ r = bf#height, g = ShaderDoc.Field.Const(0.0), b = ShaderDoc.Field.Const(0.0) }))))) });
             putSize(out, Map.size(params));
@@ -487,6 +487,7 @@ pub mod DrawHash {
                 case None        => out.writeByte(0i32)
                 case Some(shade) => out.writeByte(1i32); putStr(out, ToString.toString(ShaderJson.toJson(shadeSpec(shade))))
             };
+            if (heightDepth != 0.0) { out.writeByte(0x48); putF(out, heightDepth) } else ();
             normalMap |> Option.forEach(n -> { out.writeByte(0x4e); putStr(out, n#texture); putF(out, n#strength) });
             if (wrap == Scene3d.Wrap.Clamp) out.writeByte(0x43) else ();
             // WhyNot: 偽の時に何も書かない — 欄を足す前の材質の鍵の字を保つ（不透明・表だけの材質のキャッシュを塗り直させない）。
@@ -509,6 +510,7 @@ pub mod DrawHash {
             // WhyNot: 環境マップの時に何も書かない — 欄を足す前の材質の鍵の字を保つ。
             if (reflections == Scene3d.Reflections.ScreenSpace and Option.nonEmpty(metallicRoughnessShade)) out.writeByte(0x53) else ();
             // WhyNot: 偽の時に何も書かない — 欄を足す前の材質の鍵の字を保つ。
+            if (thinSheet) out.writeByte(0x73) else ();
             if (transmissionFresnel) out.writeByte(0x74) else ();
             // WhyNot: クリアコートの無い材質に何も書かない — 欄を足す前の材質の鍵の字を保つ。
             if (Option.nonEmpty(metallicRoughnessShade)) clearcoat |> Option.forEach(c -> if (c#strength > 0.0) { out.writeByte(0x63); putF(out, c#strength); putF(out, c#roughness) } else ()) else ()

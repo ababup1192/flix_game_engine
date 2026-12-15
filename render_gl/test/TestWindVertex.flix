@@ -75,13 +75,13 @@ mod Render3d.TestWindVertex {
     /// 風の材質は wind の版・風の無い材質は wind でない版。
     @Test
     def testKindFollowsMaterialWind(): Unit \ Assert =
-        Assert.assertEq(expected = (true, false), (kindOf(windFields(0.2))#wind, kindOf(Scene3d.materialFieldsOf(solidMaterial()))#wind))
+        Assert.assertEq(expected = (true, false), (Render3d.ProgramKey.windOfKind(kindOf(windFields(0.2))), Render3d.ProgramKey.windOfKind(kindOf(Scene3d.materialFieldsOf(solidMaterial())))))
 
     /// 材質のプログラムの鍵は、風の版だけ +wind が付き、ほかは風の無い版と同じ字。
     @Test
     def testMaterialKeyAddsWindFlag(): Unit \ Assert =
         let m = windFields(0.2);
-        let plain = Render3d.ProgramKey.materialKey(m, { wind = false | kindOf(m) });
+        let plain = Render3d.ProgramKey.materialKey(m, Render3d.TestKind.pack({ wind = false | Render3d.TestKind.unpack(kindOf(m)) }));
         Assert.assertEq(expected = String.replace(src = "3d", dst = "3d+wind", plain), Render3d.ProgramKey.materialKey(m, kindOf(m)))
 
     /// 材質の頂点の鍵の字は、風の版だけ末尾に +wind が付く。

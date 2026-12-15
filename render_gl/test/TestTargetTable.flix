@@ -140,6 +140,23 @@ mod TestTargetTable {
         Assert.assertEq(expected = "create fx 64x64 s1" :: "destroy 101" :: "create fx 32x32 s1" :: Nil, List.reverse(Ref.get(log)))
     }
 
+    @Test
+    def testTargetNameSnapshots(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
+        let log = Ref.fresh(Static, Nil);
+        let allocator = recordingAllocator(log);
+        let textures = freshTextures();
+        let table = TargetTable.fresh();
+        discard TargetTable.begin(allocator, textures, table, design(), spec(64, 1));
+        discard TargetTable.ensureHistory(allocator, textures, table, design(), spec(64, 1));
+        let both = TargetTable.names(table);
+        discard TargetTable.begin(allocator, textures, table, design(), spec(32, 1));
+        let single = TargetTable.names(table);
+        TargetTable.clear(table);
+        let base = Set.insert("fx", Set.empty());
+        Assert.assertEq(expected = (Set.insert(RenderTarget.historyName("fx"), base), base, Set.empty()),
+                        (both, single, TargetTable.names(table)))
+    }
+
     /// ターゲットを作り直すと、その history も捨てて registry とターゲットの表から外す。
     @Test
     def testRecreateDropsHistory(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {

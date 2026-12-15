@@ -1,10 +1,11 @@
 // RenderTexture — 画素を GPU のテクスチャへ上げる所（ARGB の int 列・画像のバイト列・字の距離場）。
-// 画像のデコードと字の生成は機種ごとの読み込み（RenderPaint.AssetLoader）が受け持つ。
+// 画像のデコードと字の生成は機種ごとの読み込み（RenderPaint.GlPaint.AssetLoader）が受け持つ。
 
 pub mod RenderTexture {
     import fge.gl.GlContext
     import fge.gl.GlConst
     import java.nio.ByteBuffer
+    import java.nio.ByteOrder
     import java.nio.IntBuffer
 
     /// 画像のバイト列（1 画素 4 バイトの RGBA か、alpha が偽なら 3 バイトの RGB・行優先・上の行から）を GPU へ上げる。
@@ -91,5 +92,11 @@ pub mod RenderTexture {
         f(buf);
         gl.freeInts(buf)
 
-
+    /// ARGB の int の列を little-endian のバイトにする。
+    // WhyNot: 1 要素ずつ put しない — Flix の Vector は JVM の int[] のままで、1 回で写せる（RenderTexture.withArgbBuffer と同じ）。
+    pub def argbBytes(argb: Vector[Int32]): ByteBuffer \ IO =
+        let arr = unchecked_cast(argb as Array[Int32, Static]);
+        let bytes = ByteBuffer.allocateDirect(Int32.max(4, Vector.length(argb) * 4)).order(ByteOrder.LITTLE_ENDIAN);
+        discard bytes.asIntBuffer().put(arr);
+        bytes
 }

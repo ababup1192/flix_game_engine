@@ -200,8 +200,8 @@ v1 の「drawStaticPolys を別に呼ぶ」は clear/swap 境界を跨いで壊�
 
 ```
 // Platform.GpuResources eff（engine/src/platform/Platform.flix に追加）
-def initStaticPolys(cmds: List[PolygonRenderCmd]): { vao = GpuHandle.StaticVao, ranges = List[StaticRangeMeta] }
-def freeStaticPolys(vao: GpuHandle.StaticVao): Unit
+def initStaticPolys(cmds: List[PolygonRenderCmd]): { vao = StaticVao, ranges = List[StaticRangeMeta] }
+def freeStaticPolys(vao: StaticVao): Unit
 // renderCommands を拡張: 静的レンジ列を同じ呼びに載せる（clear→z混在描画→swap を1回で束ねる）
 def renderCommands(sprites: List[Drawable], tileMaps: List[TileMapRenderCmd],
                    polygons: List[PolygonRenderCmd],
@@ -209,7 +209,7 @@ def renderCommands(sprites: List[Drawable], tileMaps: List[TileMapRenderCmd],
 ```
 
 - `StaticRangeCmd` = `{ vao, first, count, blend, clip, zIndex }`（`DrawCmd` に置く共有型。SoftRaster は §4.1 の通りこれを見ない）。
-- `GpuHandle.StaticVao`（新）= タイルの `TileVao` と同じ `Int32` opaque enum（`GpuHandle.flix` に 1 enum 追加）。
+- `StaticVao`（新）= タイルの `TileVao` と同じ `Int32` opaque enum（`GpuHandle.flix` に 1 enum 追加）。
 - `initStaticPolys` の実装は `buildTileInstanceVBO`(`GL_STATIC_DRAW`) が下敷き。違いは「入力の多角形を z 昇順に並べ、`Triangulate.triangles` で三角形化して連続配置し、z ごとのレンジ目次を返す」こと（三角形分割は初回だけ）。
 - `renderCommands` の実装（`renderFrameMixed`）を §2.3 の 3 種マージへ拡張。**swap は最後の 1 回のまま**（renderCommands の中で clear→3 種 z 混在描画→swap）。
 - **既存の呼び側**（fe_rogue 等 `staticLayer = None` のゲーム）は `staticRanges = Nil` を渡すだけで、`renderFrameMixed` の fold は Static ケースが 0 件 = 従来と完全に同じ経路。**波及は「引数 1 本増えるが常に Nil」。**
@@ -272,7 +272,7 @@ SoftRaster は `DrawCmd` を CPU で描くだけで GPU を知らない。retain
 - ゲート: 1165/0 ＋ 全 example GL フレーム不変。
 
 ### 段階 2（最初に速くなる里程標）：init/free + renderCommands 拡張、dungeon の**壁だけ** retained
-- engine に `initStaticPolys`/`freeStaticPolys`/`GpuHandle.StaticVao`/`StaticRangeCmd` 追加、`renderCommands` 署名拡張、`renderFrameMixed` を 3 種マージへ。既存呼び側は `staticRanges=Nil`。
+- engine に `initStaticPolys`/`freeStaticPolys`/`StaticVao`/`StaticRangeCmd` 追加、`renderCommands` 署名拡張、`renderFrameMixed` を 3 種マージへ。既存呼び側は `staticRanges=Nil`。
 - `App.withStaticLayer` 追加。dungeon で **まず壁の Poly だけ**を静的レイヤーへ（床・飾りは従来経路に残し差分を最小化）。ハンドルは World 保持（§2.4）。
 - **`useRetainedStatic()` トグルで ON/OFF の glReadPixels diff（§4.2）を回し、差ゼロを確認**。特に z=2 の壁 vs 粒の前後が保存されていること。
 - ここで B2 の壁ぶんのアップロードと三角形分割が毎フレームから消える → 1 フロアで速くなることを段階0 の計測で確認。
@@ -316,7 +316,7 @@ SoftRaster は `DrawCmd` を CPU で描くだけで GPU を知らない。retain
 ### Flix 固有の落とし穴
 - **sync**: engine（`GameEngine.flix`/`GpuHandle.flix`/`DrawCmd.flix`/`render_gl`）変更後は `make sync-layers`（層の作業場を張り直す）と `make sync-engine-full`（engine_full を組んで templates・bench へ配る）。fpkg は `.flix` のみ・テスト非同梱。
 - **レコード `#` はホットパス**: retained の狙いは「頂点ごとの `#vertices` 読みを毎フレームから消す」こと。逆に毎フレーム走る `key`/レンジ fold で不要な `#` チェーンを増やさない（`StaticKey` は浅い record・`StaticRange` の fold は薄く）。
-- **エフェクト多相**: 新 op は `Game` eff に乗るので `staticLayer` の関数は `ef` を帯びる。既定は純粋 hook を `checked_ecast` で widen（`App.makeWith` の作法）。
+- **エフェクト多相**: 新 op は `Game` eff に乗るので `staticLayer` の関数は `ef` を帯びる。既定は純粋 hook を `checked_ecast` で widen（設計時の案）。
 - **BSD userland**: 一括置換は `sed -i` 不可 → Python バイト処理。新 Makefile ターゲット（計測・glReadPixels 実行）は実運転 1 回通すまで頼らない。
 - **stableByZ の安定性**: 3 種マージでも `stableByZ` が同 z の入力順を保つことに依存する。ソート実装が安定でなくなると z=2 の壁/粒が入れ替わる → §4.2 で常設検知。
 

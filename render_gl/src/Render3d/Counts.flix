@@ -1,8 +1,5 @@
-// Render3d.Counts — 3D の描き手の 1 コマの数と CPU の区間の時間（FrameDiagnostics.Scene3dCounts の元）。約束は Render3d.flix の頭。
-// 数える入れ物（Holders）は GL の Render3d.State と WebGPU の Render3d.WebGpuRenderer の状態が同じ名前の欄で持ち、ここの関数を両方が呼ぶ。
 mod Render3d.Counts {
     import java.lang.System
-    use Render3d.{State, warnSceneOnce}
 
     /// 数える入れ物（描き手の状態の counts の欄に持つ）。countsHolder = Counter と BatchBreak の数・phaseNsHolder = Phase の時間（ns）・
     /// materialBuildsRef = 組んだ材質のプログラム（新しい物が頭）・clock = 区間を測る時計（timed）・
@@ -195,16 +192,10 @@ mod Render3d.Counts {
         count(state, Counter.Instances, placed);
         count(state, Counter.Drawn, drawn)
 
-    /// 場面の pass の行の列 list のビルボードの行（絵のある行）の数と、その行が貼る絵の種類の数を足す。
-    pub def countBillboardRuns(state: Holders, list: Render3d.SceneList.SceneList): Unit \ IO =
-        let textures = Render3d.SceneList.billboardTexturesOf(list);
+    /// 場面の pass のビルボードの行（絵のある行）の数と、その行が貼る絵の種類の数を足す。
+    pub def countBillboardRuns(state: Holders, textures: List[Int32]): Unit \ IO =
         count(state, Counter.BillboardRuns, List.length(textures));
         count(state, Counter.BillboardImages, Set.size(List.toSet(textures)))
-
-    /// 場面 1 つで上限を超えて落とした光を数え、種類ごとに初めての時だけ知らせる（景色の拡散の光の知らせも同じ口で出す）。
-    pub def noteDroppedLights(state: State, scene: Scene3d.Scene3dCmd): Unit \ IO =
-        countDroppedLights(state#counts, scene);
-        (Scene3d.Backend.droppedLightsWarnings(scene) ::: Scene3d.Internal.SkyIrradiance.warningsOf(scene)) |> List.forEach(kl -> warnSceneOnce(state, fst(kl), snd(kl)))
 
     /// 場面 1 つで上限を超えて落とした光を種類ごとに数える（知らせない）。
     pub def countDroppedLights(state: Holders, scene: Scene3d.Scene3dCmd): Unit \ IO =

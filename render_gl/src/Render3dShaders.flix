@@ -1,6 +1,7 @@
 // Render3dShaders — 3D の描き手のシェーダーの関数を ShaderAst で 1 回だけ書いた物（GLSL は Render3dGlsl・WGSL は Render3dWgsl が print する）。
 // 式の約束（色の空間・法線マップ・PS1 風の丸め）は Render3d.flix の頭と Render3dGlsl の doc。CPU の描き手（SoftRaster3d）が 3 本目で、gl-parity が同じ値かを確かめる。
 pub mod Render3dShaders {
+    use Render3dShaders.MaterialEval.{materialEval, parallaxUv}
     use ShaderAst.{Expr, Definition, Float, Vec2, Vec3, Vec4, IVec2, Int, Boolean, Tex, DepthTex, Mat4, Body, Layout}
     use Render3d.Uniforms.R3dUniform
     use ShaderAst.{f, i, add, sub, mul, div, addS, mulS, divS, lt, le, or_, neg, paren, ternary, at,
@@ -74,11 +75,12 @@ pub mod Render3dShaders {
     def treeFunction(name: String, key: String, inputs: List[LightModel3d.Vec3Input], tree: LightModel3d.Vec3Expr, reads: List[Definition]): Definition =
         ShaderAst.externFunction({ name = name, ret = ShaderAst.Ty.Vec3, params = inputs |> List.map(_ -> ShaderAst.Ty.Vec3),
                                    glsl = generatedBody(name + key, ShaderAst.Lang.Glsl, lazy LightModel3d.Codegen.toGlsl(name, inputs, tree), reads),
-                                   wgsl = generatedBody(name + key, ShaderAst.Lang.Wgsl, lazy LightModel3d.Codegen.toWgsl(name, inputs, tree), reads),
+                                   wgsl = generatedBody(name + key, ShaderAst.Lang.Wgsl, lazy LightModel3d.Codegen.toWgslFor(name, inputs, tree, true), reads),
                                    deps = Nil, derivative = false })
 
     /// 光の式の木の字が読みうる定義（spot = スポット i の光に掛ける割合の関数）。
-    def lightReads(spot: Definition): List[Definition] = spot :: sunLit() :: pointLit() :: screenAo() :: screenAoDirect() :: materialOcclusionValue() :: colorSpace()
+    def pomVisibility(): Definition = ShaderAst.privateVar("r3d_pom", Vec2.Vec2, None, None, Some(ShaderAst.Lang.Wgsl))
+    def lightReads(spot: Definition): List[Definition] = pomVisibility() :: spot :: sunLit() :: pointLit() :: screenAo() :: screenAoDirect() :: materialOcclusionValue() :: colorSpace()
 
     /// 光の式の木の変種 lv を見分ける字（木を変える欄の +ps・+pu・+sh・+ao と、材質の AO だけで決める）。
     def lightKeyOf(lv: LightModel3d.LightVariant): String =
@@ -87,9 +89,11 @@ pub mod Render3dShaders {
 
     /// 光の式の木の変種 lv の光の式 lightAt(点, 法線)（lv は Render3d.ProgramKey.lightVariantOf・材質の AO を掛けるなら materialOcclusion を真に。
     /// spot = スポットの影の割合の関数）。
-    pub def lightAt(lv: LightModel3d.LightVariant, spot: Definition): Definition =
-        treeFunction("lightAt", lightKeyOf(lv), LightModel3d.Vec3Input.Position :: LightModel3d.Vec3Input.Normal :: Nil,
-                     LightModel3d.lightingModelFor(lv), lightReads(spot))
+    pub def lightAt(lv: LightModel3d.LightVariant, spot: Definition): Definition = lightAtSheet(lv, spot, false)
+
+    def lightAtSheet(lv: LightModel3d.LightVariant, spot: Definition, thin: Bool): Definition =
+        treeFunction("lightAt", lightKeyOf(lv) + (if (thin) "+ts" else ""), LightModel3d.Vec3Input.Position :: LightModel3d.Vec3Input.Normal :: Nil,
+                     LightModel3d.lightingModelForSheet(lv, thin), lightReads(spot))
 
     /// かすみの式 fogAt(点, 色)。
     pub def fogAt(): Definition =
@@ -490,9 +494,11 @@ pub mod Render3dShaders {
         ShaderAst.function("lightmapColor", ShaderAst.Ty.Vec3, pu :: Nil, ret(ShaderAst.rgb(texel)) :: Nil)
 
     /// lightmap のある面の光の式 lightmapLightAt(p, n, lightmap の色)（木の変種 lv の LightModel3d の木から作る。lv と spot は lightAt と同じ）。
-    pub def lightmapLightAt(lv: LightModel3d.LightVariant, spot: Definition): Definition =
-        treeFunction("lightmapLightAt", lightKeyOf(lv), LightModel3d.Vec3Input.Position :: LightModel3d.Vec3Input.Normal :: LightModel3d.Vec3Input.LightmapColor :: Nil,
-                     LightModel3d.lightmapLightingModelFor(lv), lightReads(spot))
+    pub def lightmapLightAt(lv: LightModel3d.LightVariant, spot: Definition): Definition = lightmapLightAtSheet(lv, spot, false)
+
+    def lightmapLightAtSheet(lv: LightModel3d.LightVariant, spot: Definition, thin: Bool): Definition =
+        treeFunction("lightmapLightAt", lightKeyOf(lv) + (if (thin) "+ts" else ""), LightModel3d.Vec3Input.Position :: LightModel3d.Vec3Input.Normal :: LightModel3d.Vec3Input.LightmapColor :: Nil,
+                     LightModel3d.lightmapLightingModelForSheet(lv, thin), lightReads(spot))
 
     /// 跳ね返りの向き environmentDirectionAt(p, n, albedo, metalRough)（LightModel3d.environmentDirection の木から作る）。
     pub def environmentDirectionAt(): Definition =
@@ -608,8 +614,8 @@ pub mod Render3dShaders {
 
     /// GLSL の材質の部品が名前で読む大域の vUv（uv つきの形は in の varying なので置かない・PS1 風の uv つきは main の頭で代入する変数・uv の無い形は (0, 0)）。
     def glslUvGlobal(surface: Render3d.ProgramKey.ProgramKind): List[Definition] =
-        if (surface#uv and surface#variant#psx) partIn(ShaderAst.Lang.Glsl, "vUv", "vec2 vUv;\n", Nil) :: Nil
-        else if (surface#uv) Nil
+        if (Render3d.ProgramKey.uvOfKind(surface) and Render3d.ProgramKey.variantOfKind(surface)#psx) partIn(ShaderAst.Lang.Glsl, "vUv", "vec2 vUv;\n", Nil) :: Nil
+        else if (Render3d.ProgramKey.uvOfKind(surface)) Nil
         else partIn(ShaderAst.Lang.Glsl, "vUv", "const vec2 vUv = vec2(0.0, 0.0);\n", Nil) :: Nil
 
     def materialPartOf(lang: ShaderAst.Lang, text: String, cutoutAlpha: String, readsTextures: Bool, deps: List[Definition]): MaterialPart =
@@ -631,18 +637,18 @@ pub mod Render3dShaders {
         materialPartOf(lang, Render3d.ShaderLibrary.materialPartPlaceholder(), Render3d.ShaderLibrary.cutoutAlphaPlaceholder(), readsTextures, deps)
 
     /// uv つきで法線マップを当てる版か（uv の無い形は法線マップを読まない）。
-    pub def isNormalMapped(surface: Render3d.ProgramKey.ProgramKind): Bool = surface#uv and surface#normalMap
+    pub def isNormalMapped(surface: Render3d.ProgramKey.ProgramKind): Bool = Render3d.ProgramKey.uvOfKind(surface) and Render3d.ProgramKey.normalMapOfKind(surface)
 
     /// 材質の frag が受ける varying（uv・2 本目の uv・タンジェント・頂点を動かした量は使う版だけ）。
     pub def materialInputs(surface: Render3d.ProgramKey.ProgramKind): List[ShaderAst.Varying] =
-        let psxUv = surface#uv and surface#variant#psx;
+        let psxUv = Render3d.ProgramKey.uvOfKind(surface) and Render3d.ProgramKey.variantOfKind(surface)#psx;
         (worldVarying() :: normalVarying() :: colorVarying() :: tintVarying() :: emissionIntensityVarying() :: Nil) :::
-        (if (psxUv) uvPerspectiveVarying() :: Nil else if (surface#uv) uvVarying() :: Nil else Nil) :::
-        (if (surface#lightmap or surface#variant#bakedShadows) uv2Varying() :: Nil else Nil) :::
+        (if (psxUv) uvPerspectiveVarying() :: Nil else if (Render3d.ProgramKey.uvOfKind(surface)) uvVarying() :: Nil else Nil) :::
+        (if (Render3d.ProgramKey.lightmapOfKind(surface) or Render3d.ProgramKey.variantOfKind(surface)#bakedShadows) uv2Varying() :: Nil else Nil) :::
         (if (isNormalMapped(surface)) tangentVarying() :: Nil else Nil) :::
         (if (psxUv) uvAffineVarying() :: Nil else Nil) :::
         (ditherVarying() :: Nil) :::
-        (if (surface#wind) offsetVarying() :: Nil else Nil)
+        (if (Render3d.ProgramKey.windOfKind(surface)) offsetVarying() :: Nil else Nil)
 
     /// 頂点の色のプログラムの frag が受ける varying。
     pub def litInputs(): List[ShaderAst.Varying] = worldVarying() :: normalVarying() :: colorVarying() :: tintVarying() :: ditherVarying() :: Nil
@@ -807,27 +813,15 @@ pub mod Render3dShaders {
     def materialNames(surface: Render3d.ProgramKey.ProgramKind): List[ShaderAst.Statement] =
         let named = (worldVarying() :: normalVarying() :: colorVarying() :: Nil) |> List.map(ShaderAst.varyingAsLocal);
         let uv =
-            if (surface#uv and surface#variant#psx)
+            if (Render3d.ProgramKey.uvOfKind(surface) and Render3d.ProgramKey.variantOfKind(surface)#psx)
                 ShaderAst.headed("vUv = ", "let vUv = ",
                     ShaderAst.mixS(ShaderAst.varying(Vec2.Vec2, uvPerspectiveVarying()), ShaderAst.varying(Vec2.Vec2, uvAffineVarying()), w(psx())))
-            else if (surface#uv) ShaderAst.varyingAsLocal(uvVarying())
+            else if (Render3d.ProgramKey.uvOfKind(surface)) ShaderAst.varyingAsLocal(uvVarying())
             else ShaderAst.onlyIn(ShaderAst.Lang.Wgsl, fst(let_("vUv", vec2Of(f("0.0"), f("0.0")))) :: Nil);
         let offset =
-            if (surface#wind) ShaderAst.onlyIn(ShaderAst.Lang.Wgsl, assign(ShaderAst.readGlobal(Vec3.Vec3, offsetPrivate()), ShaderAst.varying(Vec3.Vec3, offsetVarying())) :: Nil) :: Nil
+            if (Render3d.ProgramKey.windOfKind(surface)) ShaderAst.onlyIn(ShaderAst.Lang.Wgsl, assign(ShaderAst.readGlobal(Vec3.Vec3, offsetPrivate()), ShaderAst.varying(Vec3.Vec3, offsetVarying())) :: Nil) :: Nil
             else Nil;
         named ::: uv :: offset
-
-    /// 材質の部品の materialEval を呼び、albedo・emission（metallicRoughness なら metalRough も）を局所の値に置く文（GLSL は out の引数・WGSL は struct を返す）。
-    /// metalRough の成分の数は ShaderGen.metalRoughWidth（materialOcclusion なら 3 = z が材質の AO）。
-    // WhyNot: 木の call で書かない — ShaderGen の部品の materialEval は GLSL では out の引数で返し、WGSL では struct を返すので、1 つの呼び方の形にならない。
-    /// opaqueCopy = 写しを読む材質（materialEval の引数に sg_frag・sg_bend・sg_view が増える。copyArgumentStatements が先に置く）。
-    def materialEval(metallicRoughness: Bool, materialOcclusion: Bool, opaqueCopy: Bool, bumpField: Bool): ShaderAst.Statement =
-        let head = "vec4 albedo;\nvec3 emission;\n" + (if (bumpField) "float bumpHeight;\n" else "");
-        let extra = (if (opaqueCopy) ", sg_frag, sg_bend, sg_view" else "");
-        let args = (if (bumpField) ", bumpHeight" else "") + extra;
-        let wgslHead = "let material = materialEval(vUv, vWorld, vNormal, vColor" + extra + ");\nlet albedo = material.albedo;\nlet emission = material.emission;" + (if (bumpField) "\nlet bumpHeight = material.bumpHeight;" else "");
-        if (metallicRoughness) ShaderAst.rawStatement(head + "vec${ShaderGen.metalRoughWidth(materialOcclusion)} metalRough;\nmaterialEval(albedo, emission, metalRough" + args + ");", wgslHead + "\nlet metalRough = material.metalRough;")
-        else ShaderAst.rawStatement(head + "materialEval(albedo, emission" + args + ");", wgslHead)
 
     /// 写しを読む材質の materialEval へ渡す 3 つの値を局所に置く文: sg_frag = 画素の位置（GL は左下・WGSL は左上が原点）・
     /// sg_bend = 法線マップの前（before）と後（after）の法線の差を目の空間へ移した xy（法線マップの無い材質は 0）・
@@ -855,7 +849,7 @@ pub mod Render3dShaders {
     /// surface#screenAoOnBlend = 半透明でも SSAO の mask を読む（下の不透明な面の値。デカールの板）・
     /// surface#lightmap = ベイクした光を 2 本目の uv で読み、環境光と hemisphere の代わりに足す。
     pub def materialFragmentBody(surface: Render3d.ProgramKey.ProgramKind, part: MaterialPart): List[ShaderAst.Statement] =
-        let v = surface#variant;
+        let v = Render3d.ProgramKey.variantOfKind(surface);
         let feature = featureOf(v);
         let spot = feature#spotShadow(spotShadow());
         let world = ShaderAst.varying(Vec3.Vec3, worldVarying());
@@ -867,36 +861,38 @@ pub mod Render3dShaders {
         let intensity = ShaderAst.varying(Float.Float, emissionIntensityVarying());
         // WhyNot: cutout かどうかを別の旗で読まない — cutout でない材質の uCutout は 0 で、α < 0 は起きない（Scene3d.Backend.cutoutUniformOf）。
         let threshold = u(Float.Float, R3dUniform.Cutout);
-        let cutout = if (surface#coverage) Nil else ifInline(lt(alpha, threshold), ShaderAst.discard_()) :: Nil;
+        let cutout = if (Render3d.ProgramKey.coverageOfKind(surface)) Nil else ifInline(lt(alpha, threshold), ShaderAst.discard_()) :: Nil;
         let depthOut = ShaderAst.ifBlock(ShaderAst.eq(u(Int.Int, R3dUniform.DepthOut), i(1)), depthGrayOut(world, true));
         let (declFacing, facing) = let_("facingNormal", ternary(ShaderAst.frontFacing(), outward, neg(outward)));
-        let faceNormal = if (surface#doubleSided) facing else outward;
-        let bent = if (isNormalMapped(surface)) call(Vec3.Vec3, if (surface#normalLayers) normalLayered(part) else normalMapped(part), arg(faceNormal) :: arg(ShaderAst.ref(Vec2.Vec2, "vUv")) :: arg(ShaderAst.varying(Vec4.Vec4, tangentVarying())) :: Nil) else faceNormal;
+        let faceNormal = if (Render3d.ProgramKey.doubleSidedOfKind(surface)) facing else outward;
+        let pom = isNormalMapped(surface) and not Render3d.ProgramKey.normalLayersOfKind(surface) and not Render3d.ProgramKey.blendOfKind(surface);
+        let uvSetup = if(pom) ShaderAst.rawStatement("",parallaxUv()) :: Nil else Nil;
+        let bent = if (isNormalMapped(surface)) call(Vec3.Vec3, if (Render3d.ProgramKey.normalLayersOfKind(surface)) normalLayered(part) else normalMapped(part), arg(faceNormal) :: arg(if(pom) ShaderAst.rawExpr(Vec2.Vec2, "vUv", "pomUv", Nil, false) else ShaderAst.ref(Vec2.Vec2, "vUv")) :: arg(ShaderAst.varying(Vec4.Vec4, tangentVarying())) :: Nil) else faceNormal;
         let (declN, n) = let_("n", bent);
-        let bumpDecls = if (surface#bumpField) {
+        let bumpDecls = if (Render3d.ProgramKey.bumpFieldOfKind(surface)) {
             let (declN0, _) = let_("bf_n0", bent);
             let (declBs, _) = let_("bf_str", u(Float.Float, R3dUniform.BumpStrength));
             declN0 :: declBs :: ShaderAst.rawStatement("vec3 bf_dpx = dFdx(vWorld);\nvec3 bf_dpy = dFdy(vWorld);\nvec3 bf_r1 = cross(bf_dpy, bf_n0);\nvec3 bf_r2 = cross(bf_n0, bf_dpx);\nfloat bf_det = dot(bf_dpx, bf_r1);\nvec3 bf_grad = sign(bf_det) * bf_str * (dFdx(bumpHeight) * bf_r1 + dFdy(bumpHeight) * bf_r2);\nvec3 n = (abs(bf_det) > 1e-8) ? normalize(abs(bf_det) * bf_n0 - bf_grad) : bf_n0;", "let bf_dpx = dpdx(vWorld);\nlet bf_dpy = dpdy(vWorld);\nlet bf_r1 = cross(bf_dpy, bf_n0);\nlet bf_r2 = cross(bf_n0, bf_dpx);\nlet bf_det = dot(bf_dpx, bf_r1);\nlet bf_grad = sign(bf_det) * bf_str * (dpdx(bumpHeight) * bf_r1 + dpdy(bumpHeight) * bf_r2);\nlet n = select(bf_n0, normalize(abs(bf_det) * bf_n0 - bf_grad), abs(bf_det) > 1e-8);") :: Nil
         } else declN :: Nil;
-        let occluded = surface#metallicRoughness and surface#materialOcclusion;
-        let lv = { materialOcclusion = occluded, screenReflections = surface#screenReflections and surface#metallicRoughness | Render3d.ProgramKey.lightVariantOf(v) };
+        let occluded = Render3d.ProgramKey.metallicRoughnessOfKind(surface) and Render3d.ProgramKey.materialOcclusionOfKind(surface);
+        let lv = { materialOcclusion = occluded, screenReflections = Render3d.ProgramKey.screenReflectionsOfKind(surface) and Render3d.ProgramKey.metallicRoughnessOfKind(surface) | Render3d.ProgramKey.lightVariantOf(v) };
         let occlusionStatements =
             if (occluded) assign(ShaderAst.readGlobal(Float.Float, materialOcclusionValue()), ShaderAst.z(ShaderAst.ref(Vec3.Vec3, "metalRough"))) :: Nil
             else Nil;
         let lightOf =
-            if (surface#lightmap)
-                call(Vec3.Vec3, lightmapLightAt(lv, spot),
+            if (Render3d.ProgramKey.lightmapOfKind(surface))
+                call(Vec3.Vec3, lightmapLightAtSheet(lv, spot, Render3d.ProgramKey.thinSheetOfKind(surface)),
                      arg(world) :: arg(n) :: arg(call(Vec3.Vec3, lightmapColor(part), arg(ShaderAst.varying(Vec2.Vec2, uv2Varying())) :: Nil)) :: Nil)
-            else call(Vec3.Vec3, lightAt(lv, spot), arg(world) :: arg(n) :: Nil);
+            else call(Vec3.Vec3, lightAtSheet(lv, spot, Render3d.ProgramKey.thinSheetOfKind(surface)), arg(world) :: arg(n) :: Nil);
         let (declLight, light) = let_("light", lightOf);
         // WhyNot: alpha to coverage に絵の α をそのまま渡さない — ぼけた α の絵では縁が数画素の幅で透け、cutout の固い縁に見えない。
         let outAlpha =
-            if (surface#coverage) clamp(add(div(paren(sub(alpha, threshold)), ShaderAst.max(ShaderAst.fwidth(alpha), f("1e-4"))), f("0.5")), f("0.0"), f("1.0"))
-            else if (surface#blend) ShaderAst.a(albedo)
+            if (Render3d.ProgramKey.coverageOfKind(surface)) clamp(add(div(paren(sub(alpha, threshold)), ShaderAst.max(ShaderAst.fwidth(alpha), f("1e-4"))), f("0.5")), f("0.0"), f("1.0"))
+            else if (Render3d.ProgramKey.blendOfKind(surface)) ShaderAst.a(albedo)
             else f("1.0");
         let toScreen = (c: Expr[Vec3]) -> ShaderAst.emit(ShaderAst.vec4FromVec3(feature#colorOut(c), outAlpha));
         let shade =
-            if (surface#metallicRoughness) {
+            if (Render3d.ProgramKey.metallicRoughnessOfKind(surface)) {
                 let (declBase, base) = let_("base", mul(toLinear3(ShaderAst.rgb(albedo)), tint));
                 let metalRough = if (occluded) ShaderAst.ref(Vec3.Vec3, "metalRough") else ShaderAst.vec3FromVec2(ShaderAst.ref(Vec2.Vec2, "metalRough"), f("0.0"));
                 let (declEnv, env) = var_("envColor", ShaderAst.vec3Splat(f("0.0")));
@@ -905,11 +901,11 @@ pub mod Render3dShaders {
                 // WhyNot: 1 m の長さを場面の unitsPerMeter から読まない — WebGPU の frag は R3dLight（変種 +pu などの時だけ binding がある）を持たず、GL と長さがずれる。場面の長さ 1 = 1 m で、ずれる場面は知らせる（ScenePlan.groupScene）。
                 // WhyNot: 辿りを pbrAt の木の中に置かない — 写しを読むのは木の外（環境マップの読みと同じ）。木へは確からしさを掛けた色と、環境に残す割合だけを渡す。
                 let ssrArgs = arg(world) :: arg(n) :: arg(ShaderAst.y(metalRough)) :: arg(u(Mat4.Mat4, R3dUniform.View)) :: arg(u(Mat4.Mat4, R3dUniform.Proj)) :: Nil;
-                let (declHit, hit) = let_("ssrHit", ShaderAst.callIn(Vec4.Vec4, "sg_ssr", ssrArgs, "sg_ssr", ssrArgs, Nil, false));
+                let (declHit, hit) = let_("ssrHit", ShaderAst.callIn(Vec4.Vec4, "sg_ssr", ssrArgs, if (Render3d.ProgramKey.temporalSsr(surface)) "sg_temporalSsr" else "sg_ssr", ssrArgs, Nil, false));
                 let (declSsrColor, ssrColor) = let_("ssrColor", mulS(toLinear3(ShaderAst.rgb(hit)), ShaderAst.a(hit)));
                 let (declSsrKeep, ssrKeep) = let_("ssrKeep", ShaderAst.vec3Splat(sub(f("1.0"), ShaderAst.a(hit))));
-                let ssrDecls = if (surface#screenReflections) declHit :: declSsrColor :: declSsrKeep :: Nil else Nil;
-                let ssrInputs = if (surface#screenReflections) arg(ssrColor) :: arg(ssrKeep) :: Nil else Nil;
+                let ssrDecls = if (Render3d.ProgramKey.screenReflectionsOfKind(surface)) declHit :: declSsrColor :: declSsrKeep :: Nil else Nil;
+                let ssrInputs = if (Render3d.ProgramKey.screenReflectionsOfKind(surface)) arg(ssrColor) :: arg(ssrKeep) :: Nil else Nil;
                 let (declLit, lit) = let_("lit", call(Vec3.Vec3, pbrAt(lv, spot), arg(world) :: arg(n) :: arg(base) :: arg(light) :: arg(metalRough) :: arg(env) :: ssrInputs));
                 // WhyNot: 光の式の木（LightModel3d）に足さない — emission はかすみの後に足す値で、木の出口はかすみの前の色。旗の無い材質の字を変えないため、旗がある時だけ文を足す。
                 // WhyNot: emission の画面の値へ直接掛けない — surfaceOutLit が線形へ戻すので 1 − F の 2.2 乗になる。線形の倍率 intensity に掛ければ同じ値が 1 回の掛け算で済む。
@@ -922,7 +918,7 @@ pub mod Render3dShaders {
                 let ccMr = vec3Of(f("0.0"), ccRough, if (occluded) z(metalRough) else f("0.0"));
                 let (declCcEnv, ccEnv) = var_("ccEnvColor", ShaderAst.vec3Splat(f("0.0")));
                 let readCcEnv = ifInline(ShaderAst.eq(u(Int.Int, R3dUniform.EnvOn), i(1)), assign(ccEnv, call(Vec3.Vec3, environmentColorAt(), arg(world) :: arg(ccN) :: arg(ShaderAst.vec3Splat(f("0.0"))) :: arg(ccMr) :: Nil)));
-                let ccSsrInputs = if (surface#screenReflections) arg(ShaderAst.vec3Splat(f("0.0"))) :: arg(ShaderAst.vec3Splat(f("1.0"))) :: Nil else Nil;
+                let ccSsrInputs = if (Render3d.ProgramKey.screenReflectionsOfKind(surface)) arg(ShaderAst.vec3Splat(f("0.0"))) :: arg(ShaderAst.vec3Splat(f("1.0"))) :: Nil else Nil;
                 let (declCcLit, ccLit) = let_("ccLit", call(Vec3.Vec3, pbrAt(lv, spot), arg(world) :: arg(ccN) :: arg(ShaderAst.vec3Splat(f("0.0"))) :: arg(ShaderAst.vec3Splat(f("0.0"))) :: arg(ccMr) :: arg(ccEnv) :: ccSsrInputs));
                 let (declCcToEye, ccToEye) = let_("ccToEye", normalize(sub(eye(), world)));
                 let (declCcNv, ccNv) = let_("ccNv", ShaderAst.max(dot(ccN, ccToEye), minNv));
@@ -930,16 +926,16 @@ pub mod Render3dShaders {
                 let (declCcOm2, ccOm2) = let_("ccOm2", mul(ccOm, ccOm));
                 let ccFresnel = add(fZero, mul(sub(ShaderAst.max(sub(f("1.0"), ccRough), fZero), fZero), mul(mul(ccOm2, ccOm2), ccOm)));
                 let (declLitCoated, litCoated) = let_("litCoated", add(mulS(lit, sub(f("1.0"), mul(ccStrength, ccFresnel))), mulS(ccLit, ccStrength)));
-                let clearcoatDecls = if (surface#clearcoat) declCcStrength :: declCcRough :: declCcN :: declCcEnv :: readCcEnv :: declCcLit :: declCcToEye :: declCcNv :: declCcOm :: declCcOm2 :: declLitCoated :: Nil else Nil;
-                let litOut = if (surface#clearcoat) litCoated else lit;
+                let clearcoatDecls = if (Render3d.ProgramKey.clearcoatOfKind(surface)) declCcStrength :: declCcRough :: declCcN :: declCcEnv :: readCcEnv :: declCcLit :: declCcToEye :: declCcNv :: declCcOm :: declCcOm2 :: declLitCoated :: Nil else Nil;
+                let litOut = if (Render3d.ProgramKey.clearcoatOfKind(surface)) litCoated else lit;
                 let (declToEye, toEye) = let_("trToEye", normalize(sub(eye(), world)));
                 let (declView, viewDot) = let_("trNv", ShaderAst.max(dot(n, toEye), minNv));
                 let (declOm, om) = let_("trOm", sub(f("1.0"), viewDot));
                 let (declOm2, om2) = let_("trOm2", mul(om, om));
                 let fresnel = add(fZero, mul(sub(ShaderAst.max(sub(f("1.0"), ShaderAst.y(metalRough)), fZero), fZero), mul(mul(om2, om2), om)));
                 let (declKeep, keep) = let_("trKeep", sub(f("1.0"), fresnel));
-                let transmitDecls = if (surface#transmissionFresnel) declToEye :: declView :: declOm :: declOm2 :: declKeep :: Nil else Nil;
-                let intensityOut = if (surface#transmissionFresnel) mul(intensity, keep) else intensity;
+                let transmitDecls = if (Render3d.ProgramKey.transmissionFresnelOfKind(surface)) declToEye :: declView :: declOm :: declOm2 :: declKeep :: Nil else Nil;
+                let intensityOut = if (Render3d.ProgramKey.transmissionFresnelOfKind(surface)) mul(intensity, keep) else intensity;
                 declBase :: declEnv :: readEnv :: (ssrDecls ::: (declLit :: Nil)) ::: clearcoatDecls ::: transmitDecls :::
                 toScreen(call(Vec3.Vec3, surfaceOutLit(), arg(litOut) :: arg(emission) :: arg(intensityOut) :: arg(world) :: Nil)) :: Nil
             }
@@ -947,13 +943,15 @@ pub mod Render3dShaders {
                 toScreen(call(Vec3.Vec3, surfaceOut(),
                               arg(toLinear3(ShaderAst.rgb(albedo))) :: arg(tint) :: arg(light) :: arg(emission) :: arg(intensity) :: arg(world) :: arg(ShaderAst.bool(true)) :: Nil)) :: Nil;
         // WhyNot: 写しを読まない材質の順を替えない — 法線マップを材質の値より先に求めるのは、SceneColor が法線マップの傾きを読む材質だけ（字を今のままに保つ）。
-        let facingStatements = if (surface#doubleSided) declFacing :: Nil else Nil;
-        let beforeEval = if (surface#opaqueCopy) facingStatements ::: (declN :: Nil) ::: copyArgumentStatements(world, faceNormal, n, isNormalMapped(surface)) else Nil;
-        let afterEval = if (surface#opaqueCopy) Nil else facingStatements ::: bumpDecls;
-        (ditherDiscard() :: materialNames(surface)) ::: beforeEval ::: (materialEval(surface#metallicRoughness, occluded, surface#opaqueCopy, surface#bumpField) :: Nil) ::: cutout ::: (depthOut :: Nil) :::
-        afterEval ::: shadowsBeforeLight(feature, { point = world, shift = faceNormal, normal = n, screenAo = not surface#blend or surface#screenAoOnBlend,
-                                                                                        uv2 = if (surface#variant#bakedShadows) Some(ShaderAst.varying(Vec2.Vec2, uv2Varying())) else None }) :::
-        occlusionStatements ::: (declLight :: Nil) ::: shade
+        let facingStatements = if (Render3d.ProgramKey.doubleSidedOfKind(surface)) declFacing :: Nil else Nil;
+        let beforeEval = if (Render3d.ProgramKey.opaqueCopyOfKind(surface)) facingStatements ::: (declN :: Nil) ::: copyArgumentStatements(world, faceNormal, n, isNormalMapped(surface)) else Nil;
+        let afterEval = if (Render3d.ProgramKey.opaqueCopyOfKind(surface)) Nil else facingStatements ::: bumpDecls;
+        (ditherDiscard() :: materialNames(surface)) ::: uvSetup ::: beforeEval ::: (materialEval(pom, Render3d.ProgramKey.metallicRoughnessOfKind(surface), occluded, Render3d.ProgramKey.opaqueCopyOfKind(surface), Render3d.ProgramKey.bumpFieldOfKind(surface)) :: Nil) ::: cutout ::: (depthOut :: Nil) :::
+        afterEval ::: shadowsBeforeLight(feature, { point = world, shift = faceNormal, normal = n, screenAo = not Render3d.ProgramKey.blendOfKind(surface) or Render3d.ProgramKey.screenAoOnBlendOfKind(surface),
+                                                                                        uv2 = if (Render3d.ProgramKey.variantOfKind(surface)#bakedShadows) Some(ShaderAst.varying(Vec2.Vec2, uv2Varying())) else None }) :::
+        occlusionStatements :::
+        (if(pom) ShaderAst.rawStatement("", "if (pomIndex < 0) { r3d_sunLit *= 1.0 - pomBlocked; } else { r3d_pom = vec2f(f32(pomIndex), pomBlocked); }") :: Nil else Nil) :::
+        (declLight :: Nil) ::: shade
 
     /// 頂点の色のプログラムの frag の main の本文（画素の模様の discard の後に光を当てる。vColor は頂点シェーダーが線形へ戻し済み）。
     pub def litFragmentBody(v: Render3d.ProgramKey.ShaderVariant): List[ShaderAst.Statement] =

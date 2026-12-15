@@ -1,4 +1,4 @@
-// 頂点ごとの tint の版（Scene3d.StaticBatch が tint の違う物を繋いだ形・ProgramKind#vertexTint）の、版・鍵・字の表・頂点シェーダーの字。GL を呼ばずに決まる所。
+// 頂点ごとの tint の版（Scene3d.StaticBatch が tint の違う物を繋いだ形・Render3d.ProgramKey.vertexTintOfKind）の、版・鍵・字の表・頂点シェーダーの字。GL を呼ばずに決まる所。
 mod Render3d.TestVertexTint {
     use Render3d.Batch.{batchKeyOf}
     use Render3d.DrawMode
@@ -32,13 +32,13 @@ mod Render3d.TestVertexTint {
     /// 頂点の tint を持つ形だけが vertexTint の版。
     @Test
     def testKindFollowsVertexTints(): Unit \ Assert =
-        Assert.assertEq(expected = (true, false), (kindOf(tintedCard())#vertexTint, kindOf(card())#vertexTint))
+        Assert.assertEq(expected = (true, false), (Render3d.ProgramKey.vertexTintOfKind(kindOf(tintedCard())), Render3d.ProgramKey.vertexTintOfKind(kindOf(card()))))
 
     /// 材質のプログラムの鍵は、頂点の tint の版だけ変種の字の前に +vt が付く。
     @Test
     def testMaterialKeyAddsVertexTintFlag(): Unit \ Assert =
         let k = kindOf(tintedCard());
-        let plain = Render3d.ProgramKey.materialKey(solidFields(), { vertexTint = false | k });
+        let plain = Render3d.ProgramKey.materialKey(solidFields(), Render3d.TestKind.pack({ vertexTint = false | Render3d.TestKind.unpack(k) }));
         Assert.assertEq(expected = String.replace(src = "3d", dst = "3d+vt", plain), Render3d.ProgramKey.materialKey(solidFields(), k))
 
     /// 材質の頂点の鍵の字は、頂点の tint の版だけ末尾に +vt が付く。

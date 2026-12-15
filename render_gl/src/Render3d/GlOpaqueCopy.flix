@@ -9,7 +9,8 @@ pub mod Render3d.GlOpaqueCopy {
     import fge.gl.GlContext
     import java.nio.ByteBuffer
     import java.nio.ByteOrder
-    use Render3d.{PixelBox, State}
+    use Render3d.{PixelBox}
+    use Render3d.GlState.{State}
     use Render3d.GlOpaqueCopy.Internal.{MsaaSource, Resolve, cachedLimit, isCopyable, keyOf, roundedExtent}
 
     /// 写しの絵を貼る texture unit（材質の絵 0〜5・法線マップ・lightmap・環境マップ・mask の 15 までの外）。
@@ -253,7 +254,7 @@ pub mod Render3d.GlOpaqueCopy {
             gl.bindTexture(GlConst.TEXTURE_2D, t#color);
             gl.activeTexture(GlConst.TEXTURE0 + 1);
             gl.bindTexture(GlConst.TEXTURE_2D, t#depth);
-            gl.bindVertexArray(Render3d.Internal.Programs.programsOf(gl, state)#quadVao);
+            gl.bindVertexArray(Render3d.Internal.GlPrograms.programsOf(gl, state)#quadVao);
             gl.drawArrays(GlConst.TRIANGLES, 0, 3);
             gl.bindVertexArray(0);
             gl.bindTexture(GlConst.TEXTURE_2D, 0);

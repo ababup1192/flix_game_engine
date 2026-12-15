@@ -18,7 +18,7 @@ mod Render3d.GlShadowCache {
 
     /// 鍵 key・一辺 size の控え（無ければ作る）と、今作ったか。作った控えは中身が無いので、呼ぶ側が動かない物を描く。作った FBO は bind したまま。
     pub def ensure(gl: GlContext, c: Cache, gen: Int64, key: String, size: Int32): (Entry, Bool) \ IO =
-        ShadowCacheTable.ensure(c, gen, key, () -> { target = Render3d.Shadow.createShadowTarget(gl, (size, size)) })
+        ShadowCacheTable.ensure(c, gen, key, () -> { target = Render3d.GlShadow.createShadowTarget(gl, (size, size)) })
 
     /// 控え e の深度を、描き先 dest（今付いている layer か 2D の絵）の左下から一辺 e の大きさへ写す。終えたら描き先 dest を FRAMEBUFFER に bind する。
     /// scissor は呼ぶ側が切っておく（写す矩形は描き先の全体）。

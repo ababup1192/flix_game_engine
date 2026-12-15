@@ -47,9 +47,9 @@ pub mod LightModel3d.Codegen {
 
     /// コード生成の途中の名前の表。light = 今いる光のループ・shadowFunction = CPU の影の割合の関数の名前（GLSL では使わない）。
     type alias Env = { scalars = Map[String, String], vecs = Map[String, (String, String, String)], light = Option[LightKind],
-                       shadowFunction = String }
+                       pom = Bool, shadowFunction = String }
 
-    def envFor(shadowFunction: String): Env = { scalars = Map.empty(), vecs = Map.empty(), light = None, shadowFunction = shadowFunction }
+    def envFor(shadowFunction: String): Env = { scalars = Map.empty(), vecs = Map.empty(), light = None, pom = false, shadowFunction = shadowFunction }
 
     /// 名前 base に数え上げの数をつないだ新しい名前。光のループの中は数の前に l を入れ、外の名前と重ならない。
     def freshName(fresh: Ref[(String, Int32), r], base: String): String \ Read[r] + Write[r] =
@@ -270,9 +270,34 @@ pub mod LightModel3d.Codegen {
         case _ => if (isPerPixel(input)) vec3InputName(input) else "r3d." + glslUniformOf(input)
     }
 
+    def wgslPointRange(): String = "r3d.uPointRange[i].x"
+
+    def wgslVec3Field(kind: LightKind, field: Vec3LightField): String =
+        "r3d." + glslVec3Field(kind, field)
+
+    /// POM の自己遮蔽を調べる光源を選び、方向 l と点光源の番号 pomIndex を設定する。
+    // WhyNot: 遮蔽後の色で選ぶと選択自体が遮蔽に依存するので、通常の照明計算と同じ欄から元の色を読む。
+    pub def wgslPomLightSelection(): String =
+        let position = wgslVec3Field(LightKind.Point, Vec3LightField.Position);
+        let color = wgslVec3Field(LightKind.Point, Vec3LightField.Color);
+        "            var l = select(vec3f(0.0),r3d.uSunDir.xyz,any(r3d.uSunColor.xyz > vec3f(0.0)));\n" +
+        "            var best = dot(r3d.uSunColor.xyz,vec3f(0.2126,0.7152,0.0722))*max(dot(n0,l),0.0);\n" +
+        "            for (var i = 0; i < r3d.uPointCount; i++) {\n" +
+        "                let d = ${position}.xyz - vWorld;\n" +
+        "                let d2 = dot(d,d);\n" +
+        "                let radius = max(0.001,${wgslPointRange()});\n" +
+        "                let falloff = max(0.0,1.0-d2/(radius*radius));\n" +
+        "                let power = dot(${color}.xyz,vec3f(0.2126,0.7152,0.0722));\n" +
+        "                let score = power*falloff*falloff*dot(d,n0)*inverseSqrt(max(0.0001,d2))/(1.0+d2);\n" +
+        "                if (score > best) {\n" +
+        "                    best = score; pomIndex = i;\n" +
+        "                    l = normalize(d);\n" +
+        "                }\n" +
+        "            }\n"
+
     /// WGSL の光の欄。f32 と vec2 の配列は uniform の配列の 16 バイト刻みに合わせて vec4 の配列に入れてある（x・y を読む）。
     def wgslScalarField(kind: LightKind, field: ScalarLightField): String = match (kind, field) {
-        case (LightKind.Point, ScalarLightField.RangeSquared) => "(r3d.uPointRange[i].x * r3d.uPointRange[i].x)"
+        case (LightKind.Point, ScalarLightField.RangeSquared) => "(${wgslPointRange()} * ${wgslPointRange()})"
         case (LightKind.Spot, ScalarLightField.RangeSquared)  => "(r3d.uSpotRange[i].x * r3d.uSpotRange[i].x)"
         case (LightKind.Spot, ScalarLightField.OuterCos)      => "r3d.uSpotCone[i].x"
         case (LightKind.Spot, ScalarLightField.InnerCos)      => "r3d.uSpotCone[i].y"
@@ -341,7 +366,12 @@ pub mod LightModel3d.Codegen {
                 let u = glslVec3Field(kind, field);
                 ("${u}.x", "${u}.y", "${u}.z")
             case Target.Wgsl =>
-                let u = "r3d." + glslVec3Field(kind, field);
+                let raw = wgslVec3Field(kind, field);
+                // Visibility belongs to this light, not the albedo or indirect term.
+                let u = if (not env#pom) raw else match (kind, field) {
+                    case (LightKind.Point, Vec3LightField.Color) => "(${raw} * (1.0 - select(0.0, r3d_pom.y, i == i32(r3d_pom.x))))"
+                    case _ => raw
+                };
                 ("${u}.x", "${u}.y", "${u}.z")
             case Target.Flix => match vec3FieldOffset(kind, field) {
                 case Some(offset) => (fieldRead(offset), fieldRead(offset + 1), fieldRead(offset + 2))
@@ -614,7 +644,7 @@ pub mod LightModel3d.Codegen {
         if (Option.nonEmpty(env#light)) bug!("LightModel3d: 光のループの中に光のループは置けない")
         else region inner {
             let innerFresh = Ref.fresh(inner, ("l", 0));
-            let innerEnv = { light = Some(kind), scalars = env#scalars, vecs = env#vecs | envFor(env#shadowFunction) };
+            let innerEnv = { light = Some(kind) | env };
             let (sb, (x, y, z)) = vec3Code(t, innerFresh, innerEnv, body);
             let read = namesReadBy(sb, x :: y :: z :: Nil);
             let captured = outerNamesOf(env) |> List.filter(n -> Set.memberOf(n, read));
@@ -1079,9 +1109,13 @@ pub mod LightModel3d.Codegen {
     /// 式 e を WGSL の関数 `fn name(…) -> vec3f` に生成した字（toGlsl と同じ木・同じ引数の並び）。場面の値は `r3d` の欄（Render3dWgsl の struct）で読み、
     /// 光のループは Scene3d.maxPointLights()・maxSpotLights() 回の for で r3d.uPointCount・r3d.uSpotCount で抜ける。
     /// 影は spotShadow(i, p)（i は i32）・太陽の影の割合は `var<private> r3d_sunLit`・色の空間は r3d_srgbToLinear・r3d_linearToSrgb（Texture3d.srgbToLinearWgsl・linearToSrgbWgsl）。
-    pub def toWgsl(name: String, perPixel: List[Vec3Input], e: Vec3Expr): String = region rc {
+    pub def toWgsl(name: String, perPixel: List[Vec3Input], e: Vec3Expr): String =
+        toWgslFor(name, perPixel, e, false)
+
+    /// WebGPU 描画用。pom の時だけ r3d_pom の x で選んだ点光源に y の遮蔽率を掛ける。
+    pub def toWgslFor(name: String, perPixel: List[Vec3Input], e: Vec3Expr, pom: Bool): String = region rc {
         let fresh = Ref.fresh(rc, ("", 0));
-        let (stmts, (x, y, z)) = vec3Code(Target.Wgsl, fresh, envFor(""), e);
+        let (stmts, (x, y, z)) = vec3Code(Target.Wgsl, fresh, { pom = pom | envFor("") }, e);
         let kept = pruneStmts(stmts, identifiersInAll(x :: y :: z :: Nil));
         let perPixelSet = List.toSet(perPixel);
         let missing = paramsOfVec3(e) |> Set.toList |> List.filter(p -> match p {

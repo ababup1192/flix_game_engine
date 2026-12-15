@@ -20,9 +20,9 @@ mod Render3d.ShaderSourceKey {
         case ShaderSourceKey.MaterialVertex(k)              =>
             "material.vs" + flag(k#skinned, "+skin") + flag(k#uv, "+uv") + flag(k#lightmap, "+lm") + flag(k#psx, "+psx") + flag(k#wind, "+wind") + flag(k#tint, "+vt")
         case ShaderSourceKey.MaterialFragmentTemplate(kind, readsTextures) =>
-            "material.fs" + flag(kind#skinned, "+skin") + flag(kind#uv, "+uv") + flag(kind#normalMap, "+nm") + flag(kind#lightmap, "+lm")
-                + flag(kind#blend, "+bl") + flag(kind#doubleSided, "+ds") + flag(kind#coverage, "+cov") + flag(kind#metallicRoughness, "+mr") + flag(kind#screenAoOnBlend, "+ab")
-                + flag(kind#materialOcclusion, "+occ") + flag(kind#normalLayers, "+nl") + flag(kind#opaqueCopy, "+oc") + flag(kind#screenReflections, "+sr") + flag(kind#transmissionFresnel, "+tf") + flag(kind#clearcoat, "+cc") + flag(kind#bumpField, "+bf") + flag(kind#wind, "+wind") + flag(readsTextures, "+tex") + "/" + variantKeyOf(kind#variant)
+            "material.fs" + flag(Render3d.ProgramKey.skinnedOfKind(kind), "+skin") + flag(Render3d.ProgramKey.uvOfKind(kind), "+uv") + flag(Render3d.ProgramKey.normalMapOfKind(kind), "+nm") + flag(Render3d.ProgramKey.lightmapOfKind(kind), "+lm")
+                + flag(Render3d.ProgramKey.blendOfKind(kind), "+bl") + flag(Render3d.ProgramKey.doubleSidedOfKind(kind), "+ds") + flag(Render3d.ProgramKey.coverageOfKind(kind), "+cov") + flag(Render3d.ProgramKey.metallicRoughnessOfKind(kind), "+mr") + flag(Render3d.ProgramKey.screenAoOnBlendOfKind(kind), "+ab")
+                + flag(Render3d.ProgramKey.materialOcclusionOfKind(kind), "+occ") + flag(Render3d.ProgramKey.normalLayersOfKind(kind), "+nl") + flag(Render3d.ProgramKey.opaqueCopyOfKind(kind), "+oc") + flag(Render3d.ProgramKey.screenReflectionsOfKind(kind), "+sr") + flag(Render3d.ProgramKey.thinSheetOfKind(kind), "+ts") + flag(Render3d.ProgramKey.transmissionFresnelOfKind(kind), "+tf") + flag(Render3d.ProgramKey.clearcoatOfKind(kind), "+cc") + flag(Render3d.ProgramKey.bumpFieldOfKind(kind), "+bf") + flag(Render3d.ProgramKey.windOfKind(kind), "+wind") + flag(readsTextures, "+tex") + "/" + variantKeyOf(Render3d.ProgramKey.variantOfKind(kind))
         case ShaderSourceKey.ScreenPassFragment(kind)       => "screen.fs." + screenPassName(kind)
     }
 

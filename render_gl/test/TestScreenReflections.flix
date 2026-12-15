@@ -22,7 +22,7 @@ mod Render3d.TestScreenReflections {
     /// ScreenSpace で metallicRoughness のある材質だけが screenReflections の版になり、写しも読む（opaqueCopy）。EnvironmentMap の材質と、PBR の無い材質は今のまま。
     @Test
     def testKindFollowsReflectionsAndPbr(): Unit \ Assert =
-        let pair = (m: Scene3d.MaterialFields) -> (kindOf(m)#screenReflections, kindOf(m)#opaqueCopy);
+        let pair = (m: Scene3d.MaterialFields) -> (Render3d.ProgramKey.screenReflectionsOfKind(kindOf(m)), Render3d.ProgramKey.opaqueCopyOfKind(kindOf(m)));
         Assert.assertEq(expected = ((true, true), (false, false), (false, false)), (pair(wet()), pair(dry()), pair(noPbr())))
 
     /// 映り込みを辿るだけの材質は奥が透ける読みを持たないので、SceneList の段は写し 1（映り込みだけ）になる。
@@ -38,11 +38,11 @@ mod Render3d.TestScreenReflections {
 
     def glslFragment(m: Scene3d.MaterialFields): String =
         let kind = kindOf(m);
-        Render3dGlsl.materialFragmentSource(ShaderGen.compile3dOpaqueCopy(m#spec, m#emission, m#metallicRoughnessShade, false, kind#opaqueCopy, kind#screenReflections), kind)
+        Render3dGlsl.materialFragmentSource(ShaderGen.compile3dOpaqueCopy(m#spec, m#emission, m#metallicRoughnessShade, false, Render3d.ProgramKey.opaqueCopyOfKind(kind), Render3d.ProgramKey.screenReflectionsOfKind(kind)), kind)
 
     def wgslFragment(m: Scene3d.MaterialFields): String =
         let kind = kindOf(m);
-        Render3dWgsl.materialFragmentSource(ShaderGen.Wgsl.compile3dOpaqueCopy(m#spec, m#emission, m#metallicRoughnessShade, false, 1, kind#opaqueCopy, kind#screenReflections), kind)
+        Render3dWgsl.materialFragmentSource(ShaderGen.Wgsl.compile3dOpaqueCopy(m#spec, m#emission, m#metallicRoughnessShade, false, 1, Render3d.ProgramKey.opaqueCopyOfKind(kind), Render3d.ProgramKey.screenReflectionsOfKind(kind)), kind)
 
     /// 映り込みを辿る材質の GLSL は写しの上で sg_ssr を呼び、確からしさを掛けた色と環境に残す割合を pbrAt へ渡す。辿らない材質は呼ばない。
     @Test
@@ -63,9 +63,23 @@ mod Render3d.TestScreenReflections {
     /// 奥が透けるだけの材質（映り込みは環境マップ）は写しを読んでも、辿る関数 sg_ssr を字に持たない。
     @Test
     def testSeeThroughOnlyMaterialHasNoTraceFunction(): Unit \ Assert =
-        let kind = { opaqueCopy = true | kindOf(dry()) };
-        let text = Render3dGlsl.materialFragmentSource(ShaderGen.compile3dOpaqueCopy(dry()#spec, dry()#emission, dry()#metallicRoughnessShade, false, kind#opaqueCopy, kind#screenReflections), kind);
+        let kind = Render3d.TestKind.pack({ opaqueCopy = true | Render3d.TestKind.unpack(kindOf(dry())) });
+        let text = Render3dGlsl.materialFragmentSource(ShaderGen.compile3dOpaqueCopy(dry()#spec, dry()#emission, dry()#metallicRoughnessShade, false, Render3d.ProgramKey.opaqueCopyOfKind(kind), Render3d.ProgramKey.screenReflectionsOfKind(kind)), kind);
         Assert.assertEq(expected = (true, false), (String.contains(substr = "sg_copyRead", text), String.contains(substr = "sg_ssr", text)))
+
+    @Test
+    def testGlReusesRefinedUv(): Unit \ Assert =
+        let src = ShaderGen.ssrSource();
+        let has = text -> String.contains(substr = text, src);
+        Assert.assertEq(expected = (true, true, false),
+            (has("hitUv = probe.xy;"), has("hi = mid; hitUv = m.xy;"), has("sg_ssrProbe(hi,")))
+
+    @Test
+    def testSsrProbeReusesHitAndSkipsLowWeight(): Unit \ Assert =
+        let src = wgslFragment(wet());
+        let has = text -> String.contains(substr = text, src);
+        Assert.assertEq(expected = (true, true, false, true),
+            (has("origin + delta * t"), has("hi = mid; hitUv = m.xy;"), has("sg_ssrProbe(hi,"), has("if (confidence <")))
 
     /// 正射影（proj[3][3] == 1）は辿らず、GLSL も WGSL も早く返す。
     @Test
@@ -86,7 +100,7 @@ mod Render3d.TestScreenReflections {
     /// 画質 Low の場面（reflectionsOff）は、材質の置き場所の計画で ScreenSpace を外し（+sr も写しも無い版）、切らない場面は +sr のまま。
     @Test
     def testPlacementDropsScreenSpaceWhenOff(): Unit \ {Assert, IO} =
-        Assert.assertEq(expected = ((true, true), (false, false)), ((placedKind(false)#screenReflections, placedKind(false)#opaqueCopy), (placedKind(true)#screenReflections, placedKind(true)#opaqueCopy)))
+        Assert.assertEq(expected = ((true, true), (false, false)), ((Render3d.ProgramKey.screenReflectionsOfKind(placedKind(false)), Render3d.ProgramKey.opaqueCopyOfKind(placedKind(false))), (Render3d.ProgramKey.screenReflectionsOfKind(placedKind(true)), Render3d.ProgramKey.opaqueCopyOfKind(placedKind(true)))))
 
     /// PBR の無い材質に ScreenSpace を付けると、知らせの鍵が控えられ、2 回目の置き場所の計画では出ない（鍵は 1 つだけ）。
     @Test

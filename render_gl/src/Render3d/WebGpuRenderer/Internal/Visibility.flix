@@ -1,6 +1,8 @@
 // 色と影は視点が違うため、可視な MultiMesh の列を共有しない。
 pub mod Render3d.WebGpuRenderer.Internal.Visibility {
-    use Render3d.WebGpuRenderer.{Renderer, SceneTarget, StagedPass, frameStateOf, stagingOf, storesOf, directBytes}
+    use Render3d.WebGpuRenderer.{Renderer, SceneTarget, StagedPass}
+    use Render3d.WebGpuRenderer.Internal.State.{frameStateOf, stagingOf, storesOf}
+    use Render3d.WebGpuRenderer.Internal.Buffers.{directBytes}
     use Render3d.WebGpuRenderer.Internal.HiZ
     import fge.webgpu.Buffer
     import fge.webgpu.BufferUsage

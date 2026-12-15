@@ -1,4 +1,4 @@
-// WebAssets — ブラウザの素材の読み込み（RenderPaint.AssetLoader のブラウザ版）。画像は fge-web.js が createImageBitmap で解いた物を
+// WebAssets — ブラウザの素材の読み込み（RenderPaint.GlPaint.AssetLoader のブラウザ版）。画像は fge-web.js が createImageBitmap で解いた物を
 // JS の中で上げ、字は書き出しの道具が事前生成したアトラス（RenderFontCache の形式）を素材の表から読んで上げる。
 // ブラウザに stb は無いので、起動時に用意しなかった字は足せない（足りない字はフォントごとに 1 度だけ知らせる）。
 mod WebAssets {
@@ -10,7 +10,7 @@ mod WebAssets {
     import java.lang.StringBuilder
 
     /// 塗りのコアへ渡す読み込みの API。
-    pub def loader(): RenderPaint.AssetLoader =
+    pub def loader(): RenderPaint.GlPaint.AssetLoader =
         { loadTextures = loadTextures, loadFonts = loadFonts }
 
     /// 事前生成したアトラスを素材の表に置く道（project.json からの相対）。書き出しの道具も同じ道へ置く。
@@ -58,8 +58,8 @@ mod WebAssets {
 
     /// 事前生成したアトラスを読んで上げる。読めないフォントは 1 行言って飛ばす（RenderPaint.fontAtlas が組み込みフォントで代わりに出す）。
     // WhyNot: 無いアトラスで止めない — デスクトップ（LwjglAssets）も字を作れないフォントは知らせて組み込みフォントで続ける。漏れは書き出しの門で止める。
-    def loadFonts(gl: GlContext, request: RenderPaint.FontRequest,
-                  progress: (String, Int32, Int32) -> Unit \ IO): RenderPaint.FontsLoaded \ IO =
+    def loadFonts(gl: GlContext, request: RenderPaint.GlPaint.FontRequest,
+                  progress: (String, Int32, Int32) -> Unit \ IO): RenderPaint.GlPaint.FontsLoaded \ IO =
         let total = List.length(request#manifest);
         let pending = pendingFontsOf(request#manifest);
         let (atlases, registry, _) = List.foldLeft((acc, entry) -> {

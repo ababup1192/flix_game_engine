@@ -8,7 +8,7 @@
 // 利用例: ページ送りの画面を 幕 → 立ち絵 → 枠 → 映した画面 → 赤ペン → 会話の欄 → 確認 の順に積む /
 //         見下ろし画面で 1 人ずつを足元の高さ（Depth.orderAt）で並べる / 場面の奥のカードから説明の窓だけ
 //         手前の層へ送る（topLayer）/ 鼓動で画面ごと膨らませる（mapItems）。
-// 押せる物: ボタンの葉の隣に `hit(Press.Yes, 矩形)` を積み、確認の窓は `modal(Layer.Prompt, Some(Press.No), 窓の木)`
+// 押せる物: ボタンの葉の隣に `hit(Press.Yes, 矩形)` を積み、確認の窓は `modal(GameLayer.Prompt, Some(Press.No), 窓の木)`
 //         で送る。当たりの列は SortingLayer.hitsOf / pickFrom が同じ木から描く順で出す（別の表を書かない）。
 //         手前ほど先に当たり、modal / blocking の窓の奥（奥の層も含む）には届かない。
 // 注意: 葉の中の z は、その葉の中の前後にだけ効く。葉どうしの前後は積んだ順。

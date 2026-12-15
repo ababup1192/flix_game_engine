@@ -95,7 +95,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3d {
         packPassValues(buf, Render3d.UniformLayout.sceneOffsets(), ScenePassSpec.Color);
         Assert.assertEq(expected = (1.0f32, 0), (buf.getFloat(228), buf.getInt(248)))
 
-    /// 奥行きの書き出しの幅が 0 でも 0 で割らない（GL の Render3d.putDepthRange と同じ下限）。
+    /// 奥行きの書き出しの幅が 0 でも 0 で割らない（GL の Render3d.GlState.putDepthRange と同じ下限）。
     @Test
     def testDepthPassRangeIsNeverZero(): Unit \ {Assert, IO} =
         let buf = packed();
@@ -132,7 +132,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3d {
         let s = { sky = Some(sky()) | withBackground(Color.rgb(0.25, 0.5, 0.75), scene()) };
         Assert.assertEq(expected = (0.0, 0.0, 0.0, 0.0), clearOf(ScenePassSpec.Color, s))
 
-    /// sky が無くても景色を背景に描く場面（Scene3d.drawnSkyOf が Some を返す）は、奥行きの書き出しで白で消す。
+    /// sky が無くても景色を背景に描く場面（Scene3d.Backend.drawnSkyOf が Some を返す）は、奥行きの書き出しで白で消す。
     @Test
     def testDepthWithBackgroundPanoramaClearsWhite(): Unit \ Assert =
         let e = Scene3d.environmentMap(panorama()) |> Scene3d.withEnvironmentAsBackground(true);

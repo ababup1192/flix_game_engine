@@ -191,7 +191,7 @@ pub mod ShaderEval {
 
     /// 3D の材質を組み直す材料。textures = tex / blur の読み先の絵の段の列（名前 → Mip.build の段。段 0 が元の絵。
     /// 段が 1 つなら lod を求めずに段 0 を読む。無い名前は 0）・repeat = 0..1 の外の uv を繰り返すか（偽なら端の色を伸ばす）・
-    /// readsMaterialOcclusion = metallicRoughness の b を材質の AO として読むか（Scene3d.hasMaterialOcclusion。ShaderGen.compile3d の materialOcclusion と同じ）。
+    /// readsMaterialOcclusion = metallicRoughness の b を材質の AO として読むか（Scene3d.Backend.hasMaterialOcclusion。ShaderGen.compile3d の materialOcclusion と同じ）。
     pub type alias MaterialInput = { spec = ShaderDoc.Spec, emission = Option[ShaderDoc.Shade], metallicRoughness = Option[ShaderDoc.Shade],
                                      readsMaterialOcclusion = Bool, params = Map[String, Float64],
                                      textures = Map[String, Vector[TexData]], repeat = Bool }

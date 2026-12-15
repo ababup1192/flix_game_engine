@@ -38,9 +38,9 @@ mod Render3d.TestGlslEsKeywords {
         "[" + flagsName(("pointShadows", v#pointShadows) :: ("physicalUnits", v#physicalUnits) :: ("psx", v#psx) :: ("bakedShadows", v#bakedShadows) :: Nil) + "]"
 
     def kindName(k: Render3d.ProgramKey.ProgramKind): String =
-        "[" + flagsName(("skinned", k#skinned) :: ("uv", k#uv) :: ("normalMap", k#normalMap) :: ("lightmap", k#lightmap) :: ("blend", k#blend) ::
-                        ("doubleSided", k#doubleSided) :: ("coverage", k#coverage) :: ("metallicRoughness", k#metallicRoughness) :: ("materialOcclusion", k#materialOcclusion) ::
-                        ("pointShadows", k#variant#pointShadows) :: ("physicalUnits", k#variant#physicalUnits) :: ("psx", k#variant#psx) :: ("bakedShadows", k#variant#bakedShadows) :: Nil) + "]"
+        "[" + flagsName(("skinned", Render3d.ProgramKey.skinnedOfKind(k)) :: ("uv", Render3d.ProgramKey.uvOfKind(k)) :: ("normalMap", Render3d.ProgramKey.normalMapOfKind(k)) :: ("lightmap", Render3d.ProgramKey.lightmapOfKind(k)) :: ("blend", Render3d.ProgramKey.blendOfKind(k)) ::
+                        ("doubleSided", Render3d.ProgramKey.doubleSidedOfKind(k)) :: ("coverage", Render3d.ProgramKey.coverageOfKind(k)) :: ("metallicRoughness", Render3d.ProgramKey.metallicRoughnessOfKind(k)) :: ("materialOcclusion", Render3d.ProgramKey.materialOcclusionOfKind(k)) ::
+                        ("pointShadows", Render3d.ProgramKey.variantOfKind(k)#pointShadows) :: ("physicalUnits", Render3d.ProgramKey.variantOfKind(k)#physicalUnits) :: ("psx", Render3d.ProgramKey.variantOfKind(k)#psx) :: ("bakedShadows", Render3d.ProgramKey.variantOfKind(k)#bakedShadows) :: Nil) + "]"
 
     def variants(): List[Render3d.ProgramKey.ShaderVariant] =
         List.flatMap(ps -> List.flatMap(pu -> List.map(px -> { pointShadows = ps, physicalUnits = pu, psx = px, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false }, bools()), bools()), bools()) :::
@@ -50,10 +50,10 @@ mod Render3d.TestGlslEsKeywords {
 
     def kindsOf(v: Render3d.ProgramKey.ShaderVariant): List[Render3d.ProgramKey.ProgramKind] =
         List.flatMap(sk -> List.flatMap(uv -> List.flatMap(nm -> List.flatMap(lm -> List.flatMap(bl -> List.flatMap(ds -> List.flatMap(cv -> List.map(mr ->
-            { skinned = sk, uv = uv, normalMap = nm, lightmap = lm, blend = bl, doubleSided = ds, coverage = cv, metallicRoughness = mr,
-              screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = v },
+            Render3d.TestKind.pack({ skinned = sk, uv = uv, normalMap = nm, lightmap = lm, blend = bl, doubleSided = ds, coverage = cv, metallicRoughness = mr,
+              screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = v }),
             bools()), bools()), bools()), bools()), bools()), bools()), bools()), bools())
-            |> List.flatMap(k -> if (k#metallicRoughness) k :: { materialOcclusion = true | k } :: Nil else k :: Nil)
+            |> List.flatMap(k -> if (Render3d.ProgramKey.metallicRoughnessOfKind(k)) k :: Render3d.TestKind.pack({ materialOcclusion = true | Render3d.TestKind.unpack(k) }) :: Nil else k :: Nil)
 
     def solidGlsl(): ShaderGen.MaterialGlsl =
         { uniforms = "uniform float uTime;\n", functions = "void materialEval(out vec4 albedo, out vec3 emission) {}\n",

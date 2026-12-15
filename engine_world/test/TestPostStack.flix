@@ -365,6 +365,30 @@ mod TestPostStack {
     def physical(focus: Float64, fStop: Float64): PostStack.DepthOfField =
         PostStack.DepthOfField.Physical({ focusDistance = focus, fStop = fStop })
 
+    /// 焦点外でも一様な HDR の明るさと色相を保つ。明暗の境界は明部を優先する。
+    @Test
+    def testLensHighlightWeight(): Unit \ Assert =
+        let stack = neutral() |> PostStack.withDepthOfField(Some(physical(4.0, 1.4)));
+        let soft = built(sceneItem() :: Nil, stack)#plan#passes
+            |> List.find(p -> p#name == "ps_soft") |> Option.flatMap(p -> List.head(p#items)) |> Option.flatMap(specOf);
+        match soft {
+            case None => Assert.assertTrue(false)
+            case Some(spec) =>
+                let sample = level -> {
+                    let pixels = List.range(0, 256) |> List.flatMap(i -> {
+                        let x = level(Int32.modulo(i, 64));
+                        x :: (x * 0.5) :: 0.0 :: 1.0 :: Nil
+                    });
+                    let tex = ShaderEval.TexImage.Rgba16Float(ShaderEval.hdrTextureOf(64, 4, List.toVector(pixels)));
+                    let c = ShaderEval.compile(spec, Map#{ "ps_linear" => tex });
+                    ShaderEval.evalCompiled(c, 0.5, 0.5, 0.0)
+                };
+                let (r,g,b,_) = sample(_ -> 4.0);
+                Assert.assertTrue(Float64.abs(r-4.0)<0.001 and Float64.abs(g-2.0)<0.001 and b==0.0);
+                let (edge,_,_,_) = sample(x -> if (x<32) 0.0 else 4.0);
+                Assert.assertTrue(edge>2.0 and edge<4.0)
+        }
+
     def everything(v: PostStack.ViewTransform): PostStack.Stack =
         neutral() |> PostStack.withViewTransform(v) |> PostStack.withBloom(Some(bloom()))
             |> PostStack.withVignette(Some({ strength = 0.3, inner = 0.35, outer = 1.05, center = { x = 0.5, y = 0.5 } }))

@@ -81,7 +81,7 @@ pub mod RenderPaint.Internal.WebGpuPaint.Scenes {
           groupById = id -> unsafe { Read[Global], Write[Global] } as IO { Map.get(id, Ref.get(slots)) |> Option.map(slot -> slot#group) },
           stamp = (desc, name) -> RenderPaint.Internal.WebGpuTimer.stamp(gpuTimer, desc, name) }
 
-    /// 3D の材質が名前で読む全体の登録の絵（GL の RenderPaint.registeredTexture と同じ欄。レンダーターゲットは上下逆に読む印）。
+    /// 3D の材質が名前で読む全体の登録の絵（GL の RenderPaint.GlPaint.registeredTexture と同じ欄。レンダーターゲットは上下逆に読む印）。
     /// 表の 3 欄（registryRef・targets・textureKeyRef）は hostOf が 1 回だけ開いて渡す。Ref の中身は呼ぶたびに読む（同じコマの中で絵が増えても今の値を見る）。
     // WhyNot: paint を受けて中で texturesOf を開かない — 3D の描き手は板 1 枚ごとに呼び（hd2d で 1 コマ約 600 回）、そのたびに開く分の割り当てを払う（plans の frame-alloc）。
     def registeredIn(registryRef: Ref[RenderAsset.TextureRegistry, Static], targets: RenderPaint.Internal.TargetTable.Table, textureKeyRef: Ref[Map[String, String], Static],

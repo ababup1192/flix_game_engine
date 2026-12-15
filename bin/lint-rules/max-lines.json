@@ -11,12 +11,6 @@
   ],
   "maxLines": 1200,
   "hint": "読む所が見つからない大きさなので、役ごとに子のモジュールへ分ける（ゲームが呼ぶ関数は元のモジュールに残し、中身は <元>.Internal.<役> へ。例: App と App.Internal.*）。",
-  "exempt": {
-    "render_gl/src/Render3d/ScenePlan.flix::max-lines": "Flix PR #13849 の unsafe Global ラップ追加による一時的な行数増（Phase 2 で分割・整理）",
-    "render_gl/src/RenderPaint/Internal/WebGpuPaint.flix::max-lines": "Flix PR #13849 の unsafe Global ラップ追加による一時的な行数増（Phase 2 で分割・整理）"
-  },
-  "exemptLines": {
-    "render_gl/src/Render3d/ScenePlan.flix::max-lines": 1229,
-    "render_gl/src/RenderPaint/Internal/WebGpuPaint.flix::max-lines": 1223
-  }
+  "exempt": {},
+  "exemptLines": {}
 }

@@ -9,7 +9,7 @@ mod Render3d.TextureTable3d {
     import java.lang.Object
     import java.lang.ref.WeakReference
     use Render3d.{TextureSlot, TextureSource}
-    use Render3d.Material.{Budget, budgetEvictions, isOverBudget}
+    use Render3d.Internal.CacheBudget.{Budget, budgetEvictions, isOverBudget}
 
     /// 作った絵の中身。levels = 段の数・bytes = 段を合わせた置き場の大きさ・stamp = 作り直しの鍵（段つきの写しは元の絵の番号と版・場面の絵は ""）。
     pub type alias Created = { levels = Int32, bytes = Int64, stamp = String }
@@ -215,7 +215,7 @@ mod Render3d.TextureTable3d {
         else sweepOver(table, destroy, gen, budget, preloaded)
     }
 
-    /// 上限の内で、外す古い番号（作っていない物）も無いか（数え方は Render3d.Material.budgetTotals と同じ）。
+    /// 上限の内で、外す古い番号（作っていない物）も無いか（数え方は Render3d.Internal.CacheBudget.budgetTotals と同じ）。
     // WhyNot: 毎コマ createdOf と budgetEntries の list を作ってから上限を比べない — 上限の内のコマ（ほとんど全部）で絵の数だけ割り当てる。
     def hasNothingToSweep(entries: Map[TextureSlot, Entry], gen: Int64, budget: Budget): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (n, size, stale) = Map.foldLeftWithKey((acc, slot, e) -> {

@@ -11,7 +11,7 @@ pub mod SoftRaster3d.Internal {
         case Linear(Vector[ShaderEval.HdrTexture])
     }
 
-    /// 場面の環境マップ。chain = 絵の段の列（段 0 が元の絵）・intensity = Scene3d.Backend.environmentIntensityOf・box = 箱の補正（Scene3d.environmentBoxOf で軸ごとに min < max にそろえた物）。
+    /// 場面の環境マップ。chain = 絵の段の列（段 0 が元の絵）・intensity = Scene3d.Backend.environmentIntensityOf・box = 箱の補正（Scene3d.Backend.environmentBoxOf で軸ごとに min < max にそろえた物）。
     pub type alias EnvironmentLookup = { chain = MipChain, intensity = Float64, box = Option[Scene3d.EnvironmentBox] }
 
     /// 場面 scene の環境マップ（無ければ None）。textures = 場面が読む 8bit の絵の段の列・halves = half の絵の段（halfChainsOf）。絵が無ければ透明な黒で読む（GL の代わりの絵と同じ）。

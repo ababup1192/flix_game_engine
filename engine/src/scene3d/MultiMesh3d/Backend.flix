@@ -14,9 +14,9 @@ pub mod MultiMesh3d.Backend {
     pub def visibleBlocks(keep: Mesh3d.Bounds -> Bool, mm: MultiMesh3d.MultiMesh3d): Option[MultiMesh3d.MultiMesh3d] =
         let r = blocksOf(mm);
         let blocks = r#transforms;
-        // WhyNot: 色は元の添字を参照する。動く頂点や GPU 側の位置もブロック境界では判定できない。
-        if (Vector.length(blocks) < 2 or Option.nonEmpty(r#colors) or Option.nonEmpty(r#material) or
-            Option.nonEmpty(r#simulation) or Option.isEmpty(r#bounds)) Some(mm)
+        // 動く頂点や GPU 側の位置は初期のブロック境界では判定できない。
+        if (Vector.length(blocks) < 2 or Option.isEmpty(r#bounds) or Option.nonEmpty(r#simulation) or
+            Option.exists(m -> Option.nonEmpty(Scene3d.materialFieldsOf(m)#worldPositionOffset), r#material)) Some(mm)
         else {
             let kept = Vector.filter(b -> match b#bounds {
                 case None => true
@@ -28,7 +28,12 @@ pub mod MultiMesh3d.Backend {
                 // 最後のブロック以外はすべて同じ長さ。元の順序と、短い末尾を保つ。
                 let stride = Vector.length(Vector.get(0, blocks)#rows) / 12;
                 let packed = Vector.mapWithIndex((i, b) -> { first = i * stride | b }, kept);
-                Some(MultiMeshData.MultiMeshData({ transforms = packed | r }))
+                // 色は圧縮前の先頭番号で参照する。短い末尾の後ろは読まない。
+                let colors = Option.map(rgb -> Vector.flatten(Vector.map(b -> {
+                    let start = b#first * 3;
+                    Vector.range(start, start + Vector.length(b#rows) / 4) |> Vector.map(i -> Vector.get(i, rgb))
+                }, kept)), r#colors);
+                Some(MultiMeshData.MultiMeshData({ transforms = packed, colors = colors | r }))
             }
         }
 }

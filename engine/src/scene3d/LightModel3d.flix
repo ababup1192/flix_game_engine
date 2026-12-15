@@ -264,13 +264,16 @@ pub mod LightModel3d {
     pub def lightingModel(): Vec3Expr = lightingModelFor(legacyVariant())
 
     /// 変種 v の lightingModel。
-    pub def lightingModelFor(v: LightVariant): Vec3Expr =
+    pub def lightingModelFor(v: LightVariant): Vec3Expr = lightingModelForSheet(v, false)
+
+    /// 薄い面では直接光の拡散成分だけに透過を加える。
+    pub def lightingModelForSheet(v: LightVariant, thin: Bool): Vec3Expr =
         Vec3Expr.LetScalar("sky", ScalarExpr.Mul(ScalarExpr.In(ScalarInput.Hemisphere),
                                                  ScalarExpr.Max(ScalarExpr.Num(0.0), ScalarExpr.Y(Vec3Expr.In(Vec3Input.Normal)))),
             Vec3Expr.Toon(Vec3Expr.Add(Vec3Expr.Add(Vec3Expr.Add(occluded(v, Vec3Expr.Add(ambientLight(v),
                                                                  Vec3Expr.Make(ScalarExpr.Ref("sky"), ScalarExpr.Ref("sky"), ScalarExpr.Ref("sky")))),
-                                                    occludedDirect(v, Vec3Expr.SumPoints(pointLight(v)))),
-                                       occludedDirect(v, Vec3Expr.SumSpots(spotLight(v)))), occludedDirect(v, sunLight(v)))))
+                                                    occludedDirect(v, Vec3Expr.SumPoints(pointLight(thin, v)))),
+                                       occludedDirect(v, Vec3Expr.SumSpots(spotLight(thin, v)))), occludedDirect(v, sunLight(thin, v)))))
 
     /// 環境の光 light に SSAO の値と材質の AO を掛けた物（変種 ambientOcclusion・materialOcclusion でない方は掛けない）。
     // WhyNot: SSAO の無い場面でも × 1 を通さない — 変種で分けると、SSAO を使わない場面の GPU のプログラムの字が変わらない（CPU は 1 を掛けて値はビットで同じ）。
@@ -324,9 +327,12 @@ pub mod LightModel3d {
     pub def lightmapLightingModel(): Vec3Expr = lightmapLightingModelFor(legacyVariant())
 
     /// 変種 v の lightmapLightingModel。
-    pub def lightmapLightingModelFor(v: LightVariant): Vec3Expr =
-        Vec3Expr.Toon(Vec3Expr.Add(Vec3Expr.Add(occluded(v, bakedLight()), occludedDirect(v, Vec3Expr.SumPoints(pointLight(v)))),
-                                   occludedDirect(v, Vec3Expr.SumSpots(spotLight(v)))))
+    pub def lightmapLightingModelFor(v: LightVariant): Vec3Expr = lightmapLightingModelForSheet(v, false)
+
+    /// 薄い面では直接光の拡散成分だけに透過を加える。
+    pub def lightmapLightingModelForSheet(v: LightVariant, thin: Bool): Vec3Expr =
+        Vec3Expr.Toon(Vec3Expr.Add(Vec3Expr.Add(occluded(v, bakedLight()), occludedDirect(v, Vec3Expr.SumPoints(pointLight(thin, v)))),
+                                   occludedDirect(v, Vec3Expr.SumSpots(spotLight(thin, v)))))
 
     /// 色 Color に距離のかすみを掛けた色。
     pub def fogModel(): Vec3Expr =
@@ -479,11 +485,11 @@ pub mod LightModel3d {
 
     /// 点光源 1 本の鏡面（withSurface の中の光のループで使う）。
     def pointSpecular(v: LightVariant): Vec3Expr =
-        bindAttenuationAndFacing(v, whenReached(Cond.Greater(ScalarExpr.Ref("k"), ScalarExpr.Num(0.0)),
+        bindAttenuationAndFacing(false, v, whenReached(Cond.Greater(ScalarExpr.Ref("k"), ScalarExpr.Num(0.0)),
             specularTerm(pointShadowed(v, Vec3Expr.Scale(Vec3Expr.LightField(Vec3LightField.Color), ScalarExpr.Ref("att"))))))
 
     def spotSpecular(v: LightVariant): Vec3Expr =
-        spotGate(v, whenReached(Cond.And(Cond.Greater(ScalarExpr.Ref("k"), ScalarExpr.Num(0.0)), Cond.Greater(ScalarExpr.Ref("cone"), ScalarExpr.Num(0.0))),
+        spotGate(false, v, whenReached(Cond.And(Cond.Greater(ScalarExpr.Ref("k"), ScalarExpr.Num(0.0)), Cond.Greater(ScalarExpr.Ref("cone"), ScalarExpr.Num(0.0))),
             specularTerm(
                 Vec3Expr.Scale(Vec3Expr.Scale(Vec3Expr.Scale(Vec3Expr.LightField(Vec3LightField.Color), ScalarExpr.Ref("att")), ScalarExpr.Ref("cone")),
                                ScalarExpr.Ref("lit")))))
@@ -497,11 +503,16 @@ pub mod LightModel3d {
 
     /// 太陽の拡散（lightingModel の足し算の最後・Toon の内側）。color × intensity × facing × sunLit。lightmap の面（lightmapLightingModel）には足さない
     /// （ベイクに含めるのが普通で二重になる。鏡面は足す）。太陽が無い時は SunColor = 0 なので 0 を足すだけ。
-    def sunLight(v: LightVariant): Vec3Expr =
-        Vec3Expr.LetScalar("sunFacing", sunFacing(),
+    def sunLight(thin: Bool, v: LightVariant): Vec3Expr =
+        Vec3Expr.LetScalar("sunFacing", sheetFacing(thin, sunFacing(), Vec3Expr.In(Vec3Input.SunDirection)),
             diffuseScaled(v, Vec3Expr.Scale(Vec3Expr.Scale(Vec3Expr.In(Vec3Input.SunColor), ScalarExpr.Ref("sunFacing")), ScalarExpr.In(ScalarInput.SunLit))))
 
     /// 太陽の facing = clamp01(wrap + n·l)（点光源・スポットと同じ形）。
+    def sheetFacing(thin: Bool, front: ScalarExpr, direction: Vec3Expr): ScalarExpr =
+        if (not thin) front else
+            let back = ScalarExpr.Clamp01(ScalarExpr.Sub(ScalarExpr.Num(0.0), ScalarExpr.Dot(Vec3Expr.In(Vec3Input.Normal), direction)));
+            ScalarExpr.Add(front, ScalarExpr.Mul(ScalarExpr.Num(0.55), back))
+
     def sunFacing(): ScalarExpr =
         ScalarExpr.Clamp01(ScalarExpr.Add(ScalarExpr.Num(wrap()), ScalarExpr.Dot(Vec3Expr.In(Vec3Input.Normal), Vec3Expr.In(Vec3Input.SunDirection))))
 
@@ -596,11 +607,11 @@ pub mod LightModel3d {
         let zero = Vec3Expr.Make(ScalarExpr.Num(0.0), ScalarExpr.Num(0.0), ScalarExpr.Num(0.0));
         Vec3Expr.Max(zero, Vec3Expr.Scale(linear, ScalarExpr.In(ScalarInput.LightmapIntensity)))
 
-    def pointLight(v: LightVariant): Vec3Expr =
-        bindAttenuationAndFacing(v, pointShadowed(v, diffuseScaled(v, Vec3Expr.Scale(Vec3Expr.LightField(Vec3LightField.Color), ScalarExpr.Ref("k")))))
+    def pointLight(thin: Bool, v: LightVariant): Vec3Expr =
+        bindAttenuationAndFacing(thin, v, pointShadowed(v, diffuseScaled(v, Vec3Expr.Scale(Vec3Expr.LightField(Vec3LightField.Color), ScalarExpr.Ref("k")))))
 
-    def spotLight(v: LightVariant): Vec3Expr =
-        spotGate(v, diffuseScaled(v, Vec3Expr.Scale(Vec3Expr.Scale(Vec3Expr.Scale(Vec3Expr.LightField(Vec3LightField.Color), ScalarExpr.Ref("k")), ScalarExpr.Ref("cone")),
+    def spotLight(thin: Bool, v: LightVariant): Vec3Expr =
+        spotGate(thin, v, diffuseScaled(v, Vec3Expr.Scale(Vec3Expr.Scale(Vec3Expr.Scale(Vec3Expr.LightField(Vec3LightField.Color), ScalarExpr.Ref("k")), ScalarExpr.Ref("cone")),
                                                     ScalarExpr.Ref("lit"))))
 
     /// 点光源 1 本の光 e に影の割合を掛ける（変種 pointShadows の時だけ）。
@@ -617,18 +628,18 @@ pub mod LightModel3d {
     }
 
     /// スポット 1 本の cone と shadowLit を、bindAttenuationAndFacing の名前に足して body の中で使えるようにする。
-    def spotGate(v: LightVariant, body: Vec3Expr): Vec3Expr =
+    def spotGate(thin: Bool, v: LightVariant, body: Vec3Expr): Vec3Expr =
         let cone = ScalarExpr.Smoothstep(ScalarExpr.LightField(ScalarLightField.OuterCos), ScalarExpr.LightField(ScalarLightField.InnerCos),
                                          ScalarExpr.Sub(ScalarExpr.Num(0.0), ScalarExpr.Dot(Vec3Expr.Ref("l"), Vec3Expr.LightField(Vec3LightField.Direction))));
         // WhyNot: 地図をいつも引かない — 掛ける先が 0 なので結果は同じで、pcf の (2r+1)² 回が無駄になる。
         let lit = ScalarExpr.Select(Cond.And(Cond.Greater(ScalarExpr.Ref("k"), ScalarExpr.Num(0.0)), Cond.Greater(ScalarExpr.Ref("cone"), ScalarExpr.Num(0.0))),
                                     ScalarExpr.In(ScalarInput.ShadowLit), ScalarExpr.Num(1.0));
-        bindAttenuationAndFacing(v, Vec3Expr.LetScalar("cone", cone, Vec3Expr.LetScalar("lit", lit, body)))
+        bindAttenuationAndFacing(thin, v, Vec3Expr.LetScalar("cone", cone, Vec3Expr.LetScalar("lit", lit, body)))
 
     /// 今の光から点へ届く量 k = att × facing と、点から光への向き l（長さ 1）を body の中で使えるようにする。
     // WhyNot: 向きを Sqrt で長さを出してから 1 / 長さ で求めない — GL で sqrt と割り算の 2 つになり、光 1 本ごとに重い演算が 1 つ増える
     //   （fragment の重い部屋の窓で 1 コマの時間が約 7% 増えた）。InverseSqrt は GL の inversesqrt 1 つ。
-    def bindAttenuationAndFacing(v: LightVariant, body: Vec3Expr): Vec3Expr =
+    def bindAttenuationAndFacing(thin: Bool, v: LightVariant, body: Vec3Expr): Vec3Expr =
         let dSq = ScalarExpr.Ref("dSq");
         let ratio = ScalarExpr.Div(dSq, ScalarExpr.Max(ScalarExpr.LightField(ScalarLightField.RangeSquared), ScalarExpr.Num(1.0e-12)));
         let window = ScalarExpr.Let("ratio", ratio,
@@ -638,8 +649,8 @@ pub mod LightModel3d {
         let legacyFalloff = ScalarExpr.Max(ScalarExpr.Num(0.0), ScalarExpr.Sub(ScalarExpr.Num(1.0), ratio));
         // WhyNot: Legacy の時も falloff を att の Let の中へ畳まない — 生成する字の名前と並びが変わり、既定の GLSL の字が変える前とずれる。
         let legacyBody = Vec3Expr.LetScalar("falloff", legacyFalloff,
-                         Vec3Expr.LetScalar("att", ScalarExpr.Mul(ScalarExpr.Ref("falloff"), ScalarExpr.Ref("falloff")), facingAndBody(body)));
-        let attBody = (att: ScalarExpr) -> Vec3Expr.LetScalar("att", att, facingAndBody(body));
+                         Vec3Expr.LetScalar("att", ScalarExpr.Mul(ScalarExpr.Ref("falloff"), ScalarExpr.Ref("falloff")), facingAndBody(thin, body)));
+        let attBody = (att: ScalarExpr) -> Vec3Expr.LetScalar("att", att, facingAndBody(thin, body));
         let afterDistance = match v#lightUnits {
             case Some(Scene3d.LightUnits.Legacy)   => legacyBody
             case Some(Scene3d.LightUnits.Physical) => attBody(window)
@@ -650,11 +661,11 @@ pub mod LightModel3d {
         Vec3Expr.LetScalar("dSq", ScalarExpr.Dot(Vec3Expr.Ref("d"), Vec3Expr.Ref("d")), afterDistance))
 
     /// att と d・dSq を束ねた後の、向き l・facing・k を body の中で使えるようにする。
-    def facingAndBody(body: Vec3Expr): Vec3Expr =
+    def facingAndBody(thin: Bool, body: Vec3Expr): Vec3Expr =
         let dSq = ScalarExpr.Ref("dSq");
         Vec3Expr.LetScalar("inv", ScalarExpr.Select(Cond.Greater(ScalarExpr.Num(1.0e-24), dSq), ScalarExpr.Num(0.0), ScalarExpr.InverseSqrt(dSq)),
         Vec3Expr.Let("l", Vec3Expr.Scale(Vec3Expr.Ref("d"), ScalarExpr.Ref("inv")),
-        Vec3Expr.LetScalar("facing", ScalarExpr.Clamp01(ScalarExpr.Add(ScalarExpr.Num(wrap()), ScalarExpr.Dot(Vec3Expr.In(Vec3Input.Normal), Vec3Expr.Ref("l")))),
+        Vec3Expr.LetScalar("facing", sheetFacing(thin, ScalarExpr.Clamp01(ScalarExpr.Add(ScalarExpr.Num(wrap()), ScalarExpr.Dot(Vec3Expr.In(Vec3Input.Normal), Vec3Expr.Ref("l")))), Vec3Expr.Ref("l")),
         Vec3Expr.LetScalar("k", ScalarExpr.Mul(ScalarExpr.Ref("att"), ScalarExpr.Ref("facing")), body))))
 
     // ════════════════════════════════════════════════════════

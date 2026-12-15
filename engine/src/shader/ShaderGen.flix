@@ -270,7 +270,7 @@ pub mod ShaderGen {
     /// uv は vUv を読む。tex / blur は uTexN を読む（unit の数に収めるのは呼ぶ側 — ShaderDoc.limitMaterialTexReads）。
     /// tex は読む座標の画面の微分から段を選んで読む（sg_texMip。式は Mip.lodOf と同じ）。blur と cutout の α は段 0 で読む。
     /// emission と metallicRoughness の場は spec の bindings を Ref で読める。cycleRate は emission の色には掛かり、metallicRoughness には掛からない。
-    /// materialOcclusion = metallicRoughness の色の b が材質の AO（Scene3d.hasMaterialOcclusion）で、真なら materialEval の metalRough は vec3（z = AO）・
+    /// materialOcclusion = metallicRoughness の色の b が材質の AO（Scene3d.Backend.hasMaterialOcclusion）で、真なら materialEval の metalRough は vec3（z = AO）・
     /// 偽なら vec2（b は読まない。metalRoughWidth）。metallicRoughness が None なら materialOcclusion は見ない。
     pub def compile3d(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool): MaterialGlsl =
         compile3dOpaqueCopy(spec, emission, metallicRoughness, materialOcclusion, false, false)
@@ -458,8 +458,9 @@ pub mod ShaderGen {
         "    vec4 clip = proj * vec4(pv + r * t, 1.0);\n" +
         "    vec2 uv = clip.xy / max(clip.w, 1e-4) * 0.5 + vec2(0.5);\n" +
         "    bool seen = clip.w > 0.0 && uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0;\n" +
+        "    if (!seen) return vec4(uv, 0.0, -1.0);\n" +
         "    ivec2 texel = clamp(ivec2(uv * size), ivec2(0), ivec2(size) - ivec2(1));\n" +
-        "    return vec4(uv, length(pv + r * t), seen ? texelFetch(uOpaqueCopy, texel, 0).a : -1.0);\n" +
+        "    return vec4(uv, length(pv + r * t), texelFetch(uOpaqueCopy, texel, 0).a);\n" +
         "}\n" +
         "vec4 sg_ssr(vec3 p, vec3 n, float roughness, mat4 view, mat4 proj) {\n" +
         "    vec3 pv = (view * vec4(p, 1.0)).xyz;\n" +
@@ -477,15 +478,15 @@ pub mod ShaderGen {
         "        if (probe.z > probe.w && probe.w < 60000.0 && probe.z - probe.w < ${ScreenEffects3d.Internal.ssrThickness()} + stride) {\n" +
         "            float lo = prevT;\n" +
         "            float hi = t;\n" +
+        "            vec2 hitUv = probe.xy;\n" +
         "            for (int j = 0; j < ${ScreenEffects3d.Internal.ssrRefineSteps()}; j++) {\n" +
         "                float mid = 0.5 * (lo + hi);\n" +
         "                vec4 m = sg_ssrProbe(mid, pv, r, proj, size);\n" +
-        "                if (m.w >= 0.0 && m.z > m.w) hi = mid; else lo = mid;\n" +
+        "                if (m.w >= 0.0 && m.z > m.w) { hi = mid; hitUv = m.xy; } else lo = mid;\n" +
         "            }\n" +
-        "            vec4 end = sg_ssrProbe(hi, pv, r, proj, size);\n" +
-        "            float edge = smoothstep(0.0, ${ScreenEffects3d.Internal.ssrEdgeFade()}, min(min(end.x, 1.0 - end.x), min(end.y, 1.0 - end.y)));\n" +
+        "            float edge = smoothstep(0.0, ${ScreenEffects3d.Internal.ssrEdgeFade()}, min(min(hitUv.x, 1.0 - hitUv.x), min(hitUv.y, 1.0 - hitUv.y)));\n" +
         "            float reach = 1.0 - smoothstep(${ScreenEffects3d.Internal.ssrReachFade()}, 1.0, float(k) / ${ScreenEffects3d.Internal.ssrSteps()}.0);\n" +
-        "            return vec4(textureLod(uOpaqueCopy, end.xy, 0.0).rgb, edge * reach * away);\n" +
+        "            return vec4(textureLod(uOpaqueCopy, hitUv, 0.0).rgb, edge * reach * away);\n" +
         "        }\n" +
         "        stride *= ${ScreenEffects3d.Internal.ssrStrideGrowth()};\n" +
         "    }\n" +

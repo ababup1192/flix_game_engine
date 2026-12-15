@@ -3,7 +3,8 @@
 mod Render3d.TestUniformRetain {
     import fge.gl.GlContext
     use Render3d.FakeGl.{freshRecorded, recordingGl, recordingGlWithLocationBase, timesCalled}
-    use Render3d.Light.{lightDataOf, putLights}
+    use Render3d.Light.{lightDataOf}
+    use Render3d.GlLight.{putLights}
     use Render3d.Uniforms.{R3dUniform, locationsOf, put1f, putChanged1f}
 
     /// 光の uniform のうち、このテストが宣言するもの（ambient・hemisphere・toonSteps・psx の 4 つ）。

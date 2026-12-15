@@ -1,4 +1,4 @@
-// Render3d.WebGpuMipmaps — 全体の登録の絵（2D の描き手の絵）の mip つきの写しを GPU の render pass で作る（GL の PC の Render3d.Material.mipCopyOf と対）。
+// Render3d.WebGpuMipmaps — 全体の登録の絵（2D の描き手の絵）の mip つきの写しを GPU の render pass で作る（GL の PC の Render3d.GlMaterial.mipCopyOf と対）。
 // レベル 0 は元の絵をそのまま写し、レベル k はレベル k − 1 の 2 × 2 のテクセルを Mip.build と同じ決まり（はみ出す列と行は端を繰り返す・Raw は (和 + 2) / 4 の切り捨て・
 // SrgbCurve の rgb は線形の量の平均を 8bit の sRGB の値へ戻す）で平均して、レベル 1 つの view を描き先にして描く。
 // WhyNot: 元の絵を読み戻して CPU の Mip.build で作らない — readBuffer は答えが出るまで返らず、ブラウザでは requestAnimationFrame の中で待てない。

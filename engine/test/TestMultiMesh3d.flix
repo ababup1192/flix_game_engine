@@ -167,6 +167,15 @@ mod TestMultiMesh3d {
         Assert.assertTrue(boundsOf(far) != boundsOf(base));
         Assert.assertEq(expected = (513, boundsOf(base)), (MultiMesh3d.countOf(back), boundsOf(back)))
 
+    @Test
+    def testVisibleBlocksKeepTailColors(): Unit \ Assert =
+        let mesh = MultiMesh3d.build(box(), 513, i -> Mat4.translate(Vec3.v3(Int32.toFloat64(i), 0.0, 0.0)))
+            |> MultiMesh3d.withColors(i -> Color.rgb(Int32.toFloat64(i) / 512.0, 0.5, 1.0))
+            |> MultiMesh3d.withMaterial(glass());
+        let kept = MultiMesh3d.Backend.visibleBlocks(b -> b#min#x > 500.0, mesh);
+        Assert.assertEq(expected = Some((1, 1.0)), Option.map(mm ->
+            (MultiMesh3d.countOf(mm), MultiMesh3d.colorAt(MultiMesh3d.fieldsOf(mm)#colors, 0)#r), kept))
+
     def glass(): Scene3d.Material3d =
         Scene3d.material({ name = "glass", cycleRate = 0.0, bindings = Nil,
                            out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid({ r = 0.2, g = 0.5, b = 0.9 }), alpha = ShaderDoc.Field.Const(0.5) }) })

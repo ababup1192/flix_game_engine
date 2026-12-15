@@ -9,7 +9,7 @@ fge="$(dirname "$0")/fge"
 found=$("$fge" wasm-size "$dir" --by module | awk '{ print $2 }' | grep -E '^(ShaderAst|Render3dShaders|LightModel3d\.Codegen|LightModel3d\.PointShadowCodegen)' || true)
 if [ -n "$found" ]; then
   echo "[web-shader-tree] $name: wasm に字を作るコードが残っている: $(echo "$found" | tr '\n' ' ')"
-  echo "  次: ブラウザの束から Render3dShaders.makeRuntimeProvider・Render3d.makeRenderer・Render3dGlsl/Render3dWgsl の字の関数を辿る所を探す（bin/fge wasm-size $dir --by name --grep <名前>）"
+  echo "  次: ブラウザの束から Render3dShaders.makeRuntimeProvider・Render3d.GlRenderer.makeRenderer・Render3dGlsl/Render3dWgsl の字の関数を辿る所を探す（bin/fge wasm-size $dir --by name --grep <名前>）"
   exit 1
 fi
 echo "[web-shader-tree] $name: 字を作るコードの関数 0 本"

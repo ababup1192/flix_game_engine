@@ -1,5 +1,7 @@
 mod Render3d.GlColorPass {
-    use Render3d.{MaterialPass, PassContext, State, bindOpaqueCopy, carriedListsOf, drawBillboards, drawCarriedRows}
+    use Render3d.{MaterialPass}
+    use Render3d.GlRenderer.{PassContext, bindOpaqueCopy, carriedListsOf, drawBillboards, drawCarriedRows}
+    use Render3d.GlState.{State}
     import fge.gl.GlContext
     use Render3d.GlRows.SceneInputs
     use Render3d.SceneList.{CarriedPart, SceneList, firstBillboardRowOf, firstBlendedRowOf}

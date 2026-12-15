@@ -26,9 +26,9 @@ mod Render3d.TestNormalLayers {
         Render3d.ScenePlan.kindOf(false, Render3d.ProgramKey.defaultShaderVariant(), cardDraw(), m)
 
     def plainKind(): Render3d.ProgramKey.ProgramKind =
-        { skinned = false, uv = true, normalMap = true, lightmap = false, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = Render3d.ProgramKey.defaultShaderVariant() }
+        Render3d.TestKind.pack({ skinned = false, uv = true, normalMap = true, lightmap = false, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = Render3d.ProgramKey.defaultShaderVariant() })
 
-    def layeredKind(): Render3d.ProgramKey.ProgramKind = { normalLayers = true | plainKind() }
+    def layeredKind(): Render3d.ProgramKey.ProgramKind = Render3d.TestKind.pack({ normalLayers = true | Render3d.TestKind.unpack(plainKind()) })
 
     def glslOf(kind: Render3d.ProgramKey.ProgramKind): String =
         let f = Scene3d.materialFieldsOf(solidMaterial());
@@ -45,13 +45,13 @@ mod Render3d.TestNormalLayers {
     def testKindFollowsFlows(): Unit \ Assert =
         let flowing = kindOf(flowFields(0.1));
         let steady = kindOf(steadyFields());
-        Assert.assertEq(expected = (true, true, false, true, false), (flowing#normalLayers, flowing#normalMap, steady#normalLayers, steady#normalMap, flowing#opaqueCopy))
+        Assert.assertEq(expected = (true, true, false, true, false), (Render3d.ProgramKey.normalLayersOfKind(flowing), Render3d.ProgramKey.normalMapOfKind(flowing), Render3d.ProgramKey.normalLayersOfKind(steady), Render3d.ProgramKey.normalMapOfKind(steady), Render3d.ProgramKey.opaqueCopyOfKind(flowing)))
 
     /// 材質のプログラムの鍵は、流れる版だけ +nl が付き、ほかは流れの無い版と同じ字。
     @Test
     def testMaterialKeyAddsLayersFlag(): Unit \ Assert =
         let m = flowFields(0.1);
-        let plain = Render3d.ProgramKey.materialKey(m, { normalLayers = false | kindOf(m) });
+        let plain = Render3d.ProgramKey.materialKey(m, Render3d.TestKind.pack({ normalLayers = false | Render3d.TestKind.unpack(kindOf(m)) }));
         Assert.assertEq(expected = String.replace(src = "+nm", dst = "+nm+nl", plain), Render3d.ProgramKey.materialKey(m, kindOf(m)))
 
     /// 材質の frag の鍵の字は、流れる版だけ +nl が付く。

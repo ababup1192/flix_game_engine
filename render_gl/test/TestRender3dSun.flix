@@ -15,7 +15,7 @@ mod Render3d.TestRender3dSun {
                                               paramNames = Nil, texReads = Nil, cutoutAlpha = "albedo.a" }, kind)
 
     def plainKind(): Render3d.ProgramKey.ProgramKind =
-        { skinned = false, uv = false, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false } }
+        Render3d.TestKind.pack({ skinned = false, uv = false, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false } })
 
     def indexOf(part: String, s: String): Int32 = String.indexOf(substr = part, s) |> Option.getWithDefault(-1)
 
@@ -104,14 +104,14 @@ mod Render3d.TestRender3dSun {
     /// 法線マップを当てた面は、地図を引く点のずらしに当てる前の法線・光の計算に当てた後の法線を使う。
     @Test
     def testNormalMapShiftsByTheUnmappedNormal(): Unit \ Assert =
-        let source = materialSource({ uv = true, normalMap = true | plainKind() });
+        let source = materialSource(Render3d.TestKind.pack({ uv = true, normalMap = true | Render3d.TestKind.unpack(plainKind()) }));
         Assert.assertTrue(indexOf("vec3 n = normalMapped(normalize(vNormal), vUv, vTangent);", source) >= 0
                           and indexOf("r3d_sunLit = sunLitAt(vWorld, normalize(vNormal), n);", source) >= 0)
 
     /// 裏の面を描く両面の材質は、点のずらしにも裏返した法線を使う。
     @Test
     def testDoubleSidedShiftsByTheFlippedNormal(): Unit \ Assert =
-        let source = materialSource({ doubleSided = true | plainKind() });
+        let source = materialSource(Render3d.TestKind.pack({ doubleSided = true | Render3d.TestKind.unpack(plainKind()) }));
         Assert.assertTrue(indexOf("r3d_sunLit = sunLitAt(vWorld, facingNormal, n);", source) >= 0)
 
     /// ビルボードは receiveShadows の物（uReceive = 1）で光を当てる時だけ太陽の影を引き、ほかは太陽の影の割合が 1 のまま。

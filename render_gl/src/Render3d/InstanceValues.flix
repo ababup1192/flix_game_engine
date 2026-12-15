@@ -38,7 +38,7 @@ pub mod Render3d.InstanceValues {
           ranges = Array.repeat(Static, 32, 0) }
     }
 
-    /// 予約領域・MultiMesh を含む時と小さい場面では従来の一括書き込み。番号は無効化しても巻き戻さない。
+    /// 予約領域を含む時と小さい場面では従来の一括書き込み。番号は無効化しても巻き戻さない。
     pub def beginStream(s: Stream, n: Int32, ordinary: Bool): Option[Changes] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let rev = Array.get(0, s#clock) + 1i64;
         Array.put(rev, 0, s#clock);
@@ -147,7 +147,7 @@ pub mod Render3d.InstanceValues {
     pub def mapBatches(f: PackMode -> SpanBatch -> MeshBatch \ ef, plan: ScenePlan[SpanBatch]): ScenePlan[MeshBatch] \ ef =
         let lit = f(PackMode.Lit);
         let shadowDepth = f(PackMode.ShadowDepth);
-        let material = (d: MaterialBatch[SpanBatch]) -> { handle = d#handle, order = d#order, kind = d#kind, material = d#material, batch = lit(d#batch) };
+        let material = (d: MaterialBatch[SpanBatch]) -> Render3d.Batch.makeMaterialBatch(Render3d.Batch.handleOfMaterialBatch(d), Render3d.Batch.orderOfMaterialBatch(d), Render3d.Batch.kindOfMaterialBatch(d), Render3d.Batch.materialOfMaterialBatch(d), lit(Render3d.Batch.batchOfMaterialBatch(d)));
         let draws = plan#draws;
         { cmd = plan#cmd, frustum = plan#frustum, mainPass = plan#mainPass,
           draws = { plain = List.map(lit, draws#plain), skinned = List.map(lit, draws#skinned),
@@ -159,7 +159,7 @@ pub mod Render3d.InstanceValues {
     pub def countOf(plan: ScenePlan[SpanBatch]): Int32 =
         let draws = plan#draws;
         let meshes = (bs: List[SpanBatch]) -> List.sumWith(b -> b#count, bs);
-        let materials = (ds: List[MaterialBatch[SpanBatch]]) -> List.sumWith(d -> d#batch#count, ds);
+        let materials = (ds: List[MaterialBatch[SpanBatch]]) -> List.sumWith(d -> Render3d.Batch.batchOfMaterialBatch(d)#count, ds);
         meshes(draws#plain) + meshes(draws#skinned) + materials(draws#opaque) + materials(draws#blended)
             + List.sumWith(s -> meshes(s#plain) + meshes(s#skinned), plan#shadowPlans)
             + List.sumWith(mp -> MultiMesh3d.countOf(mp#mesh), plan#multis)
@@ -169,13 +169,19 @@ pub mod Render3d.InstanceValues {
     // WhyNot: 影の地図の pass ごとに詰め直さない — 1 体の並びは場面の pass と同じ位置に world と姿勢の行を持ち、点光源の影は面 6 つ × 灯りの数だけ詰め直すことになる。
     // WhyNot: 呼ぶ所へ展開させない — f と g の部分適用ごとに本文が呼び手へ写され、呼び手の Simplifier が重い。
     @DontInline
-    pub def mapBatchesWithMultiMeshes(f: PackMode -> SpanBatch -> MeshBatch \ ef, g: MultiMesh3d.MultiMesh3d -> MeshBatch \ ef,
+    pub def mapBatchesWithMultiMeshes(multiFirst: Bool, f: PackMode -> SpanBatch -> MeshBatch \ ef, g: MultiMesh3d.MultiMesh3d -> MeshBatch \ ef,
                                       plan: ScenePlan[SpanBatch]): ScenePlan[MeshBatch] \ ef =
-        let mapped = mapBatches(f, plan);
-        if (List.isEmpty(plan#multis)) mapped
+        if (List.isEmpty(plan#multis)) mapBatches(f, plan)
         else {
-            let casters = List.map(sp -> if (Render3d.isUnreadFace(sp#light)) None else Some(sp#caster#frustum), mapped#shadowPlans);
-            let numbered = List.map(numberedMultiOf(g, plan#frustum, casters), plan#multis);
+            let casters = List.map(sp -> if (Render3d.isUnreadFace(sp#light)) None else Some(sp#caster#frustum), plan#shadowPlans);
+            // 単体の数が変わっても、群れのバッファ位置を保つ。容量不足では単体優先の順を変えない。
+            let (mapped, numbered) = if (multiFirst) {
+                let batches = List.map(numberedMultiOf(g, plan#frustum, casters), plan#multis);
+                (mapBatches(f, plan), batches)
+            } else {
+                let singles = mapBatches(f, plan);
+                (singles, List.map(numberedMultiOf(g, plan#frustum, casters), plan#multis))
+            };
             let draws = mapped#draws;
             let shadowPlans = mapped#shadowPlans |> List.mapWithIndex((k, sp) -> { plain = List.append(sp#plain, shadowExtraOf(numbered, k)) | sp });
             { draws = { plain = List.append(draws#plain, litPlainOf(numbered)), opaque = List.append(draws#opaque, litOpaqueOf(numbered)) | draws },
@@ -213,7 +219,7 @@ pub mod Render3d.InstanceValues {
 
     def materialBatchOf(b: MeshBatch, m: (Int32, Int32, Render3d.ProgramKey.ProgramKind, Scene3d.MaterialFields)): MaterialBatch[MeshBatch] =
         let (handle, order, kind, material) = m;
-        { handle = handle, order = order, kind = kind, material = material, batch = b }
+        Render3d.Batch.makeMaterialBatch(handle, order, kind, material, b)
 
     /// k 番目の影の地図の pass に掛かる物の batch（来た順）。
     def shadowExtraOf(numbered: List[NumberedMulti], k: Int32): List[MeshBatch] =
@@ -236,10 +242,35 @@ pub mod Render3d.InstanceValues {
         Array.put(0.0f32, 23, scratch);
         Array.put(0.0f32, 27, scratch);
         Array.put(1.0f32, 31, scratch);
-        if (count > 0) packOrCarry(out, scratch, carry, gen, mm, count) else ();
+        if (count > 0) match carry#changes {
+            case None => packOrCarry(out, scratch, carry, gen, mm, count)
+            case Some(c) =>
+                let key = unchecked_cast(mm as Object);
+                // 同じ不変の群れが同じ行から始まれば、長さも全行の内容も同じ。容量不足では差分経路を使わない。
+                if (first + count <= c#valid and Array.get(first, c#keys).refersTo(key)) ()
+                else {
+                    discard out.position(first * floatsPerInstance());
+                    packOrCarry(out, scratch, carry, gen, mm, count);
+                    markMultiRows(c, first, first + count);
+                    Array.put(new WeakReference(key), first, c#keys);
+                    Array.put(Array.get(0, c#dirty) + count, 0, c#dirty)
+                }
+        } else ();
         Array.put(first + count, 0, next);
-        let head = { fields = Scene3d.instanceFieldsOf(MultiMesh3d.headOf(mm)), pose = None, poseRow = 0, culled = false };
-        { head = head, count = count, first = first }
+        // 可視範囲や前の群れの数が変わると開始行がずれる。配置が同じ時だけ番号ごと再利用。
+        let key = unchecked_cast(mm as Object);
+        match IdentityCache.lookup(carry#batches, key) |> Option.map(v -> unchecked_cast(v as MeshBatch)) {
+            case Some(b) if b#first == first and b#count == count => b
+            case old =>
+                let head = match old {
+                    case Some(b) => b#head
+                    case None => { fields = Scene3d.instanceFieldsOf(MultiMesh3d.headOf(mm)), pose = None, poseRow = 0, culled = false }
+                };
+                let batch = { head = head, count = count, first = first };
+                // 容量を使い切った群れは packOrCarry で世代を進めないので、表にも残さない。
+                if (count > 0) IdentityCache.put(carry#batches, key, unchecked_cast(batch as Object)) else ();
+                batch
+        }
     }
 
     // ── 同じ MultiMesh の値を続けて描くコマで、詰めた並びを持ち越す ──
@@ -247,11 +278,11 @@ pub mod Render3d.InstanceValues {
     /// 前のコマと今のコマに詰めた MultiMesh の値（参照）→ 詰めた並び（一度だけ見た物は長さ 0 の印）。frame = maps[0] のコマの世代・
     /// free = 使い終えた控えの並び（次の控えに使い回す）。
     /// tints = 行列だけが変わる群れで再利用する、色の参照ごとの線形 RGB。
-    pub type alias MultiCarry = { frame = Array[Int64, Static], maps = Array[IdentityHashMap[Object, Object], Static],
+    pub type alias MultiCarry = { changes = Option[Changes], batches = IdentityCache.IdentityCache, frame = Array[Int64, Static], maps = Array[IdentityHashMap[Object, Object], Static],
                                   tints = Array[IdentityHashMap[Object, Object], Static], free = Ref[List[Array[Float32, Static]], Static] }
 
     pub def freshMultiCarry(): MultiCarry \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { frame = Array#{-1i64} @ Static, maps = Array#{new IdentityHashMap(), new IdentityHashMap()} @ Static,
+        { changes = None, batches = IdentityCache.fresh(), frame = Array#{-1i64} @ Static, maps = Array#{new IdentityHashMap(), new IdentityHashMap()} @ Static,
           tints = Array#{new IdentityHashMap(), new IdentityHashMap()} @ Static, free = Ref.fresh(Static, Nil) }
     }
 
@@ -275,6 +306,15 @@ pub mod Render3d.InstanceValues {
             if (block#first + n < count) pack(i + 1) else ()
         };
         pack(0)
+    }
+
+    // 群れが移動したとき、途中の行に以前の群れや単体のキーを残さない。
+    def markMultiRows(c: Changes, i: Int32, end: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        if (i < end) {
+            Array.put(c#empty, i, c#keys);
+            Array.put(c#revision, i, c#written);
+            markMultiRows(c, i + 1, end)
+        } else ()
     }
 
     def packBlock(out: FloatBuffer, scratch: Array[Float32, Static], carry: MultiCarry, rows: Vector[Float64], first: Int32, count: Int32,
@@ -321,6 +361,7 @@ pub mod Render3d.InstanceValues {
 
     // 前の前のコマの表を捨て、そこにしか無い控えの並びを free へ戻す。
     def rotateCarry(carry: MultiCarry, gen: Int64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        IdentityCache.advance(carry#batches);
         let dropped = Array.get(1, carry#maps);
         let kept = Array.get(0, carry#maps);
         dropped.keySet().toArray() |> Array.forEach(key -> {

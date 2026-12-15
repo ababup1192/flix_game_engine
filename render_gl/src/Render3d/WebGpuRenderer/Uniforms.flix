@@ -11,7 +11,9 @@ pub mod Render3d.WebGpuRenderer.Uniforms {
     use Render3d.WebGpuSceneValues
     use Render3d.WebGpuShadows
     use Render3d.WebGpuSky
-    use Render3d.WebGpuRenderer.{Renderer, RendererData, SceneTarget, layoutCodeOf, stagingOf}
+    use Render3d.WebGpuRenderer.{Renderer, RendererData, SceneTarget}
+    use Render3d.WebGpuRenderer.Group0.{layoutCodeOf}
+    use Render3d.WebGpuRenderer.Internal.State.{stagingOf}
 
     /// 場面の値（光・かすみ・目・環境マップ・奥行きの書き出し・影の地図 shadows を引く値・空の向きの材料）と目と射影の行列とカメラの向き（Render3dWgsl.cameraDeclarations）を
     /// target の buffer へ書く。environment = 環境マップの絵と mip のレベルの数（ensureEnvironment。lightmap は物ごとの値・Render3d.MaterialValues）。
@@ -44,7 +46,7 @@ pub mod Render3d.WebGpuRenderer.Uniforms {
         discard camera.putFloat(snapAt + 8, RenderUtil.f32(snap)).putFloat(snapAt + 12, 0.0f32);
         gpu.writeBuffer(cameraValues, 0i64, camera, 0, Render3dWgsl.cameraBytes())
 
-    /// 変種の場面の R3dLight（点光源の影の値と 1 / unitsPerMeter²。GL の Render3d.Shadow.putPointShadow と Render3d.Light.putLights が渡す値と同じ）を target#lightValues へ書く。
+    /// 変種の場面の R3dLight（点光源の影の値と 1 / unitsPerMeter²。GL の Render3d.GlShadow.putPointShadow と Render3d.GlLight.putLights が渡す値と同じ）を target#lightValues へ書く。
     /// 既定の変種の場面は書かない。影を落とす灯りの無い場面は全部の slot が −1。
     def writeLightValues(r: Renderer, target: SceneTarget, scene: Scene3d.Scene3dCmd, shadows: List[ShadowPass]): Unit \ IO =
         let RendererData.RendererData({gpu = gpu | _}) = r;
@@ -60,7 +62,7 @@ pub mod Render3d.WebGpuRenderer.Uniforms {
             gpu.writeBuffer(target#lightValues, 0i64, cpuLight, 0, lightBytes)
         }
 
-    /// v を 3 個の float にする（GL の Render3d.putVec3 と同じく 1 つずつ f32 へ）。
+    /// v を 3 個の float にする（GL の Render3d.GlState.putVec3 と同じく 1 つずつ f32 へ）。
     def cameraVec(v: Vec3.Vec3): Array[Float32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array#{RenderUtil.f32(v#x), RenderUtil.f32(v#y), RenderUtil.f32(v#z)} @ Static
     }

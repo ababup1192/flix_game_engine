@@ -8,7 +8,10 @@ pub mod Render3d.WebGpuRenderer.Internal.Lifecycle {
     use Render3d.WebGpuMaterials.{ValuesBinding}
     use Render3d.WebGpuRows.{freshStore, meshAllocator}
     use RenderPaint.Internal.{WebGpuPipelines}
-    use Render3d.WebGpuRenderer.{BindingFields, BindingsOf, FrameStateFields, FrameStateOf, ProgramFields, ProgramsOf, Renderer, RendererData, StagingFields, StagingOf, StoreFields, StoresOf, bindingsOf, createInstanceBuffer, createPoseBuffer, directBytes, emptyPreloaded, frameStateOf, initialInstances, initialPoseBytes, programsOf, storesOf, targetAllocator}
+    use Render3d.WebGpuRenderer.{BindingFields, BindingsOf, FrameStateFields, FrameStateOf, ProgramFields, ProgramsOf, Renderer, RendererData, StagingFields, StagingOf, StoreFields, StoresOf}
+    use Render3d.WebGpuRenderer.Internal.State.{bindingsOf, emptyPreloaded, frameStateOf, programsOf, storesOf}
+    use Render3d.WebGpuRenderer.Internal.Buffers.{createInstanceBuffer, createPoseBuffer, directBytes, initialInstances, initialPoseBytes}
+    use Render3d.WebGpuRenderer.Targets.{targetAllocator}
     import fge.webgpu.AddressMode
     import fge.webgpu.BindGroupDesc
     import fge.webgpu.BindGroupLayout
@@ -23,7 +26,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Lifecycle {
 
     // WhyNot: createWith に字を引く APIの引数を足して 1 本にしない — ブラウザの束から木で字を作る道（makeRuntimeProvider）へ届くと、wasm に木と printer が残る。
     pub def createFrom(gpu: WebGpu, pasteLayout: BindGroupLayout, imageLayout: BindGroupLayout, binding: ValuesBinding, shaders: Render3d.ShaderLibrary.ShaderSources,
-                       textureBudget: Render3d.Material.Budget, simulations: Option[Render3d.Internal.SimulationHooks.SimulationHooks]): Renderer \ IO = unsafe { Read[Global], Write[Global] } as IO {
+                       textureBudget: Render3d.Internal.CacheBudget.Budget, simulations: Option[Render3d.Internal.SimulationHooks.SimulationHooks]): Renderer \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let bindings = createBindings(gpu, pasteLayout);
         let r = RendererData.RendererData({
             gpu = gpu, textureBudget = textureBudget, planner = freshPlanner(Render3d.DrawMode.Instanced), counts = Render3d.Counts.freshHolders(), gen = Array#{1i64} @ Static,

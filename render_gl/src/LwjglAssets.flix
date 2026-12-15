@@ -1,4 +1,4 @@
-// LwjglAssets — デスクトップの素材の読み込み（RenderPaint.AssetLoader の LWJGL 版）。画像は stb で読み、字は stb で距離場を作って
+// LwjglAssets — デスクトップの素材の読み込み（RenderPaint.GlPaint.AssetLoader の LWJGL 版）。画像は stb で読み、字は stb で距離場を作って
 // （RenderFont・RenderFontCache・RenderGlyphGrow）、GPU へ上げるのは本体の RenderTexture に任せる。
 // ウィンドウありの描き手（LwjglLayer）もウィンドウなしの描き手（GlOffscreen）も同じ物を渡す。
 // 画像 1 枚の読み込み（loadTexture）は上げる関数の組を受け、PC の WebGPU のウィンドウも同じ物を使う。
@@ -9,7 +9,7 @@ mod LwjglAssets {
     use RenderPaint.Internal.TextureTable
 
     /// 塗りのコアへ渡す読み込みの口。
-    pub def loader(): RenderPaint.AssetLoader =
+    pub def loader(): RenderPaint.GlPaint.AssetLoader =
         { loadTextures = loadTextureRegistry, loadFonts = loadFonts }
 
     /// PNG/JPG など stb が読める画像を読み、uploads で GPU へ上げる。NEAREST フィルタ + REPEAT ラップ (ピクセルアート前提)。
@@ -38,7 +38,7 @@ mod LwjglAssets {
                                 onProgress: (Int32, Int32) -> Unit \ IO): RenderAsset.TextureRegistry \ IO =
         let total = List.length(manifest);
         onProgress(0, total);
-        let uploads = RenderPaint.glUploads(gl);
+        let uploads = RenderPaint.GlPaint.glUploads(gl);
         let result = List.foldLeft((acc, entry) -> {
             let (registry, done) = acc;
             let texInfo = loadTexture(uploads, entry#path, entry#hasAlpha);
@@ -49,8 +49,8 @@ mod LwjglAssets {
         fst(result)
 
     /// ゲームのフォントのアトラスを作って上げ、registry に足す。起動時に用意しなかった字を後から足す関数も返す。
-    pub def loadFonts(gl: GlContext, request: RenderPaint.FontRequest,
-                      progress: (String, Int32, Int32) -> Unit \ IO): RenderPaint.FontsLoaded \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def loadFonts(gl: GlContext, request: RenderPaint.GlPaint.FontRequest,
+                      progress: (String, Int32, Int32) -> Unit \ IO): RenderPaint.GlPaint.FontsLoaded \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let load = RenderFontCache.startupLoader(request#rootDir, request#glyphs);
         println("Baking font atlases...");
         // 文言はフォントごとに 1 回だけ組み立てる（進捗は字ごとに数千回来る）。

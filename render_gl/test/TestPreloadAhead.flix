@@ -17,9 +17,9 @@ mod Render3d.TestPreloadAhead {
     /// 先に作ると (1, 2) を返す描き手で作った GL の塗りのコアに、ahead で宣言を渡した答え。
     def glProgressOf(ahead: Bool): (Int32, Int32) \ IO =
         let renderer = { preload = (_, _, _) -> checked_ecast({ done = 1, total = 2 }) | Scene3dRenderer.none() };
-        let paint = RenderPaint.create(FakeGl.silent(), { designWidth = 64, designHeight = 64, clearColor = Color.rgb(0.0, 0.0, 0.0),
+        let paint = RenderPaint.GlPaint.create(FakeGl.silent(), { designWidth = 64, designHeight = 64, clearColor = Color.rgb(0.0, 0.0, 0.0),
                                                           screenFramebuffer = 0, scene3d = renderer, gpuTimer = RenderPaint.noFrameTimer() });
-        let p = RenderPaintHandlers.handleDraw3d(ahead, paint, () -> Platform.Draw3d.preload3d(floorCmd()));
+        let p = GlPaintHandlers.handleDraw3d(ahead, paint, () -> Platform.Draw3d.preload3d(floorCmd()));
         (p#done, p#total)
 
     /// GL: ahead が偽なら描き手を呼ばず、済んだ進み具合（0 と 0）を返す。
@@ -31,10 +31,10 @@ mod Render3d.TestPreloadAhead {
     @Test
     def testGlWithinSkipsWhenNotAhead(): Unit \ {Assert, IO} =
         let renderer = { preloadWithin = (_, _, _, budgetMs) -> checked_ecast({ done = budgetMs, total = 2 * budgetMs }) | Scene3dRenderer.none() };
-        let paint = RenderPaint.create(FakeGl.silent(), { designWidth = 64, designHeight = 64, clearColor = Color.rgb(0.0, 0.0, 0.0),
+        let paint = RenderPaint.GlPaint.create(FakeGl.silent(), { designWidth = 64, designHeight = 64, clearColor = Color.rgb(0.0, 0.0, 0.0),
                                                           screenFramebuffer = 0, scene3d = renderer, gpuTimer = RenderPaint.noFrameTimer() });
-        let skipped = RenderPaintHandlers.handleDraw3d(false, paint, () -> Platform.Draw3d.preload3dWithin(floorCmd(), 40));
-        let made = RenderPaintHandlers.handleDraw3d(true, paint, () -> Platform.Draw3d.preload3dWithin(floorCmd(), 40));
+        let skipped = GlPaintHandlers.handleDraw3d(false, paint, () -> Platform.Draw3d.preload3dWithin(floorCmd(), 40));
+        let made = GlPaintHandlers.handleDraw3d(true, paint, () -> Platform.Draw3d.preload3dWithin(floorCmd(), 40));
         Assert.assertEq(expected = ((0, 0), (40, 80)), ((skipped#done, skipped#total), (made#done, made#total)))
 
     def isSkippable(why: String): Bool =

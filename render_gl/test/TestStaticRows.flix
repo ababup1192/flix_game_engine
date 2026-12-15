@@ -3,8 +3,7 @@ mod Render3d.TestStaticRows {
     use Render3d.FakeGl.{camera, cmdOf, freshRecorded, freshState, paint, plainTriangle, poseAt, recordingGl, sceneOf, skinnedAt, stderrOf, timesCalled}
     use Render3d.SceneList.{countAt, flagSameBinding, hasFlag, rowCountOf, valuesAt}
     use Render3d.ScenePlan.{freshPlanner}
-    use Render3d.StaticRows.{BuildSteps, CarriedRows, build, buildingCountOf, carriedKeyOf, ensure, freshCache, isCarriedItem, perFrameOf, setTime, setTint, sizeOf,
-                             startBuild, stepBuild, sweep}
+    use Render3d.StaticRows.{BuildSteps, CarriedRows, build, buildingCountOf, carriedKeyOf, ensure, freshCache, isCarriedItem, perFrameOf, setTime, setTint, sizeOf, startBuild, stepBuild, sweep}
 
     import fge.gl.GlContext
     import java.lang.System
@@ -1090,9 +1089,9 @@ mod Render3d.TestStaticRows {
     }
 
     /// 宣言 cmd を世代 1 から済むまで（30 コマまで）上げ、最後の進み具合を返す（1 コマの予算は時計で決まるので、遅い機械では何コマかかかる）。
-    def preloadUntilDone(gl: GlContext, state: Render3d.State, cmd: Scene3d.PreloadCmd): Scene3d.PreloadProgress \ IO =
+    def preloadUntilDone(gl: GlContext, state: Render3d.GlState.State, cmd: Scene3d.PreloadCmd): Scene3d.PreloadProgress \ IO =
         List.range(1, 31) |> List.foldLeft((last, gen) ->
-            if (Scene3d.isPreloaded(last) and last#total > 0) last else Render3d.Preload.preload(gl, state, Int32.toInt64(gen), noRegistered, cmd), { done = 0, total = 0 })
+            if (Scene3d.isPreloaded(last) and last#total > 0) last else Render3d.GlPreload.preload(gl, state, Int32.toInt64(gen), noRegistered, cmd), { done = 0, total = 0 })
 
     /// 世代を進めずに preloadWithin を繰り返すと、集まりが作り終わる（予算の締めを呼ぶたびに開け直す）。回数は 1 回の予算に見合う（この宣言は 1 集まりなので数回）。
     @Test
@@ -1103,7 +1102,7 @@ mod Render3d.TestStaticRows {
         let rounds = List.range(0, 100) |> List.foldLeft((acc, _) -> {
             let (n, last) = acc;
             if (last#total > 0 and last#done >= last#total) acc
-            else (n + 1, Render3d.Preload.preloadWithin(gl, state, 1i64, noRegistered, cmd, 8))
+            else (n + 1, Render3d.GlPreload.preloadWithin(gl, state, 1i64, noRegistered, cmd, 8))
         }, (0, { done = 0, total = 0 }));
         Assert.assertEq(expected = (true, (1, 1)), (fst(rounds) <= 20, (snd(rounds)#done, snd(rounds)#total)))
 
@@ -1114,8 +1113,8 @@ mod Render3d.TestStaticRows {
         let state = freshState();
         let cmd = { groups = () -> town() :: Nil, scenes = () -> sceneOf(Nil) :: Nil | Scene3d.preloadCmd("k", () -> Nil) };
         discard List.range(0, 100) |> List.foldLeft((last, _) ->
-            if (last#total > 0 and last#done >= last#total) last else Render3d.Preload.preloadWithin(gl, state, 1i64, noRegistered, cmd, 8), { done = 0, total = 0 });
-        let next = Render3d.Preload.preload(gl, state, 1i64, noRegistered, cmd);
+            if (last#total > 0 and last#done >= last#total) last else Render3d.GlPreload.preloadWithin(gl, state, 1i64, noRegistered, cmd, 8), { done = 0, total = 0 });
+        let next = Render3d.GlPreload.preload(gl, state, 1i64, noRegistered, cmd);
         Assert.assertEq(expected = (1, 1), (next#done, next#total))
 
     /// 宣言の groups に同じ名前の集まりが 2 つあると、1 回知らせる。
@@ -1123,13 +1122,13 @@ mod Render3d.TestStaticRows {
     def testDuplicateGroupNamesWarn(): Unit \ {Assert, IO} =
         let state = freshState();
         let cmd = { groups = () -> town() :: town() :: Nil, scenes = () -> sceneOf(Nil) :: Nil | Scene3d.preloadCmd("k", () -> Nil) };
-        let said = stderrOf(() -> discard Render3d.Preload.preload(recordingGl(freshRecorded()), state, 1i64, noRegistered, cmd));
+        let said = stderrOf(() -> discard Render3d.GlPreload.preload(recordingGl(freshRecorded()), state, 1i64, noRegistered, cmd));
         Assert.assertTrue(String.contains(substr = "同じ名前の集まり", said))
 
     /// 集まりを宣言しない描き手の進み具合は、はじめから済んでいる（0 / 0）。
     @Test
     def testNoGroupsIsAlreadyPreloaded(): Unit \ {Assert, IO} =
-        let progress = Render3d.Preload.preload(recordingGl(freshRecorded()), freshState(), 1i64, noRegistered, Scene3d.preloadCmd("k", () -> Nil));
+        let progress = Render3d.GlPreload.preload(recordingGl(freshRecorded()), freshState(), 1i64, noRegistered, Scene3d.preloadCmd("k", () -> Nil));
         Assert.assertEq(expected = (true, true), (Scene3d.isPreloaded(progress), Scene3d.isPreloaded((Scene3dRenderer.none()#preload)(1i64, noRegistered, Scene3d.preloadCmd("k", () -> Nil)))))
 
     /// GL のコマの終わりは、形の置き場が捨てた番号を行に持つ集まりだけを外し、ほかの集まりは残す。
@@ -1206,8 +1205,8 @@ mod Render3d.TestStaticRows {
         let state = freshState();
         let cmd = { groups = () -> boxes("f1") :: Nil, scenes = () -> sceneOf(Nil) :: Nil | Scene3d.preloadCmd("k", () -> Nil) };
         List.range(1, 40) |> List.forEach(gen -> {
-            discard Render3d.Preload.preload(gl, state, Int32.toInt64(gen), noRegistered, cmd);
-            Render3d.endFrame(gl, state, Int32.toInt64(gen))
+            discard Render3d.GlPreload.preload(gl, state, Int32.toInt64(gen), noRegistered, cmd);
+            Render3d.GlRenderer.endFrame(gl, state, Int32.toInt64(gen))
         });
         let lastUsed = Render3d.MeshTable.createdOf(state#meshes) |> Map.valuesOf |> List.map(e -> { let (_, _, used) = e; used }) |> List.toSet;
         Assert.assertEq(expected = Set#{39i64}, lastUsed)
@@ -1220,12 +1219,12 @@ mod Render3d.TestStaticRows {
         let withGroup = { groups = () -> boxes("f1") :: Nil, scenes = () -> sceneOf(Nil) :: Nil | Scene3d.preloadCmd("k1", () -> Nil) };
         let without = { groups = () -> Nil, scenes = () -> sceneOf(Nil) :: Nil | Scene3d.preloadCmd("k2", () -> Nil) };
         List.range(1, 11) |> List.forEach(gen -> {
-            discard Render3d.Preload.preload(gl, state, Int32.toInt64(gen), noRegistered, withGroup);
-            Render3d.endFrame(gl, state, Int32.toInt64(gen))
+            discard Render3d.GlPreload.preload(gl, state, Int32.toInt64(gen), noRegistered, withGroup);
+            Render3d.GlRenderer.endFrame(gl, state, Int32.toInt64(gen))
         });
         List.range(11, 21) |> List.forEach(gen -> {
-            discard Render3d.Preload.preload(gl, state, Int32.toInt64(gen), noRegistered, without);
-            Render3d.endFrame(gl, state, Int32.toInt64(gen))
+            discard Render3d.GlPreload.preload(gl, state, Int32.toInt64(gen), noRegistered, without);
+            Render3d.GlRenderer.endFrame(gl, state, Int32.toInt64(gen))
         });
         let lastUsed = Render3d.MeshTable.createdOf(state#meshes) |> Map.valuesOf |> List.map(e -> { let (_, _, used) = e; used }) |> List.toSet;
         Assert.assertEq(expected = Set#{10i64}, lastUsed)
@@ -1245,8 +1244,8 @@ mod Render3d.TestStaticRows {
         let state = freshState();
         let cmd = { groups = () -> boxes("f1") :: Nil, scenes = () -> sceneOf(Nil) :: Nil | Scene3d.preloadCmd("k", () -> Nil) };
         List.range(1, 301) |> List.forEach(gen -> {
-            discard Render3d.Preload.preload(gl, state, Int32.toInt64(gen), noRegistered, cmd);
-            Render3d.endFrame(gl, state, Int32.toInt64(gen))
+            discard Render3d.GlPreload.preload(gl, state, Int32.toInt64(gen), noRegistered, cmd);
+            Render3d.GlRenderer.endFrame(gl, state, Int32.toInt64(gen))
         });
         let lastUsed = Render3d.MeshTable.createdOf(state#meshes) |> Map.valuesOf |> List.map(e -> { let (_, _, used) = e; used }) |> List.toSet;
         Assert.assertEq(expected = Set#{300i64}, lastUsed)

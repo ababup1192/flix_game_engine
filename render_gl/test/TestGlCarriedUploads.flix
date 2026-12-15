@@ -22,13 +22,13 @@ mod Render3d.TestGlCarriedUploads {
         cmdOf({ groups = group :: Nil | sceneOf(Nil) })
 
     /// 同じ描き手で世代 gens の順に town を 1 コマずつ描く。
-    def paintFrames(gl: GlContext,state: Render3d.State, gens: List[Int64]): Unit \ IO =
+    def paintFrames(gl: GlContext,state: Render3d.GlState.State, gens: List[Int64]): Unit \ IO =
         discard stderrOf(() -> gens |> List.forEach(gen -> paintNumbered(gl, state, gen, charsTexture, dest(), town() :: Nil)))
 
-    def meshGens(state: Render3d.State): List[Int64] \ IO =
+    def meshGens(state: Render3d.GlState.State): List[Int64] \ IO =
         Render3d.MeshTable.createdOf(state#meshes) |> Map.valuesOf |> List.map(match (_, _, used) -> used)
 
-    def textureGens(state: Render3d.State): List[Int64] \ IO =
+    def textureGens(state: Render3d.GlState.State): List[Int64] \ IO =
         Render3d.TextureTable3d.createdOf(state#textures3d) |> Map.valuesOf |> List.map(match (_, _, used) -> used)
 
     // 3 コマ描くと、集まりの形はどれも 3 コマ目に使った物になる。

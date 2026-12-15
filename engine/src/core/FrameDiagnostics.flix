@@ -22,7 +22,7 @@ pub mod FrameDiagnostics {
     ///   3D の場面の中の draw call は含まない（scene3dCounts#drawCalls）
     /// - scene3dCounts: 3D の場面（Render.scene3d）の数。instances = 置いた物・drawn = そのうち描いた物・
     ///   drawCalls = 3D の draw call（影の地図とビルボードを含む）・droppedPointLights / droppedSpotLights = 上限を超えて
-    ///   描かなかった光の数（Scene3d.pickLights が落とした分）。GPU へ上げ直した物と捨てた物の数・3D の描き手の CPU の区間の時間も持つ
+    ///   描かなかった光の数（Scene3d.Backend.pickLights が落とした分）。GPU へ上げ直した物と捨てた物の数・3D の描き手の CPU の区間の時間も持つ
     ///   （欄の意味は Scene3dCounts）。3D を描かないコマは 0
     pub type alias Diagnostics = {
         submitNs = Int64,

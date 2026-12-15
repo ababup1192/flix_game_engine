@@ -220,11 +220,11 @@ pub mod Scene3d {
     /// transmissionFresnel = emission に（1 − Fresnel）を掛ける（映り込みが強い浅い角度で、透けた底が強く出すぎない。Scene3d.Internal.MaterialFlags で立てる・既定は偽・水のプリセットだけが使う）・
     /// clearcoat = 上塗りの透明な光沢層（withClearcoat。車の塗装・漆・ニス。metallicRoughness を持つ材質の時だけ描く）。
     pub type alias MaterialFields = { spec = ShaderDoc.Spec, params = Map[String, Float64], cutout = Bool, emission = Option[ShaderDoc.Shade],
-                                      normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64,
+                                      normalMap = Option[NormalMap], heightDepth = Float64, wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64,
                                       metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64],
                                       texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, decal = Bool,
                                       occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset],
-                                      normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool], readsOffset = Lazy[Bool], reflections = Reflections, transmissionFresnel = Bool,
+                                      normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool], readsOffset = Lazy[Bool], reflections = Reflections, thinSheet = Bool, transmissionFresnel = Bool,
                                       clearcoat = Option[Clearcoat], bumpField = Option[BumpField] }
 
     /// 高さ場（ShaderDoc.Field）から GPU で画面空間微分法線を計算するプロシージャルバンプ（strength = 凹凸の強さ）。
@@ -278,11 +278,11 @@ pub mod Scene3d {
 
     /// spec だけの材質（params 空・cutout なし・emission なし・法線マップなし・Repeat・不透明・表の面だけ）。
     pub def material(spec: ShaderDoc.Spec): Material3d =
-        MaterialData.MaterialData({ spec = spec, params = Map.empty(), cutout = false, emission = None, normalMap = None, wrap = Wrap.Repeat,
+        MaterialData.MaterialData({ spec = spec, params = Map.empty(), cutout = false, emission = None, normalMap = None, heightDepth = 0.0, wrap = Wrap.Repeat,
                                     blend = false, doubleSided = false, emissionIntensity = 1.0,
                                     metallicRoughness = None, metallicRoughnessShade = None, shaderHash = lazy 0i64, texReads = lazy Nil,
                                     maxMipLevels = Int32.maxValue(), screenAoOnBlend = false, decal = false, occlusion = None,
-                                    cutoutThreshold = Scene3d.Backend.defaultCutoutThreshold(), worldPositionOffset = None, normalFlows = None, seesThrough = lazy false, readsOffset = lazy false, reflections = Reflections.EnvironmentMap, transmissionFresnel = false, clearcoat = None, bumpField = None } |> withShaderKeys)
+                                    cutoutThreshold = Scene3d.Backend.defaultCutoutThreshold(), worldPositionOffset = None, normalFlows = None, seesThrough = lazy false, readsOffset = lazy false, reflections = Reflections.EnvironmentMap, thinSheet = false, transmissionFresnel = false, clearcoat = None, bumpField = None } |> withShaderKeys)
 
     /// 高さ場（ShaderDoc.Field）から GPU で法線を計算するバンプマップを付ける（Texture3d 不要・リアルタイム uniform 対応）。
     pub def withBumpField(height: ShaderDoc.Field, strength: Float64, m: Material3d): Material3d =
@@ -371,6 +371,11 @@ pub mod Scene3d {
         let MaterialData.MaterialData(r) = m;
         MaterialData.MaterialData({ doubleSided = on | r })
 
+    /// 葉、紙、布などの薄い両面材質。裏から届く直接光を拡散透過する。
+    pub def withThinSheet(m: Material3d): Material3d =
+        let MaterialData.MaterialData(r) = withDoubleSided(true, m);
+        MaterialData.MaterialData({ thinSheet = true | r })
+
     /// 光の計算の後に足す、自分で光る色（かすみに沈まない）。名前は替えなくてよい（GL は spec と emission の中身の鍵でプログラムを引く）。
     /// 毎コマ変わる数（明滅の強さ）は木の Const に入れず、ShaderDoc の param にして withParams で渡す（木の数が変わると GL がプログラムを組み直す）。
     /// emissionIntensity はそのまま残る（glb の emissive_strength の付いた材質で差し替えた色も、その倍率で光る。戻すなら withEmissionIntensity(1.0, ..)）。
@@ -423,7 +428,16 @@ pub mod Scene3d {
     /// 法線マップを 1 通り、止めて読む（withNormalLayers の流れは外す。後に呼んだ方が勝つ）。
     pub def withNormalMap(n: NormalMap, m: Material3d): Material3d =
         let MaterialData.MaterialData(r) = m;
-        MaterialData.MaterialData({ normalMap = Some(n), normalFlows = None | r })
+        MaterialData.MaterialData({ normalMap = Some(n), heightDepth = 0.0, normalFlows = None | r })
+
+    /// RGB に接線空間の法線、α に高さ（白が表面、黒が底）を入れた 1 枚のテクスチャを使う。
+    /// depth はワールド単位の最大の深さ（0〜1）。0 なら通常の法線マップ。WebGPU の不透明な材質で視差を付け、他は法線だけを読む。
+    /// withNormalMap・withNormalLayers と組み合わせた場合は最後の設定を使う。
+    pub def withHeightMap(n: { texture = String, strength = Float64, depth = Float64 }, m: Material3d): Material3d =
+        let MaterialData.MaterialData(r) = m;
+        let depth = if (n#depth >= 0.0 and n#depth <= 1.0) n#depth
+                    else Log.fellBackThen("scene3d", "withHeightMap の depth ${n#depth}", "0.0", "depth は 0 以上 1 以下", 0.0);
+        MaterialData.MaterialData({ normalMap = Some({ texture = n#texture, strength = n#strength }), heightDepth = depth, normalFlows = None | r })
 
     /// 法線マップの絵 texture（1 枚）を、倍率と流れの違う 1 通り a と、あれば 2 通り目 b で重ねて流す（水・溶岩・川・同じ絵の細かい凹凸）。
     /// 傾きは足して長さ 1 に戻す。読む uv は uv × tiling + 折り返した scroll × 場面の time。b の強さが 0 なら 2 通り目は足さない。

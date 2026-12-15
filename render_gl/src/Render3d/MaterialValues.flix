@@ -1,6 +1,6 @@
 // Render3d.MaterialValues — 不透明の材質の行の draw ごとの値（Render3d.SceneList の values）と絵の組（reads）を計画の側で書く所。
 // 値の並びは材質ごとに 2 つの区画: 頭の drawValueFloats() 個 = 物ごとの値（Render3dWgsl の R3dDraw: cutout・法線マップの強さ・法線マップの段の数・lightmap の段の数・
-// lightmap の色空間（sRGB なら 1）・lightmap の強さ・2 つ空けて lightmap の atlas の矩形（x・y・幅・高さ。R3dDraw の vec4 の 16 バイトそろえ）・
+// lightmap の色空間（sRGB なら 1）・lightmap の強さ・バンプの強さ・高さマップの深さ・lightmap の atlas の矩形（x・y・幅・高さ。R3dDraw の vec4 の 16 バイトそろえ）・
 // 風の版だけ 12〜19 番に Scene3d.Internal.Wind.uniformOf の 8 つ（頂点シェーダーの uWindWave・uWindShape）・
 // 流れる法線マップの版だけ 20〜27 番に Scene3d.Internal.NormalLayers.uniformOf の 8 つ（frag の uNormalLayerOffsets・uNormalLayerParams））、
 // 続く区画 = ShaderGen.Wgsl.compile3d の slots の並び（uTime・uTexLevelsN・uParamN）。どちらの区画の頭も valueAlign() 個（256 バイト）の倍数の位置。
@@ -42,15 +42,20 @@ mod Render3d.MaterialValues {
     // WhyNot: 毎コマ木から uParamN の並びを数え直さない — 材質の行は物の数だけあり、木を回すのが行の数だけ増える。
     pub def layoutOf(layouts: Layouts, m: Scene3d.MaterialFields): Layout \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = force m#shaderHash;
-        let (layout, built) = match Map.get(key, Ref.get(layouts)) {
-            case Some((found, built)) => match Render3d.MaterialCacheCheck.verifyHit(built, m) {
-                case Some(known) => (found, known)
-                case None        => (countLayout(m), Render3d.MaterialCacheCheck.makeBuilt(m))
-            }
-            case None => (countLayout(m), Render3d.MaterialCacheCheck.makeBuilt(m))
-        };
-        Ref.put(Map.insert(key, (layout, built), Ref.get(layouts)), layouts);
-        layout
+        let entries = Ref.get(layouts);
+        match Map.get(key, entries) {
+            case Some((found, built)) if Render3d.MaterialCacheCheck.isMostRecent(built, m) => found
+            case hit =>
+                let (layout, built) = match hit {
+                    case Some((found, previous)) => match Render3d.MaterialCacheCheck.verifyHit(previous, m) {
+                        case Some(known) => (found, known)
+                        case None        => (countLayout(m), Render3d.MaterialCacheCheck.makeBuilt(m))
+                    }
+                    case None => (countLayout(m), Render3d.MaterialCacheCheck.makeBuilt(m))
+                };
+                Ref.put(Map.insert(key, (layout, built), entries), layouts);
+                layout
+        }
     }
 
     def countLayout(m: Scene3d.MaterialFields): Layout =
@@ -63,7 +68,7 @@ mod Render3d.MaterialValues {
         drawValueFloats() + roundUp(1 + layout#readCount + List.length(layout#paramNames), valueAlign())
 
     /// layout と版 kind の材質 1 つが reads に取る組の数。
-    pub def readCountOf(layout: Layout, kind: ProgramKind): Int32 = layout#readCount + (if (kind#normalMap) 1 else 0) + (if (kind#lightmap) 1 else 0)
+    pub def readCountOf(layout: Layout, kind: ProgramKind): Int32 = layout#readCount + (if (Render3d.ProgramKey.normalMapOfKind(kind)) 1 else 0) + (if (Render3d.ProgramKey.lightmapOfKind(kind)) 1 else 0)
 
     /// 絵の組の中の lightmap の番号（readCount = 材質の絵の数・normalMapped = 法線マップの版。並びは材質の絵 → 法線マップ → lightmap）。
     pub def lightmapReadAt(readCount: Int32, normalMapped: Bool): Int32 = readCount + (if (normalMapped) 1 else 0)
@@ -76,9 +81,11 @@ mod Render3d.MaterialValues {
     /// 材質の batch d（並びの元 layout）の値を values の at から、絵の組を reads の readAt から書く。time = 場面の時刻（uTime）。
     pub def put(naming: Naming, layout: Layout, d: MaterialBatch[MeshBatch], time: Float64, values: Array[Float32, Static], at: Int32,
                 reads: Array[Int32, Static], readAt: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let m = d#material;
+        let m = Render3d.Batch.materialOfMaterialBatch(d);
+        let kind = Render3d.Batch.kindOfMaterialBatch(d);
+        let readCount = layout#readCount;
         let wrap = if (m#wrap == Scene3d.Wrap.Clamp) 1 else 0;
-        let names = Scene3d.Backend.materialTexReadsOf(m) |> List.take(layout#readCount);
+        let names = Scene3d.Backend.materialTexReadsOf(m) |> List.take(readCount);
         let sg = at + drawValueFloats();
         Array.put(RenderUtil.f32(time), sg, values);
         names |> List.forEachWithIndex((k, nf) -> {
@@ -87,31 +94,35 @@ mod Render3d.MaterialValues {
             Array.put(Int32.toFloat32(Scene3d.Backend.materialMipLevelsOf(m, levels)), sg + 1 + k, values)
         });
         layout#paramNames |> List.forEachWithIndex((i, name) ->
-            Array.put(RenderUtil.f32(Map.getWithDefault(name, 0.0, m#params)), sg + 1 + layout#readCount + i, values));
+            Array.put(RenderUtil.f32(Map.getWithDefault(name, 0.0, m#params)), sg + 1 + readCount + i, values));
         Array.put(RenderUtil.f32(Scene3d.Backend.cutoutUniformOf(m)), at, values);
-        if (d#kind#bumpField) m#bumpField |> Option.forEach(bf -> Array.put(RenderUtil.f32(bf#strength), at + 6, values)) else ();
-        if (d#kind#clearcoat) {
+        Array.put(RenderUtil.f32(m#heightDepth), at + 7, values);
+        if (Render3d.ProgramKey.bumpFieldOfKind(kind)) m#bumpField |> Option.forEach(bf -> Array.put(RenderUtil.f32(bf#strength), at + 6, values)) else ();
+        if (Render3d.ProgramKey.clearcoatOfKind(kind)) {
             let (cs, cr) = Scene3d.Backend.clearcoatUniformOf(m);
             Array.put(RenderUtil.f32(cs), at + 28, values);
             Array.put(RenderUtil.f32(cr), at + 29, values)
         } else ();
-        if (d#kind#normalLayers) Scene3d.Internal.NormalLayers.uniformOf(m, time) |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), at + 20 + i, values)) else ();
-        if (d#kind#wind) Scene3d.Internal.Wind.uniformOf(m) |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), at + 12 + i, values)) else ();
-        if (d#kind#normalMap) m#normalMap |> Option.forEach(n -> {
-            let levels = putRead(naming, n#texture, Texture3d.TextureUse.NormalMap, (1, wrap), reads, readAt + readStride() * layout#readCount);
+        if (Render3d.ProgramKey.normalLayersOfKind(kind)) Scene3d.Internal.NormalLayers.uniformOf(m, time) |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), at + 20 + i, values)) else ();
+        if (Render3d.ProgramKey.windOfKind(kind)) Scene3d.Internal.Wind.uniformOf(m) |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), at + 12 + i, values)) else ();
+        if (Render3d.ProgramKey.normalMapOfKind(kind)) m#normalMap |> Option.forEach(n -> {
+            let levels = putRead(naming, n#texture, Texture3d.TextureUse.NormalMap, (1, wrap), reads, readAt + readStride() * readCount);
             Array.put(RenderUtil.f32(n#strength), at + 1, values);
             Array.put(Int32.toFloat32(levels), at + 2, values)
         }) else ();
-        if (d#kind#lightmap) Scene3d.Backend.lightmapOfFields(d#batch#head#fields) |> Option.forEach(lm -> {
-            let k = lightmapReadAt(layout#readCount, d#kind#normalMap);
+        if (Render3d.ProgramKey.lightmapOfKind(kind)) Scene3d.Backend.lightmapOfFields(Render3d.Batch.batchOfMaterialBatch(d)#head#fields) |> Option.forEach(lm -> {
+            let rect = lm#uvRect;
+            let position = rect#position;
+            let size = rect#size;
+            let k = lightmapReadAt(readCount, Render3d.ProgramKey.normalMapOfKind(kind));
             let levels = putRead(naming, lm#texture, Texture3d.TextureUse.Lightmap(lm#colorSpace), (1, 1), reads, readAt + readStride() * k);
             Array.put(Int32.toFloat32(lightmapLevelsOf(lm, levels)), at + 3, values);
             Array.put(if (lightmapSrgbOf(naming#source, lm)) 1.0f32 else 0.0f32, at + 4, values);
             Array.put(RenderUtil.f32(lm#intensity), at + 5, values);
-            Array.put(RenderUtil.f32(lm#uvRect#position#x), at + 8, values);
-            Array.put(RenderUtil.f32(lm#uvRect#position#y), at + 9, values);
-            Array.put(RenderUtil.f32(lm#uvRect#size#x), at + 10, values);
-            Array.put(RenderUtil.f32(lm#uvRect#size#y), at + 11, values)
+            Array.put(RenderUtil.f32(position#x), at + 8, values);
+            Array.put(RenderUtil.f32(position#y), at + 9, values);
+            Array.put(RenderUtil.f32(size#x), at + 10, values);
+            Array.put(RenderUtil.f32(size#y), at + 11, values)
         }) else ()
     }
 

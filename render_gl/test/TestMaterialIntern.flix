@@ -65,13 +65,14 @@ mod Render3d.TestMaterialIntern {
         let second = Render3d.ScenePlan.internOf(p, fieldsOf(glowing(0.3) |> Scene3d.withParams(Map#{ "k" => 2.0 })));
         Assert.assertEq(expected = (true, Some(2.0)), (ShaderGen.isSameSpec(first#spec, second#spec), Map.get("k", second#params)))
 
-    /// 木の外の 17 欄のどれか 1 つだけが違う材質は、同じ値にならない（欄ごとの表。名前は欄の名前）。
+    /// 木の外の 21 欄のどれか 1 つだけが違う材質は、同じ値にならない（欄ごとの表。名前は欄の名前）。
     @Test
     def testEachFieldAloneKeepsTheValuesApart(): Unit \ {Assert, IO} =
         let layer = { strength = 1.0, tiling = 2.0, scroll = Vec2.zero() };
         let changes: List[(String, Scene3d.MaterialFields -> Scene3d.MaterialFields)] =
             ("params", f -> { params = Map#{ "k" => 1.0 } | f }) ::
             ("cutout", f -> { cutout = true | f }) ::
+            ("heightDepth", f -> { heightDepth = 0.04 | f }) ::
             ("normalMap", f -> { normalMap = Some({ texture = "n", strength = 1.0 }) | f }) ::
             ("wrap", f -> { wrap = Scene3d.Wrap.Clamp | f }) ::
             ("blend", f -> { blend = true | f }) ::
@@ -86,6 +87,7 @@ mod Render3d.TestMaterialIntern {
             ("worldPositionOffset", f -> { worldPositionOffset = Some(Scene3d.WorldPositionOffset.Wind(Scene3d.defaultWind())) | f }) ::
             ("normalFlows", f -> { normalFlows = Some((layer, None)) | f }) ::
             ("reflections", f -> { reflections = Scene3d.Reflections.ScreenSpace | f }) ::
+            ("thinSheet", f -> { thinSheet = true | f }) ::
             ("transmissionFresnel", f -> { transmissionFresnel = true | f }) ::
             ("clearcoat", f -> { clearcoat = Some({ strength = 0.8, roughness = 0.1 }) | f }) ::
             ("bumpField", f -> { bumpField = Some({ height = ShaderDoc.Field.Const(0.5), strength = 0.2 }) | f }) :: Nil;
@@ -95,18 +97,18 @@ mod Render3d.TestMaterialIntern {
             let base = Render3d.ScenePlan.internOf(p, fieldsOf(solid(0.3)));
             isSameObject(base, Render3d.ScenePlan.internOf(p, change(fieldsOf(solid(0.3)))))
         }) |> List.map(fst);
-        Assert.assertEq(expected = (19, Nil), (List.length(changes), merged))
+        Assert.assertEq(expected = (21, Nil), (List.length(changes), merged))
 
-    /// 木の外の欄の一覧（MaterialIntern.isSameFields が比べる 18 欄と木の 3 つ・Lazy の 4 つ）。欄を足すとここのパターンでコンパイルが止まる —
+    /// 木の外の欄の一覧（MaterialIntern.isSameFields が比べる 21 欄と木の 3 つ・Lazy の 4 つ）。欄を足すとここのパターンでコンパイルが止まる —
     /// 足した欄を isSameFields と testEachFieldAloneKeepsTheValuesApart の表にも足してから、ここに書き足す。
     @Test
     def testFieldComparisonListsEveryField(): Unit \ Assert =
         let named = match fieldsOf(solid(0.3)) {
-            case { spec = _, params = _, cutout = _, emission = _, normalMap = _, wrap = _, blend = _, doubleSided = _, emissionIntensity = _,
+            case { spec = _, params = _, cutout = _, emission = _, normalMap = _, heightDepth = _, wrap = _, blend = _, doubleSided = _, emissionIntensity = _,
                    metallicRoughness = _, metallicRoughnessShade = _, shaderHash = _, texReads = _, maxMipLevels = _, screenAoOnBlend = _, decal = _,
-                   occlusion = _, cutoutThreshold = _, worldPositionOffset = _, normalFlows = _, seesThrough = _, readsOffset = _, reflections = _, transmissionFresnel = _, clearcoat = _, bumpField = _ } => 26
+                   occlusion = _, cutoutThreshold = _, worldPositionOffset = _, normalFlows = _, seesThrough = _, readsOffset = _, reflections = _, thinSheet = _, transmissionFresnel = _, clearcoat = _, bumpField = _ } => 28
         };
-        Assert.assertEq(expected = 26, named)
+        Assert.assertEq(expected = 28, named)
 
     /// 材質を作る関数 make で frames コマ分の値を表へ通し、コマごとの置き換えた値を返す（コマの終わりに endPlannerFrame）。
     def internFrames(p: Render3d.ScenePlan.Planner, frames: List[List[Scene3d.Material3d]]): List[List[Scene3d.MaterialFields]] \ IO =
@@ -195,7 +197,7 @@ mod Render3d.TestMaterialIntern {
             let placed = make(gen) |> List.mapWithIndex((i, m) ->
                 Scene3d.meshInstance(plainTriangle(), Mat4.translate(Vec3.v3(Int32.toFloat64(i), 0.0, 0.0))) |> Scene3d.withMaterial(m));
             paintNumbered(gl, state, Int32.toInt64(gen), noTexture, dest(), cmdOf(sceneOf(placed)) :: Nil);
-            Render3d.endFrame(gl, state, Int32.toInt64(gen));
+            Render3d.GlRenderer.endFrame(gl, state, Int32.toInt64(gen));
             Render3d.ScenePlan.withRemadeCounts(state#planner, Render3d.Counts.takeCounts(state#counts))
         });
         (Ref.get(log#calls), counted |> List.map(c -> c#drawCalls) |> List.sum, counted |> List.map(c -> List.length(c#materialBuilds)) |> List.sum,

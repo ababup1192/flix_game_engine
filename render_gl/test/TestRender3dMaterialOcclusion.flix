@@ -3,8 +3,8 @@
 mod Render3d.TestRender3dMaterialOcclusion {
 
     def kindOf(materialOcclusion: Bool): Render3d.ProgramKey.ProgramKind =
-        { skinned = false, uv = true, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false,
-          metallicRoughness = true, screenAoOnBlend = false, materialOcclusion = materialOcclusion, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = Render3d.ProgramKey.defaultShaderVariant() }
+        Render3d.TestKind.pack({ skinned = false, uv = true, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false,
+          metallicRoughness = true, screenAoOnBlend = false, materialOcclusion = materialOcclusion, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = Render3d.ProgramKey.defaultShaderVariant() })
 
     def armMaterial(): Scene3d.MaterialFields =
         Scene3d.texturedMaterial("tex3d:base", ShaderDoc.FilterMode.Linear)
@@ -16,10 +16,10 @@ mod Render3d.TestRender3dMaterialOcclusion {
         Scene3d.texturedMaterial("tex3d:base", ShaderDoc.FilterMode.Linear) |> Scene3d.withMetallicRoughnessTexture("tex3d:arm") |> Scene3d.materialFieldsOf
 
     def glslOf(m: Scene3d.MaterialFields, kind: Render3d.ProgramKey.ProgramKind): String =
-        Render3dGlsl.materialFragmentSource(ShaderGen.compile3d(m#spec, m#emission, m#metallicRoughnessShade, kind#materialOcclusion), kind)
+        Render3dGlsl.materialFragmentSource(ShaderGen.compile3d(m#spec, m#emission, m#metallicRoughnessShade, Render3d.ProgramKey.materialOcclusionOfKind(kind)), kind)
 
     def wgslOf(m: Scene3d.MaterialFields, kind: Render3d.ProgramKey.ProgramKind): String =
-        Render3dWgsl.materialFragmentSource(ShaderGen.Wgsl.compile3d(m#spec, m#emission, m#metallicRoughnessShade, kind#materialOcclusion, 1), kind)
+        Render3dWgsl.materialFragmentSource(ShaderGen.Wgsl.compile3d(m#spec, m#emission, m#metallicRoughnessShade, Render3d.ProgramKey.materialOcclusionOfKind(kind), 1), kind)
 
     def assignment(): String = "r3d_materialOcclusion = metalRough.z;"
 
@@ -61,7 +61,7 @@ mod Render3d.TestRender3dMaterialOcclusion {
     /// lightmap の面の AO も lightmapLightAt の +occ の変種で読む。
     @Test
     def testLightmapOcclusionReadsMaterialOcclusion(): Unit \ Assert =
-        Assert.assertTrue(String.contains(substr = "r3d_materialOcclusion", glslOf(armMaterial(), { lightmap = true | kindOf(true) })))
+        Assert.assertTrue(String.contains(substr = "r3d_materialOcclusion", glslOf(armMaterial(), Render3d.TestKind.pack({ lightmap = true | Render3d.TestKind.unpack(kindOf(true)) }))))
 
     /// プログラムの鍵は AO の有無で分かれる。
     @Test

@@ -13,7 +13,7 @@ pub mod Scene3d.Internal.NormalLayers {
         let layerA = tilingFixed(a);
         let layerB = b |> Option.map(tilingFixed);
         let steady = Option.isEmpty(layerB) and layerA#tiling == 1.0 and layerA#scroll#x == 0.0 and layerA#scroll#y == 0.0;
-        { normalMap = Some({ texture = texture, strength = layerA#strength }), normalFlows = if (steady) None else Some((layerA, layerB)) | r }
+        { heightDepth = 0.0, normalMap = Some({ texture = texture, strength = layerA#strength }), normalFlows = if (steady) None else Some((layerA, layerB)) | r }
 
     def tilingFixed(l: Scene3d.NormalLayer): Scene3d.NormalLayer =
         if (l#tiling > 0.0) l

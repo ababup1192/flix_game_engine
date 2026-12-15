@@ -1,4 +1,4 @@
-// RenderPaint.Internal.WebGpuPaint — 塗りのコア（RenderPaint と RenderPaintHandlers）の WebGPU の分。2D のスプライト・字・箱（mask つきを含む）・多角形・タイルの層・面・
+// RenderPaint.Internal.WebGpuPaint — 塗りのコア（RenderPaint と GlPaintHandlers）の WebGPU の分。2D のスプライト・字・箱（mask つきを含む）・多角形・タイルの層・面・
 // static layer と、絵とフォントのアトラスを上げる・Pass を 1 つ挟む・中間の texture から画面へ写す、だけを持つ。
 // コマは中間の texture（RGBA8・描き先の画素の大きさ）へ描き、present で画面の texture へ 1 回写す。encoder はコマに 1 つで、submit はコマの終わり。
 // ただし、そのコマに積んだ pass があるうちに絵や頂点の buffer を作る・書き替える・捨てる・Pass の texture を作り直す・instance などの buffer を伸ばす時は、
@@ -44,7 +44,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     import java.lang.System
     import java.nio.ByteBuffer
     import java.nio.ByteOrder
-    import java.nio.FloatBuffer
+    use RenderPaint.Internal.WebGpuPaint.Streams.{Stream, demandOf, floatsFor, freshStream, planUpload, sendPlanned, vertexUsage}
     use RenderFrame.Internal.RenderList
     use RenderFrame.Internal.RenderList.{DepthStencil, PassHistory, PassSpec}
     use RenderFrame.Internal.WebGpuRows
@@ -63,17 +63,6 @@ pub mod RenderPaint.Internal.WebGpuPaint {
 
     /// 絵の表の 1 枚（番号 → texture と、それを読む bind group）。
     type alias TextureSlot = { texture = Texture, group = BindGroup, width = Int32, height = Int32 }
-
-    /// GPU へ毎コマ送る float の Stream 1 本: CPU の入れ物（LITTLE_ENDIAN の bytes と、その float の見方）と、送り先の GPU の buffer（usage = その使い道）。
-    /// sizes: 0 = GPU の buffer の bytes・1 = 今の encoder（submit まで）に使った bytes。
-    type alias Stream = {
-        label = String,
-        usage = Int32,
-        cpuBytes = Array[ByteBuffer, Static],
-        cpuFloats = Array[FloatBuffer, Static],
-        gpuBuffer = Array[Buffer, Static],
-        sizes = Array[Int32, Static]
-    }
 
     /// 塗りのコアの状態。作るのは create だけ。役目ごとの欄の束（BindingFields・TextureFields・BufferFields・FrameStateFields・DiagnosticFields）と、どの def も読む欄。
     // WhyNot: 約 55 欄を平らに並べない — PaintData を開く def のどれもが 55 欄の record の型を組み直し、render_gl のテストのコンパイルで Typer が重くなる。束を enum で包むと 13 欄になる。
@@ -333,19 +322,6 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         discard buf.flip();
         buf
 
-    /// 頂点の buffer として読み、queue から書く buffer の使い道。
-    def vertexUsage(): Int32 = Int32.bitwiseOr(BufferUsage.VERTEX, BufferUsage.COPY_DST)
-
-    /// bytes の GPU の buffer（使い道 usage）。
-    def createStreamBuffer(gpu: WebGpu, label: String, usage: Int32, bytes: Int32): Buffer \ IO =
-        gpu.createBuffer(label, Int32.toInt64(bytes), usage)
-
-    def freshStream(gpu: WebGpu, label: String, usage: Int32, bytes: Int32): Stream \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let cpu = ByteBuffer.allocateDirect(bytes).order(ByteOrder.LITTLE_ENDIAN);
-        { label = label, usage = usage, cpuBytes = Array#{cpu} @ Static, cpuFloats = Array#{cpu.asFloatBuffer()} @ Static,
-          gpuBuffer = Array#{createStreamBuffer(gpu, label, usage, bytes)} @ Static, sizes = Array#{bytes, 0} @ Static }
-    }
-
     def createFrameTexture(gpu: WebGpu, width: Int32, height: Int32): Texture \ IO =
         gpu.createTexture("fge frame", Int32.max(1, width), Int32.max(1, height), TextureFormat.RGBA8_UNORM,
                           Int32.bitwiseOr(TextureUsage.RENDER_ATTACHMENT, Int32.bitwiseOr(TextureUsage.TEXTURE_BINDING, TextureUsage.COPY_SRC)), 1, 1)
@@ -436,12 +412,19 @@ pub mod RenderPaint.Internal.WebGpuPaint {
 
     /// ARGB の int の列（行優先・上の行から）を BGRA8_UNORM の絵にする（little-endian に並べたバイトが B・G・R・A）。NEAREST・REPEAT。
     pub def uploadBgra(paint: Paint, width: Int32, height: Int32, argb: Vector[Int32]): RenderAsset.TextureInfo \ IO =
+        uploadArgbWithFilter(paint,width,height,argb,false)
+
+    /// 線形の ARGB データを補間付きテクスチャとして登録する。
+    pub def uploadVolume(paint: Paint, width: Int32, height: Int32, argb: Vector[Int32]): RenderAsset.TextureInfo \ IO =
+        uploadArgbWithFilter(paint,width,height,argb,true)
+
+    def uploadArgbWithFilter(paint: Paint, width: Int32, height: Int32, argb: Vector[Int32], linear: Bool): RenderAsset.TextureInfo \ IO =
         let PaintData.PaintData({gpu = gpu | _}) = paint;
-        let {nearestRepeat = nearestRepeat | _} = bindingsOf(paint);
+        let samplers = bindingsOf(paint);
         flushPending(paint);
         let texture = gpu.createTexture("fge image", width, height, TextureFormat.BGRA8_UNORM, imageUsage(), 1, 1);
-        gpu.writeTexture(texture, 0, 0, 0, width, height, argbBytes(argb), 0, width * 4);
-        infoOf(addSlot(paint, texture, nearestRepeat, width, height), width, height)
+        gpu.writeTexture(texture, 0, 0, 0, width, height, RenderTexture.argbBytes(argb), 0, width * 4);
+        infoOf(addSlot(paint, texture, if(linear) samplers#linearRepeat else samplers#nearestRepeat, width, height), width, height)
 
     /// 字の距離場（1 画素 1 バイト・上の行から）を R8_UNORM の絵にする。LINEAR・REPEAT（シェーダーは .r を読む）。
     pub def uploadR8(paint: Paint, width: Int32, height: Int32, pixels: ByteBuffer): RenderAsset.TextureInfo \ IO =
@@ -463,14 +446,6 @@ pub mod RenderPaint.Internal.WebGpuPaint {
             case Some(slot) => gpu.writeTexture(slot#texture, 0, x, y, width, height, pixels, 0, width)
         }
     }
-
-    /// ARGB の int の列を little-endian のバイトにする。
-    // WhyNot: 1 要素ずつ put しない — Flix の Vector は JVM の int[] のままで、1 回で写せる（RenderTexture.withArgbBuffer と同じ）。
-    def argbBytes(argb: Vector[Int32]): ByteBuffer \ IO =
-        let arr = unchecked_cast(argb as Array[Int32, Static]);
-        let bytes = ByteBuffer.allocateDirect(Int32.max(4, Vector.length(argb) * 4)).order(ByteOrder.LITTLE_ENDIAN);
-        discard bytes.asIntBuffer().put(arr);
-        bytes
 
     /// 解いた画像（alpha が真なら RGBA、偽なら RGB の 3 バイト・上の行から）を RGBA8_UNORM の絵にする。RGB は alpha を 255 にして 4 バイトへ広げる
     /// （GL が RGB8 で上げて alpha を 1 で読むのと同じ）。
@@ -563,7 +538,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
             case None => ()
             case Some(slot) =>
                 flushPending(paint);
-                gpu.writeTexture(slot#texture, 0, 0, 0, width, height, argbBytes(argb), 0, width * 4)
+                gpu.writeTexture(slot#texture, 0, 0, 0, width, height, RenderTexture.argbBytes(argb), 0, width * 4)
         }
     }
 
@@ -606,58 +581,6 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     }
 
     // ── 1 回の renderCommands ──
-
-    /// n 個の float を書ける stream の CPU の入れ物。足りなければ倍に作り直す。
-    def floatsFor(stream: Stream, n: Int32): FloatBuffer \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let bytes = Array.get(0, stream#cpuBytes);
-        if (bytes.capacity() >= 4 * n) Array.get(0, stream#cpuFloats)
-        else {
-            let raw = ByteBuffer.allocateDirect(Int32.max(4 * n, 2 * bytes.capacity()));
-            let grown = raw.order(ByteOrder.LITTLE_ENDIAN);
-            let floats = grown.asFloatBuffer();
-            Array.put(grown, 0, stream#cpuBytes);
-            Array.put(floats, 0, stream#cpuFloats);
-            floats
-        }
-    }
-
-    /// 1 つの pass の送り方を決める。3 本の Stream（instance・頂点・values）ごとに (GPU の buffer の bytes, 今の encoder に使った bytes, 送る bytes)。
-    /// 返すのは (先に submit するか, 3 本それぞれの (送った後の GPU の buffer の bytes, 送る位置の bytes))。
-    /// どれかが空きに入らなければ submit して 3 本とも頭から送る（1 本だけ submit の後へ送ると、前の本が今の encoder の外で後の書き込みに上書きされる）。
-    /// 頭からでも入らない本は、要る大きさか倍の大きい方へ伸ばす。
-    def planUpload(instances: (Int32, Int32, Int32), vertices: (Int32, Int32, Int32), values: (Int32, Int32, Int32)):
-            (Bool, (Int32, Int32), (Int32, Int32), (Int32, Int32)) =
-        let submit = overflows(instances) or overflows(vertices) or overflows(values);
-        (submit, placeIn(submit, instances), placeIn(submit, vertices), placeIn(submit, values))
-
-    def overflows(demand: (Int32, Int32, Int32)): Bool =
-        let (capacity, used, need) = demand;
-        used + need > capacity
-
-    /// 1 本の (送った後の GPU の buffer の bytes, 送る位置)。submit したら頭から・頭からでも入らなければ要る大きさか倍の大きい方。
-    def placeIn(submit: Bool, demand: (Int32, Int32, Int32)): (Int32, Int32) =
-        let (capacity, used, need) = demand;
-        let base = if (submit) 0 else used;
-        (if (base + need <= capacity) capacity else Int32.max(base + need, 2 * capacity), base)
-
-    /// stream の (GPU の buffer の bytes, 使った bytes を align の倍数へ切り上げた物, 送る bytes)。
-    def demandOf(stream: Stream, align: Int32, bytes: Int32): (Int32, Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        (Array.get(0, stream#sizes), (Array.get(1, stream#sizes) + align - 1) / align * align, bytes)
-    }
-
-    /// planUpload の 1 本ぶんを行う: GPU の buffer を planned の大きさに作り直し（変わる時だけ）、CPU の入れ物の頭 bytes を送る位置へ書く。返すのは送る位置。
-    def sendPlanned(gpu: WebGpu, stream: Stream, planned: (Int32, Int32), bytes: Int32): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let (capacity, base) = planned;
-        if (capacity == Array.get(0, stream#sizes)) ()
-        else {
-            Array.get(0, stream#gpuBuffer).destroy();
-            Array.put(createStreamBuffer(gpu, stream#label, stream#usage, capacity), 0, stream#gpuBuffer);
-            Array.put(capacity, 0, stream#sizes)
-        };
-        if (bytes > 0) gpu.writeBuffer(Array.get(0, stream#gpuBuffer), Int32.toInt64(base), Array.get(0, stream#cpuBytes), 0, bytes) else ();
-        Array.put(base + bytes, 1, stream#sizes);
-        base
-    }
 
     /// 1 つの pass の instance（体数）・頂点（数）・values（values の頭 valueCount 個）を GPU へ送り、送った位置（instance の番号, 頂点の番号, values の bytes）を返す。
     /// 送り方は planUpload が決める（伸ばす時はいつも submit の後になる — 伸ばす本は頭からでも入らないので、空きにも入らない）。
@@ -842,7 +765,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         Array.put(Nil, 0, pendingMultiMeshes);
         match TargetTable.activeSpec(targets) {
             case Some(spec) =>
-                // タイルの層と static layer は画面のコマの物（GL の RenderPaint.paintTarget と同じく Pass には乗せない）。
+                // タイルの層と static layer は画面のコマの物（GL の RenderPaint.GlPaint.paintTarget と同じく Pass には乗せない）。
                 Targets.paintTarget(paint, spec, frameOf(sprites, Nil, polygons, Nil, surfaces, multiMeshes, scenes, None));
                 false
             case None =>
@@ -851,7 +774,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
                 Array.put(screenFrame, 0, lastFrame);
                 paintScreen(paint, screenFrame);
                 RenderDrawCounts.endScreenFrame(drawCounts);
-                // WhyNot: 集めていない間の 3D の数を溜め続けない — 誰も引き取らない数が増え続ける（GL の RenderPaint.noteGpuTime と同じ）。
+                // WhyNot: 集めていない間の 3D の数を溜め続けない — 誰も引き取らない数が増え続ける（GL の RenderPaint.GlPaint.noteGpuTime と同じ）。
                 if (Option.isEmpty(Ref.get(diagnosticsRef))) {
                     RenderDrawCounts.discardTotal(drawCounts);
                     discard (scenes3d#takeCounts)()
@@ -867,7 +790,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         { sprites = sprites, tileMaps = tileMaps, polygons = polygons, staticLayers = staticLayers, surfaces = surfaces, multiMeshes = multiMeshes, scenes = scenes,
           letterbox = letterbox }
 
-    /// 描き先 name へ描く frame が name の history を読むか（GL の RenderPaint.paintTarget と同じく、スプライトと面と 3D の場面のビルボードを見る）。
+    /// 描き先 name へ描く frame が name の history を読むか（GL の RenderPaint.GlPaint.paintTarget と同じく、スプライトと面と 3D の場面のビルボードを見る）。
     pub def isHistoryReadIn(name: String, frame: RenderPaint.Frame): Bool =
         let {scenes = scenes | _} = frame;
         TargetTable.isHistoryRead(name, TextureTable.drawnOf(frame)) or Render3d.WebGpuRenderer.readsTexture(texture -> texture == RenderTarget.historyName(name), scenes)
@@ -883,7 +806,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     }
 
     /// 画面の pass に余りがあり、広げる絵 letterbox が登録簿にあれば、中間の texture の全面を viewport にした pass でその絵を窓いっぱいに広げて塗り、真を返す。
-    /// 塗らなかった時は偽（本編の pass が余りを黒で塗る）。GL の RenderPaint.fillLetterbox と同じ。
+    /// 塗らなかった時は偽（本編の pass が余りを黒で塗る）。GL の RenderPaint.GlPaint.fillLetterbox と同じ。
     def fillLetterbox(paint: Paint, size: (Int32, Int32), screen: PassSpec, letterbox: Option[String]): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let PaintData.PaintData({clearColor = clearColor, designH = designH, designW = designW | _}) = paint;
         let {registryRef = registryRef | _} = texturesOf(paint);
@@ -951,7 +874,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         Array.put(Int32.max(submits, Array.get(5, counters)), 5, counters)
     }
 
-    /// 最後に画面へ描き終えたコマの 2D の draw call の数（GL の RenderPaint.lastDraw2dCounts と同じ物差し）。
+    /// 最後に画面へ描き終えたコマの 2D の draw call の数（GL の RenderPaint.GlPaint.lastDraw2dCounts と同じ物差し）。
     pub def lastDraw2dCounts(paint: Paint): FrameDiagnostics.Draw2dCounts \ IO =
         let {drawCounts = drawCounts | _} = diagnosticsOf(paint);
         RenderDrawCounts.lastScreenFrame(drawCounts)

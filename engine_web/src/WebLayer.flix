@@ -113,7 +113,7 @@ pub mod WebLayer {
         WebLayer.Internal.GlbWorker.warmUp();
         let config = loadBootConfigOrBug(rootDir);
         let shaders = WebLayer.Internal.WebShaderLibrary.provider();
-        let makeRenderer = (gl, cfg) -> Render3d.makeRendererWith(gl, cfg, Render3d.DrawMode.Instanced, shaders);
+        let makeRenderer = (gl, cfg) -> Render3d.GlRenderer.makeRendererWith(gl, cfg, Render3d.DrawMode.Instanced, shaders);
         let g = () -> recordSceneTextures(() -> recordDrawnTextures(f));
         let makeScenes = (gpu, pasteLayout, imageLayout) ->
             Render3d.WebGpuRenderer.makeScenesWithPlatformImages(
@@ -274,29 +274,29 @@ pub mod WebLayer {
         // 塗りのコアは混ぜ方が普通（SRC_ALPHA, ONE_MINUS_SRC_ALPHA）で始まっている前提で描く（LwjglLayer と同じ始め方）。
         gl.enable(GlConst.BLEND);
         gl.blendFunc(GlConst.SRC_ALPHA, GlConst.ONE_MINUS_SRC_ALPHA);
-        let paint = RenderPaint.create(gl, { designWidth = config#designWidth, designHeight = config#designHeight,
+        let paint = RenderPaint.GlPaint.create(gl, { designWidth = config#designWidth, designHeight = config#designHeight,
                                              clearColor = config#clearColor, screenFramebuffer = 0,
                                              scene3d = makeRenderer(gl, config), gpuTimer = RenderPaint.noFrameTimer() });
         // 組み込みフォント（fps の表示・名前が合わないフォントの受け皿）とロゴも登録簿へ。
-        RenderPaint.addTextures(RenderSplash.install(gl), paint);
+        RenderPaint.GlPaint.addTextures(RenderSplash.install(gl), paint);
         let design = { x = Int32.toFloat64(config#designWidth), y = Int32.toFloat64(config#designHeight) };
         let framebufferSize = () -> (Browser.canvasWidth(), Browser.canvasHeight());
         let state = freshState(config, design);
-        let fonts = RenderPaint.loadAssets(gl, paint, WebAssets.loader(), config, showProgress(state));
+        let fonts = RenderPaint.GlPaint.loadAssets(gl, paint, WebAssets.loader(), config, showProgress(state));
         Ref.put(config#textureManifest |> List.filter(e -> Deferred.isDeferred(e#path) and Deferred.state(e#path) != "loaded"), state#pendingTextures);
         Ref.put(WebAssets.pendingFontsOf(config#fontManifest), state#pendingFonts);
         let uploadFont = entry -> WebAssets.loadAtlas(gl, entry) |> Option.map(loaded -> {
             let (atlas, info) = loaded;
-            RenderPaint.putTexture(atlas#textureName, info, paint);
+            RenderPaint.GlPaint.putTexture(atlas#textureName, info, paint);
             atlas
         });
         let onPoll = () -> { registerArrivedTextures(gl, paint, state); registerArrivedFont(uploadFont, fonts, state); playArrivedSounds(state) };
         let result =
             handleLoadProgress(state, () ->
             handleAudio(state, () ->
-            RenderPaintHandlers.handleTarget(gl, paint, framebufferSize, () ->
-            RenderPaintHandlers.handleDiagnostics(paint, () ->
-            RenderPaintHandlers.handleDraw3dWith(not Browser.isFrameCapture(), not Browser.isFrameCapture() or Browser.isPreloadAheadBeforeLoop(), paint, () ->
+            GlPaintHandlers.handleTarget(gl, paint, framebufferSize, () ->
+            GlPaintHandlers.handleDiagnostics(paint, () ->
+            GlPaintHandlers.handleDraw3dWith(not Browser.isFrameCapture(), not Browser.isFrameCapture() or Browser.isPreloadAheadBeforeLoop(), paint, () ->
             Platform.runTasksInPlace(() ->
             handleFrameClock(state, () ->
             handleScreen(gl, paint, framebufferSize, state, onPoll, fonts, f))))))));
@@ -305,13 +305,13 @@ pub mod WebLayer {
 
     /// withWeb の内側の handler（ウィンドウ・2D の塗り・入力・GPU の素材）。
     // WhyNot: withWeb の 1 つの式に 11 個の handler を重ねない — Flix 0.80 の型推論の上限（1 つの式の変数 11）を超え、E7352 で組めない。
-    def handleScreen(gl: GlContext, paint: RenderPaint.Paint, framebufferSize: Unit -> (Int32, Int32) \ IO, state: State,
+    def handleScreen(gl: GlContext, paint: RenderPaint.GlPaint.Paint, framebufferSize: Unit -> (Int32, Int32) \ IO, state: State,
                      onPoll: Unit -> Unit \ IO, fonts: RenderPaint.Fonts, f: Unit -> a \ ef):
                      a \ (ef - Platform.Window - Platform.Draw2d - Platform.Input - Platform.GpuResources) + IO =
         handleWindow(state, onPoll, () ->
-        RenderPaintHandlers.handleDraw2d(gl, paint, framebufferSize, (_, _) -> checked_ecast(()), () ->
+        GlPaintHandlers.handleDraw2d(gl, paint, framebufferSize, (_, _) -> checked_ecast(()), () ->
         handleInput(state, () ->
-        RenderPaintHandlers.handleGpuResources(gl, paint, fonts, f))))
+        GlPaintHandlers.handleGpuResources(gl, paint, fonts, f))))
 
     // WhyNot: 例外を Flix の try で受けて頁に出さない — effect の続きで再開した後の例外はその try の外で投げられる（bug! で確かめた）。
     //   頁に出すのは fge-web.js の window の error（wasm の外へ抜けた例外を全部受ける）。
@@ -601,7 +601,7 @@ pub mod WebLayer {
 
     /// 届いた後回しの 2D の絵を、予算の内で道ごとに登録する（Paused なら登録しない・Idle と Covered は 1 本の道は必ず、
     /// 2 本目からは ms に収まるまで）。1 本の道の名前は全部同じコマで登録し、登録し終えた道を fge-web.js に知らせる。使った ms は spentMs へ。
-    def registerArrivedTextures(gl: GlContext, paint: RenderPaint.Paint, st: State): Unit \ IO =
+    def registerArrivedTextures(gl: GlContext, paint: RenderPaint.GlPaint.Paint, st: State): Unit \ IO =
         Ref.put(0.0, st#spentMs);
         let pending = Ref.get(st#pendingTextures);
         // WhyNot: 撮る頁（旗 capture）で予算に従わない — 1 本ずつだと最初の数コマが絵を待ち、撮るコマの番号がデスクトップとずれる。
@@ -620,13 +620,13 @@ pub mod WebLayer {
             case _ => ()
         }
 
-    def registerWithin(gl: GlContext, paint: RenderPaint.Paint, began: Float64, ms: Float64, first: Bool,
+    def registerWithin(gl: GlContext, paint: RenderPaint.GlPaint.Paint, began: Float64, ms: Float64, first: Bool,
                        ready: List[(String, List[RenderAsset.TextureEntry])]): List[RenderAsset.TextureEntry] \ IO = match ready {
         case Nil => Nil
         case (path, entries) :: rest =>
             if (not first and Browser.now() - began >= ms) List.flatMap(snd, ready)
             else {
-                entries |> List.forEach(e -> RenderPaint.putTexture(e#name, WebAssets.uploadImageOf(gl, e), paint));
+                entries |> List.forEach(e -> RenderPaint.GlPaint.putTexture(e#name, WebAssets.uploadImageOf(gl, e), paint));
                 Deferred.markLoaded(path);
                 registerWithin(gl, paint, began, ms, false, rest)
             }

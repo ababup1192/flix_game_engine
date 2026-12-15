@@ -1,5 +1,5 @@
 // 2D の draw call の数と、前の draw call に続けられなかった理由の数え方（FrameDiagnostics.Draw2dBatchBreaks の決まり）を固定する。
-// 何も描かない GL で塗りのコアを作り、RenderFrame.renderFrameMixed へ描き物を渡して、溜まった数を読む。
+// 何も描かない GL で塗りのコアを作り、RenderFrame.Internal.GlRows.renderFrameMixed へ描き物を渡して、溜まった数を読む。
 
 mod TestDrawCounts {
     import fge.gl.GlContext
@@ -38,16 +38,16 @@ mod TestDrawCounts {
              "b" => { id = GpuHandle.wrapTextureId(6), width = 8.0, height = 8.0 }}
 
     /// 何も描かない GL と、その GL で作った塗りのコアの引数（数の入れ物は 0 から）。
-    def fresh(): (GlContext, RenderFrame.FrameArgs) \ IO =
+    def fresh(): (GlContext, RenderFrame.Internal.GlRows.FrameArgs) \ IO =
         let gl = FakeGl.silent();
-        let paint = RenderPaint.create(gl, { designWidth = 320, designHeight = 240, clearColor = { r = 0.0, g = 0.0, b = 0.0 },
+        let paint = RenderPaint.GlPaint.create(gl, { designWidth = 320, designHeight = 240, clearColor = { r = 0.0, g = 0.0, b = 0.0 },
                                              screenFramebuffer = 0, scene3d = Scene3dRenderer.none(), gpuTimer = RenderPaint.noFrameTimer() });
         (gl, { registry = registry(), fbW = 320, fbH = 240 | paint#frameArgsBase })
 
     /// 画面へ 1 コマ塗り終えて、溜まった数を (drawCalls, target, kind, texture, blend, clip, mask) で返す。
-    def countsOf(change: RenderFrame.FrameArgs -> RenderFrame.FrameArgs): (Int32, Int32, Int32, Int32, Int32, Int32, Int32) \ IO =
+    def countsOf(change: RenderFrame.Internal.GlRows.FrameArgs -> RenderFrame.Internal.GlRows.FrameArgs): (Int32, Int32, Int32, Int32, Int32, Int32, Int32) \ IO =
         let (gl, args) = fresh();
-        RenderFrame.renderFrameMixed(gl, change(args));
+        RenderFrame.Internal.GlRows.renderFrameMixed(gl, change(args));
         RenderDrawCounts.endScreenFrame(args#drawCounts);
         tupleOf(RenderDrawCounts.take(args#drawCounts))
 
@@ -92,7 +92,7 @@ mod TestDrawCounts {
     /// スプライトと多角形が z の順で交互（s・p・s・p）なら draw call 4 つで、kind の切れ目が 3。
     @Test
     def testAlternatingSpriteAndPolygonBreakByKind(): Unit \ {Assert, IO} =
-        let change = (args: RenderFrame.FrameArgs) -> { sprites = sprite("a", 0) :: sprite("a", 2) :: Nil, polygons = polygon(1) :: polygon(3) :: Nil | args };
+        let change = (args: RenderFrame.Internal.GlRows.FrameArgs) -> { sprites = sprite("a", 0) :: sprite("a", 2) :: Nil, polygons = polygon(1) :: polygon(3) :: Nil | args };
         Assert.assertEq(expected = (4, 0, 3, 0, 0, 0, 0), countsOf(change))
 
     /// Shader の面は 1 枚で 1 draw call。2 枚続くと kind の切れ目が 1。
@@ -104,7 +104,7 @@ mod TestDrawCounts {
     @Test
     def testScene3dBetweenSpritesBreaksByKind(): Unit \ {Assert, IO} =
         let scenes = { zIndexes = Vector#{1}, draw = (_, _) -> checked_ecast(()) };
-        let change = (args: RenderFrame.FrameArgs) -> { sprites = sprite("a", 0) :: sprite("a", 2) :: Nil, scenes = scenes | args };
+        let change = (args: RenderFrame.Internal.GlRows.FrameArgs) -> { sprites = sprite("a", 0) :: sprite("a", 2) :: Nil, scenes = scenes | args };
         Assert.assertEq(expected = (2, 0, 1, 0, 0, 0, 0), countsOf(change))
 
     // ── mask ──
@@ -120,7 +120,7 @@ mod TestDrawCounts {
     @Test
     def testMaskedSurfaceCountsStencilDraw(): Unit \ {Assert, IO} =
         let masked = { mask = triangle() :: Nil | surface(1) };
-        let change = (args: RenderFrame.FrameArgs) -> { sprites = sprite("a", 0) :: Nil, surfaces = masked :: Nil | args };
+        let change = (args: RenderFrame.Internal.GlRows.FrameArgs) -> { sprites = sprite("a", 0) :: Nil, surfaces = masked :: Nil | args };
         Assert.assertEq(expected = (3, 0, 1, 0, 0, 0, 1), countsOf(change))
 
     // ── 描き先 ──
@@ -130,8 +130,8 @@ mod TestDrawCounts {
     def testSecondTargetBreaksByTarget(): Unit \ {Assert, IO} =
         let (gl, args) = fresh();
         let drawn = { sprites = sprite("a", 0) :: Nil | args };
-        RenderFrame.renderFrameMixed(gl, { targetClear = Some(RenderTarget.LoadOp.ClearTransparent) | drawn });
-        RenderFrame.renderFrameMixed(gl, drawn);
+        RenderFrame.Internal.GlRows.renderFrameMixed(gl, { targetClear = Some(RenderTarget.LoadOp.ClearTransparent) | drawn });
+        RenderFrame.Internal.GlRows.renderFrameMixed(gl, drawn);
         RenderDrawCounts.endScreenFrame(args#drawCounts);
         Assert.assertEq(expected = (2, 1, 0, 0, 0, 0, 0), tupleOf(RenderDrawCounts.take(args#drawCounts)))
 
@@ -140,9 +140,9 @@ mod TestDrawCounts {
     def testFramesDoNotLeakIntoNextFrame(): Unit \ {Assert, IO} =
         let (gl, args) = fresh();
         let drawn = { sprites = sprite("a", 0) :: sprite("b", 1) :: Nil | args };
-        RenderFrame.renderFrameMixed(gl, drawn);
+        RenderFrame.Internal.GlRows.renderFrameMixed(gl, drawn);
         RenderDrawCounts.endScreenFrame(args#drawCounts);
-        RenderFrame.renderFrameMixed(gl, drawn);
+        RenderFrame.Internal.GlRows.renderFrameMixed(gl, drawn);
         RenderDrawCounts.endScreenFrame(args#drawCounts);
         Assert.assertEq(expected = (2, 0, 0, 1, 0, 0, 0), tupleOf(RenderDrawCounts.lastScreenFrame(args#drawCounts)))
 
@@ -151,9 +151,9 @@ mod TestDrawCounts {
     def testTakeSumsFramesSinceLastTake(): Unit \ {Assert, IO} =
         let (gl, args) = fresh();
         let drawn = { sprites = sprite("a", 0) :: sprite("b", 1) :: Nil | args };
-        RenderFrame.renderFrameMixed(gl, drawn);
+        RenderFrame.Internal.GlRows.renderFrameMixed(gl, drawn);
         RenderDrawCounts.endScreenFrame(args#drawCounts);
-        RenderFrame.renderFrameMixed(gl, drawn);
+        RenderFrame.Internal.GlRows.renderFrameMixed(gl, drawn);
         RenderDrawCounts.endScreenFrame(args#drawCounts);
         Assert.assertEq(expected = (4, 0, 0, 2, 0, 0, 0), tupleOf(RenderDrawCounts.take(args#drawCounts)))
 
@@ -163,7 +163,7 @@ mod TestDrawCounts {
     @Test
     def testTakeResetsCounts(): Unit \ {Assert, IO} =
         let (gl, args) = fresh();
-        RenderFrame.renderFrameMixed(gl, { sprites = sprite("a", 0) :: sprite("b", 1) :: Nil | args });
+        RenderFrame.Internal.GlRows.renderFrameMixed(gl, { sprites = sprite("a", 0) :: sprite("b", 1) :: Nil | args });
         RenderDrawCounts.endScreenFrame(args#drawCounts);
         discard RenderDrawCounts.take(args#drawCounts);
         Assert.assertEq(expected = (0, 0, 0, 0, 0, 0, 0), tupleOf(RenderDrawCounts.take(args#drawCounts)))
@@ -172,7 +172,7 @@ mod TestDrawCounts {
     @Test
     def testLastScreenFrameSurvivesTake(): Unit \ {Assert, IO} =
         let (gl, args) = fresh();
-        RenderFrame.renderFrameMixed(gl, { sprites = sprite("a", 0) :: sprite("b", 1) :: Nil | args });
+        RenderFrame.Internal.GlRows.renderFrameMixed(gl, { sprites = sprite("a", 0) :: sprite("b", 1) :: Nil | args });
         RenderDrawCounts.endScreenFrame(args#drawCounts);
         discard RenderDrawCounts.take(args#drawCounts);
         Assert.assertEq(expected = (2, 0, 0, 1, 0, 0, 0), tupleOf(RenderDrawCounts.lastScreenFrame(args#drawCounts)))

@@ -269,4 +269,15 @@ pub mod Surface3d {
                 }
             case None => item
         }
+
+    /// 背景を屈折して映すガラス。透過率は線形 RGB、distortion は UV 単位。
+    pub def glass(g: {transmittance = {r = Float64, g = Float64, b = Float64}, distortion = Float64, roughness = Float64}): Scene3d.Material3d =
+        let seen = (chan, gain) -> mul(c(Float64.max(0.0, Float64.min(1.0, gain))),
+            ShaderDoc.Field.SceneColor({chan = chan, refraction = g#distortion, dx = c(0.0), dy = c(0.0)}));
+        let t = g#transmittance;
+        Scene3d.solidMaterial(Color.rgb8(0, 0, 0))
+            |> Scene3d.withEmission(ShaderDoc.Shade.Rgb({r = seen(ShaderDoc.TexChan.R, t#r), g = seen(ShaderDoc.TexChan.G, t#g), b = seen(ShaderDoc.TexChan.B, t#b)}))
+            |> Scene3d.withMetallicRoughness(0.0, g#roughness)
+            |> Scene3d.withReflections(Scene3d.Reflections.ScreenSpace)
+            |> Scene3d.Internal.MaterialFlags.withTransmissionFresnel
 }

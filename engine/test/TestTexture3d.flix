@@ -209,4 +209,15 @@ mod TestTexture3d {
         let size = Texture3d.fromPlatformImage(platformImage("a.jpg@v1")) |> Result.map(Texture3d.limitSize(1)) |> Result.map(t -> (Texture3d.width(t), Texture3d.height(t)));
         System.setErr(old);
         Assert.assertEq(expected = (Ok((4, 2)), true), (size, String.contains(substr = "a.jpg@v1", buf.toString())))
+
+    @Test
+    def testTiledHeightNormals(): Unit \ Assert =
+        let pixel = (r,g,b) -> -16777216 + r * 65536 + g * 256 + b;
+        let flat = pixel(128,128,255);
+        let neg = pixel(38,128,218);
+        let pos = pixel(218,128,218);
+        let got = Texture3d.normalFromHeights(3,1,Vector#{0.0,2.0,0.0});
+        Assert.assertEq(expected = Texture3d.fromArgb(3,1,Vector#{neg,flat,pos}) |> Result.map(Texture3d.name), Result.map(Texture3d.name,got));
+        Assert.assertTrue(Result.isErr(Texture3d.normalFromHeights(2,2,Vector#{0.0})));
+        Assert.assertTrue(Result.isErr(Texture3d.normalFromHeights(0,2,Vector#{})))
 }

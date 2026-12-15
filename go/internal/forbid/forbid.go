@@ -36,13 +36,15 @@ var (
 
 // Rule は止める書き方 1 つ。
 type Rule struct {
-	ID         string   `json:"id"`
-	Suffixes   []string `json:"suffixes"`
-	Basenames  []string `json:"basenames"`
-	Prefixes   []string `json:"prefixes"`
-	Skip       []string `json:"skip"`
-	Pattern    string   `json:"pattern"`
-	UnlessLine string   `json:"unlessLine"`
+	// MaxMatches は既存の使用数をファイル別に制限する。指定時は未登録のファイルを 0 とする。
+	MaxMatches map[string]int `json:"maxMatches"`
+	ID         string         `json:"id"`
+	Suffixes   []string       `json:"suffixes"`
+	Basenames  []string       `json:"basenames"`
+	Prefixes   []string       `json:"prefixes"`
+	Skip       []string       `json:"skip"`
+	Pattern    string         `json:"pattern"`
+	UnlessLine string         `json:"unlessLine"`
 	// RawLine は .flix でも文字列の中身を消さずに照合する（文字列そのものを見る規則のため）。コメントは落とす。
 	RawLine bool `json:"rawLine"`
 	// SkipDirs はパスのどの段にあっても見ないフォルダ名（"test" ならゲームの test/ もテンプレの test/ も）。
@@ -180,6 +182,7 @@ func (r *Rules) TextHits(rel, text string) []Hit {
 		if !rule.Applies(rel) {
 			continue
 		}
+		remaining := rule.MaxMatches[rel]
 		for n, line := range lines {
 			code := line
 			if strings.HasSuffix(rel, ".flix") && rule.RawLine {
@@ -192,6 +195,12 @@ func (r *Rules) TextHits(rel, text string) []Hit {
 			}
 			if rule.unless != nil && rule.unless.MatchString(line) {
 				continue
+			}
+			if remaining > 0 {
+				remaining -= len(rule.re.FindAllStringIndex(code, remaining+1))
+				if remaining >= 0 {
+					continue
+				}
 			}
 			hits = append(hits, Hit{Path: rel, Line: n + 1, Code: strings.TrimSpace(line), Rule: rule})
 		}

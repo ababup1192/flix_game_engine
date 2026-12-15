@@ -111,10 +111,12 @@ pub mod PostStack.Internal.Passes {
     }
 
     // WhyNot: ぼかしの中で線形へ戻さない — TexBlur は読む点ごとに式を挟めず、画面の値をぼかしてから戻すと明るい縁が細る。
-    def softPassesOf(size: Vec2.Vec2, aspect: Float64, current: String, toLinear: Bool, tune: Tuning, fo: Focus): List[Entry] =
+    def softPassesOf(size: Vec2.Vec2, aspect: Float64, current: String, toLinear: Bool, tune: Tuning, physical: Bool, fo: Focus): List[Entry] =
         let softSource = if (toLinear) linearPass() else current;
+        let spec = if (physical) lensSpec(aspect, softSource, fo#blur, tune#blurTaps)
+                   else blurSpec(aspect, softPass(), softSource, fo#blur, tune#blurTaps);
         List.append(if (toLinear) entryOf(linearPass(), clearBlack(), fullFill(size, linearSpec(current)) :: Nil, hdrAt(1.0)) :: Nil else Nil,
-                    entryOf(softPass(), clearBlack(), fullFill(size, blurSpec(aspect, softPass(), softSource, fo#blur, tune#blurTaps)) :: Nil, shrunk(tune#basis, 0.5)) :: Nil)
+                    entryOf(softPass(), clearBlack(), fullFill(size, spec) :: Nil, shrunk(tune#basis, 0.5)) :: Nil)
 
     def issuesOf(reserved: List[CustomPass], wantsDepth: Bool, sceneCount: Int32, hasLargest: Bool, wantsAo: Bool, hasFar: Bool): List[Issue] =
         List.flatten(
@@ -134,7 +136,7 @@ pub mod PostStack.Internal.Passes {
     type alias Finishing = { passes = List[Entry], present = Render.PlacedItem }
 
     /// 骨組みが場面から受ける形: 霧の Pass が有るか・奥行きのぼかしの半径と読む奥行きの出所。Stack が同じでもこれが替われば組み直す。
-    type alias Tail = { fogOn = Bool, focus = Option[(Float64, String, Float64, Bool)] }
+    type alias Tail = { fogSpec = Option[PostStack.Internal.Fog.Cached], focus = Option[(Float64, String, Float64, Bool)] }
 
     /// 前のコマの骨組み。source = resolveQuality の前の Stack（参照で比べる）・fields = 画面の区分で Quality を決めた後の欄（毎コマの数を差す前）。
     // WhyNot: Stack を == で比べない — Spec を持つ欄は中身を辿る比べになり、控えで省きたい仕事と同じ重さになる。
@@ -185,7 +187,11 @@ pub mod PostStack.Internal.Passes {
         let dp = depthPlanOf(f, largest, fog);
         let sceneLikeTarget = if (isHdrNeeded(f)) RenderTarget.withHdr(RenderTarget.windowDescriptor()) else RenderTarget.windowDescriptor();
         let fogScene = forM (fo <- fog; s <- largest) yield (fo, s);
-        let fogPasses = fogEntriesOf(size, f, afterCustom, dp#fogSource, sceneLikeTarget, fogScene);
+        let previousFog = match reuse {
+            case Some((t, _)) => t#fogSpec
+            case None => None
+        };
+        let (fogPasses, fogSpec) = fogEntriesOf(size, f, afterCustom, dp#fogSource, sceneLikeTarget, fogScene, previousFog);
         let afterFog = if (List.isEmpty(fogPasses)) afterCustom else fogPass();
         let distortion = f#distortion |> Option.filter(isDistortionVisible);
         let current = if (Option.isEmpty(distortion)) afterFog else distortPass();
@@ -195,9 +201,9 @@ pub mod PostStack.Internal.Passes {
         let sceneTarget = RenderTarget.withMsaa(samplesOf(f#msaa), sceneLikeTarget);
         let scenePass = entryOf(PostStack.sceneName(), RenderTarget.LoadOp.Clear(input#clear), screenWorldOf(f, dp#far, largestAt, input#world), sceneTarget);
         let depthItem = depthItemFor(dp#focus, cs#customDepth or fogNeedsDepthPass, largest);
-        let tail = { fogOn = not List.isEmpty(fogPasses), focus = dp#focus |> Option.map(fo -> (fo#blur, fo#source#name, fo#source#range, fo#source#linear)) };
+        let tail = { fogSpec = fogSpec, focus = dp#focus |> Option.map(fo -> (fo#blur, fo#source#name, fo#source#range, fo#source#linear)) };
         let bare = match reuse {
-            case Some((t, b)) if t#fogOn == tail#fogOn and t#focus == tail#focus => b
+            case Some((t, b)) if Option.nonEmpty(t#fogSpec) == Option.nonEmpty(tail#fogSpec) and t#focus == tail#focus => b
             case _                         => bareOf(size, aspect, f, cs, tune, current, afterFog, distortion, dp#focus)
         };
         let focusParams = dp#focus |> Option.map(fo -> fo#params) |> Option.getWithDefault(Map.empty());
@@ -218,7 +224,7 @@ pub mod PostStack.Internal.Passes {
         let main = fullFill(size, mainSpec(aspect, current, f, focus));
         { before = cs#before |> List.map(c -> entryOf(c#name, clearBlack(), fullFill(size, c#spec) :: Nil, hdrAt(c#scale))),
           bloom = f#bloom |> Option.map(bloomPassesOf(size, current, toLinear, tune)) |> Option.getWithDefault(Nil),
-          soft = focus |> Option.map(softPassesOf(size, aspect, current, toLinear, tune)) |> Option.getWithDefault(Nil),
+          soft = focus |> Option.map(softPassesOf(size, aspect, current, toLinear, tune, not isDepthBand(f#depthOfField))) |> Option.getWithDefault(Nil),
           main = main,
           finishing = finishingOf(size, f#fxaa, f#crt |> Option.filter(isCrtVisible), main, cs#after),
           distort = distortion |> Option.map(d -> fullFill(size, distortSpec(size, afterFog, d))) }
@@ -321,12 +327,15 @@ pub mod PostStack.Internal.Passes {
     }
 
     def fogEntriesOf(size: Vec2.Vec2, f: Fields, source: String, fogSource: DepthSource, target: RenderTarget.Descriptor,
-                     fogScene: Option[(PostStack.HeightFog, (Vec2.Vec2, Scene3d.Scene3dCmd))]): List[Entry] = match fogScene {
+                     fogScene: Option[(PostStack.HeightFog, (Vec2.Vec2, Scene3d.Scene3dCmd))], previous: Option[PostStack.Internal.Fog.Cached]): (List[Entry], Option[PostStack.Internal.Fog.Cached]) = match fogScene {
         case Some((fo, s)) =>
-            entryOf(fogPass(), clearBlack(),
-                    PostStack.Internal.Fog.surface(fo, size, f#time, s, source, fogSource#name, fogSource#range, isLinear(f#viewTransform)) :: Nil,
-                    target) :: Nil
-        case None          => Nil
+            let (item, scatter, cached) = PostStack.Internal.Fog.surface(fo, f#lightGrid, f#sunShafts, size, f#time, s, source, fogSource#name, fogSource#range, isLinear(f#viewTransform), previous);
+            let composite = entryOf(fogPass(), clearBlack(), item :: Nil, target) :: Nil;
+            match scatter {
+                case Some(light) => (entryOf(PostStack.Internal.Fog.scatterName(), clearBlack(), light :: Nil, hdrAt(0.5)) :: composite, Some(cached))
+                case None => (composite, Some(cached))
+            }
+        case None => (Nil, None)
     }
 
     def distortEntriesOf(size: Vec2.Vec2, time: Float64, target: RenderTarget.Descriptor, distortion: Option[Distortion], bare: Option[Render.PlacedItem]): List[Entry] =
@@ -826,6 +835,25 @@ pub mod PostStack.Internal.Passes {
         case x :: rest => List.foldLeft(add, x, rest)
         case Nil       => k(0.0)
     }
+
+    /// Physical のみ。円盤に等面積で点を置き、線形 HDR の明部を最大 4 倍まで重く読む。
+    /// 3 色に同じ重みを使い、重みの合計で割るので一様な面の明るさ・色は変わらない。
+    def lensSpec(aspect: Float64, src: String, radius: Float64, taps: Int32): ShaderDoc.Spec =
+        let count = ShaderDoc.blurTaps(taps);
+        let ids = List.range(0, count);
+        let samples = ids |> List.flatMap(i -> {
+            let t = Int32.toFloat64(i);
+            let r = if (count == 1) 0.0 else radius * Num.sqrt((t + 0.5) / Int32.toFloat64(count));
+            let angle = t * 2.39996323;
+            let read = c -> linear(Field.Shift({ dx = k(Num.cos(angle) * r / aspect), dy = k(Num.sin(angle) * r),
+                                                  of = Field.Tex({ name = src, chan = c }) }));
+            let peak = maxF(Field.Ref("lr${i}"), maxF(Field.Ref("lg${i}"), Field.Ref("lb${i}")));
+            ("lr${i}", read(TexChan.R)) :: ("lg${i}", read(TexChan.G)) :: ("lb${i}", read(TexChan.B)) ::
+            ("lw${i}", add(k(1.0), minF(k(3.0), maxF(k(0.0), sub(peak, k(0.7)))))) :: Nil
+        });
+        let total = sumOf(List.map(i -> Field.Ref("lw${i}"), ids));
+        let mix = c -> Field.Bin({ op = BinOp.Div, a = sumOf(List.map(i -> mul(Field.Ref("l${c}${i}"), Field.Ref("lw${i}")), ids)), b = Field.Ref("lsum") });
+        { name = "ps_lens", cycleRate = 0.0, bindings = List.append(samples, ("lsum", total) :: Nil), out = rgbOf(mix("r"), mix("g"), mix("b")) }
 
     /// 前の Pass を Linear で読んでぼかし、そのまま写す面（ぼかした場面とブルームの 2 段で共用）。
     def blurSpec(aspect: Float64, name: String, src: String, radius: Float64, taps: Int32): ShaderDoc.Spec =

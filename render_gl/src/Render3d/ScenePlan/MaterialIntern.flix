@@ -174,8 +174,8 @@ mod Render3d.ScenePlan.MaterialIntern {
     def isSameFields(a: Scene3d.MaterialFields, b: Scene3d.MaterialFields): Bool =
         a#cutout == b#cutout and a#blend == b#blend and a#doubleSided == b#doubleSided and a#emissionIntensity == b#emissionIntensity
             and a#maxMipLevels == b#maxMipLevels and a#screenAoOnBlend == b#screenAoOnBlend and a#decal == b#decal and a#cutoutThreshold == b#cutoutThreshold
-            and a#transmissionFresnel == b#transmissionFresnel and a#wrap == b#wrap and a#reflections == b#reflections and a#params == b#params
-            and isSameNormalMap(a#normalMap, b#normalMap) and isSameMetallicRoughness(a#metallicRoughness, b#metallicRoughness)
+            and a#thinSheet == b#thinSheet and a#transmissionFresnel == b#transmissionFresnel and a#wrap == b#wrap and a#reflections == b#reflections and a#params == b#params
+            and a#heightDepth == b#heightDepth and isSameNormalMap(a#normalMap, b#normalMap) and isSameMetallicRoughness(a#metallicRoughness, b#metallicRoughness)
             and isSameOcclusion(a#occlusion, b#occlusion) and isSameClearcoat(a#clearcoat, b#clearcoat) and isSameBumpField(a#bumpField, b#bumpField)
             and isSameWind(a, b) and isSameNormalFlows(a, b)
 

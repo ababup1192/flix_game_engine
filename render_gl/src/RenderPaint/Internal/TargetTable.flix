@@ -19,14 +19,14 @@ pub mod RenderPaint.Internal.TargetTable {
     /// 表。targetsRef = 名前 → ターゲット（history も historyName で載る）・historyRef = ターゲットの名前 → その history・
     /// active = 開いているターゲット（None = 画面）。
     pub type alias Table = {
-        targetsRef = Ref[Map[String, Row], Static],
+        namesRef = Ref[Set[String], Static], targetsRef = Ref[Map[String, Row], Static],
         historyRef = Ref[Map[String, Row], Static],
         active = Array[Option[RenderTarget.TargetSpec], Static]
     }
 
     /// 空の表。
     pub def fresh(): Table \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { targetsRef = Ref.fresh(Static, Map.empty()), historyRef = Ref.fresh(Static, Map.empty()),
+        { namesRef = Ref.fresh(Static, Set.empty()), targetsRef = Ref.fresh(Static, Map.empty()), historyRef = Ref.fresh(Static, Map.empty()),
           active = Array#{(None: Option[RenderTarget.TargetSpec])} @ Static }
     }
 
@@ -42,6 +42,7 @@ pub mod RenderPaint.Internal.TargetTable {
                 if (Option.isEmpty(old)) () else dropHistory(allocator, textures, table, spec#name);
                 let fresh = rowOf(allocator#create(spec), spec);
                 Ref.put(Map.insert(spec#name, fresh, Ref.get(table#targetsRef)), table#targetsRef);
+                Ref.put(Set.insert(spec#name, Ref.get(table#namesRef)), table#namesRef);
                 fresh
         };
         putDesignSized(textures, design, spec#name, row);
@@ -73,7 +74,7 @@ pub mod RenderPaint.Internal.TargetTable {
 
     /// ターゲットの名前の全部（history を含む）。
     pub def names(table: Table): Set[String] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Map.keysOf(Ref.get(table#targetsRef))
+        Ref.get(table#namesRef)
     }
 
     /// ターゲット spec の history を用意して返す。形（大きさ・形式）が同じなら前の物を使い、違えば古い history を捨てて作り直す。
@@ -90,6 +91,7 @@ pub mod RenderPaint.Internal.TargetTable {
                 let single = { samples = 1 | spec };
                 let fresh = rowOf(allocator#create(single), single);
                 Ref.put(Map.insert(spec#name, fresh, Ref.get(table#historyRef)), table#historyRef);
+                Ref.put(Set.insert(historyName, Ref.get(table#namesRef)), table#namesRef);
                 fresh
         };
         Ref.put(Map.insert(historyName, row, Ref.get(table#targetsRef)), table#targetsRef);
@@ -119,6 +121,7 @@ pub mod RenderPaint.Internal.TargetTable {
     /// 表を空にする（backend が自分の物を全部まとめて捨てた後。ここからは destroy を呼ばない）。
     pub def clear(table: Table): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.put(Map.empty(), table#targetsRef);
+        Ref.put(Set.empty(), table#namesRef);
         Ref.put(Map.empty(), table#historyRef);
         Array.put(None, 0, table#active)
     }
@@ -153,6 +156,7 @@ pub mod RenderPaint.Internal.TargetTable {
                 let historyName = RenderTarget.historyName(name);
                 Ref.put(Map.remove(name, Ref.get(table#historyRef)), table#historyRef);
                 Ref.put(Map.remove(historyName, Ref.get(table#targetsRef)), table#targetsRef);
+                Ref.put(Set.remove(historyName, Ref.get(table#namesRef)), table#namesRef);
                 TextureTable.removeTexture(textures, historyName)
         }
     }

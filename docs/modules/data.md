@@ -11,7 +11,7 @@
 | セーブ・ロード | SaveManager / Persistence |
 | セーブに版を付け、古い版を今の形へ書き換えて読む・上書き前の控え・古いセーブの見本を読むテスト | SaveFormat（決まりは docs/save-compat.md） |
 | Doc の一覧を一覧表 1 枚にし watchFile・一括リロード・表示中バッジを導出 | DocTable |
-| Doc・アトラス・シェーダーを World の外に持ち、読み直しの時だけ替える | Resources（`With[res, w]`・`reloadRow`。手本 templates/game-starter/src/Res.flix・templates/tidepool-starter/src/Res.flix・templates/sound-novel-starter/src/Res.flix） |
+| Doc・アトラス・シェーダーを World の外に持ち、読み直しの時だけ替える | Resources（`With[res, w]`・`reloadRow`。手本 templates/game-starter/src/Res.flix・templates/tidepool-starter/src/Res.flix） |
 | Doc を fail-open で読む（読めない・壊れは既定値へ） | DocJson.loadOr / decodeObject |
 | Doc の欄を 1 欄 1 行で宣言し、読む・schema・既定値・範囲をそこからだけ作る・出した Doc と schema をテスト 1 本で照らす | DocSpec（make・loadOr・checkFiles・writeSchemas）/ DocField（float・int・bool・text・hex・rgb・vec2・choice・record（入れ子 1 段）・range）。手本 templates/hd2d-starter/src/TownLook.flix・engine の Water3d.Internal.Doc |
 | 既定値で続けたことを 1 行知らせる（純粋な関数の中から） | Log.fellBackThen / warnThen / warnAllThen（`let _ = Log.warn(..)` は消える。docs/error-handling.md の決まり 3） |

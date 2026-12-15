@@ -9,7 +9,11 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
     use Render3d.SceneList.{ScenePasses, buildScenePasses, contextWith}
     use Render3d.PoseRows.{PoseRows, floatCountOf, packRows, posesInRowOrder}
     use Render3d.ShadowMaps.{ShadowMapUse, ShadowPass}
-    use Render3d.WebGpuRenderer.{Host, Poses, Renderer, RendererData, bindingsOf, createInstanceBuffer, createPoseBuffer, directBytes, flushHost, frameStateOf, sizeOf, stagingOf, storageAlignBytes, storesOf, tablesOf}
+    use Render3d.WebGpuRenderer.{Host, Poses, Renderer, RendererData}
+    use Render3d.WebGpuRenderer.Internal.State.{bindingsOf, frameStateOf, stagingOf, storesOf}
+    use Render3d.WebGpuRenderer.Internal.Buffers.{createInstanceBuffer, createPoseBuffer, directBytes, sizeOf, storageAlignBytes}
+    use Render3d.WebGpuRenderer.Internal.Submission.{flushHost}
+    use Render3d.WebGpuRenderer.Internal.SceneResources.{tablesOf}
     import fge.webgpu.BindGroup
     import fge.webgpu.BindGroupDesc
     import java.lang.Object
@@ -55,13 +59,13 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
             case None => numberSpan(out, scratch, Int32.maxValue(), next, members)
             case Some(c) => Render3d.InstanceValues.numberChanged(c, out, scratch, next, members)
         };
-        let numbered = Render3d.InstanceValues.mapBatchesWithMultiMeshes(number,
+        let numbered = Render3d.InstanceValues.mapBatchesWithMultiMeshes(false, number,
             Render3d.WebGpuRenderer.Simulations.numberMultiMesh(r, out, next, reserved), plan);
         let tables = tablesOf(r, host);
         let ctx = Render3d.SceneList.withCarriedCopyOf(carried, contextWith(tables, source, numbered#cmd#scene));
         let reservedNow = MutList.toList(reserved);
         let keyed = Render3d.ShadowMaps.withContentKeys(out, ctx#naming#source#textureOf, shadowPassesOf(r, host, ctx, uses, numbered, boardsId));
-        (buildScenePasses(ctx, numbered), Render3d.WebGpuRenderer.Simulations.withoutKeysOver(reservedNow, keyed),
+        (buildScenePasses(true, ctx, numbered), Render3d.WebGpuRenderer.Simulations.withoutKeysOver(reservedNow, keyed),
          // countOf は確保量の上限。実際に番号を振った分だけ送る（影のみと compute の予約を含む）。
          { data = raw, bytes = Array.get(0, next) * Render3dWgsl.instanceBytes(), multi = multi, previousBytes = previousBytes, reserved = reservedNow })
     }

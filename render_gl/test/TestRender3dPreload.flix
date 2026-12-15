@@ -48,13 +48,13 @@ mod Render3d.TestPreload {
 
     def noTexture(_name: String): Option[Scene3dRenderer.RegisteredTexture] \ IO = checked_ecast(None)
 
-    def freshState(): Render3d.State \ IO = Render3d.fresh({ megabytes = 1, count = 1 }, Render3d.DrawMode.Instanced, Render3d.ShaderLibrary.withoutRecording(Render3dShaders.makeRuntimeProvider()))
+    def freshState(): Render3d.GlState.State \ IO = Render3d.GlRenderer.fresh({ megabytes = 1, count = 1 }, Render3d.DrawMode.Instanced, Render3d.ShaderLibrary.withoutRecording(Render3dShaders.makeRuntimeProvider()))
 
     /// cmds を順に上げて、置き場の形の数を返す。
     def meshesAfter(cmds: List[Scene3d.PreloadCmd]): Int32 \ IO =
         let gl = fakeGl();
         let state = freshState();
-        cmds |> List.forEach(Render3d.Preload.upload(gl, state, 1i64, noTexture));
+        cmds |> List.forEach(Render3d.GlPreload.upload(gl, state, 1i64, noTexture));
         Map.size(Render3d.MeshTable.createdOf(state#meshes))
 
     /// 同じ key の間は、中身が変わっても instances を読まず、最初の形だけが置き場にある。
@@ -77,19 +77,19 @@ mod Render3d.TestPreload {
     @Test
     def testDeclaredTextureIsUploaded(): Unit \ {Assert, IO} =
         let state = freshState();
-        Render3d.Preload.upload(fakeGl(), state, 1i64, noTexture, cmdReading(Texture3d.name(texture()), texture() :: Nil));
+        Render3d.GlPreload.upload(fakeGl(), state, 1i64, noTexture, cmdReading(Texture3d.name(texture()), texture() :: Nil));
         Assert.assertEq(expected = 1, Map.size(sceneTextures(state)))
 
     /// 材質が読む tex3d: の絵が textures に無ければ 1 回知らせる。
     @Test
     def testMissingDeclaredTextureWarns(): Unit \ {Assert, IO} =
-        let text = stderrOf(() -> Render3d.Preload.upload(fakeGl(), freshState(), 1i64, noTexture, cmdReading("tex3d:0123", Nil)));
+        let text = stderrOf(() -> Render3d.GlPreload.upload(fakeGl(), freshState(), 1i64, noTexture, cmdReading("tex3d:0123", Nil)));
         Assert.assertEq(expected = 2, List.length(String.split(regex = "tex3d:0123", text)))
 
     /// まだ作られていない Pass の絵のような全体の登録の名前は知らせない。
     @Test
     def testMissingRegisteredTextureDoesNotWarn(): Unit \ {Assert, IO} =
-        let text = stderrOf(() -> Render3d.Preload.upload(fakeGl(), freshState(), 1i64, noTexture, cmdReading("passHistory", Nil)));
+        let text = stderrOf(() -> Render3d.GlPreload.upload(fakeGl(), freshState(), 1i64, noTexture, cmdReading("passHistory", Nil)));
         Assert.assertFalse(String.contains(substr = "passHistory", text))
 
     /// step コマごとに key を変えて 60 回上げた時の知らせの回数。
@@ -97,7 +97,7 @@ mod Render3d.TestPreload {
         let gl = fakeGl();
         let state = freshState();
         let text = stderrOf(() -> List.range(0, 60) |> List.forEach(i ->
-            Render3d.Preload.upload(gl, state, Int32.toInt64(i * step), noTexture, cmdWith("key${i}", 1.0))));
+            Render3d.GlPreload.upload(gl, state, Int32.toInt64(i * step), noTexture, cmdWith("key${i}", 1.0))));
         List.length(String.split(regex = "の key が", text)) - 1
 
     /// key を毎コマ変えても 2 コマに 1 回変えても、知らせは 1 回。100 コマに 1 回なら読み直しの速さとして黙る。
@@ -108,9 +108,9 @@ mod Render3d.TestPreload {
     // ── 上げた物の控え ──
 
     /// cmd を上げた後の状態。
-    def stateAfter(alphaToOne: Bool, cmd: Scene3d.PreloadCmd): Render3d.State \ IO =
+    def stateAfter(alphaToOne: Bool, cmd: Scene3d.PreloadCmd): Render3d.GlState.State \ IO =
         let state = freshState();
-        Render3d.Preload.upload(fakeGlWith(alphaToOne), state, 1i64, noTexture, cmd);
+        Render3d.GlPreload.upload(fakeGlWith(alphaToOne), state, 1i64, noTexture, cmd);
         state
 
     /// 控えの鍵は置き場の鍵と同じで、プログラムは置き場の番号と同じ（違うと追い出しで守れない）。
@@ -183,32 +183,32 @@ mod Render3d.TestPreload {
     def testEndFrameKeepsTheDeclaredTexture(): Unit \ {Assert, IO} =
         let gl = fakeGl();
         let state = freshState();
-        Render3d.Preload.upload(gl, state, 1i64, noTexture, cmdReading(Texture3d.name(texture()), texture() :: Nil));
+        Render3d.GlPreload.upload(gl, state, 1i64, noTexture, cmdReading(Texture3d.name(texture()), texture() :: Nil));
         let declared = Map.keysOf(sceneTextures(state));
         let other = match Texture3d.fromArgb(1, 1, Vector#{7}) {
             case Ok(t)  => t
             case Err(_) => bug!("1 × 1 の絵は作れる")
         };
-        discard Render3d.Material.resolveTextureAs(gl, state, 5i64, sourceWith(other :: Nil, ""), "材質の絵", Texture3d.name(other), Texture3d.TextureUse.MaterialTexture);
-        Render3d.endFrame(gl, state, 100i64);
+        discard Render3d.GlMaterial.resolveTextureAs(gl, state, 5i64, sourceWith(other :: Nil, ""), "材質の絵", Texture3d.name(other), Texture3d.TextureUse.MaterialTexture);
+        Render3d.GlRenderer.endFrame(gl, state, 100i64);
         Assert.assertEq(expected = declared, Map.keysOf(sceneTextures(state)))
 
     // ── 絵の置き場 ──
 
-    def entry(lastUsed: Int64, preloaded: Bool): Render3d.Material.BudgetEntry =
+    def entry(lastUsed: Int64, preloaded: Bool): Render3d.Internal.CacheBudget.BudgetEntry =
         { lastUsed = lastUsed, size = 40i64, counted = true, preloaded = preloaded }
 
     /// 上限の 100 に 120 が入っている時、一番古くても先に上げた物は残し、ほかの物を捨てる。
     @Test
     def testBudgetDropsUnmarkedBeforeOlderMarked(): Unit \ Assert =
         let entries = ("marked", entry(1i64, true)) :: ("a", entry(5i64, false)) :: ("b", entry(6i64, false)) :: Nil;
-        Assert.assertEq(expected = "a" :: Nil, Render3d.Material.budgetEvictions({ count = 10, size = 100i64 }, 1000i64, entries))
+        Assert.assertEq(expected = "a" :: Nil, Render3d.Internal.CacheBudget.budgetEvictions({ count = 10, size = 100i64 }, 1000i64, entries))
 
     /// ほかの物を捨てても足りなければ、先に上げた物も古い順に捨てる（120 → 上限 40 で 2 つ）。
     @Test
     def testBudgetDropsMarkedWhenUnmarkedAreNotEnough(): Unit \ Assert =
         let entries = ("old", entry(1i64, true)) :: ("new", entry(2i64, true)) :: ("plain", entry(9i64, false)) :: Nil;
-        Assert.assertEq(expected = "plain" :: "old" :: Nil, Render3d.Material.budgetEvictions({ count = 10, size = 40i64 }, 1000i64, entries))
+        Assert.assertEq(expected = "plain" :: "old" :: Nil, Render3d.Internal.CacheBudget.budgetEvictions({ count = 10, size = 40i64 }, 1000i64, entries))
 
     // ── 形の置き場 ──
 
@@ -300,7 +300,7 @@ mod Render3d.TestPreload {
         Assert.assertEq(expected = 0, timesWarned(text))
 
     /// 置き場にある場面の絵（段つきの写しを除く）。
-    def sceneTextures(state: Render3d.State): Map[Render3d.TextureSlot, (Int32, Render3d.TextureTable3d.Created, Int64)] \ IO =
+    def sceneTextures(state: Render3d.GlState.State): Map[Render3d.TextureSlot, (Int32, Render3d.TextureTable3d.Created, Int64)] \ IO =
         Render3d.TextureTable3d.createdOf(state#textures3d) |> Map.filterWithKey((slot, _) -> match slot {
             case Render3d.TextureSlot.Scene(_) => true
             case Render3d.TextureSlot.Copy(_)  => false

@@ -1,7 +1,8 @@
 pub mod Render3d.GlVolumes {
     import fge.gl.GlConst
     import fge.gl.GlContext
-    use Render3d.{PixelBox, State}
+    use Render3d.{PixelBox}
+    use Render3d.GlState.{State}
     use Render3d.GlScreenPasses.Program
 
     pub def hasGlVolumes(volumes: List[Scene3d.RayVolume]): Bool =
@@ -17,7 +18,7 @@ pub mod Render3d.GlVolumes {
                 snd(hit)
             case None =>
                 let vertex = Render3d.ShaderLibrary.glslOrBug(state#shaders, Render3d.ShaderSourceKey.SkyVertex);
-                let program = Render3d.Internal.Programs.compile(gl, vertex, Render3d.VolumeShaders.volumeGlsl(src), "volume:" + volume#name);
+                let program = Render3d.Internal.GlPrograms.compile(gl, vertex, Render3d.VolumeShaders.volumeGlsl(src), "volume:" + volume#name);
                 let names = "fgeViewport" :: "fgeEye" :: "fgeRay" :: "fgeRight" :: "fgeUp" :: "fgeClip" ::
                     "fgeInverse" :: "fgeDepth" :: "fgeSteps" :: "fgeLow" :: "fgeHigh" :: "fgeTint" :: "fgeParams" :: Nil;
                 let locs = if (program == 0) Map.empty() else names |> List.map(n -> (n, gl.getUniformLocation(program,n))) |> List.toMap;
@@ -88,7 +89,7 @@ pub mod Render3d.GlVolumes {
             case Some(p) => p
             case None =>
                 let vertex = Render3d.ShaderLibrary.glslOrBug(state#shaders, Render3d.ShaderSourceKey.SkyVertex);
-                let id = Render3d.Internal.Programs.compile(gl, vertex, Render3d.VolumeShaders.upsampleGlsl(), key);
+                let id = Render3d.Internal.GlPrograms.compile(gl, vertex, Render3d.VolumeShaders.upsampleGlsl(), key);
                 let names = "image" :: "opaqueDepth" :: "origin" :: "clip" :: Nil;
                 let locs = if (id == 0) Map.empty() else names |> List.map(n -> (n, gl.getUniformLocation(id, n))) |> List.toMap;
                 let p = { program = id, locs = locs };
@@ -116,7 +117,7 @@ pub mod Render3d.GlVolumes {
         gl.depthMask(false);
         gl.enable(GlConst.BLEND);
         gl.blendFuncSeparate(GlConst.ONE, GlConst.ONE_MINUS_SRC_ALPHA, GlConst.ONE, GlConst.ONE_MINUS_SRC_ALPHA);
-        gl.bindVertexArray(Render3d.Internal.Programs.programsOf(gl, state)#quadVao);
+        gl.bindVertexArray(Render3d.Internal.GlPrograms.programsOf(gl, state)#quadVao);
         gl.drawArrays(GlConst.TRIANGLES, 0, 3);
         gl.bindVertexArray(0);
         gl.useProgram(0);
@@ -140,7 +141,7 @@ pub mod Render3d.GlVolumes {
         gl.depthMask(false);
         gl.enable(GlConst.BLEND);
         gl.blendFuncSeparate(GlConst.ONE,GlConst.ONE_MINUS_SRC_ALPHA,GlConst.ONE,GlConst.ONE_MINUS_SRC_ALPHA);
-        gl.bindVertexArray(Render3d.Internal.Programs.programsOf(gl,state)#quadVao);
+        gl.bindVertexArray(Render3d.Internal.GlPrograms.programsOf(gl,state)#quadVao);
         let cam = scene#camera;
         let {forward = forward, right = right, up = up} = Scene3d.Backend.skyBasisOf(scene);
         let axis = Camera3d.forward(cam);

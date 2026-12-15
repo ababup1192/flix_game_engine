@@ -1,6 +1,7 @@
 // Render3d.ScenePlan — 3D の描き手（Render3d）の、prepare の中で場面を描く物へ分ける所（計画の側。GL を呼ばない）。描く順（半透明の物の遠い順も）と姿勢の行はここで決まる。約束は Render3d.flix の頭。
 // WhyNot: backend を計画の中から呼ばない — 計画が GL を知ることになり、WebGPU の backend が同じ計画を使えない。描き先の能力と材質の答えは値で受け取る（groupScenes の後・planScenes の前に backend が材質を引く）。
 mod Render3d.ScenePlan {
+    use Render3d.Batch.{isSkinned}
     import java.lang.Integer
     import java.lang.Object
     import java.util.HashMap
@@ -10,6 +11,7 @@ mod Render3d.ScenePlan {
     use Render3d.{DrawMode, MeshDraw, ShadowCaster, ShadowLight, ShadowPlan, maxShadowMapSize, maxShadowPcfRadius}
     use Render3d.ProgramKey.{ProgramKind, ShaderVariant, defaultShaderVariant}
     use Render3d.Batch.{BatchKey, MaterialBatch, SpanBatch, batchKeyOf}
+    use Render3d.ScenePlan.SpanOrder.{SpanLayout}
     use Render3d.PoseRows.{PoseRows, noRows, withPoseRow}
 
     /// 計画の側の状態（GL の物を持たない）。drawMode = 置いた物の描き方・sceneWarnedRef = 場面について知らせ済みの鍵（見つからない絵・上限を超えた材質と光・
@@ -28,7 +30,7 @@ mod Render3d.ScenePlan {
         placement = Render3d.ScenePlan.StaticPlacement.Cache, drawMode = DrawMode, combineMode = Scene3d.StaticBatch.CombineMode, sceneWarnedRef = Ref[Set[String], Static], skinWarnedRef = Ref[Set[String], Static], shadowWarnedRef = Ref[Set[String], Static], sunHeldRef = Ref[List[Vec3.Vec3], Static],
         crowdedScenesRef = Ref[Int32, Static], shapeSplitScenesRef = Ref[Int32, Static], sameShapeScenesRef = Ref[Int32, Static], spreadScenesRef = Ref[Int32, Static],
         colorLayout = LayoutCache, shadowLayout = LayoutCache,
-        verified = IdentityCache.IdentityCache, shapes = Render3d.ContentMatch.Checked, remade = Array[Int32, Static], interned = Render3d.ScenePlan.MaterialIntern.MaterialIntern
+        multiHeads = IdentityCache.IdentityCache, verified = IdentityCache.IdentityCache, shapes = Render3d.ContentMatch.Checked, remade = Array[Int32, Static], interned = Render3d.ScenePlan.MaterialIntern.MaterialIntern
     }
 
     /// 旗の無い繋ぎ方の計画の状態（WebGPU の描き手とテスト）。
@@ -40,7 +42,7 @@ mod Render3d.ScenePlan {
     def plannerWith(combineMode: Scene3d.StaticBatch.CombineMode, drawMode: DrawMode): Planner \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { placement = Render3d.ScenePlan.StaticPlacement.fresh(), drawMode = drawMode, combineMode = combineMode, sceneWarnedRef = Ref.fresh(Static, Set.empty()), skinWarnedRef = Ref.fresh(Static, Set.empty()),
           shadowWarnedRef = Ref.fresh(Static, Set.empty()), sunHeldRef = Ref.fresh(Static, Nil), crowdedScenesRef = Ref.fresh(Static, 0), shapeSplitScenesRef = Ref.fresh(Static, 0),
-          sameShapeScenesRef = Ref.fresh(Static, 0), spreadScenesRef = Ref.fresh(Static, 0), verified = IdentityCache.fresh(), shapes = Render3d.ContentMatch.fresh(),
+          sameShapeScenesRef = Ref.fresh(Static, 0), spreadScenesRef = Ref.fresh(Static, 0), multiHeads = IdentityCache.fresh(), verified = IdentityCache.fresh(), shapes = Render3d.ContentMatch.fresh(),
           colorLayout = freshLayoutCache(), shadowLayout = freshLayoutCache(),
           remade = Array#{0, 0, 0, 0} @ Static, interned = Render3d.ScenePlan.MaterialIntern.fresh() }
     }
@@ -50,6 +52,7 @@ mod Render3d.ScenePlan {
     pub def endPlannerFrame(planner: Planner): Unit \ IO =
         rotateLayout(planner#colorLayout);
         rotateLayout(planner#shadowLayout);
+        IdentityCache.advance(planner#multiHeads);
         IdentityCache.advance(planner#verified);
         Render3d.ContentMatch.advance(planner#shapes);
         noteMaterialRebuildHint(planner);
@@ -200,7 +203,7 @@ mod Render3d.ScenePlan {
     /// frustum = 通常のメッシュ・ビルボード・MultiMesh が共有する、このカメラの視錐台。影の判定には各光源の視錐台を使う。
     pub type alias ScenePlan[b] = { cmd = Scene3d.RenderCmd, frustum = Frustum.Frustum, mainPass = ScenePassSpec, draws = SceneDraws[b], shadowPlans = List[ShadowPlan[b]], multis = List[Render3d.MultiMeshPlan.Planned] }
 
-    /// 材質を backend に聞く 1 つ（材質とプログラムの版）。聞く並びの番号が、そのまま材質の表の番号（MaterialBatch#handle）になる。
+    /// 材質を backend に聞く 1 つ（材質とプログラムの版）。聞く並びの番号が、そのまま材質の表の番号（Render3d.Batch.handleOfMaterialBatch）になる。
     pub type alias MaterialRequest = (Scene3d.MaterialFields, ProgramKind)
 
     /// batch の候補 1 つ。surface = 頭の物の材質とプログラムの版（無ければ頂点の色で描く）・handle = surface を聞いた番号（surface が無ければ -1）。
@@ -213,8 +216,6 @@ mod Render3d.ScenePlan {
     pub type alias Grouped = { scenes = List[GroupedScene], requests = Vector[MaterialRequest], members = MutList[MeshDraw, Static] }
 
     // ── 置いた物 1 つ ──
-
-    pub def isSkinned(d: MeshDraw): Bool = Option.nonEmpty(d#pose)
 
     pub def hasUv(d: MeshDraw): Bool = Option.nonEmpty(Mesh3d.uvs(d#fields#mesh))
 
@@ -242,29 +243,30 @@ mod Render3d.ScenePlan {
     /// kindOf の、映り込みを切る場面（reflectionsOff）では材質の ScreenSpace を環境マップへ戻した版。
     // WhyNot: 切る時に材質の値 m を呼び手へ返さない — プログラムの版（kind）と写しの段だけが変わればよく、材質の値の同一性（cache・鍵）は保つ。
     pub def kindWith(reflectionsOff: Bool, coverage: Bool, variant: ShaderVariant, d: MeshDraw, m: Scene3d.MaterialFields): ProgramKind =
-        kindOf(coverage, variant, d, if (reflectionsOff) { reflections = Scene3d.Reflections.EnvironmentMap | m } else m)
+        let uv = hasUv(d);
+        let hasLightmap = Option.nonEmpty(Scene3d.Backend.lightmapOfFields(d#fields));
+        let pbr = Option.nonEmpty(m#metallicRoughnessShade);
+        let normal = uv and Option.nonEmpty(m#normalMap);
+        let skinned = isSkinned(d);
+        let ssr = not reflectionsOff and pbr and m#reflections == Scene3d.Reflections.ScreenSpace;
+        // WhyNot: ベイクした影の変種（+smask）を場面の全部の物に付けない — ベイクしていない物は 2 本目の uv を持たず、ベイクした絵ではなく影の地図で受ける。
+        let drawVariant = if (not variant#bakedShadows or (not skinned and not hasLightmap and Scene3d.Internal.Baked.isBakedFields(d#fields))) variant
+                          else { bakedShadows = false | variant };
+        Render3d.ProgramKey.makeKind(skinned, uv, normal, hasLightmap,
+          m#blend, m#doubleSided, isCoverageCutout(coverage, m),
+          pbr, Render3d.ProgramKey.screenAoOnBlendOf(variant, m),
+          Scene3d.Backend.hasMaterialOcclusion(m), Scene3d.Internal.Wind.isOffset(m),
+          normal and Option.nonEmpty(m#normalFlows), force m#seesThrough or ssr, ssr, m#thinSheet, m#transmissionFresnel and pbr, Scene3d.Backend.hasClearcoat(m), Option.nonEmpty(m#bumpField),
+          Option.nonEmpty(Mesh3d.Internal.vertexTintsOf(d#fields#mesh)), drawVariant)
 
     /// 置いた物 d を材質 m で、場面の変種 variant で描くプログラムの版。法線マップは uv つきの形にだけ当てる。
     pub def kindOf(coverage: Bool, variant: ShaderVariant, d: MeshDraw, m: Scene3d.MaterialFields): ProgramKind =
-        let uv = hasUv(d);
-        let hasLightmap = Option.nonEmpty(Scene3d.Backend.lightmapOfFields(d#fields));
-        let ssr = m#reflections == Scene3d.Reflections.ScreenSpace and Option.nonEmpty(m#metallicRoughnessShade);
-        // WhyNot: ベイクした影の変種（+smask）を場面の全部の物に付けない — ベイクしていない物は 2 本目の uv を持たず、ベイクした絵ではなく影の地図で受ける。
-        let drawVariant = if (variant#bakedShadows and not isSkinned(d) and Scene3d.Internal.Baked.isBakedFields(d#fields) and not hasLightmap) variant
-                          else { bakedShadows = false | variant };
-        { skinned = isSkinned(d), uv = uv, normalMap = Option.nonEmpty(m#normalMap) and uv, lightmap = hasLightmap,
-          blend = m#blend, doubleSided = m#doubleSided, coverage = isCoverageCutout(coverage, m),
-          metallicRoughness = Option.nonEmpty(m#metallicRoughnessShade), screenAoOnBlend = Render3d.ProgramKey.screenAoOnBlendOf(variant, m),
-          materialOcclusion = Scene3d.Backend.hasMaterialOcclusion(m), wind = Scene3d.Internal.Wind.isOffset(m),
-          normalLayers = Option.nonEmpty(m#normalFlows) and Option.nonEmpty(m#normalMap) and uv, opaqueCopy = force m#seesThrough or ssr, screenReflections = ssr, transmissionFresnel = m#transmissionFresnel and Option.nonEmpty(m#metallicRoughnessShade), clearcoat = Scene3d.Backend.hasClearcoat(m), bumpField = Option.nonEmpty(m#bumpField),
-          vertexTint = Option.nonEmpty(Mesh3d.Internal.vertexTintsOf(d#fields#mesh)), variant = drawVariant }
+        kindWith(false, coverage, variant, d, m)
 
     /// プログラムの版の欄を 1 つの数にした物（Render3d.ProgramKey.materialKey の版の部分と同じ欄）。
     // WhyNot: Render3d.Batch.kindBits を使わない — あちらは batch にしない版（lightmap・blend）を落とした batch の鍵で、材質の問い合わせは別のプログラムの版を分けなければいけない。
     def kindCodeOf(kind: ProgramKind): Int32 =
-        let bit = (on, value) -> if (on) value else 0;
-        bit(kind#skinned, 1) + bit(kind#uv, 2) + bit(kind#normalMap, 4) + bit(kind#lightmap, 8) + bit(kind#blend, 16) + bit(kind#doubleSided, 32)
-            + bit(kind#coverage, 64) + bit(kind#metallicRoughness, 128) + bit(kind#screenAoOnBlend, 8192) + bit(kind#materialOcclusion, 16384) + bit(kind#wind, 32768) + bit(kind#normalLayers, 65536) + bit(kind#opaqueCopy, 131072) + bit(kind#screenReflections, 262144) + bit(kind#transmissionFresnel, 524288) + bit(kind#vertexTint, 1048576) + bit(kind#clearcoat, 4194304) + bit(kind#bumpField, 8388608) + Render3d.ProgramKey.kindCodeBitsOf(kind#variant)
+        Render3d.ProgramKey.codeOfKind(kind)
 
     // ── 候補に分ける ──
 
@@ -481,7 +483,8 @@ mod Render3d.ScenePlan {
     /// 静止した物は draw も借りる。位置や色だけが変わった物は batch 内の番号だけを借りる。
     /// 前のコマの Tables・問い合わせ番号・カメラは保持しない。
     type alias LayoutKey = { fields = WeakReference[Object], mesh = WeakReference[Object], material = WeakReference[Object] }
-    type alias SavedLayout = { keys = Array[LayoutKey, Static], draws = Array[MeshDraw, Static], layout = SpanLayout, variant = Int32, coverage = Bool, reflectionsOff = Bool }
+    // 色の作業配列は emitSpans が要素を members に移すまでだけ使う。照合元の draws は書き換えない。
+    type alias SavedLayout = { scratch = Array[MeshDraw, Static], placements = Array[Placement, Static], keys = Array[LayoutKey, Static], draws = Array[MeshDraw, Static], layout = SpanLayout, variant = Int32, coverage = Bool, reflectionsOff = Bool }
     type alias LayoutCache = { previous = Ref[Option[SavedLayout], Static], current = Ref[Option[SavedLayout], Static] }
     type alias FrameBatches = { draws = Array[MeshDraw, Static], placements = Array[Placement, Static], layout = SpanLayout }
 
@@ -503,15 +506,15 @@ mod Render3d.ScenePlan {
         let reuse = match Ref.get(cache#previous) {
             case Some(old) if eligible and Array.length(old#draws) == n and old#variant == variant and old#coverage == g#coverage
                               and old#reflectionsOff == g#reflectionsOff =>
-                let draws = Array.empty(Static, n);
+                let draws = if (shadow) Array.empty(Static, n) else old#scratch;
                 if (refreshFrom(g, old, items, draws, shadow, 0)) Some((old, draws)) else None
             case _ => None
         };
         let batches = match reuse {
             case Some((old, draws)) =>
                 // 影の材質は空で、骨も無い。全 batch で同じ分け方を使える。
-                let placements = if (shadow) Array.repeat(Static, n, plainPlacement(g, Array.get(0, old#draws))) else Array.empty(Static, n);
-                if (not shadow) bindFrom(g, old#layout, draws, placements, 0, n) else ();
+                let placements = if (shadow) Array.repeat(Static, n, plainPlacement(g, Array.get(0, old#draws))) else old#placements;
+                if (not shadow) bindFrom(g, old#layout, placements, 0, n) else ();
                 { draws = draws, placements = placements, layout = old#layout }
             case None =>
                 // WhyNot: キャッシュを使える時は先頭から 1 回しか読まないので、添字で引くための配列を作らない。
@@ -527,7 +530,9 @@ mod Render3d.ScenePlan {
                 case None =>
                     if (Array.forAll(d -> isPlain(d#fields), batches#draws)) {
                         let keys = Array.map(Static, layoutKeyOf, batches#draws);
-                        Ref.put(Some({ keys = keys, draws = batches#draws, layout = batches#layout, coverage = g#coverage,
+                        let scratch = Array.empty(Static, if (shadow) 0 else n);
+                        let saved = if (shadow) Array.empty(Static, 0) else batches#placements;
+                        Ref.put(Some({ keys = keys, scratch = scratch, placements = saved, draws = batches#draws, layout = batches#layout, coverage = g#coverage,
                                        variant = variant, reflectionsOff = g#reflectionsOff }), cache#current)
                     } else ()
             }
@@ -564,7 +569,7 @@ mod Render3d.ScenePlan {
         let f = Scene3d.instanceFieldsOf(item);
         if (key#fields.refersTo(unchecked_cast(f as Object))) {
             let draw = Array.get(i, old#draws);
-            Array.put(if (shadow) draw else drawWithCulled((g#outside)(item), draw), i, draws);
+            Array.put(if (shadow) draw else Render3d.ScenePlan.SpanOrder.drawWithCulled((g#outside)(item), draw), i, draws);
             true
         } else if (key#mesh.refersTo(unchecked_cast(f#mesh as Object)) and (shadow or key#material.refersTo(materialRefOf(f)))
                    and Option.isEmpty(f#pose) and Option.isEmpty(f#lightmap)) {
@@ -574,11 +579,20 @@ mod Render3d.ScenePlan {
     }
 
     // WhyNot: 一致を確かめながら問い合わせない。途中で外れた時に、今回の表に余分な問い合わせが残る。
-    def bindFrom(g: Grouping, layout: SpanLayout, draws: Array[MeshDraw, Static], placements: Array[Placement, Static], i: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def bindFrom(g: Grouping, layout: SpanLayout, placements: Array[Placement, Static], i: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= n) ()
         else {
-            if (Array.get(Array.get(i, layout#groupOf), layout#heads) == i) Array.put(placementOf(g, Array.get(i, draws)), i, placements) else ();
-            bindFrom(g, layout, draws, placements, i + 1, n)
+            // 形・材質の参照と版は照合済み。番号は今回の表へ元の順で問い合わせ直す。
+            if (Array.get(Array.get(i, layout#groupOf), layout#heads) == i) {
+                let p = Array.get(i, placements);
+                match p#surface {
+                    case None => ()
+                    case Some((m, kind)) =>
+                        let handle = requestOf(g#tables, m, kind);
+                        if (handle == p#handle) () else Array.put({ handle = handle | p }, i, placements)
+                }
+            } else ();
+            bindFrom(g, layout, placements, i + 1, n)
         }
     }
 
@@ -741,7 +755,7 @@ mod Render3d.ScenePlan {
     pub def verifiedHandle(planner: Planner, tables: Tables, handle: Int32, m: Scene3d.MaterialFields, kind: ProgramKind): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let asked = fst(MutList.get(handle, tables#requests));
         let (askedObj, headObj) = (unchecked_cast(asked as Object), unchecked_cast(m as Object));
-        if (wasVerified(planner#verified, headObj, askedObj)) handle
+        if (isSameObject(headObj, askedObj) or wasVerified(planner#verified, headObj, askedObj)) handle
         else if (isSameProgram(asked, m)) { noteVerified(planner#verified, headObj, askedObj); handle }
         else pushRequest(tables, m, kind)
     }
@@ -844,16 +858,13 @@ mod Render3d.ScenePlan {
                 levels: Array[Int32, Static], subs: Array[Int32, Static]): List[Group] \ IO =
         emitSpans(planner, tables, draws, placements, layoutOf(split, levels, subs), None, None)
 
-    /// 物ごとの候補の番号と候補ごとの頭の物（どちらも間引く物によらない）。groupOf = 物の候補の番号・heads = 候補の頭の物の番号（候補の中で一番前の物）。
-    type alias SpanLayout = { groupOf = Array[Int32, Static], heads = Array[Int32, Static] }
-
     def layoutOf(split: Split, levels: Array[Int32, Static], subs: Array[Int32, Static]): SpanLayout \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let levelCount = MutList.size(split#subCount);
         let offsets = Array.repeat(Static, levelCount + 1, 0);
-        prefixFrom(offsets, l -> unsafe { Read[Global], Write[Global] } as IO { MutList.get(l, split#subCount) }, 0, levelCount);
+        Render3d.ScenePlan.SpanOrder.prefixFrom(offsets, l -> unsafe { Read[Global], Write[Global] } as IO { MutList.get(l, split#subCount) }, 0, levelCount);
         let n = Array.length(levels);
         let layout = { groupOf = Array.repeat(Static, n, 0), heads = Array.repeat(Static, Array.get(levelCount, offsets), -1) };
-        layoutFrom(layout, levels, subs, offsets, 0, n);
+        Render3d.ScenePlan.SpanOrder.layoutFrom(layout, levels, subs, offsets, 0, n);
         layout
     }
 
@@ -863,120 +874,36 @@ mod Render3d.ScenePlan {
     def emitSpans(planner: Planner, tables: Tables, draws: Array[MeshDraw, Static], placements: Array[Placement, Static], layout: SpanLayout,
                   culled: Option[Array[Bool, Static]], candidates: Option[Array[Int32, Static]]): List[Group] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let groupCount = Array.length(layout#heads);
-        let span = { draws = draws, culled = culled, groupOf = layout#groupOf, candidates = candidates, counts = Array.repeat(Static, groupCount, 0) };
-        let n = candidateCountOf(candidates, Array.length(draws));
-        countFrom(span, 0, n);
-        let starts = Array.repeat(Static, groupCount + 1, 0);
-        prefixFrom(starts, k -> unsafe { Read[Global], Write[Global] } as IO { Array.get(k, span#counts) }, 0, groupCount);
-        let base = MutList.size(tables#members);
-        let ordered: Array[MeshDraw, Static] = Array.empty(Static, Array.get(groupCount, starts));
-        let filled = Array.repeat(Static, groupCount + 1, 0);
-        Array.copyInto(srcPos = 0, dstPos = 0, len = groupCount + 1, src = starts, filled);
-        orderFrom(span, ordered, filled, 0, n);
-        pushFrom(ordered, tables#members, 0, Array.length(ordered));
-        List.range(0, groupCount) |> List.map(k -> {
-            let head = Array.get(k, layout#heads);
-            let p = Array.get(head, placements);
-            { batch = { head = drawWithCulled(isCulledAt(span, head), Array.get(head, draws)), start = base + Array.get(k, starts), count = Array.get(k, span#counts) }, surface = p#surface,
-              handle = p#surface |> Option.map(mk -> verifiedHandle(planner, tables, p#handle, fst(mk), snd(mk))) |> Option.getWithDefault(-1) }
-        })
-    }
-
-    /// emitSpans の物ごとの控え。culled = 間引く物（None は draws の culled）・groupOf = 物の候補の番号・candidates = 見る物の番号（None は全部）・counts = 候補の描く物の数。
-    type alias SpanWork = { draws = Array[MeshDraw, Static], culled = Option[Array[Bool, Static]], groupOf = Array[Int32, Static], candidates = Option[Array[Int32, Static]], counts = Array[Int32, Static] }
-
-    /// candidates の数（None は全部の物の数 n）。
-    def candidateCountOf(candidates: Option[Array[Int32, Static]], n: Int32): Int32 = match candidates {
-        case Some(c) => Array.length(c)
-        case None    => n
-    }
-
-    /// candidates の j 番目の物の番号（None は j）。
-    def candidateAt(candidates: Option[Array[Int32, Static]], j: Int32): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        match candidates {
-        case Some(c) => Array.get(j, c)
-        case None    => j
-    }
-    }
-
-    def isCulledAt(span: SpanWork, i: Int32): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        match span#culled {
-        case Some(c) => Array.get(i, c)
-        case None    => Array.get(i, span#draws)#culled
-    }
-    }
-
-    /// d の culled を c にした物（同じなら d のまま）。
-    def drawWithCulled(c: Bool, d: MeshDraw): MeshDraw = if (d#culled == c) d else { culled = c | d }
-
-    /// out[k + 1] = out[k] + sizeOf(k)（k = from..n − 1）。
-    def prefixFrom(out: Array[Int32, Static], sizeOf: Int32 -> Int32 \ IO, k: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        if (k >= n) ()
+        // 全て単独なら件数表・累積和・並べ替え用の配列を作らず、候補順に直接詰める。
+        if (groupCount == Array.length(draws) and Option.isEmpty(culled) and Option.isEmpty(candidates))
+            List.range(0, groupCount) |> List.map(k -> {
+                let head = Array.get(k, layout#heads);
+                let draw = Array.get(head, draws);
+                let p = Array.get(head, placements);
+                let start = MutList.size(tables#members);
+                if (draw#culled) () else MutList.push(draw, tables#members);
+                { batch = { head = draw, start = start, count = if (draw#culled) 0 else 1 }, surface = p#surface,
+                  handle = p#surface |> Option.map(mk -> verifiedHandle(planner, tables, p#handle, fst(mk), snd(mk))) |> Option.getWithDefault(-1) }
+            })
         else {
-            Array.put(Array.get(k, out) + sizeOf(k), k + 1, out);
-            prefixFrom(out, sizeOf, k + 1, n)
+            let span = { draws = draws, culled = culled, groupOf = layout#groupOf, candidates = candidates, counts = Array.repeat(Static, groupCount, 0) };
+            let n = Render3d.ScenePlan.SpanOrder.candidateCountOf(candidates, Array.length(draws));
+            Render3d.ScenePlan.SpanOrder.countFrom(span, 0, n);
+            let starts = Array.repeat(Static, groupCount + 1, 0);
+            Render3d.ScenePlan.SpanOrder.prefixFrom(starts, k -> unsafe { Read[Global], Write[Global] } as IO { Array.get(k, span#counts) }, 0, groupCount);
+            let base = MutList.size(tables#members);
+            let ordered: Array[MeshDraw, Static] = Array.empty(Static, Array.get(groupCount, starts));
+            let filled = Array.repeat(Static, groupCount + 1, 0);
+            Array.copyInto(srcPos = 0, dstPos = 0, len = groupCount + 1, src = starts, filled);
+            Render3d.ScenePlan.SpanOrder.orderFrom(span, ordered, filled, 0, n);
+            Render3d.ScenePlan.SpanOrder.pushFrom(ordered, tables#members, 0, Array.length(ordered));
+            List.range(0, groupCount) |> List.map(k -> {
+                let head = Array.get(k, layout#heads);
+                let p = Array.get(head, placements);
+                { batch = { head = Render3d.ScenePlan.SpanOrder.drawWithCulled(Render3d.ScenePlan.SpanOrder.isCulledAt(span, head), Array.get(head, draws)), start = base + Array.get(k, starts), count = Array.get(k, span#counts) }, surface = p#surface,
+                  handle = p#surface |> Option.map(mk -> verifiedHandle(planner, tables, p#handle, fst(mk), snd(mk))) |> Option.getWithDefault(-1) }
+            })
         }
-    }
-
-    def pushFrom(xs: Array[MeshDraw, Static], out: MutList[MeshDraw, Static], i: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        if (i >= n) ()
-        else {
-            MutList.push(Array.get(i, xs), out);
-            pushFrom(xs, out, i + 1, n)
-        }
-    }
-
-    def layoutFrom(layout: SpanLayout, levels: Array[Int32, Static], subs: Array[Int32, Static], offsets: Array[Int32, Static], i: Int32, n: Int32): Unit \ IO =
-        if (i >= n) ()
-        else {
-            layoutOne(layout, levels, subs, offsets, i);
-            layoutFrom(layout, levels, subs, offsets, i + 1, n)
-        }
-
-    // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る layoutFrom のループが JIT から外れる（docs/performance.md の 13 節）。
-    def layoutOne(layout: SpanLayout, levels: Array[Int32, Static], subs: Array[Int32, Static], offsets: Array[Int32, Static], i: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let group = Array.get(Array.get(i, levels), offsets) + Array.get(i, subs);
-        Array.put(group, i, layout#groupOf);
-        if (Array.get(group, layout#heads) < 0) Array.put(i, group, layout#heads) else ();
-        ()
-    }
-
-    def countFrom(span: SpanWork, j: Int32, n: Int32): Unit \ IO =
-        if (j >= n) ()
-        else {
-            countOne(span, j);
-            countFrom(span, j + 1, n)
-        }
-
-    // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る countFrom のループが JIT から外れる（docs/performance.md の 13 節）。
-    def countOne(span: SpanWork, j: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let i = candidateAt(span#candidates, j);
-        if (isCulledAt(span, i)) ()
-        else {
-            let group = Array.get(i, span#groupOf);
-            Array.put(Array.get(group, span#counts) + 1, group, span#counts)
-        };
-        ()
-    }
-
-    def orderFrom(span: SpanWork, ordered: Array[MeshDraw, Static], filled: Array[Int32, Static], j: Int32, n: Int32): Unit \ IO =
-        if (j >= n) ()
-        else {
-            orderOne(span, ordered, filled, j);
-            orderFrom(span, ordered, filled, j + 1, n)
-        }
-
-    // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る orderFrom のループが JIT から外れる（docs/performance.md の 13 節）。
-    def orderOne(span: SpanWork, ordered: Array[MeshDraw, Static], filled: Array[Int32, Static], j: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let i = candidateAt(span#candidates, j);
-        if (isCulledAt(span, i)) ()
-        else {
-            let d = drawWithCulled(false, Array.get(i, span#draws));
-            let group = Array.get(i, span#groupOf);
-            Array.put(d, Array.get(group, filled), ordered);
-            Array.put(Array.get(group, filled) + 1, group, filled)
-        };
-        ()
     }
 
     // ── 影 ──
@@ -994,7 +921,10 @@ mod Render3d.ScenePlan {
     //   点光源 8 本 × 6 面で 1 コマに置いた物の数 × 48 回の分け直しと配列づくりになる。
     def shadowPlansOf(planner: Planner, tables: Tables, scene: Scene3d.Scene3dCmd, drawn: List[Scene3d.Instance3d]): List[ShadowPlan[SpanBatch]] \ IO =
         Scene3d.Backend.directionalLightWarning(scene) |> Option.forEach(line -> warnShadowOnce(planner, "@sun:direction", line));
-        let casters = shadowCastersOf(planner, scene);
+        let casters = match scene#output {
+            case Scene3d.Output.Depth(_) => Nil
+            case Scene3d.Output.Color => shadowCastersOf(planner, scene)
+        };
         let read = casters |> List.exists(found -> not Render3d.isUnreadFace(fst(found)));
         let shared = if (read) {
             let solid = if (List.forAll(isShadowCasting, drawn)) drawn else List.filter(isShadowCasting, drawn);
@@ -1166,13 +1096,13 @@ mod Render3d.ScenePlan {
     def materialBatchOf(orders: Vector[Int32], g: Group, mk: MaterialRequest): Option[MaterialBatch[SpanBatch]] =
         let (m, kind) = mk;
         let order = Vector.get(g#handle, orders);
-        if (order == 0) None else Some({ handle = g#handle, order = order, kind = kind, material = m, batch = g#batch })
+        if (order == 0) None else Some(Render3d.Batch.makeMaterialBatch(g#handle, order, kind, m, g#batch))
 
     /// 描く骨つきの物に姿勢の行を割り当てる（members の中の物を、行を振った物に置き換える）。
     def withPoseRows(rows: Ref[PoseRows, Static], members: MutList[MeshDraw, Static], draws: SceneDraws[SpanBatch]): Unit \ IO =
         draws#skinned |> List.forEach(spanPoseRows(rows, members));
-        draws#opaque |> List.forEach(d -> spanPoseRows(rows, members, d#batch));
-        draws#blended |> List.forEach(d -> spanPoseRows(rows, members, d#batch))
+        draws#opaque |> List.forEach(d -> spanPoseRows(rows, members, Render3d.Batch.batchOfMaterialBatch(d)));
+        draws#blended |> List.forEach(d -> spanPoseRows(rows, members, Render3d.Batch.batchOfMaterialBatch(d)))
 
     def spanPoseRows(rows: Ref[PoseRows, Static], members: MutList[MeshDraw, Static], b: SpanBatch): Unit \ IO =
         if (not isSkinned(b#head)) () else poseRowsFrom(rows, members, b#start, b#start + b#count)
@@ -1193,9 +1123,9 @@ mod Render3d.ScenePlan {
         let billboards = billboardDrawsOf(s);
         match s#mainPass {
             case ScenePassSpec.Color =>
-                let (blended, solid) = List.partition(d -> d#material#blend, materials);
+                let (blended, solid) = List.partition(d -> Render3d.Batch.materialOfMaterialBatch(d)#blend, materials);
                 { plain = plain, skinned = skinned, opaque = materialsInOrder(planner, solid),
-                  blended = Scene3d.Backend.blendOrderOf(s#cmd#scene#camera#eye, d -> d#batch#head#fields, blended), billboards = billboards }
+                  blended = Scene3d.Backend.blendOrderOf(s#cmd#scene#camera#eye, d -> Render3d.Batch.batchOfMaterialBatch(d)#head#fields, blended), billboards = billboards }
             case ScenePassSpec.DepthOut(_) =>
                 { plain = plain, skinned = skinned, opaque = materialsInOrder(planner, materials), blended = Nil, billboards = billboards }
         }
@@ -1209,7 +1139,7 @@ mod Render3d.ScenePlan {
     /// 材質の batch の描く順。backend の順の番号で並べる。DrawMode.OneByOne は来た順のまま（並べ替えの影響も on と off の差に出す）。
     pub def materialsInOrder(planner: Planner, batches: List[MaterialBatch[SpanBatch]]): List[MaterialBatch[SpanBatch]] =
         match planner#drawMode {
-            case DrawMode.Instanced => inDrawOrder(d -> d#order, batches)
+            case DrawMode.Instanced => inDrawOrder(d -> Render3d.Batch.orderOfMaterialBatch(d), batches)
             case DrawMode.OneByOne  => batches
         }
 

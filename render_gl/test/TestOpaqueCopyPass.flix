@@ -23,7 +23,7 @@ mod Render3d.TestOpaqueCopyPass {
     /// 葉を読む材質は opaqueCopy の版・読まない材質は opaqueCopy でない版（normalLayers とは別の欄）。
     @Test
     def testKindFollowsSeesThrough(): Unit \ Assert =
-        Assert.assertEq(expected = (true, false, false), (kindOf(glass())#opaqueCopy, kindOf(plain())#opaqueCopy, kindOf(glass())#normalLayers))
+        Assert.assertEq(expected = (true, false, false), (Render3d.ProgramKey.opaqueCopyOfKind(kindOf(glass())), Render3d.ProgramKey.opaqueCopyOfKind(kindOf(plain())), Render3d.ProgramKey.normalLayersOfKind(kindOf(glass()))))
 
     /// opaqueCopy の版の鍵は +oc が付き、ほかは付かない（材質のプログラムの鍵・frag の鍵）。
     @Test
@@ -56,11 +56,11 @@ mod Render3d.TestOpaqueCopyPass {
 
     // ── 葉の字（C1b の残り）──
 
-    def copyKind(): Render3d.ProgramKey.ProgramKind = { normalMap = true, uv = true | kindOf(glass()) }
+    def copyKind(): Render3d.ProgramKey.ProgramKind = Render3d.TestKind.pack({ normalMap = true, uv = true | Render3d.TestKind.unpack(kindOf(glass())) })
 
     def glslFragment(kind: Render3d.ProgramKey.ProgramKind): String =
         let f = glass();
-        Render3dGlsl.materialFragmentSource(ShaderGen.compile3dOpaqueCopy(f#spec, f#emission, f#metallicRoughnessShade, false, kind#opaqueCopy, kind#screenReflections), kind)
+        Render3dGlsl.materialFragmentSource(ShaderGen.compile3dOpaqueCopy(f#spec, f#emission, f#metallicRoughnessShade, false, Render3d.ProgramKey.opaqueCopyOfKind(kind), Render3d.ProgramKey.screenReflectionsOfKind(kind)), kind)
 
     def indexOfText(needle: String, hay: String): Int32 =
         Option.getWithDefault(-1, String.indexOf(substr = needle, hay))
@@ -69,7 +69,7 @@ mod Render3d.TestOpaqueCopyPass {
     @Test
     def testGlslPassesCopyArguments(): Unit \ Assert =
         let copy = glslFragment(copyKind());
-        let plainText = glslFragment({ opaqueCopy = false | copyKind() });
+        let plainText = glslFragment(Render3d.TestKind.pack({ opaqueCopy = false | Render3d.TestKind.unpack(copyKind()) }));
         Assert.assertEq(expected = (true, true, false, false),
                         (String.contains(substr = "materialEval(albedo, emission, sg_frag, sg_bend, sg_view);", copy), String.contains(substr = "uniform sampler2D uOpaqueCopy;", copy),
                          String.contains(substr = "sg_frag", plainText), String.contains(substr = "uOpaqueCopy", plainText)))
@@ -78,7 +78,7 @@ mod Render3d.TestOpaqueCopyPass {
     @Test
     def testNormalComesBeforeMaterialEvalOnlyForCopy(): Unit \ Assert =
         let before = (text: String) -> indexOfText("vec3 n = ", text) < indexOfText("materialEval(albedo", text);
-        Assert.assertEq(expected = (true, false), (before(glslFragment(copyKind())), before(glslFragment({ opaqueCopy = false | copyKind() }))))
+        Assert.assertEq(expected = (true, false), (before(glslFragment(copyKind())), before(glslFragment(Render3d.TestKind.pack({ opaqueCopy = false | Render3d.TestKind.unpack(copyKind()) })))))
 
     /// 葉の GLSL は写しを Linear で 1 回・距離を texelFetch で 1 回読み、ずらした先が手前なら元の点で読み直す。
     @Test

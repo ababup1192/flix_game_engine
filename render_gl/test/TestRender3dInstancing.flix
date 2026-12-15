@@ -154,7 +154,7 @@ mod Render3d.TestInstancing {
         sceneOf(on(mesh, 0.1) :: on(other, 0.9) :: on(other, 0.1) :: Nil)
 
     /// 2 コマ目に描く時に使ったプログラムの並び（組むのは 1 コマ目に済む）。
-    def programsDrawn(state: Render3d.State): List[Int32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def programsDrawn(state: Render3d.GlState.State): List[Int32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let log = freshRecorded();
         let gl = recordingGl(log);
         let cmd = cmdOf(abaScene(plainTriangle(), otherTriangle()));
@@ -175,7 +175,7 @@ mod Render3d.TestInstancing {
         Assert.assertEq(expected = 3, List.length(programsDrawn(freshOneByOne())))
 
     /// 名前の順の (材質の名前, プログラムの番号) のうち、番号の順に並べた名前。
-    def namesInBuildOrder(state: Render3d.State): List[String] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def namesInBuildOrder(state: Render3d.GlState.State): List[String] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.get(state#materialsRef) |> Map.valuesOf |> List.map(e -> (e#uniforms#program, e#built#spec#name)) |> Sort.sortStableBy(fst) |> List.map(snd)
     }
 
@@ -193,7 +193,7 @@ mod Render3d.TestInstancing {
     @Test
     def testPreloadBuildsInArrivalOrder(): Unit \ {Assert, IO} =
         let state = freshState();
-        Render3d.Preload.upload(recordingGl(freshRecorded()), state, 1i64, noTexture, Scene3d.preloadCmd("three", () -> threeMaterials()));
+        Render3d.GlPreload.upload(recordingGl(freshRecorded()), state, 1i64, noTexture, Scene3d.preloadCmd("three", () -> threeMaterials()));
         Assert.assertEq(expected = "m0.1" :: "m0.5" :: "m0.9" :: Nil, namesInBuildOrder(state))
 
     /// 描く物が 1 つも無い prepare は 1 体ごとの値のテクスチャを作らない。
@@ -213,7 +213,7 @@ mod Render3d.TestInstancing {
         let state = freshState();
         let tinted = Scene3d.meshInstance(plainTriangle(), Mat4.identity()) |> Scene3d.withMaterial(solidMaterial());
         let crowd = () -> skinnedAt(poseAt(1.0)) :: tinted :: Scene3d.meshInstance(plainTriangle(), Mat4.identity()) :: Nil;
-        Render3d.Preload.upload(gl, state, 1i64, noTexture, Scene3d.preloadCmd("crowd", crowd));
+        Render3d.GlPreload.upload(gl, state, 1i64, noTexture, Scene3d.preloadCmd("crowd", crowd));
         let built = timesCalled("createProgram", log);
         paint(gl, state, cmdOf(sceneOf(crowd())) :: Nil);
         Assert.assertEq(expected = (true, built), (built > 0, timesCalled("createProgram", log)))

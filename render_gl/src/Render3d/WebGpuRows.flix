@@ -92,7 +92,7 @@ mod Render3d.WebGpuRows {
     }
 
     /// 形を GPU へ上げる。
-    // WhyNot: 添え字を 1 つずつ詰めない — Flix の Vector は JVM の int[] のままで、1 回で写せる（WebGpuPaint.argbBytes と同じ）。
+    // WhyNot: 添え字を 1 つずつ詰めない — Flix の Vector は JVM の int[] のままで、1 回で写せる（RenderTexture.argbBytes と同じ）。
     def uploadMesh(gpu: WebGpu, mesh: Mesh3d.Mesh3d): MeshBuffers \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = Mesh3d.vertexCount(mesh);
         let vertices = interleaveWith(mesh, false);

@@ -6,7 +6,8 @@ pub mod Render3d.GlRows.Instancing {
     import fge.gl.GlConst
     import fge.gl.GlContext
     import java.nio.FloatBuffer
-    use Render3d.{MeshDraw, State, instanceTextureUnit}
+    use Render3d.{MeshDraw, instanceTextureUnit}
+    use Render3d.GlState.{State}
     use Render3d.Batch.{MeshBatch, SpanBatch}
     use Render3d.GlRows.DataTexture.{bufferFor, heightFor, rowLimit, takeTexture, textureWidth}
     use Render3d.InstanceValues.{PackMode, countOf, mapBatches, mapBatchesWithMultiMeshes, numberMultiMesh, numberSpan}
@@ -51,12 +52,12 @@ pub mod Render3d.GlRows.Instancing {
         let scratch = textures#scratch;
         let stream = textures#stream;
         let next = stream#next;
-        let changes = Render3d.InstanceValues.beginStream(stream, kept, total <= capacity and List.forAll(p -> List.isEmpty(p#multis), plans));
+        let changes = Render3d.InstanceValues.beginStream(stream, kept, total <= capacity and (total <= 4096 or List.forAll(p -> List.isEmpty(p#multis), plans)));
         let number = match changes {
             case None => numberSpan(out, scratch, capacity, next, members)
             case Some(c) => Render3d.InstanceValues.numberChanged(c, out, scratch, next, members)
         };
-        let numbered = plans |> List.map(mapBatchesWithMultiMeshes(number, numberMultiMesh(out, scratch, capacity, next, multiCarry, gen)));
+        let numbered = plans |> List.map(mapBatchesWithMultiMeshes(Option.nonEmpty(changes), number, numberMultiMesh(out, scratch, capacity, next, { changes = changes | multiCarry }, gen)));
         discard out.position(0);
         discard out.limit(rows * width * 4);
         gl.activeTexture(GlConst.TEXTURE0 + instanceTextureUnit());

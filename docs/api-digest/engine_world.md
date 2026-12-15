@@ -1,4 +1,4 @@
-<!-- engine v0.135.0 / 生成: 2026-12-15 -->
+<!-- engine v0.135.0 / 生成: 2026-12-16 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -2139,6 +2139,8 @@
   `pub type alias FogNoise = { size = Float64, amount = Float64, speed = Vec2.Vec2 }`
 - 高さの霧（地面の近くほど濃く、遠いほど濃くなる霧）。Unreal の Exponential Height Fog と同じ式で、名前もそろえた。
   `pub type alias HeightFog = { color = Color, density = Float64, baseHeight = Float64, heightFalloff = Float64, startDistance = Float64, maxOpacity = Float64, noise = Option[FogNoise], lightGlow = Float64, sunScatter = Float64, skyAffect = Float64 }`
+- 光量グリッド。線形フィルタの 2D テクスチャに Y の各層を縦に並べる。
+  `pub type alias LightGrid = { texture = String, cells = {x = Int32, y = Int32, z = Int32}, min = Vec3.Vec3, max = Vec3.Vec3, strength = Float64, distance = Float64 }`
 - 画面の上の SSAO（家具の足元・部屋の隅・物の接する所を暗くする）。値は ScreenEffects3d.AmbientOcclusion（半径と thickness は m）。
   `pub type alias AmbientOcclusion = ScreenEffects3d.AmbientOcclusion`
 - 場面の Pass の縁のならし（MSAA）。WebGPU は 1 か 4 しか持たない。
@@ -2176,7 +2178,7 @@
 - カメラの再投影。previous はジッター前の前フレームのカメラ（初回・カット・リサイズ時は None）。
   `pub type alias Temporal = { previous = Option[Camera3d.Camera3d], frame = Int32, pixels = Vec2.Vec2, historyWeight = Float64, shutter = Float64, protectNear = Float64 }`
 - Stack の設定。time は秒。設定の変更は Stack に with* を適用する。
-  `pub type alias Fields = { temporal = Option[Temporal], exposure = Float64, viewTransform = ViewTransform, bloom = Option[Bloom], colorGrade = Option[ColorGrade], vignette = Option[Vignette], depthOfField = Option[DepthOfField], fxaa = Bool, custom = List[CustomPass], quality = Quality, msaa = Msaa, debugView = DebugView, background = Option[Color], distortion = Option[Distortion], time = Float64, heightFog = Option[HeightFog], crt = Option[Crt], ambientOcclusion = Option[AmbientOcclusion], customParams = Map[String, Float64] }`
+  `pub type alias Fields = { temporal = Option[Temporal], exposure = Float64, viewTransform = ViewTransform, bloom = Option[Bloom], colorGrade = Option[ColorGrade], vignette = Option[Vignette], depthOfField = Option[DepthOfField], fxaa = Bool, custom = List[CustomPass], quality = Quality, msaa = Msaa, debugView = DebugView, background = Option[Color], distortion = Option[Distortion], time = Float64, heightFog = Option[HeightFog], lightGrid = Option[LightGrid], sunShafts = Bool, crt = Option[Crt], ambientOcclusion = Option[AmbientOcclusion], customParams = Map[String, Float64] }`
 - 全画面の Native 3D 場面 1 枚に TAA とカメラモーションブラーを指定する。各強度 0 で個別に無効。
   `pub def withTemporal(t: Temporal, s: Stack): Stack`
 - 設定をまとめて読む。例は fieldsOf(stack)#bloom。元の Stack は変わらない。
@@ -2203,6 +2205,10 @@
   `pub def withBackground(c: Color, s: Stack): Stack`
 - `pub def withDistortion(d: Option[Distortion], s: Stack): Stack`
 - `pub def withHeightFog(h: Option[HeightFog], s: Stack): Stack`
+- 高さの霧に光量を加える。不正な寸法や空のテクスチャ名では通常の霧に戻る。
+  `pub def withLightGrid(grid: Option[LightGrid], s: Stack): Stack`
+- 高さの霧の sunScatter が正のとき、画面内の太陽に向かって深度を 12 回読み、空の見える割合で光の筋を足す。
+  `pub def withSunShafts(enabled: Bool, s: Stack): Stack`
 - `pub def withCrt(c: Option[Crt], s: Stack): Stack`
 - 画面の上の SSAO（None で外す。`PostStack.withAmbientOcclusion(Some({ radius = 0.5 | PostStack.ambientOcclusion() }), s)`）。
   `pub def withAmbientOcclusion(a: Option[AmbientOcclusion], s: Stack): Stack`
@@ -2600,7 +2606,7 @@
   `pub type alias SoftSceneRec = { drawables = List[GameEngine.Drawable], polygons = List[GameEngine.PolygonRenderCmd], surfaces = List[ShaderSurface], scenes = List[Scene3d.RenderCmd], multiMeshCounts = List[Int32] }`
 - 描き物の列を CPU の描き出しへ渡す形にまとめる（HeadlessRender.renderPngSoft にそのまま渡せる）。
   `pub def softSceneOf(textureInfoOf: String -> Option[GameEngine.TextureInfo] \ ef, items: List[PlacedItem]): SoftSceneRec \ ef`
-- World 由来 Drawable 群に camera のズーム倍率を適用する（位置は `Projection.applyToWorldPos` で
+- World 由来 Drawable 群に camera のズーム倍率を適用する（位置は `ViewTransform による座標変換` で
   `pub def applyCameraScale(transform: Projection.ViewTransform, ds: List[GameEngine.Drawable]): List[GameEngine.Drawable]`
 - 1 アイテム → 複数 Drawable（ボタン等は呼び側で複数アイテムにする）。
   `pub def toDrawables(item: Item, pos: Vec2.Vec2): List[GameEngine.Drawable]`

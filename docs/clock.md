@@ -120,6 +120,6 @@ E7491 で止まり、型の無い形では全部通った。今の形で止ま�
 ## テスト
 
 - 決まり（止めて戻しても・スロー中でも音は 1 回・止めている間も実時間は進む）は `App.trace` で
-  実機と同じ経路を流して確かめる（手本 `engine_world/test/TestClock.flix`・`templates/sound-novel-starter/test/TestTrace.flix`）。
+  実機と同じ経路を流して確かめる（手本 `engine_world/test/TestClock.flix`）。
 - 系を直に呼ぶテストは、先に `App.tickClocks(app, dt, w)` で実機と同じ 1 回の進みを組む（lint は test/ を見ない）。
 - 時刻を手で置くときは `Clock.startAt(秒)` と `Clock.zero()`。`Clock.after(秒, Clock.zero())` で決まった時刻も作れる。

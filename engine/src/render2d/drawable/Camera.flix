@@ -47,7 +47,7 @@ pub mod Camera {
         Camera.Camera({zoom = zoom | r})
 
     /// カメラから ViewTransform（world → screen 変換）を作る。
-    /// `center` を画面中央に映す。描画時に各描画物の worldPos を `Projection.applyToWorldPos`
+    /// `center` を画面中央に映す。描画時に各描画物の worldPos を `ViewTransform による座標変換`
     /// に通すとカメラ視点の screen 座標へ移せる。画面固定レイヤの描画物には適用しない。
     pub def viewTransformOf(camera: Camera, center: Vec2.Vec2,
                               viewport: {viewportWidth = Float64, viewportHeight = Float64}): Projection.ViewTransform =

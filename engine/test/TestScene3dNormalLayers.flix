@@ -36,6 +36,18 @@ mod TestScene3dNormalLayers {
         let m = plainMaterial() |> Scene3d.withNormalLayers("tex3d:b", layer(0.5, 1.0, 0.0, 0.1), None) |> Scene3d.withNormalMap({ texture = "tex3d:a", strength = 1.0 });
         Assert.assertEq(expected = (Some(("tex3d:a", 1.0)), false), (normalOf(m), Option.nonEmpty(flowsOf(m))))
 
+    /// 高さは後続の法線設定で外れ、同じ絵でも深さが違う材質は別々に描く。
+    @Test
+    def testHeightMapReplacesAndResets(): Unit \ Assert =
+        let normal = { texture = "tex3d:n", strength = 0.7 };
+        let flat = plainMaterial() |> Scene3d.withNormalMap(normal);
+        let raised = plainMaterial() |> Scene3d.withNormalLayers("tex3d:b", layer(0.5, 2.0, 0.0, 0.1), None)
+                                    |> Scene3d.withHeightMap({ texture = "tex3d:n", strength = 0.7, depth = 0.04 });
+        Assert.assertTrue(Option.isEmpty(flowsOf(raised)));
+        Assert.assertTrue(keyOf(flat) != keyOf(raised));
+        Assert.assertEq(expected = keyOf(flat), keyOf(Scene3d.withNormalMap(normal, raised)));
+        Assert.assertEq(expected = keyOf(flat), keyOf(Scene3d.withNormalLayers("tex3d:n", steady(0.7), None, raised)))
+
     /// 2 通り目を足すと材質の鍵が変わる。
     @Test
     def testSecondLayerChangesTheKey(): Unit \ Assert =

@@ -218,4 +218,12 @@ mod TestMesh3dUv {
     def testUvsAfterContentKeyChangeHash(): Unit \ Assert =
         let keyed = Mesh3d.withContentKey("plate@v1", plate());
         Assert.assertTrue(Ok(Mesh3d.contentHash(keyed)) != (Mesh3d.withUvs(plateUvs(), keyed) |> Result.map(Mesh3d.contentHash)))
+
+    @Test
+    def testMapVertexColorsKeepsSurface(): Unit \ Assert =
+        let m = texturedPlate();
+        let b = Mesh3d.mapVertexColors((p, n, c) -> Color.rgb(p#x+1.0, 0.0-n#z, c#b), m);
+        Assert.assertTrue(Mesh3d.colors(b) == Vector#{0.0,1.0,1.0,0.0,1.0,1.0,2.0,1.0,1.0,2.0,1.0,1.0});
+        Assert.assertTrue(Mesh3d.uvs(b) == Mesh3d.uvs(m) and Mesh3d.tangents(b) == Mesh3d.tangents(m));
+        Assert.assertTrue(Mesh3d.indices(b) == Mesh3d.indices(m) and Mesh3d.contentHash(b) != Mesh3d.contentHash(m))
 }

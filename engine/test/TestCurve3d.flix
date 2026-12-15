@@ -44,6 +44,16 @@ mod TestCurve3d {
         check(mesh(Curve3d.Shape.Sweep({path = path, up = Vec3.v3(1.0, 0.0, 0.0), section = rect})), 24)
 
     @Test
+    def testLoftTaper(): Unit \ Assert =
+        let ring = (r, z) -> Vector#{Vec3.v3(r, 0.0, z), Vec3.v3(0.0, r, z), Vec3.v3(-r, 0.0, z), Vec3.v3(0.0, -r, z)};
+        let m = mesh(Curve3d.Shape.Loft({sections = Vector#{ring(2.0, 0.0), ring(1.5, 1.0), ring(1.0, 2.0)}}));
+        check(m, 16);
+        let normal = i -> triple(Mesh3d.normals(m), i);
+        Assert.assertEq(expected = true, (normal(5))#z > 0.0);
+        Assert.assertEq(expected = (normal(5))#x, (normal(9))#x);
+        Assert.assertEq(expected = 1.0, (triple(Mesh3d.positions(m), 10))#x)
+
+    @Test
     def testRoundedBoxAndPoles(): Unit \ Assert =
         check(mesh(Curve3d.Shape.RoundedBox({size = Vec3.one(), radius = 0.2, steps = 2})), 300);
         let profile = Vector#{{x = 0.0, y = -1.0}, {x = 1.0, y = 0.0}, {x = 0.0, y = 1.0}};
@@ -57,6 +67,11 @@ mod TestCurve3d {
         };
         let tube = path -> Curve3d.Shape.Tube({path = path, radius = 1.0, sides = 8});
         let z = Vec3.zero();
+        let loft = rows -> Curve3d.Shape.Loft({sections = rows});
+        let row = Vector#{z, Vec3.v3(1.0, 0.0, 0.0), Vec3.v3(0.0, 1.0, 0.0)};
+        Assert.assertEq(expected = true, rejected(loft(Vector#{})));
+        Assert.assertEq(expected = true, rejected(loft(Vector#{row, Vector#{z}})));
+        Assert.assertEq(expected = true, rejected(loft(Vector#{row, row})));
         let turn = profile -> Curve3d.Shape.Lathe({profile = profile, segments = 12});
         Assert.assertEq(expected = true, rejected(turn(Vector#{{x = 1.0, y = 1.0}, {x = 1.0, y = 0.0}})));
         Assert.assertEq(expected = true, rejected(turn(Vector#{{x = 1.0, y = 0.0}, {x = 1.0, y = 0.5}, {x = 1.0, y = 0.25}, {x = 1.0, y = 0.5}})));

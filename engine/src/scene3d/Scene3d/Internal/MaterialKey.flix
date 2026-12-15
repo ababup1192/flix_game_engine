@@ -15,7 +15,7 @@ pub mod Scene3d.Internal.MaterialKey {
         // WhyNot: PBR の無い材質の ScreenSpace に鍵を足さない — 映り込みが出ない材質を別の物として扱わない。
         let reflections = if (m#reflections == Scene3d.Reflections.ScreenSpace and Option.nonEmpty(m#metallicRoughnessShade)) "|ssr" else "";
         // WhyNot: 偽の時に tf の欄を書かない — 欄を足す前の鍵の字を保つ。
-        let transmission = if (m#transmissionFresnel) "|tf" else "";
+        let transmission = (if (m#thinSheet) "|ts" else "") + (if (m#transmissionFresnel) "|tf" else "");
         // WhyNot: clearcoat の無い材質に cc の欄を書かない — 欄を足す前の鍵の字を保つ。
         let clearcoat = match m#clearcoat {
             case Some(c) if c#strength > 0.0 and Option.nonEmpty(m#metallicRoughnessShade) => "|cc=${c#strength},${c#roughness}"
@@ -27,7 +27,7 @@ pub mod Scene3d.Internal.MaterialKey {
     /// 欄の違う材質の物を 1 つの形につないで、頭の材質で描いてしまわない所（デカールのつなぎ）が使う。
     // WhyNot: materialKeyOf そのものに欄を足さない — staticGroup は半透明と法線マップの物をつながないので、足すと既存の鍵の字だけが変わる。
     pub def fullMaterialKeyOf(m: Scene3d.MaterialFields): String =
-        let normal = m#normalMap |> Option.map(n -> "${n#texture}*${n#strength}") |> Option.getWithDefault("-");
+        let normal = m#normalMap |> Option.map(n -> "${n#texture}*${n#strength}" + (if (m#heightDepth == 0.0) "" else ":height=${m#heightDepth}")) |> Option.getWithDefault("-");
         let pbr = m#metallicRoughness |> Option.map(r -> "${r#metallic},${r#roughness},${r#texture}") |> Option.getWithDefault("-");
         // WhyNot: 風の無い材質に wind の欄を書かない — 欄を足す前の鍵の字を保つ。
         let wind = if (Scene3d.Internal.Wind.isOffset(m)) "|wind=${Scene3d.Internal.Wind.uniformOf(m)}" else "";

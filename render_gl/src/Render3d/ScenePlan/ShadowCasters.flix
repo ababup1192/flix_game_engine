@@ -30,7 +30,7 @@ mod Render3d.ScenePlan.ShadowCasters {
     pub def groupsOf(planner: Planner, tables: Tables, sc: Shared, light: ShadowLight, frustum: Frustum.Frustum): List[SpanBatch] \ IO =
         let w = sc#work;
         let candidates = pointLightOf(light) |> Option.flatMap(p -> Map.get(p#slot, sc#reached));
-        let n = Render3d.ScenePlan.candidateCountOf(candidates, Array.length(sc#fields));
+        let n = Render3d.ScenePlan.SpanOrder.candidateCountOf(candidates, Array.length(sc#fields));
         cullFrom(sc, frustum, candidates, 0, n);
         let groups = Render3d.ScenePlan.emitSpans(planner, tables, w#draws, w#placements, w#layout, Some(sc#culled), candidates);
         restoreFrom(sc, candidates, 0, n);
@@ -44,7 +44,7 @@ mod Render3d.ScenePlan.ShadowCasters {
     def cullFrom(sc: Shared, frustum: Frustum.Frustum, candidates: Option[Array[Int32, Static]], j: Int32, n: Int32): Unit \ IO =
         if (j >= n) ()
         else {
-            cullOne(sc, frustum, Render3d.ScenePlan.candidateAt(candidates, j));
+            cullOne(sc, frustum, Render3d.ScenePlan.SpanOrder.candidateAt(candidates, j));
             cullFrom(sc, frustum, candidates, j + 1, n)
         }
 
@@ -58,7 +58,7 @@ mod Render3d.ScenePlan.ShadowCasters {
     def restoreFrom(sc: Shared, candidates: Option[Array[Int32, Static]], j: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (j >= n) ()
         else {
-            Array.put(true, Render3d.ScenePlan.candidateAt(candidates, j), sc#culled);
+            Array.put(true, Render3d.ScenePlan.SpanOrder.candidateAt(candidates, j), sc#culled);
             restoreFrom(sc, candidates, j + 1, n)
         }
     }

@@ -46,7 +46,7 @@ mod Render3d.TestMultiMeshPlan {
         let scratch = Array.repeat(Static, 32, 0.0f32);
         let next = Array#{0} @ Static;
         let carry = freshMultiCarry();
-        let mapped = mapBatchesWithMultiMeshes(numberSpan(out, scratch, 4096, next, grouped#members), numberMultiMesh(out, scratch, 4096, next, carry, 1i64), plan);
+        let mapped = mapBatchesWithMultiMeshes(false, numberSpan(out, scratch, 4096, next, grouped#members), numberMultiMesh(out, scratch, 4096, next, carry, 1i64), plan);
         (mapped, Array.get(0, next))
     }
 
@@ -62,7 +62,7 @@ mod Render3d.TestMultiMeshPlan {
     @Test
     def testMaterialMultiMeshIsOneMaterialBatch(): Unit \ {Assert, IO} =
         let (p, _) = numbered(withMulti(crowd(4) |> MultiMesh3d.withMaterial(red()), sceneOf(Nil)));
-        Assert.assertEq(expected = (0, 4 :: Nil), (List.length(p#draws#plain), p#draws#opaque |> List.map(d -> d#batch#count)))
+        Assert.assertEq(expected = (0, 4 :: Nil), (List.length(p#draws#plain), p#draws#opaque |> List.map(d -> Render3d.Batch.batchOfMaterialBatch(d)#count)))
 
     /// 半透明を頼まれた MultiMesh は、不透明の材質の batch で描く（半透明の列に入らない）。
     @Test
@@ -197,6 +197,24 @@ mod Render3d.TestMultiMeshPlan {
         Assert.assertEq(expected = true, out.get(27) >= 1.0f32 and out.get(59) >= 1.0f32)
     }
 
+    @Test
+    def testCachedMultiBatchMovesAfterClipping(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
+        let mm = crowd(3);
+        let carry = freshMultiCarry();
+        let row = (gen, first, cap) -> {
+            let b = numberMultiMesh(FloatBuffer.allocate(32 * 6), Array.repeat(Static, 32, 0.0f32), cap, Array#{first} @ Static, carry, gen, mm);
+            (b#first, b#count)
+        };
+        Assert.assertEq(expected = ((0,3), (0,3), (2,2), (2,3)),
+            (row(1i64,0,3), row(2i64,0,3), row(2i64,2,4), row(3i64,2,5)))
+    }
+
+    @Test
+    def testDepthSkipsMultiShadow(): Unit \ {Assert, IO} =
+        let sun = { shadow = Some(Scene3d.directionalShadow()) | Scene3d.directionalLight(Vec3.v3(0.3, -1.0, 0.4)) };
+        let (p, _) = numbered({ output = Scene3d.Output.Depth({ near = 0.1, range = 100.0 }), directionalLight = Some(sun) | withMulti(crowd(6), sceneOf(Nil)) });
+        Assert.assertEq(expected = (true, 6 :: Nil), (List.isEmpty(p#shadowPlans), counts(p#draws#plain)))
+
     /// MultiMesh の体の 31 個目（画素の模様で残す割合）はどの体も 1（前に scratch に残った値を使わない）。
     @Test
     def testMultiMeshDitherOpacityIsOne(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
@@ -283,6 +301,30 @@ mod Render3d.TestMultiMeshPlan {
     }
 
     @Test
+    def testMultiStreamInvalidatesOverlappingRows(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
+        let stream = Render3d.InstanceValues.freshStream();
+        let carry = freshMultiCarry();
+        let out = FloatBuffer.allocate(32 * 64);
+        let scratch = Array.repeat(Static, 32, 0.0f32);
+        let half = crowd(32);
+        let full = crowdAt(64, 10.0);
+        let pack = (gen, groups) -> {
+            let changes = Render3d.InstanceValues.beginStream(stream, 64, true);
+            let current = { changes = changes | carry };
+            groups |> List.forEach(mm -> {
+                discard numberMultiMesh(out, scratch, 64, stream#next, current, gen, mm)
+            });
+            match changes { case Some(c) => Array.get(0, c#dirty) case None => -1 }
+        };
+        let two = half :: half :: Nil;
+        let a = pack(1i64, two);
+        let b = pack(2i64, two);
+        let c = pack(3i64, full :: Nil);
+        let d = pack(4i64, two);
+        Assert.assertEq(expected = (64, 0, 64, 64), (a, b, c, d))
+    }
+
+    @Test
     def testBlocksKeepShortTailAndShadowCasters(): Unit \ {Assert, IO} =
         let mm = MultiMesh3d.build(plainTriangle(), 515, i ->
             Mat4.translate(Vec3.v3(0.0, 0.0, if (i < 256) -20.0 else if (i < 512) -500.0 else 0.0)));
@@ -290,5 +332,40 @@ mod Render3d.TestMultiMeshPlan {
         let (p, used) = numbered(withMulti(mm, sceneOf(Nil)));
         let (_, shared) = numbered({ spotLights = spot :: Nil | withMulti(mm, sceneOf(Nil)) });
         let (_, colored) = numbered(withMulti(MultiMesh3d.withColors(_ -> Color.rgb(1.0, 0.0, 0.0), mm), sceneOf(Nil)));
-        Assert.assertEq(expected = (3 :: Nil, 3, 259, 515), (counts(p#draws#plain), used, shared, colored))
+        Assert.assertEq(expected = (3 :: Nil, 3, 259, 3), (counts(p#draws#plain), used, shared, colored))
+
+    /// 別の場面が先に材質を登録した時も、通常の batch と同じ群れが今の表の番号を使う。
+    @Test
+    def testCachedHandleOrder(): Unit \ {Assert, IO} =
+        let planner = freshPlanner(Render3d.DrawMode.Instanced);
+        let mm = crowd(2) |> MultiMesh3d.withMaterial(red());
+        let head = MultiMesh3d.headOf(mm);
+        let items = List.range(0, 16) |> List.map(_ -> head);
+        let scene = withMulti(mm, sceneOf(items));
+        let other = withMulti(crowd(1) |> MultiMesh3d.withMaterial(red() |> Scene3d.withDoubleSided(true)), sceneOf(Nil));
+        discard groupScenes(planner, caps(), 1, cmdOf(scene) :: Nil);
+        Render3d.ScenePlan.endPlannerFrame(planner);
+        let second = groupScenes(planner, caps(), 1, cmdOf(other) :: cmdOf(scene) :: Nil);
+        let third = groupScenes(planner, caps(), 1, cmdOf(scene) :: Nil);
+        match (second#scenes, third#scenes) {
+            case (_ :: a :: Nil, b :: Nil) =>
+                let handles = (x: Render3d.ScenePlan.GroupedScene) -> (List.map(g -> g#handle, x#groups), List.map(m -> m#handle, x#multis));
+                Assert.assertEq(expected = ((1 :: Nil, 1 :: Nil), (0 :: Nil, 0 :: Nil)), (handles(a), handles(b)))
+            case _ => bug!("scene count")
+        }
+
+    /// 同じ MultiMesh を違うシェーダーの版で使うとき、前の場面のフラグを残さない。
+    @Test
+    def testMultiMeshChangesVariant(): Unit \ {Assert, IO} =
+        let planner = freshPlanner(Render3d.DrawMode.Instanced);
+        let mm = crowd(2) |> MultiMesh3d.withMaterial(red());
+        let check = (on: Bool) -> {
+            let v = { psx = on | Render3d.ProgramKey.defaultShaderVariant() };
+            let rows = Render3d.MultiMeshPlan.groupedOf(planner, Render3d.ScenePlan.freshTables(), _ -> true, false, v, false, mm :: Nil);
+            match rows {
+                case row :: Nil => Option.map(pair -> Render3d.ProgramKey.variantOfKind(snd(pair))#psx, row#surface)
+                case _ => bug!("multi count")
+            }
+        };
+        Assert.assertEq(expected = (Some(false), Some(true), Some(false)), (check(false), check(true), check(false)))
 }

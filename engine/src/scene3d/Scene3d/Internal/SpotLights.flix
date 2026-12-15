@@ -1,9 +1,9 @@
-// Scene3d.Internal.SpotLights — スポットライトの円錐の縁と、影の地図を描く目と行列（Scene3d.spotConeOf・shadowCamera・spotShadowDepthBiasOf・shadowMatrix の中身）。
+// Scene3d.Internal.SpotLights — スポットライトの円錐の縁と、影の地図を描く目と行列（Scene3d.Backend.spotConeOf・shadowCamera・spotShadowDepthBiasOf・shadowMatrix の中身）。
 
 /// スポットライトの中身。ゲームは呼ばない（Scene3d の同じ名前の関数を呼ぶ）。
 pub mod Scene3d.Internal.SpotLights {
 
-    /// 円錐の縁の cos（約束は Scene3d.spotConeOf の doc）。
+    /// 円錐の縁の cos（約束は Scene3d.Backend.spotConeOf の doc）。
     pub def coneOf(spot: Scene3d.SpotLight): { outerCos = Float64, innerCos = Float64 } =
         let half = spot#fovY / 2.0;
         let innerHalf = match spot#innerFovY {

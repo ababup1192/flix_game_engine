@@ -77,7 +77,7 @@ pub mod PostStack {
 
     /// 奥行きのぼかし。ぼかしに使う奥行きの絵は、View が返す絵の中の 3D の場面から PostStack が作る（ゲームが場面を 2 回組まない）。
     /// Physical = カメラのぼけ（Blender の Camera → Depth of Field。focusDistance は m・fStop は F 値・センサーの高さ 24 mm・
-    /// 長さの単位は Scene3d.withUnitsPerMeter）。
+    /// 長さの単位は 場面の unitsPerMeter）。
     /// DepthBand = ピントの奥行き focusDistance（場面の長さ）を中心に ±range の帯を見て、帯の中の割合 band までくっきり・
     /// band + soft でぼかし切る（模型を近くから撮ったような見え方）。blur はぼかしの半径（画面の高さ = 1）。
     /// 奥行きは目からの距離（カメラの向きの奥行きではない）。毎コマ動かしてよいのは Physical の focusDistance と fStop（Param で渡る）と
@@ -132,13 +132,18 @@ pub mod PostStack {
     /// lightGlow = 点光源のまわりの霧が明るくなる強さ（0 で無し。街灯のにじみ）・
     /// sunScatter = 太陽（Scene3d の directionalLight）の方を見る画素ほど霧を太陽の色で明るくする強さ（Godot の fog_sun_scatter。0 で無し。太陽の色だけを読み、intensity は読まない）・
     /// skyAffect = 何も描かれない空の画素に掛ける霧の割合（Godot の fog_sky_affect。1 = 地面と同じく camera の far まで積む・0 = 空には掛けない）。
-    /// 長さはどれも Scene3d の場面の長さ（m で考えるなら Scene3d.withUnitsPerMeter の倍率を掛ける）。
+    /// 長さはどれも Scene3d の場面の長さ（m で考えるなら 場面の unitsPerMeter の倍率を掛ける）。
     /// 3D の場面の奥行きの絵から積むので、View の絵に 3D の場面が無ければ掛からない（Issue.NoScene3d）。View の中の 2D の絵は、その下の 3D の奥行きで霧が掛かる（字の窓は HUD に置く）。
     /// 毎コマ動かしてよいのは color・density・heightFalloff・startDistance・maxOpacity・noise.amount・lightGlow・sunScatter・skyAffect（Param で渡る）。
     /// noise.size を動かす・sunScatter が 0 とそれ以外の間を行き来する・skyAffect が 1 とそれ以外の間を行き来すると描き手が program を作り直す。
     /// 灯りは目に近い 8 つまで（Scene3d の pointLights から）。半透明の物は奥行きの絵に入らないので、その奥の面の霧が掛かる。
     pub type alias HeightFog = { color = Color, density = Float64, baseHeight = Float64, heightFalloff = Float64, startDistance = Float64,
                                  maxOpacity = Float64, noise = Option[FogNoise], lightGlow = Float64, sunScatter = Float64, skyAffect = Float64 }
+
+    /// 光量グリッド。線形フィルタの 2D テクスチャに Y の各層を縦に並べる。
+    /// 幅は cells.x、高さは cells.z × cells.y。RGB は光量、A は光の通りやすさ。
+    pub type alias LightGrid = { texture = String, cells = {x = Int32, y = Int32, z = Int32},
+        min = Vec3.Vec3, max = Vec3.Vec3, strength = Float64, distance = Float64 }
 
     /// 画面の上の SSAO（家具の足元・部屋の隅・物の接する所を暗くする）。値は ScreenEffects3d.AmbientOcclusion（半径と thickness は m）。
     /// 3D の場面の奥行きの絵（R32Float の Pass）から 3D の描き手が mask を作り、環境の光（ambient・hemisphere・lightmap の光）に掛ける。
@@ -260,7 +265,7 @@ pub mod PostStack {
     pub type alias Fields = { temporal = Option[Temporal], exposure = Float64, viewTransform = ViewTransform, bloom = Option[Bloom], colorGrade = Option[ColorGrade],
                               vignette = Option[Vignette], depthOfField = Option[DepthOfField], fxaa = Bool, custom = List[CustomPass],
                               quality = Quality, msaa = Msaa, debugView = DebugView, background = Option[Color],
-                              distortion = Option[Distortion], time = Float64, heightFog = Option[HeightFog], crt = Option[Crt],
+                              distortion = Option[Distortion], time = Float64, heightFog = Option[HeightFog], lightGrid = Option[LightGrid], sunShafts = Bool, crt = Option[Crt],
                               ambientOcclusion = Option[AmbientOcclusion], customParams = Map[String, Float64] }
 
     /// 全画面の Native 3D 場面 1 枚に TAA とカメラモーションブラーを指定する。各強度 0 で個別に無効。
@@ -276,7 +281,7 @@ pub mod PostStack {
     def neutralFields(): Fields =
         { temporal = None, exposure = 0.0, viewTransform = ViewTransform.Standard, bloom = None, colorGrade = None, vignette = None,
           depthOfField = None, fxaa = false, custom = Nil, quality = Quality.Auto, msaa = Msaa.Off, debugView = DebugView.Final,
-          background = None, distortion = None, time = 0.0, heightFog = None, crt = None, ambientOcclusion = None, customParams = Map.empty() }
+          background = None, distortion = None, time = 0.0, heightFog = None, lightGrid = None, sunShafts = false, crt = None, ambientOcclusion = None, customParams = Map.empty() }
 
     def presetVignette(strength: Float64): Option[Vignette] = Some({ strength = strength, inner = 0.35, outer = 1.05, center = { x = 0.5, y = 0.5 } })
 
@@ -338,6 +343,17 @@ pub mod PostStack {
     pub def withDistortion(d: Option[Distortion], s: Stack): Stack = mapFields(f -> { distortion = d | f }, s)
 
     pub def withHeightFog(h: Option[HeightFog], s: Stack): Stack = mapFields(f -> { heightFog = h | f }, s)
+
+    /// 高さの霧に光量を加える。不正な寸法や空のテクスチャ名では通常の霧に戻る。
+    pub def withLightGrid(grid: Option[LightGrid], s: Stack): Stack =
+        let valid = Option.filter(g -> g#texture != "" and g#cells#x > 0 and g#cells#y > 0 and g#cells#z > 0
+            and g#min#x < g#max#x and g#min#y < g#max#y and g#min#z < g#max#z and g#strength > 0.0 and g#distance > 0.0, grid);
+        mapFields(f -> {lightGrid = valid | f}, s)
+
+    /// 高さの霧の sunScatter が正のとき、画面内の太陽に向かって深度を 12 回読み、空の見える割合で光の筋を足す。
+    /// 既定は無効。画面外の遮蔽物は扱わない。切り替えるとシェーダを作り直す。
+    pub def withSunShafts(enabled: Bool, s: Stack): Stack = mapFields(f -> { sunShafts = enabled | f }, s)
+
 
     pub def withCrt(c: Option[Crt], s: Stack): Stack = mapFields(f -> { crt = c | f }, s)
     /// 画面の上の SSAO（None で外す。`PostStack.withAmbientOcclusion(Some({ radius = 0.5 | PostStack.ambientOcclusion() }), s)`）。

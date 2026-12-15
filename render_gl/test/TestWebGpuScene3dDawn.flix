@@ -13,7 +13,9 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
     import java.io.PrintStream
     import java.lang.RuntimeException
     import java.lang.System
-    use Render3d.WebGpuRenderer.{Dest, Host, Prepared, RendererData, afterSubmit, bindingsOf, createInstanceBuffer, createPoseBuffer, endFrameWithin, ensureEnvironment, notePasted, frameStateOf, prepare, programsOf, storesOf}
+    use Render3d.WebGpuRenderer.{Dest, Host, Prepared, RendererData, afterSubmit, endFrameWithin, ensureEnvironment, notePasted, prepare}
+    use Render3d.WebGpuRenderer.Internal.State.{bindingsOf, frameStateOf, programsOf, storesOf}
+    use Render3d.WebGpuRenderer.Internal.Buffers.{createInstanceBuffer, createPoseBuffer}
     use Render3d.WebGpuRenderer.Internal.Upload.{packPoses, sendPoses}
 
     def camera(): Camera3d.Camera3d = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 1.0, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
@@ -552,9 +554,9 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
         let plain = Render3d.ProgramKey.defaultShaderVariant();
         discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 1, plain, (0, sceneLayout));
         discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 4, plain, (0, sceneLayout));
-        discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 1, { physicalUnits = true | plain }, (1, Render3d.WebGpuRenderer.sceneLayoutOf(renderer, 1)));
-        discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 1, { pointShadows = true | plain }, (3, Render3d.WebGpuRenderer.sceneLayoutOf(renderer, 3)));
-        discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 1, { pointShadows = true, physicalUnits = true, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false }, (3, Render3d.WebGpuRenderer.sceneLayoutOf(renderer, 3)));
+        discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 1, { physicalUnits = true | plain }, (1, Render3d.WebGpuRenderer.Group0.sceneLayoutOf(renderer, 1)));
+        discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 1, { pointShadows = true | plain }, (3, Render3d.WebGpuRenderer.Group0.sceneLayoutOf(renderer, 3)));
+        discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 1, { pointShadows = true, physicalUnits = true, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false }, (3, Render3d.WebGpuRenderer.Group0.sceneLayoutOf(renderer, 3)));
         discard Render3d.WebGpuBillboards.shadowPipelineOf(billboards, Render3d.WebGpuShadows.layoutOf(shadows), Render3d.WebGpuShadows.depthFormat(), false);
         discard Render3d.WebGpuBillboards.shadowPipelineOf(billboards, Render3d.WebGpuShadows.layoutOf(shadows), Render3d.WebGpuShadows.depthFormat(), true);
         let errors = gpu.errorCount();

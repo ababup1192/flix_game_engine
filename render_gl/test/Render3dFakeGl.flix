@@ -177,9 +177,9 @@ mod Render3d.FakeGl {
         unchecked_cast(Proxy.newProxyInstance(recording.getClassLoader(), recording.getInterfaces(), answers) as GlContext)
     }
 
-    pub def freshState(): Render3d.State \ IO = Render3d.fresh({ megabytes = 1, count = 1 }, Render3d.DrawMode.Instanced, Render3d.ShaderLibrary.withoutRecording(Render3dShaders.makeRuntimeProvider()))
+    pub def freshState(): Render3d.GlState.State \ IO = Render3d.GlRenderer.fresh({ megabytes = 1, count = 1 }, Render3d.DrawMode.Instanced, Render3d.ShaderLibrary.withoutRecording(Render3dShaders.makeRuntimeProvider()))
 
-    pub def freshOneByOne(): Render3d.State \ IO = Render3d.fresh({ megabytes = 1, count = 1 }, Render3d.DrawMode.OneByOne, Render3d.ShaderLibrary.withoutRecording(Render3dShaders.makeRuntimeProvider()))
+    pub def freshOneByOne(): Render3d.GlState.State \ IO = Render3d.GlRenderer.fresh({ megabytes = 1, count = 1 }, Render3d.DrawMode.OneByOne, Render3d.ShaderLibrary.withoutRecording(Render3dShaders.makeRuntimeProvider()))
 
     /// f が標準エラーへ書いた字（f が投げた例外はそのまま投げ直す）。
     pub def stderrOf(f: Unit -> Unit \ IO): String \ IO =
@@ -225,22 +225,22 @@ mod Render3d.FakeGl {
 
     pub def viewport(): Scene3dRenderer.Viewport = { x = 0, y = 0, width = 64, height = 64, scaleX = 1.0, scaleY = 1.0 }
 
-    /// Render3d.prepareNumbered を世代 gen・絵の引き先 textureOf・描き先 target で呼ぶ。
-    // WhyNot: テストから Render3d.prepareNumbered を直に呼ばない — 準備の本体が呼ぶ所ごとにインライン展開され、テストの def ごとに同じ大きなコードが書き写される。
+    /// Render3d.GlRenderer.prepareNumbered を世代 gen・絵の引き先 textureOf・描き先 target で呼ぶ。
+    // WhyNot: テストから Render3d.GlRenderer.prepareNumbered を直に呼ばない — 準備の本体が呼ぶ所ごとにインライン展開され、テストの def ごとに同じ大きなコードが書き写される。
     @DontInline
-    pub def prepare(gl: GlContext, state: Render3d.State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
+    pub def prepare(gl: GlContext, state: Render3d.GlState.State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
                     target: Scene3dRenderer.Dest, cmds: List[Scene3d.RenderCmd]): Scene3dRenderer.Prepared \ IO =
-        Render3d.prepareNumbered(gl, state, gen, textureOf, target, cmds)
+        Render3d.GlRenderer.prepareNumbered(gl, state, gen, textureOf, target, cmds)
 
     /// 世代 gen の 1 回の prepare で場面を準備して、全部の場面を描く。
     @DontInline
-    pub def paintNumbered(gl: GlContext, state: Render3d.State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
+    pub def paintNumbered(gl: GlContext, state: Render3d.GlState.State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
                           target: Scene3dRenderer.Dest, cmds: List[Scene3d.RenderCmd]): Unit \ IO =
         let prepared = prepare(gl, state, gen, textureOf, target, cmds);
         List.range(0, List.length(cmds)) |> List.forEach(i -> prepared#draw(viewport(), i))
 
     /// 1 回の prepare で場面を準備して、全部の場面を描く。
-    pub def paintTo(gl: GlContext, state: Render3d.State, target: Scene3dRenderer.Dest, cmds: List[Scene3d.RenderCmd]): Unit \ IO =
+    pub def paintTo(gl: GlContext, state: Render3d.GlState.State, target: Scene3dRenderer.Dest, cmds: List[Scene3d.RenderCmd]): Unit \ IO =
         paintNumbered(gl, state, 1i64, noTexture, target, cmds)
 
     /// 全体の登録の絵 "chars"（番号 3）だけがある絵の引き先。
@@ -251,7 +251,7 @@ mod Render3d.FakeGl {
     pub def paintWithChars(log: Recorded, scene: Scene3d.Scene3dCmd): Unit \ IO =
         paintNumbered(recordingGl(log), freshState(), 1i64, charsTexture, dest(), cmdOf(scene) :: Nil)
 
-    pub def paint(gl: GlContext, state: Render3d.State, cmds: List[Scene3d.RenderCmd]): Unit \ IO = paintTo(gl, state, dest(), cmds)
+    pub def paint(gl: GlContext, state: Render3d.GlState.State, cmds: List[Scene3d.RenderCmd]): Unit \ IO = paintTo(gl, state, dest(), cmds)
 
     pub def timesCalled(name: String, log: Recorded): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.get(log#calls) |> List.count(called -> called == name)

@@ -26,8 +26,8 @@ mod Render3d.TestGpuMipmap {
           own = own |> List.map(t -> (Texture3d.name(t), t)) |> List.toMap }
 
     /// 場面の絵 t を使い方 textureUse で 1 回貼る。
-    def bindOwn(gl: GlContext, state: Render3d.State, t: Texture3d.Texture3d, textureUse: Texture3d.TextureUse): Unit \ IO =
-        discard Render3d.Material.resolveTextureAs(gl, state, 1i64, sourceWith(t :: Nil, ""), "材質の絵", Texture3d.name(t), textureUse)
+    def bindOwn(gl: GlContext, state: Render3d.GlState.State, t: Texture3d.Texture3d, textureUse: Texture3d.TextureUse): Unit \ IO =
+        discard Render3d.GlMaterial.resolveTextureAs(gl, state, 1i64, sourceWith(t :: Nil, ""), "材質の絵", Texture3d.name(t), textureUse)
 
     // ── 場面の絵 ──
 
@@ -85,7 +85,7 @@ mod Render3d.TestGpuMipmap {
         let (gl, log) = gpuGl(("texImagePlatform", false) :: Nil);
         let state = freshState();
         let t = platformTexture();
-        let bindAt = (gen: Int64) -> discard Render3d.Material.resolveTextureAs(gl, state, gen, sourceWith(t :: Nil, ""), "材質の絵", Texture3d.name(t), Texture3d.TextureUse.MaterialTexture);
+        let bindAt = (gen: Int64) -> discard Render3d.GlMaterial.resolveTextureAs(gl, state, gen, sourceWith(t :: Nil, ""), "材質の絵", Texture3d.name(t), Texture3d.TextureUse.MaterialTexture);
         discard stderrOf(() -> { bindAt(1i64); bindAt(2i64); bindAt(61i64) });
         Assert.assertEq(expected = 2, timesCalled("texImagePlatform", log))
 
@@ -100,7 +100,7 @@ mod Render3d.TestGpuMipmap {
     // ── 全体の登録の絵の段つきの写し ──
 
     def bindRegistered(gl: GlContext): Unit \ IO =
-        discard Render3d.Material.resolveTextureAs(gl, freshState(), 1i64, sourceWith(Nil, "wall"), "材質の絵", "wall", Texture3d.TextureUse.MaterialTexture)
+        discard Render3d.GlMaterial.resolveTextureAs(gl, freshState(), 1i64, sourceWith(Nil, "wall"), "材質の絵", "wall", Texture3d.TextureUse.MaterialTexture)
 
     /// GPU の中で写せれば、登録の絵を読み戻さない
     @Test
@@ -145,7 +145,7 @@ mod Render3d.TestGpuMipmap {
         Assert.assertEq(expected = 0, tangentUploadsAfterTwoFrames(Scene3d.texturedMaterial("wall", ShaderDoc.FilterMode.Nearest)))
 
     /// 置き場にある場面の絵（段つきの写しを除く）。
-    def sceneTextures(state: Render3d.State): Map[Render3d.TextureSlot, (Int32, Render3d.TextureTable3d.Created, Int64)] \ IO =
+    def sceneTextures(state: Render3d.GlState.State): Map[Render3d.TextureSlot, (Int32, Render3d.TextureTable3d.Created, Int64)] \ IO =
         Render3d.TextureTable3d.createdOf(state#textures3d) |> Map.filterWithKey((slot, _) -> match slot {
             case Render3d.TextureSlot.Scene(_) => true
             case Render3d.TextureSlot.Copy(_)  => false

@@ -7,14 +7,11 @@
 // 範囲番号で 2 段階に分けて並べ替える（並び順の決まりは変わらない — 速さのための内部の形）。
 
 mod RenderFrame {
-    import fge.gl.GlContext
     import java.nio.FloatBuffer
-    use RenderFrame.Internal.GlRows
     use RenderFrame.Internal.MultiMeshRows
-    use RenderFrame.Internal.GlRows.drawRenderList
-    use RenderFrame.Internal.RenderList.{PassSpec, RenderList, appendMaskRow, appendPolyRow, appendSceneRow, appendSpriteRow, appendStaticRow, appendSurfaceRow,
-                                         appendTexPolyMaskedRow, appendTexPolyRow, appendTileRow, designHeightOf, designWidthOf, instanceFloats, setDesignSize,
-                                         texVertexSlots, ListRowKind, drawCountCodeOf, nextInstanceOf, nextMaskRef, nextVertexOf, rowCountOf}
+    use RenderFrame.Internal.RenderList.{RenderList, appendMaskRow, appendPolyRow, appendSceneRow, appendSpriteRow, appendStaticRow, appendSurfaceRow,
+                                         appendTexPolyMaskedRow, appendTexPolyRow, appendTileRow, designHeightOf, designWidthOf, instanceFloats,
+                                         texVertexSlots, ListRowKind, drawCountCodeOf, nextInstanceOf, nextMaskRef, nextVertexOf}
 
     /// z 安定ソート列に混ぜる 7 種の描画物。MTile=タイルマップ 1 層（1 draw call）、
     /// MSprite=スプライト/箱、MMultiMesh2d=MultiMesh2d の群れ 1 つ（匹ごとの Drawable を作らず列のまま詰める）、MPoly=動的多角形、MStatic=永続 VBO のレンジ（頂点は運ばず
@@ -280,67 +277,6 @@ mod RenderFrame {
     /// uniforms = shader の uniform location（多角形バッチと同じ名前）・sampler = 絵を双線形・端の外は端の色で読む sampler object。
     pub type alias TexPolyParts = { shader = Int32, vao = Int32, uniforms = RenderShader.PolyBatchUniforms, sampler = Int32,
                                     maskBoundsLoc = Int32, maskParamsLoc = Int32 }
-
-    /// 1 フレーム描画に必要な材料をひとまとめにした名前付き引数。
-    /// 同じ Int32（シェーダ・VAO・VBO のハンドル）が何個も並ぶので、位置引数だと
-    /// 順番を取り違えても気づけない。名前で渡せば取り違いが起きない。
-    /// 利用例: 実行環境（LWJGL 等）のフレームループがこの1件を組んで renderFrameMixed へ渡す。
-    pub type alias FrameArgs = {
-        tileShader = Int32,
-        vao = Int32,
-        registry = RenderAsset.TextureRegistry,
-        clearColor = Color,
-        designW = Float64,
-        designH = Float64,
-        fbW = Int32,
-        fbH = Int32,
-        sprites = List[RenderType.Drawable],
-        tileMaps = List[RenderType.TileMapRenderCmd],
-        polygons = List[RenderType.PolygonCmd],
-        // 1 度だけ GPU に生成して使い回す静的多角形のレンジ列（無ければ Nil）。動的 polygons と
-        // 同じ z 安定ソート列に混ぜて描くので重なり順は壊れない。camera（viewOffset/viewScale）
-        // は各レンジが持ち、halfDesign は design/2 をここで計算して当てる。
-        staticRanges = List[RenderStatic.Range],
-        // 同 blend / 切り抜き clip 矩形の連続多角形を 1 draw call にまとめるバッチ描画用。
-        polyBatchShader = Int32,
-        polyBatchVao = Int32,
-        polyBatchVbo = Int32,
-        polyBatchUniforms = RenderShader.PolyBatchUniforms,
-        // 絵つきの多角形（PolygonRenderCmd#texture）を 1 個ずつ描く program・VAO・uniform・sampler（TexPolyParts）。
-        texPoly = TexPolyParts,
-        instShader = Int32,
-        instVao = Int32,
-        instVbo = Int32,
-        // 1 フレームぶんの instance / 頂点を直に書き溜める使い回しの入れ物
-        // （バックエンドが起動時に 1 つずつ作って毎フレーム貸す）。
-        instBuf = RenderBuf.Buf,
-        polyBuf = RenderBuf.Buf,
-        tileUniforms = RenderShader.TileUniforms,
-        // instanced シェーダの premultiply スイッチ（Multiply ブレンド用）の uniform location。
-        instMultiplyBlend = Int32,
-        // 宣言シェーダー面の描画依頼列。sprites/polygons/静的レンジと同じ z 安定ソート列に
-        // 第 4 の run 種として混ぜ、各面の zIndex の位置で描く（水を床の上・壁の下に置ける）。
-        surfaces = List[DrawCmd.SurfaceRenderCmd],
-        multiMeshes = List[DrawCmd.MultiMesh2dRenderCmd],
-        // 面の行 1 つの面を GL へ描くクロージャ（program の uniform location を知る塗りのコアが提供する。GlRows.RowDrawers#surface）。
-        // stencil の始末と draw call の数えは GlRows が受け持つ。
-        drawSurface = GlRows.SurfaceDrawer,
-        // 先に準備した 3D の場面の並び。番号ごとの z で 2D の並びに混ぜ、同じ z の中では surfaces の後に描く。
-        scenes = Scene3dRenderer.Prepared,
-        // None = 画面へのフレーム・Some(op) = レンダーターゲット（FBO）へのフレームで、op が前の中身の始末（RenderTarget.LoadOp の doc）。
-        // 読むのは GlRows.passOfArgs だけ（描き先の始末と viewport は GlRows.renderPass が受ける PassSpec が決める）。
-        // WhyNot: 欄を消さない — PassSpec と二重だが、FrameArgs は RenderFrame の pub の形なので、FrameArgs を Internal へ移す時に消す。
-        targetClear = Option[RenderTarget.LoadOp],
-        // レンダーターゲットのテクスチャ名の集合。上下逆に格納する backend（GlRows.targetUpsideDown が真）だけが引き、
-        // この名前のスプライトの uv を標本時に上下反転する（emitSprite が見る）。
-        // WhyNot: 欄を消さない — 描き先の表が backend ごとにあり front-end が引ける共有の表が無い。FrameArgs を Internal へ移す時に消す。
-        targetNames = Set[String],
-        // テクスチャが registry に無くて描かなかった名前の控え。フレームをまたいで残るものを
-        // バックエンドが持って毎フレーム貸す — 毎フレーム作り直すと同じ知らせが 60 回/秒 出る。
-        texWarnLog = Ref[Set[String], Static],
-        // 2D の draw call の数と切れた理由の数を足し込む先（コマの中の描き先をまたいで溜め、塗りのコアが画面へ塗り終えた時に締める）。
-        drawCounts = RenderDrawCounts.Holder
-    }
 
     /// テクスチャが登録されていない描画物を飛ばしたことを、名前ごとに 1 度だけ知らせる。
     /// 文面は headless 経路（engine_tools の SoftRaster.flix）と 1 字も変えない — 同じ壊れ方が
@@ -628,11 +564,6 @@ mod RenderFrame {
     def closeRuns(st: Array[Int32, Static], list: RenderList): Unit \ IO =
         closeSpriteRun(st, list);
         closePolyRun(st, list)
-
-    /// run を閉じ、溜まった行を GL へ流す（pass の終わりに呼ぶ）。draw = 3D の場面と面を描く口（GlRows.RowDrawers）。
-    def flushRows(gl: GlContext, gs: Array[Int32, Static], st: Array[Int32, Static], list: RenderList, draw: GlRows.RowDrawers): Unit \ IO =
-        closeRuns(st, list);
-        if (rowCountOf(list) == 0) () else drawRenderList(gl, gs, st, list, draw)
 
     /// 3D の場面を貼る行を描いた事を数えに残す（GL と WebGPU で同じ数え方にする）。
     // WhyNot: 場面を 2D の draw call に数えない — 中の draw call は 3D の数（Scene3dCounts）に入る。次の 2D の draw call は kind で切れる。
@@ -1100,53 +1031,7 @@ mod RenderFrame {
             texVertexSlots() * tris + texVertexSlots() - 1
         }
 
-    /// 1 フレーム描画: タイル層・sprites・polygons・静的レンジ・シェーダー面を
-    /// 1 本の安定ソート列に混ぜ、共有の zIndex どおりの重なり順で描く。黒帯部分は scissor で clear する。
-    /// 描き先は args#targetClear で決める（None = 画面）。Pass の描き先の番号と形式は問わない（GL は bind 済みの framebuffer へ描き、どちらも読まない）。
-    pub def renderFrameMixed(gl: GlContext, args: FrameArgs): Unit \ IO =
-        GlRows.renderPass(gl, args, GlRows.passOfArgs(args))
-
     /// 上下逆に格納された描き先の名前。backend が上下逆に格納しない（upsideDown が偽）なら空で、描き先の表を引かない。
     def upsideDownTargetsOf(upsideDown: Bool, targetNames: Unit -> Set[String] \ ef): Set[String] \ ef =
         if (upsideDown) targetNames() else Set.empty()
-
-    /// 1 つの pass の中身を、z の列にして GL の backend へ流す（clear と後始末は呼ぶ側）。
-    /// gs = GL の backend の状態（GlRows の並び）・list = backend が貸した入れ物の空の列。
-    def emitFrameMixed(gl: GlContext, gs: Array[Int32, Static], list: RenderList, args: FrameArgs,
-                       pass: PassSpec, upsideDownTargets: Set[String]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        // タイル層・sprites・polygons・静的レンジ・シェーダー面を 1 本の安定ソート列に
-        // マージして描く。sprite だけ z 順にし polygon を最後へまとめて描くと、ワールド
-        // 配置のポリゴン（武器グリフ等）が手前のポップアップを貫通してしまう。全種を
-        // 同じ列で並べることで、重なり順が並べ替え鍵の指定どおりになる。静的レンジは
-        // 「頂点は既に GPU にある永続 VBO の範囲」を軽い値で表す run 種で、同鍵の
-        // 動的アイテムとの前後も入力順で保たれる（洞窟の壁 z=2 が粒 z=2 を正しく隠す等）。
-        // 同一鍵内は入力順（tiles → sprites → multiMeshes → polygons → static → surfaces）を保つ
-        // （stableByZ が構造的に保証）。シェーダー面は zIndex の位置で両 run を吐いてから
-        // 1 枚描くので、水を床(z=0)の上・壁(z=2)の下に置ける（clear 直後の一括描画だと
-        // zIndex を無視して最下になり、不透明な背景に覆われて消える）。
-        // 同 z 内は入力順 = tiles → sprites → multiMeshes → polygons → static → surfaces なので、
-        // 「同 z ならタイル層が奥」が安定ソートの規約としてそのまま立つ
-        // （タイル層を手前に出すには大きい zIndex）。
-        let sortedMerged = mergedByZ({ tiles = args#tileMaps, sprites = args#sprites, multiMeshes = args#multiMeshes, polygons = args#polygons,
-                                      statics = args#staticRanges, surfaces = args#surfaces, sceneZs = args#scenes#zIndexes });
-        // clip 矩形 → framebuffer 座標の整数 scissor 矩形 (x0, y0, x1, y1)（top-left 原点）。
-        // record に Eq が無いので、run の分断キーはこの int 組で比較する（fb 画素への
-        // 量子化を兼ね、1px 未満の差で run を無駄に割らない）。
-        let (_, _, vpW, vpH) = pass#viewport;
-        let scaleX = Int32.toFloat64(vpW) / args#designW;
-        let scaleY = Int32.toFloat64(vpH) / args#designH;
-        // 連続する「同じテクスチャ・同じ scissor・同じ blend」のスプライトを 1 回の
-        // instanced draw にまとめる（run 収集 → flush）。1 要素 1 draw call だと呼び出しの
-        // 固定費が積み上がり、数千体で描画時間のほとんどを占めてしまうため。
-        let st = newRunState(args#drawCounts);
-        let drawPrepared = args#scenes#draw;
-        let sceneViewport = { x = Array.get(7, gs), y = Array.get(8, gs), width = Array.get(9, gs), height = Array.get(10, gs),
-                              scaleX = scaleX, scaleY = scaleY };
-        let draw = { scene = i -> drawPrepared(sceneViewport, i), surface = args#drawSurface };
-        setDesignSize(list, args#designW, args#designH);
-        emitMerged(st, list, scaleX, scaleY, args#registry, upsideDownTargets, args#texWarnLog, sortedMerged);
-        flushRows(gl, gs, st, list, draw);
-        addCountsTo(args#drawCounts, st)
-    }
-
 }

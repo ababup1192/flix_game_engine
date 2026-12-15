@@ -226,10 +226,10 @@ mod Render3d.WebGpuRenderer.TestWebGpuPointShadowsDawn {
                            groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
         discard prepare(renderer, host, dest(), cmd :: Nil);
         let staging = gpu.createBuffer("test shadow count", 4i64, Int32.bitwiseOr(BufferUsage.COPY_DST, BufferUsage.MAP_READ));
-        let slot = unsafe { Read[Global], Write[Global] } as IO { Array.get(0, Render3d.WebGpuRenderer.storesOf(renderer)#shadows#visibility#slots) };
+        let slot = unsafe { Read[Global], Write[Global] } as IO { Array.get(0, Render3d.WebGpuRenderer.Internal.State.storesOf(renderer)#shadows#visibility#slots) };
         Option.forEach(s -> encoder.copyBufferToBuffer(s#args, 4i64, staging, 0i64, 4i64), slot);
         gpu.submit(encoder.finish());
-        let count = Render3d.WebGpuRenderer.directBytes(4);
+        let count = Render3d.WebGpuRenderer.Internal.Buffers.directBytes(4);
         gpu.readBuffer(staging, 0i64, 4, count);
         staging.destroy();
         Render3d.WebGpuRenderer.release(renderer);

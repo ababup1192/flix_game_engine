@@ -19,7 +19,7 @@ mod Render3d.TestSceneList {
     def batchOf(mesh: Mesh3d.Mesh3d, first: Int32, count: Int32): MeshBatch = { head = drawOf(mesh), count = count, first = first }
 
     def plainKind(): Render3d.ProgramKey.ProgramKind =
-        { skinned = false, uv = false, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false } }
+        Render3d.TestKind.pack({ skinned = false, uv = false, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, thinSheet = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false } })
 
     /// 赤の量 red で木の違う、名前 name の材質。
     def materialOf(red: Float64): Scene3d.Material3d =
@@ -28,8 +28,17 @@ mod Render3d.TestSceneList {
 
     def fieldsOf(red: Float64): Scene3d.MaterialFields = Scene3d.materialFieldsOf(materialOf(red))
 
+    type alias BatchFields = { handle = Int32, order = Int32, kind = Render3d.ProgramKey.ProgramKind, material = Scene3d.MaterialFields, batch = MeshBatch }
+
+    def packBatch(m: BatchFields): Render3d.Batch.MaterialBatch[MeshBatch] =
+        Render3d.Batch.makeMaterialBatch(m#handle, m#order, m#kind, m#material, m#batch)
+
+    def unpackBatch(m: Render3d.Batch.MaterialBatch[MeshBatch]): BatchFields =
+        let Render3d.Batch.MaterialBatch.MaterialBatch(h, o, k, mat, b) = m;
+        { handle = h, order = o, kind = k, material = mat, batch = b }
+
     def materialBatch(handle: Int32, order: Int32, red: Float64, b: MeshBatch): MaterialBatch[MeshBatch] =
-        { handle = handle, order = order, kind = plainKind(), material = fieldsOf(red), batch = b }
+        Render3d.Batch.makeMaterialBatch(handle, order, plainKind(), fieldsOf(red), b)
 
     def listOf(plain: List[MeshBatch], skinned: List[MeshBatch], opaque: List[MaterialBatch[MeshBatch]]): SceneList \ IO =
         buildSceneList(Render3d.SceneList.contextOf(freshTables(), sceneOf(Nil)), { plain = plain, skinned = skinned, opaque = opaque, blended = Nil, billboards = Nil })
@@ -70,7 +79,7 @@ mod Render3d.TestSceneList {
     /// 材質の行の値は 2 つの区画を 256 バイトずつそろえて並べ（物ごとの値 64 個・sg 64 個）、cutout の境の α（既定 0.5）を物ごとの値の頭に書く。描く物の無い材質の行と形の行は値を持たない。
     @Test
     def testMaterialRowValuesAreAlignedBlocks(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let cutout = (b: MeshBatch) -> { material = { cutout = true | fieldsOf(0.1) } | materialBatch(0, 3, 0.1, b) };
+        let cutout = (b: MeshBatch) -> packBatch({ material = { cutout = true | fieldsOf(0.1) } | unpackBatch(materialBatch(0, 3, 0.1, b)) });
         let list = listOf(batchOf(triangle(4.0), 0, 1) :: Nil, Nil,
                           cutout(batchOf(triangle(1.0), 1, 1)) :: materialBatch(1, 4, 0.9, batchOf(triangle(2.0), 2, 0))
                           :: materialBatch(2, 5, 0.5, batchOf(triangle(3.0), 2, 1)) :: Nil);
@@ -108,7 +117,7 @@ mod Render3d.TestSceneList {
     @Test
     def testFlagsCarryDoubleSidedAndCoverage(): Unit \ {Assert, IO} =
         let b = batchOf(triangle(1.0), 0, 1);
-        let d = { kind = { coverage = true | plainKind() }, material = { doubleSided = true | fieldsOf(0.1) } | materialBatch(0, 3, 0.1, b) };
+        let d = packBatch({ kind = Render3d.TestKind.pack({ coverage = true | Render3d.TestKind.unpack(plainKind()) }), material = { doubleSided = true | fieldsOf(0.1) } | unpackBatch(materialBatch(0, 3, 0.1, b)) });
         let list = listOf(Nil, Nil, d :: Nil);
         Assert.assertEq(expected = (true, true), (hasFlag(list, 0, flagDoubleSided()), hasFlag(list, 0, flagCoverage())))
 
@@ -128,47 +137,47 @@ mod Render3d.TestSceneList {
     @Test
     def testOtherParamsRebind(): Unit \ {Assert, IO} =
         let b = batchOf(triangle(2.0), 1, 1);
-        let other = { material = { params = Map#{ "a" => 2.0 } | fieldsOf(0.1) } | materialBatch(1, 3, 0.1, b) };
+        let other = packBatch({ material = { params = Map#{ "a" => 2.0 } | fieldsOf(0.1) } | unpackBatch(materialBatch(1, 3, 0.1, b)) });
         let list = listOf(Nil, Nil, materialBatch(0, 3, 0.1, batchOf(triangle(1.0), 0, 1)) :: other :: Nil);
         Assert.assertFalse(hasFlag(list, 1, flagSameBinding()))
 
     /// 絵の名前が前の行と違う行は付け直す。
     @Test
     def testOtherTextureRebinds(): Unit \ {Assert, IO} =
-        let textured = (name: String, b: MeshBatch) -> { material = Scene3d.materialFieldsOf(Scene3d.texturedMaterial(name, ShaderDoc.FilterMode.Nearest)) | materialBatch(0, 3, 0.1, b) };
+        let textured = (name: String, b: MeshBatch) -> packBatch({ material = Scene3d.materialFieldsOf(Scene3d.texturedMaterial(name, ShaderDoc.FilterMode.Nearest)) | unpackBatch(materialBatch(0, 3, 0.1, b)) });
         let list = listOf(Nil, Nil, textured("a", batchOf(triangle(1.0), 0, 1)) :: textured("b", batchOf(triangle(2.0), 1, 1)) :: Nil);
         Assert.assertFalse(hasFlag(list, 1, flagSameBinding()))
 
     /// lightmap の版の行は、前と同じ材質でも付け直す。
     @Test
     def testLightmappedRebinds(): Unit \ {Assert, IO} =
-        let baked = { kind = { lightmap = true | plainKind() } | materialBatch(1, 3, 0.1, batchOf(triangle(2.0), 1, 1)) };
+        let baked = packBatch({ kind = Render3d.TestKind.pack({ lightmap = true | Render3d.TestKind.unpack(plainKind()) }) | unpackBatch(materialBatch(1, 3, 0.1, batchOf(triangle(2.0), 1, 1))) });
         let list = listOf(Nil, Nil, materialBatch(0, 3, 0.1, batchOf(triangle(1.0), 0, 1)) :: baked :: Nil);
         Assert.assertFalse(hasFlag(list, 1, flagSameBinding()))
 
     /// cutout の違う行は付け直す。
     @Test
     def testOtherCutoutRebinds(): Unit \ {Assert, IO} =
-        let other = { material = { cutout = true | fieldsOf(0.1) } | materialBatch(1, 3, 0.1, batchOf(triangle(2.0), 1, 1)) };
+        let other = packBatch({ material = { cutout = true | fieldsOf(0.1) } | unpackBatch(materialBatch(1, 3, 0.1, batchOf(triangle(2.0), 1, 1))) });
         Assert.assertFalse(hasFlag(listOf(Nil, Nil, materialBatch(0, 3, 0.1, batchOf(triangle(1.0), 0, 1)) :: other :: Nil), 1, flagSameBinding()))
 
     /// cutout のしきい値だけが違う行も付け直す（付け直さないと GL は前の行の uCutout のまま描く）。
     @Test
     def testOtherCutoutThresholdRebinds(): Unit \ {Assert, IO} =
-        let first = { material = { cutout = true | fieldsOf(0.1) } | materialBatch(0, 3, 0.1, batchOf(triangle(1.0), 0, 1)) };
-        let other = { material = { cutout = true, cutoutThreshold = 0.3 | fieldsOf(0.1) } | materialBatch(1, 3, 0.1, batchOf(triangle(2.0), 1, 1)) };
+        let first = packBatch({ material = { cutout = true | fieldsOf(0.1) } | unpackBatch(materialBatch(0, 3, 0.1, batchOf(triangle(1.0), 0, 1))) });
+        let other = packBatch({ material = { cutout = true, cutoutThreshold = 0.3 | fieldsOf(0.1) } | unpackBatch(materialBatch(1, 3, 0.1, batchOf(triangle(2.0), 1, 1))) });
         Assert.assertFalse(hasFlag(listOf(Nil, Nil, first :: other :: Nil), 1, flagSameBinding()))
 
     /// wrap の違う行は付け直す。
     @Test
     def testOtherWrapRebinds(): Unit \ {Assert, IO} =
-        let other = { material = { wrap = Scene3d.Wrap.Clamp | fieldsOf(0.1) } | materialBatch(1, 3, 0.1, batchOf(triangle(2.0), 1, 1)) };
+        let other = packBatch({ material = { wrap = Scene3d.Wrap.Clamp | fieldsOf(0.1) } | unpackBatch(materialBatch(1, 3, 0.1, batchOf(triangle(2.0), 1, 1))) });
         Assert.assertFalse(hasFlag(listOf(Nil, Nil, materialBatch(0, 3, 0.1, batchOf(triangle(1.0), 0, 1)) :: other :: Nil), 1, flagSameBinding()))
 
     /// 法線マップの違う行は付け直す。
     @Test
     def testOtherNormalMapRebinds(): Unit \ {Assert, IO} =
-        let other = { material = { normalMap = Some({ texture = "n", strength = 1.0 }) | fieldsOf(0.1) } | materialBatch(1, 3, 0.1, batchOf(triangle(2.0), 1, 1)) };
+        let other = packBatch({ material = { normalMap = Some({ texture = "n", strength = 1.0 }) | fieldsOf(0.1) } | unpackBatch(materialBatch(1, 3, 0.1, batchOf(triangle(2.0), 1, 1))) });
         Assert.assertFalse(hasFlag(listOf(Nil, Nil, materialBatch(0, 3, 0.1, batchOf(triangle(1.0), 0, 1)) :: other :: Nil), 1, flagSameBinding()))
 
     /// 順の番号の違う行は付け直す。
@@ -180,7 +189,7 @@ mod Render3d.TestSceneList {
     /// 絵の補間の違う行は付け直す。
     @Test
     def testOtherFilterRebinds(): Unit \ {Assert, IO} =
-        let textured = (filter: ShaderDoc.FilterMode, b: MeshBatch) -> { material = Scene3d.materialFieldsOf(Scene3d.texturedMaterial("a", filter)) | materialBatch(0, 3, 0.1, b) };
+        let textured = (filter: ShaderDoc.FilterMode, b: MeshBatch) -> packBatch({ material = Scene3d.materialFieldsOf(Scene3d.texturedMaterial("a", filter)) | unpackBatch(materialBatch(0, 3, 0.1, b)) });
         let list = listOf(Nil, Nil, textured(ShaderDoc.FilterMode.Nearest, batchOf(triangle(1.0), 0, 1)) :: textured(ShaderDoc.FilterMode.Linear, batchOf(triangle(2.0), 1, 1)) :: Nil);
         Assert.assertFalse(hasFlag(list, 1, flagSameBinding()))
 
@@ -198,7 +207,7 @@ mod Render3d.TestSceneList {
     def plannedMaterials(cmds: List[Scene3d.RenderCmd], answer: Vector[Int32]): List[List[(Int32, Int32)]] \ IO =
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let (plans, _) = planScenes(planner, caps(false), answer, groupScenes(planner, caps(false), 1, cmds));
-        plans |> List.map(p -> List.map(d -> (d#handle, d#order), p#draws#opaque))
+        plans |> List.map(p -> List.map(d -> (Render3d.Batch.handleOfMaterialBatch(d), Render3d.Batch.orderOfMaterialBatch(d)), p#draws#opaque))
 
     /// 聞く材質は置いた物が来た順に並ぶ（材質ごとに 1 つ）。
     @Test
@@ -229,7 +238,7 @@ mod Render3d.TestSceneList {
     def testUnusableMaterialFallsToVertexColor(): Unit \ {Assert, IO} =
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let (plans, _) = planScenes(planner, caps(false), Vector#{0, 7}, groupScenes(planner, caps(false), 1, cmdOf(sceneOf(placed(0.1) :: placed(0.9) :: Nil)) :: Nil));
-        Assert.assertEq(expected = (1, 7 :: Nil), plans |> List.head |> Option.map(p -> (List.length(p#draws#plain), List.map(d -> d#order, p#draws#opaque))) |> Option.getWithDefault((0, Nil)))
+        Assert.assertEq(expected = (1, 7 :: Nil), plans |> List.head |> Option.map(p -> (List.length(p#draws#plain), List.map(d -> Render3d.Batch.orderOfMaterialBatch(d), p#draws#opaque))) |> Option.getWithDefault((0, Nil)))
 
     /// 標本つきの描き先で alpha to coverage を使える時だけ、cutout の材質を coverage の版で聞く。
     @Test
@@ -237,7 +246,7 @@ mod Render3d.TestSceneList {
         let cutout = Scene3d.meshInstance(plainTriangle(), Mat4.identity()) |> Scene3d.withMaterial(materialOf(0.1) |> Scene3d.withCutout(true));
         let asked = (alphaToOne: Bool, samples: Int32) ->
             groupScenes(freshPlanner(Render3d.DrawMode.Instanced), caps(alphaToOne), samples, cmdOf(sceneOf(cutout :: Nil)) :: Nil)#requests
-                |> Vector.toList |> List.map(r -> snd(r)#coverage);
+                |> Vector.toList |> List.map(r -> Render3d.ProgramKey.coverageOfKind(snd(r)));
         Assert.assertEq(expected = (true :: Nil, false :: Nil, false :: Nil), (asked(true, 4), asked(false, 4), asked(true, 1)))
 
     /// 間引いた物は batch の描く物に入らない（形 1 つの 3 体のうち真ん中を間引くと、描く物は 2 体で来た順）。
@@ -332,7 +341,7 @@ mod Render3d.TestSceneList {
         discard frameOf(p, s :: Nil);
         let held = Option.nonEmpty(Ref.get(p#colorLayout#previous));
         let physical = frameOf(p, { lightUnits = Scene3d.LightUnits.Physical | s } :: Nil);
-        let current = snd(Vector.get(0, physical#requests))#variant#physicalUnits;
+        let current = Render3d.ProgramKey.variantOfKind(snd(Vector.get(0, physical#requests)))#physicalUnits;
         discard frameOf(p, Nil);
         let dropped = Option.isEmpty(Ref.get(p#colorLayout#previous));
         let texture = argbTexture();
@@ -650,7 +659,7 @@ mod Render3d.TestSceneList {
         let material = Scene3d.texturedMaterial(Texture3d.name(t), ShaderDoc.FilterMode.Nearest);
         let placed = Scene3d.meshInstance(bakedTriangle(1.0), Mat4.identity()) |> Scene3d.withMaterial(material) |> Scene3d.withLightmap(lm);
         let head = { fields = Scene3d.instanceFieldsOf(placed), pose = None, poseRow = 0, culled = false };
-        let d = { handle = 0, order = 3, kind = { lightmap = true | plainKind() }, material = Scene3d.materialFieldsOf(material), batch = { head = head, count = 1, first = 0 } };
+        let d = Render3d.Batch.makeMaterialBatch(0, 3, Render3d.TestKind.pack({ lightmap = true | Render3d.TestKind.unpack(plainKind()) }), Scene3d.materialFieldsOf(material), { head = head, count = 1, first = 0 });
         let list = buildSceneList(Render3d.SceneList.contextOf(freshTables(), { textures = t :: Nil | sceneOf(Nil) }),
                                   { plain = Nil, skinned = Nil, opaque = d :: Nil, blended = Nil, billboards = Nil });
         let v = (i: Int32) -> Array.get(i, list#values);
@@ -668,8 +677,8 @@ mod Render3d.TestSceneList {
         let material = Scene3d.texturedMaterial(Texture3d.name(t), ShaderDoc.FilterMode.Nearest) |> Scene3d.withNormalMap({ texture = Texture3d.name(t), strength = 1.0 });
         let placed = Scene3d.meshInstance(bakedTriangle(1.0), Mat4.identity()) |> Scene3d.withMaterial(material) |> Scene3d.withLightmap(lm);
         let head = { fields = Scene3d.instanceFieldsOf(placed), pose = None, poseRow = 0, culled = false };
-        let d = { handle = 0, order = 3, kind = { lightmap = true, normalMap = true, uv = true | plainKind() }, material = Scene3d.materialFieldsOf(material),
-                  batch = { head = head, count = 1, first = 0 } };
+        let d = Render3d.Batch.makeMaterialBatch(0, 3, Render3d.TestKind.pack({ lightmap = true, normalMap = true, uv = true | Render3d.TestKind.unpack(plainKind()) }), Scene3d.materialFieldsOf(material),
+                  { head = head, count = 1, first = 0 });
         let list = buildSceneList(Render3d.SceneList.contextOf(freshTables(), { textures = t :: Nil | sceneOf(Nil) }),
                                   { plain = Nil, skinned = Nil, opaque = d :: Nil, blended = Nil, billboards = Nil });
         let wrapAt = (k: Int32) -> Render3d.SceneList.readAt(list, 0, k, 2);
@@ -691,13 +700,13 @@ mod Render3d.TestSceneList {
         };
         let numbered = (p: Render3d.ScenePlan.ScenePlan[SpanBatch]) ->
             { cmd = p#cmd, frustum = p#frustum, mainPass = p#mainPass, draws = { plain = List.map(unnumbered, p#draws#plain), skinned = Nil, opaque = Nil, blended = Nil, billboards = Nil }, shadowPlans = Nil, multis = Nil };
-        let passes = plans |> List.map(p -> buildScenePasses(Render3d.SceneList.contextOf(freshTables(), p#cmd#scene), numbered(p)) |> List.map(pl -> describe(fst(pl))));
+        let passes = plans |> List.map(p -> buildScenePasses(true, Render3d.SceneList.contextOf(freshTables(), p#cmd#scene), numbered(p)) |> List.map(pl -> describe(fst(pl))));
         Assert.assertEq(expected = ("color" :: Nil) :: ("depth 0.5 12.0" :: Nil) :: Nil, passes)
 
     // ── 半透明 ──
 
     def blendedBatch(handle: Int32, order: Int32, red: Float64, b: MeshBatch): MaterialBatch[MeshBatch] =
-        { kind = { blend = true | plainKind() }, material = Scene3d.materialFieldsOf(materialOf(red) |> Scene3d.withAlphaBlend(true)) | materialBatch(handle, order, red, b) }
+        packBatch({ kind = Render3d.TestKind.pack({ blend = true | Render3d.TestKind.unpack(plainKind()) }), material = Scene3d.materialFieldsOf(materialOf(red) |> Scene3d.withAlphaBlend(true)) | unpackBatch(materialBatch(handle, order, red, b)) })
 
     def listWithBlended(plain: List[MeshBatch], opaque: List[MaterialBatch[MeshBatch]], blended: List[MaterialBatch[MeshBatch]]): SceneList \ IO =
         buildSceneList(Render3d.SceneList.contextOf(freshTables(), sceneOf(Nil)), { plain = plain, skinned = Nil, opaque = opaque, blended = blended, billboards = Nil })
@@ -711,11 +720,11 @@ mod Render3d.TestSceneList {
 
     def copyBatch(handle: Int32, order: Int32, red: Float64, b: MeshBatch): MaterialBatch[MeshBatch] =
         let made = materialBatch(handle, order, red, b);
-        { kind = { opaqueCopy = true | plainKind() }, material = { seesThrough = lazy true | made#material } | made }
+        packBatch({ kind = Render3d.TestKind.pack({ opaqueCopy = true | Render3d.TestKind.unpack(plainKind()) }), material = { seesThrough = lazy true | Render3d.Batch.materialOfMaterialBatch(made) } | unpackBatch(made) })
 
     /// 映り込みだけを読む不透明の材質（写し 1 を読む。奥が透ける読みは持たない）。
     def earlyBatch(handle: Int32, order: Int32, red: Float64, b: MeshBatch): MaterialBatch[MeshBatch] =
-        { kind = { opaqueCopy = true, screenReflections = true | plainKind() } | materialBatch(handle, order, red, b) }
+        packBatch({ kind = Render3d.TestKind.pack({ opaqueCopy = true, screenReflections = true | Render3d.TestKind.unpack(plainKind()) }) | unpackBatch(materialBatch(handle, order, red, b)) })
 
     def threeStageList(): SceneList \ IO =
         listWithBlended(Nil, copyBatch(0, 1, 0.1, batchOf(triangle(1.0), 0, 1)) :: earlyBatch(1, 2, 0.2, batchOf(triangle(2.0), 1, 1)) ::
@@ -760,13 +769,13 @@ mod Render3d.TestSceneList {
     @Test
     def testCopyIsNeededOnlyForDrawnRows(): Unit \ {Assert, IO} =
         let culled = listWithBlended(Nil, copyBatch(0, 1, 0.1, batchOf(triangle(1.0), 0, 0)) :: Nil, Nil);
-        let blended = listWithBlended(Nil, Nil, { kind = { blend = true, opaqueCopy = true | plainKind() } | blendedBatch(0, 1, 0.1, batchOf(triangle(1.0), 0, 1)) } :: Nil);
+        let blended = listWithBlended(Nil, Nil, packBatch({ kind = Render3d.TestKind.pack({ blend = true, opaqueCopy = true | Render3d.TestKind.unpack(plainKind()) }) | unpackBatch(blendedBatch(0, 1, 0.1, batchOf(triangle(1.0), 0, 1))) }) :: Nil);
         Assert.assertEq(expected = (true, false, true, true),
                         (Render3d.SceneList.hasCopyRows(culled), Render3d.SceneList.needsCopy(culled), Render3d.SceneList.hasCopyRows(blended), Render3d.SceneList.needsCopy(blended)))
 
     def decalBatch(handle: Int32, order: Int32, red: Float64, b: MeshBatch): MaterialBatch[MeshBatch] =
         let made = blendedBatch(handle, order, red, b);
-        { material = { decal = true | made#material } | made }
+        packBatch({ material = { decal = true | Render3d.Batch.materialOfMaterialBatch(made) } | unpackBatch(made) })
 
     /// 写しを読む材質のある場面では、デカールの板の行が半透明の行の頭へ集まり（それぞれの中の順は変えない）、firstAfterDecalRowOf がその終わりを指す。
     @Test
@@ -834,7 +843,7 @@ mod Render3d.TestSceneList {
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let cmds = cmdOf(sceneOf(glassAt(0.1, 1.0) :: glassAt(0.2, 20.0) :: glassAt(0.3, 8.0) :: Nil)) :: Nil;
         let (plans, _) = planScenes(planner, caps(false), Vector#{1, 2, 3}, groupScenes(planner, caps(false), 1, cmds));
-        Assert.assertEq(expected = ("m0.2" :: "m0.3" :: "m0.1" :: Nil) :: Nil, plans |> List.map(p -> List.map(d -> d#material#spec#name, p#draws#blended)))
+        Assert.assertEq(expected = ("m0.2" :: "m0.3" :: "m0.1" :: Nil) :: Nil, plans |> List.map(p -> List.map(d -> Render3d.Batch.materialOfMaterialBatch(d)#spec#name, p#draws#blended)))
 
     /// 骨つきの半透明の物の姿勢の行は遠い物から振る（遠い z = 20 の物が近い z = 1 の物より小さい行）。
     @Test
@@ -844,7 +853,7 @@ mod Render3d.TestSceneList {
             |> Scene3d.withPose(poseAt(red)) |> Scene3d.withMaterial(materialOf(red) |> Scene3d.withAlphaBlend(true));
         let g = groupScenes(planner, caps(false), 1, cmdOf(sceneOf(skinnedGlass(0.1, 1.0) :: skinnedGlass(0.2, 20.0) :: Nil)) :: Nil);
         let (plans, _) = planScenes(planner, caps(false), Vector#{1, 2}, g);
-        let rows = plans |> List.flatMap(p -> p#draws#blended) |> List.map(d -> MutList.get(d#batch#start, g#members)#poseRow);
+        let rows = plans |> List.flatMap(p -> p#draws#blended) |> List.map(d -> MutList.get(Render3d.Batch.batchOfMaterialBatch(d)#start, g#members)#poseRow);
         Assert.assertEq(expected = true, List.length(rows) == 2 and List.head(rows) < List.last(rows))
     }
 
@@ -1104,4 +1113,28 @@ mod Render3d.TestSceneList {
                 if (rowBits(list, 0) == expected) None else Some("flipsV=${flipsV} right=${Option.nonEmpty(right)} ${f#position#x}")
             })));
         Assert.assertEq(expected = Nil, bad)
+
+    /// GL の通常行では材質の値を詰めず、板が values の先頭に来る。板の値と行順は共通。
+    @Test
+    def testGlSkipsOnlyMaterialValues(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
+        let scene = sceneOf(Nil);
+        let ctx = Render3d.SceneList.contextOf(tablesWith(Some(registered(false))), scene);
+        let draws = { plain = Nil, skinned = Nil, opaque = materialBatch(0, 5, 0.1, batchOf(triangle(2.0), 0, 1)) :: Nil,
+                      blended = blendedBatch(1, 6, 0.2, batchOf(triangle(3.0), 1, 1)) :: Nil, billboards = billboardDraw(false) :: Nil };
+        let plan = { cmd = cmdOf(scene), frustum = Scene3d.frustumOf(scene), mainPass = ScenePassSpec.Color,
+                     draws = draws, shadowPlans = Nil, multis = Nil };
+        let rows = (pack: Bool) -> match buildScenePasses(pack, ctx, plan) {
+            case (_, list) :: Nil => list
+            case _ => bug!("scene pass")
+        };
+        let gl = rows(false);
+        let gpu = rows(true);
+        let offset = Render3d.SceneList.valuesAt(gpu, 1);
+        let width = Render3d.SceneList.billboardValueFloats();
+        Assert.assertEq(expected = (-1, 0, -1, width, 7), (Render3d.SceneList.valuesAt(gl, 0), Render3d.SceneList.valuesAt(gl, 1),
+            Render3d.SceneList.valuesAt(gl, 2), Array.length(gl#values), textureIdAt(gl, 1)));
+        Assert.assertEq(expected = true, offset > 0 and Render3d.SceneList.valuesAt(gpu, 2) >= 0);
+        Assert.assertEq(expected = List.range(0, width) |> List.map(i -> Array.get(offset + i, gpu#values)),
+                        List.range(0, width) |> List.map(i -> Array.get(i, gl#values)))
+    }
 }
