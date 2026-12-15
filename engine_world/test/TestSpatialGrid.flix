@@ -122,6 +122,12 @@ mod TestSpatialGrid {
     def testEmptyGridPassesNothing(): Unit \ Assert =
         Assert.assertEq(expected = Nil, nearIndices(SpatialGrid.build(1.0, Vector#{}, Vector#{}), 0.0, 0.0, 10.0))
 
+    /// 空の升を挟んでも最初と最後の升で入力順を保つ。
+    @Test
+    def testStableOrderAcrossGap(): Unit \ Assert =
+        let grid = SpatialGrid.build(1.0, Vector#{3.0, 0.0, 3.0, 0.0, 3.0}, Vector#{0.0, 0.0, 0.0, 0.0, 0.0});
+        Assert.assertEq(expected = List#{1, 3, 0, 2, 4}, nearIndices(grid, 1.0, 0.0, 4.0))
+
     /// 同じ点に重なった物も全部通る。
     @Test
     def testSamePointKeepsEveryItem(): Unit \ Assert =

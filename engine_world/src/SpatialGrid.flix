@@ -63,12 +63,19 @@ pub mod SpatialGrid {
         let spread = Float64.max(Num.sqrt(width * depth / budget), Float64.max(width, depth) / budget);
         Float64.max(Float64.max(0.01, minCellSize), spread)
 
+    // WhyNot: 位置の列を軸と上下限ごとに読み直さず、1 回の走査で範囲を決める。
+    def extents(xs: Vector[Float64], ys: Vector[Float64], i: Int32, minX: Float64, minY: Float64, maxX: Float64, maxY: Float64): (Float64, Float64, Float64, Float64) =
+        if (i >= Vector.length(xs)) (minX, minY, maxX - minX, maxY - minY)
+        else {
+            let x = Vector.get(i, xs);
+            let y = Vector.get(i, ys);
+            extents(xs, ys, i + 1, Float64.min(minX, x), Float64.min(minY, y), Float64.max(maxX, x), Float64.max(maxY, y))
+        }
+
     def assemble(minCellSize: Float64, xs: Vector[Float64], ys: Vector[Float64]): SpatialGrid = region rc {
         let n = Vector.length(xs);
-        let minX = if (n == 0) 0.0 else Vector.foldLeft(Float64.min, Float64.maxValue(), xs);
-        let minY = if (n == 0) 0.0 else Vector.foldLeft(Float64.min, Float64.maxValue(), ys);
-        let width = if (n == 0) 0.0 else Vector.foldLeft(Float64.max, Float64.minValue(), xs) - minX;
-        let depth = if (n == 0) 0.0 else Vector.foldLeft(Float64.max, Float64.minValue(), ys) - minY;
+        let (minX, minY, width, depth) = if (n == 0) (0.0, 0.0, 0.0, 0.0)
+            else extents(xs, ys, 0, Float64.maxValue(), Float64.maxValue(), Float64.minValue(), Float64.minValue());
         let size = cellSizeOf(minCellSize, n, width, depth);
         let cols = Num.floorInt(width / size) + 1;
         let rows = Num.floorInt(depth / size) + 1;
@@ -76,9 +83,8 @@ pub mod SpatialGrid {
         let cells = Array.repeat(rc, n, 0);
         countCells(xs, ys, minX, minY, size, cols, rows, cells, starts, 0, n);
         sumUp(starts, 1);
-        let cursor = Array.copyOfRange(rc, 0, cols * rows, starts);
         let order = Array.repeat(rc, n, 0);
-        placeOrder(cells, cursor, order, 0, n);
+        placeOrder(cells, starts, order, n - 1);
         GridData.GridData(xs, ys, Array.toVector(starts), Array.toVector(order), cols, rows, minX, minY, size)
     }
 
@@ -95,18 +101,18 @@ pub mod SpatialGrid {
             if (cell < 0) 0 else if (cell > count - 1) count - 1 else cell
         }
 
-    /// 物 i から n の手前までの升を cells へ書き、升ごとの数を starts の 1 つ後ろへ足す。
+    /// 物 i から n の手前までの升を cells へ書き、升ごとの数を starts へ足す。
     def countCells(xs: Vector[Float64], ys: Vector[Float64], minX: Float64, minY: Float64, size: Float64, cols: Int32, rows: Int32,
                    cells: Array[Int32, r], starts: Array[Int32, r], i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
         if (i >= n) ()
         else {
             let cell = cellIndexOf(minY, size, rows, Vector.get(i, ys)) * cols + cellIndexOf(minX, size, cols, Vector.get(i, xs));
             Array.put(cell, i, cells);
-            Array.put(Array.get(cell + 1, starts) + 1, cell + 1, starts);
+            Array.put(Array.get(cell, starts) + 1, cell, starts);
             countCells(xs, ys, minX, minY, size, cols, rows, cells, starts, i + 1, n)
         }
 
-    /// 数を頭から足し込んで、升ごとの始まりにする。
+    /// 数を頭から足し込んで、升ごとの終端にする。末尾の番兵には全体の個数が入る。
     def sumUp(starts: Array[Int32, r], cell: Int32): Unit \ Read[r] + Write[r] =
         if (cell >= Array.length(starts)) ()
         else {
@@ -114,15 +120,15 @@ pub mod SpatialGrid {
             sumUp(starts, cell + 1)
         }
 
-    /// 物を入れた順に、自分の升の次の空きへ置く。
-    def placeOrder(cells: Array[Int32, r], cursor: Array[Int32, r], order: Array[Int32, r], i: Int32, n: Int32): Unit \ Read[r] + Write[r] =
-        if (i >= n) ()
+    /// 末尾から詰めると、升の中の入力順を保ったまま終端が開始位置に変わり、書き込み用の配列を別に持たずに済む。
+    def placeOrder(cells: Array[Int32, r], starts: Array[Int32, r], order: Array[Int32, r], i: Int32): Unit \ Read[r] + Write[r] =
+        if (i < 0) ()
         else {
             let cell = Array.get(i, cells);
-            let at = Array.get(cell, cursor);
+            let at = Array.get(cell, starts) - 1;
             Array.put(i, at, order);
-            Array.put(at + 1, cell, cursor);
-            placeOrder(cells, cursor, order, i + 1, n)
+            Array.put(at, cell, starts);
+            placeOrder(cells, starts, order, i - 1)
         }
 
     /// 行 row から lastRow までを畳む。同じ行の隣り合う升は order の上で続いているので、1 行を 1 区間で回す。
