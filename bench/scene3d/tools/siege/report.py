@@ -1,56 +1,52 @@
-"""Summarize Siege.measure in camera order and make a per-second overlay."""
-import math
-import statistics
-import sys
+"""Summarize paired 84-second simulations and generate a separate benchmark overlay."""
+import csv
 from pathlib import Path
+from statistics import mean, median
+import sys
 
 root = Path(sys.argv[1])
-raw = (root / "measure.log").read_text().splitlines()
-assert "ERRORS 0" in raw
-rows = [line.split()[1:] for line in raw if line.startswith("ROW ")]
-assert len(rows) == 4*732
 data = {"true": [], "false": []}
-for j, flag in enumerate(("true","false","false","true")):
-    seq = rows[j*732+12:(j+1)*732]
-    assert all(row[0] == flag and abs(float(row[1])-i/30)<.001 for i,row in enumerate(seq))
-    data[flag].append([tuple(map(int,r[2:])) for r in seq])
+log = (root/"measure.log").read_text().splitlines()
+assert "ERRORS 0" in log
+for line in log:
+    if line.startswith("ROW "):
+        _, flag, t, *values = line.split()
+        assert abs(float(t)*30-len(data[flag])) < .001
+        data[flag].append(tuple(map(int, values)))
+assert all(len(rows)==2520 for rows in data.values())
+assert all(a[8:]==b[8:] for a,b in zip(*data.values())), "Simulation diverged"
 
+def fps(rows):
+    return 1e9/mean(row[0] for row in rows)
 
-def metrics(flag, lo, hi):
-    values = [row for seq in data[flag] for row in seq[lo:hi]]
-    ms = [r[0]/1e6 for r in values]
-    return (1000/statistics.mean(ms), sorted(ms)[math.ceil(len(ms)*.95)-1],
-            statistics.median(r[2] for r in values)/1e6, 100*statistics.mean(t>1000/60 for t in ms),
-            max(ms), max(r[3] for r in values), max(r[4] for r in values))
-
-
-cuts = [0,120,197,278,365,458,563,720]
-names = ["空撮","突撃","魔法陣","一斉着弾","オーク接近","城壁崩壊","突破"]
-print("scene off_fps on_fps p95_ms gpu_median_ms over16.67_pct max_ms objects calls")
-for name, lo, hi in [("全体",0,720)]+list(zip(names,cuts,cuts[1:])):
-    print(name,round(metrics("false",lo,hi)[0],1),*(round(x,1) for x in metrics("true",lo,hi)))
-for k in data:
-    print(k, [round(1e9/statistics.mean(x[0] for x in seq),1) for seq in data[k]])
-    print("1s", [round(metrics(k,i,i+30)[0],1) for i in range(0,720,30)])
-
-print("fraction over 8.33ms", sum(x[0]>1e9/120 for seq in data["true"] for x in seq)/1440)
-import csv
+print("FGE Siege Clash | 1920x1080 Dawn offscreen | one 30Hz simulation step per frame")
+print("Single run per mode, VFX on first, cold frames included, capture excluded")
 with (root/"siege.csv").open("w", newline="") as out:
     writer = csv.writer(out)
-    writer.writerow(["effects","run","time_s","elapsed_ns","submit_ns","gpu_sample_ns","instances","draw_calls","mesh_uploads","volumes"])
-    for mode, runs in data.items():
-        for run,values in enumerate(runs):
-            for i,r in enumerate(values):
-                writer.writerow([mode,run+1,round(i/30,5),*r])
-filters = ["vflip","format=yuv420p","split=2[clean][stats];[stats]drawbox=x=40:y=38:w=442:h=159:color=0x080f1d@0.86:t=fill",
+    writer.writerow("effects time_s elapsed_ns submit_ns gpu_sample_ns instances draw_calls mesh_uploads volumes simulation_ns melee_total launches_total airborne spell_total giant_total charge_total".split())
+    for mode, rows in data.items():
+        for i,r in enumerate(rows):
+            writer.writerow([mode,round(i/30,5),*r])
+        times = sorted(r[0]/1e6 for r in rows)
+        gpu = [r[2]/1e6 for r in rows if r[2]>0]
+        print(f"VFX {mode}  {fps(rows):.1f} fps  median {median(times):.2f} ms  p95 {times[2393]:.2f} ms")
+        print(f"Simulation median {median(r[7] for r in rows)/1e6:.2f} ms  GPU median {median(gpu) if gpu else 0:.2f} ms ({len(gpu)} samples)")
+        for hz in (60,120):
+            print(f"Frames within {hz} fps budget  {sum(t<=1000/hz for t in times)/len(times):.1%}")
+        seconds = [fps(rows[i:i+30]) for i in range(0,len(rows),30)]
+        print(f"1s minimum {min(seconds):.1f} at {seconds.index(min(seconds))}s, maximum {max(seconds):.1f}, below 60 fps {sum(f<60 for f in seconds)}/84")
+        print("3s shots", " ".join(f"{fps(rows[i:i+90]):.1f}" for i in range(0,len(rows),90)))
+rows = data["true"]
+print("Peak airborne",max(r[10] for r in rows),"total launches",rows[-1][9],"spells / giants / charges",*rows[-1][11:])
+filters = ["vflip","format=yuv420p","split=2[clean][stats];[stats]drawbox=x=40:y=38:w=472:h=159:color=0x080f1d@0.86:t=fill",
            "drawbox=x=40:y=38:w=5:h=159:color=0xf3be68:t=fill"]
-def title(text,x,y,size,color,first=0,last=719):
+def title(text,x,y,size,color,first=0,last=2519):
     filters.append(f"drawtext=fontfile='/System/Library/Fonts/ヒラギノ角ゴシック W5.ttc':text='{text}':fontsize={size}:fontcolor={color}:x={x}:y={y}:enable='between(n,{first},{last})'")
-title("FGE   /   WebGPU     1920 × 1080",67,57,21,"0xf3be68")
-title("別計測・各1秒区間の平均   /   VFX ON",67,156,20,"0xc0d5df")
-for sec in range(24):
-    fps=metrics("true",sec*30,sec*30+30)[0]
-    title(f"{fps:.1f} fps",66,91,48,"white",sec*30,sec*30+29)
-for name,lo,hi in zip(names,cuts,cuts[1:]):
-    title(name,329,103,26,"0x88ecde",lo,hi-1)
+
+title("FGE    /    12,288 AGENTS    +    VFX",67,57,21,"0xf3be68")
+title("フルHD・別計測の区間平均   /   30フレーム",67,156,19,"0xc0d5df")
+for i in range(0,len(rows),30):
+    shot = rows[i:i+30]
+    title(f"{fps(shot):.1f} fps",66,91,46,"white",i,i+29)
+    title(f"AI＋衝突   {mean(r[7] for r in shot)/1e6:.1f} ms",315,107,20,"0x88ecde",i,i+29)
 (root/"hud.txt").write_text("[0:v]"+",".join(filters)+"[bench]")

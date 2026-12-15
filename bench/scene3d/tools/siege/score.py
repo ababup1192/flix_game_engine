@@ -6,7 +6,7 @@ import sys
 import wave
 
 sr = 24000
-frames = sr*24
+frames = sr*84
 rng = Random(108)
 track = [array("f",[0])*frames for _ in range(2)]
 def voice(t,dur,frequency,gain,attack,decay,pan=0,slide=0,noise=0,brightness=.25):
@@ -28,31 +28,49 @@ def drum(t,g):
     voice(t,1.15,150,g*.54,.009,3.8,noise=.94)
 
 # Brass fifths, low strings, drum ostinato
-for n,hz in enumerate([73.42,58.27,65.41,87.31,73.42,49,58.27,65.41,73.42,73.42,58.27,73.42]):
+for n,hz in enumerate([73.42,58.27,65.41,87.31,73.42,49,58.27,65.41,73.42,73.42,58.27,73.42]*3+[49,58.27,65.41,55,73.42,73.42]):
     t=2*n
     for j,ratio in enumerate([.5,1,1.5,2.005]):
         voice(t,2.65,ratio*hz,.116 if j<2 else .065,.2,1.08,(j-1.5)*.26,slide=-1.1,brightness=.49)
     for j in range(4):
         beat=t+j*.5
-        if 15.2<beat<16.4: continue
+        if 24.5<beat<26.5 or 51<beat<54 or beat>81: continue
         drum(beat,.36 if j==0 else .18)
         voice(beat,.45,hz*2,.061,.022,3.2,brightness=.7)
         if j%2: drum(beat+.253,.11)
 for t,fr in [(0,146.83),(2,174.61),(3,196),(4,220),(6,261.63),(8,293.66),(10,220),(12,116.54),(14,130.81),(16.3,146.83),(19,220),(20,233.08),(22,293.66)]:
     voice(t,2.28,fr,.085,.17,2.1,pan=-.27,slide=-2.4,brightness=.61)
     voice(t+.015,2.24,fr*.997,.071,.13,2.4,pan=.34,brightness=.7)
-for j in range(160):
-    t=3.92+2.72*rng.random()
-    voice(t,.13,1300+rng.random()*2400,.048,.002,5,rng.uniform(-.9,.9),noise=.84)
-for t in [6.54,7.44,8,10.06,12.18]:
+for start, melody in [(26,[146.83,220,196,174.61,130.81,146.83]),
+                      (40,[116.54,130.81,146.83,174.61,220,196]),
+                      (54,[293.66,261.63,220,196,220,174.61]),
+                      (68,[146.83,174.61,196,233.08,261.63,220,293.66])]:
+    for j,fr in enumerate(melody):
+        for side in [-1,1]:
+            voice(start+2*j,2.46,fr*(1+.003*side),.085,.19,1.6,pan=.3*side,slide=-3,brightness=.55)
+for j in range(720):
+    t=2.2+80*rng.random()
+    voice(t,.19,1300+rng.random()*2400,.046,.002,5,rng.uniform(-.9,.9),noise=.84)
+for k in range(20):
+    t=4.6+4*k
     for j,fr in enumerate([587.3,880,1174.7,1760]):
-        voice(t+j*.093,1.7,fr,.041,.022,3.4,pan=.37*(-1)**j,slide=-16,brightness=.14)
-    voice(t,1.57,270,.15,.56,1,slide=1600,noise=.97)
-for t in [9.68,10.03,10.32,12.34,12.7,14.12,15.05,16.29,16.51,16.87,17.2,18.86,20.2]:
-    drum(t,.76 if t==16.29 else .42)
+        voice(t-1.85+j*.093,1.7,fr,.041,.022,3.4,pan=.37*(-1)**j,slide=-16,brightness=.14)
+    voice(t-1.36,1.57,270,.15,.56,1,slide=1600,noise=.97)
+    drum(t,.48)
     voice(t,1.35,98,.33,.018,3.3,slide=650,noise=.98)
+    if k%4==1:
+        for j in range(8):
+            voice(t+j*.074,.18,2200,.21,.001,5,pan=.42*(-1)**j,noise=1)
+    elif k%4==2:
+        for j in range(12):
+            voice(t+j*.055,1.1,1174.7*(1+j%4/2),.041,.002,5,pan=rng.uniform(-.8,.8))
+    elif k%4==3:
+        for j in range(4):
+            drum(t+.15*j,.34)
+for t in [2.5,26.28,26.51,26.87,27.2]:
+    drum(t,.76 if t==26.28 else .42)
 for j in range(135):
-    t=16.28+rng.random()**2*2.48
+    t=26.28+rng.random()**2*2.48
     voice(t,.36,160+rng.random()*1000,.126,.002,4.2,rng.uniform(-1,1),slide=360,noise=.88)
 out = array('h')
 for i in range(frames):

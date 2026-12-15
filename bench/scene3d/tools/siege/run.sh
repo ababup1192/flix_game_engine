@@ -21,6 +21,10 @@ for p in (Path(sys.argv[1]) / "src/studio").rglob("*.flix"):
     p.write_text(text.replace("use fge::ShaderDoc.", "use ShaderDoc."))
 PY
 cp "$here/Siege.flix" "$out/src/"
+mkdir -p "$out/jvm" "$out/lib/external"
+javac -d "$out/jvm" "$here/Crowd.java" "$here/CheckCrowd.java"
+jar cf "$out/lib/external/siege.jar" -C "$out/jvm" siege/Crowd.class
+printf '\n"siege.jar" = "url:file://%s/lib/external/siege.jar"\n' "$out" >> "$out/flix.toml"
 export FLIX_GE_GPU_TIMER=1 FLIX_GE_GPU_TIMER_EVERY=1
 cd "$out"
 run_scene() {
