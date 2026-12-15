@@ -67,6 +67,13 @@ mod Render3d.TestScreenReflections {
         let text = Render3dGlsl.materialFragmentSource(ShaderGen.compile3dOpaqueCopy(dry()#spec, dry()#emission, dry()#metallicRoughnessShade, false, kind#opaqueCopy, kind#screenReflections), kind);
         Assert.assertEq(expected = (true, false), (String.contains(substr = "sg_copyRead", text), String.contains(substr = "sg_ssr", text)))
 
+    @Test
+    def testSsrProbeReusesHitAndSkipsLowWeight(): Unit \ Assert =
+        let src = wgslFragment(wet());
+        let has = text -> String.contains(substr = text, src);
+        Assert.assertEq(expected = (true, true, false, true),
+            (has("origin + delta * t"), has("hi = mid; hitUv = m.xy;"), has("sg_ssrProbe(hi,"), has("if (confidence <")))
+
     /// 正射影（proj[3][3] == 1）は辿らず、GLSL も WGSL も早く返す。
     @Test
     def testTraceSkipsOrthographicProjection(): Unit \ Assert =
