@@ -6,6 +6,7 @@
 // WhyNot: pub を外さない — 1 体の長さを GLSL と WGSL の字を作る所（Render3dGlsl・Render3dWgsl。Render3d の外）が読む（親の Render3d が pub でないので、ゲームからは見えない）。
 pub mod Render3d.InstanceValues {
     import java.lang.Object
+    import java.lang.Double
     import java.nio.FloatBuffer
     import java.lang.ref.WeakReference
     import java.util.IdentityHashMap
@@ -189,7 +190,17 @@ pub mod Render3d.InstanceValues {
         let lit = Render3d.MultiMeshPlan.isVisibleIn(sceneFrustum, mp#mesh);
         let castsShadows = MultiMesh3d.Backend.blocksOf(mp#mesh)#castShadows;
         let shadows = List.map(c -> castsShadows and Option.exists(f -> Render3d.MultiMeshPlan.isVisibleIn(f, mp#mesh), c), casters);
-        let batch = if (lit or List.exists(identity, shadows)) Some(g(mp#mesh)) else None;
+        let batch = if (not (lit or List.exists(identity, shadows))) None else {
+            let keep = (box: Mesh3d.Bounds) -> {
+                let inside = f -> Frustum.intersectsBox(f, box#min, box#max, Mat4.identity());
+                (lit and inside(sceneFrustum)) or
+                    (castsShadows and List.exists(c -> Option.exists(inside, c), casters))
+            };
+            match MultiMesh3d.Backend.visibleBlocks(keep, mp#mesh) {
+                case None => None
+                case Some(mesh) => Some(g(mesh))
+            }
+        };
         { planned = mp, lit = lit, shadows = shadows, batch = batch }
 
     /// 場面の pass に掛かる、材質の無い物の batch（来た順）。
@@ -373,6 +384,11 @@ pub mod Render3d.InstanceValues {
             packMultiFrom(out, scratch, t, colors, half, first, i + 1, end)
         }
 
+    // WhyNot: WASM で体ごとに 22 回通る変換。Float64.truncateToFloat32 と同じ変換を
+    // 呼び手に展開して、Flix の戻り値を包むオブジェクトを作らない。
+    @Inline
+    def packedFloat(x: Float64): Float32 = Double.valueOf(x).floatValue()
+
     // 1 体の 3×4（行優先）を、packDraw と同じ 32 個の並び（world の列・法線の行列の列・tint）にする。15・19・23・27・31 は numberMultiMesh が先に置く。
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る packMultiFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
@@ -381,7 +397,7 @@ pub mod Render3d.InstanceValues {
         let a = Vector.get(o, t); let b = Vector.get(o + 1, t); let c = Vector.get(o + 2, t);
         let d = Vector.get(o + 4, t); let e = Vector.get(o + 5, t); let f = Vector.get(o + 6, t);
         let g = Vector.get(o + 8, t); let h = Vector.get(o + 9, t); let k = Vector.get(o + 10, t);
-        let put = (at: Int32, v: Float64) -> Array.put(Float64.truncateToFloat32(v), at, scratch);
+        let put = (at: Int32, v: Float64) -> Array.put(packedFloat(v), at, scratch);
         let tx = Vector.get(o + 3, t); let ty = Vector.get(o + 7, t); let tz = Vector.get(o + 11, t);
         put(0, a); put(1, d); put(2, g);
         put(4, b); put(5, e); put(6, h);
@@ -443,7 +459,7 @@ pub mod Render3d.InstanceValues {
         let a = Vector.get(0, m); let b = Vector.get(1, m); let c = Vector.get(2, m);
         let e = Vector.get(4, m); let f = Vector.get(5, m); let g = Vector.get(6, m);
         let h = Vector.get(8, m); let k = Vector.get(9, m); let l = Vector.get(10, m);
-        let put = (at: Int32, v: Float64) -> Array.put(Float64.truncateToFloat32(v), at, scratch);
+        let put = (at: Int32, v: Float64) -> Array.put(packedFloat(v), at, scratch);
         put(0, a); put(1, e); put(2, h); put(3, Vector.get(12, m));
         put(4, b); put(5, f); put(6, k); put(7, Vector.get(13, m));
         put(8, c); put(9, g); put(10, l); put(11, Vector.get(14, m));
@@ -479,7 +495,7 @@ pub mod Render3d.InstanceValues {
         let c22 = a * e - b * d;
         let det = a * c00 + b * c01 + c * c02;
         let s = if (Float64.abs(det) < 1.0e-12) 1.0 else 1.0 / det;
-        let put = (k: Int32, v: Float64) -> Array.put(RenderUtil.f32(v), k, scratch);
+        let put = (k: Int32, v: Float64) -> Array.put(packedFloat(v), k, scratch);
         put(16, c00 * s); put(17, c10 * s); put(18, c20 * s);
         put(20, c01 * s); put(21, c11 * s); put(22, c21 * s);
         put(24, c02 * s); put(25, c12 * s); put(26, c22 * s)

@@ -1217,6 +1217,8 @@
   `pub def motionSource(wgsl: Bool, m: Scene3d.MaterialFields): Option[String]`
 - 描き手が行列を連結せずに読むためのブロックと描画設定。
   `pub def blocksOf(mm: MultiMesh3d.MultiMesh3d): MultiMesh3d.Fields[Vector[MultiMesh3d.Block]]`
+- 描画専用。カメラと影のどちらにも入らないブロックを外し、行列の配列は共有する。
+  `pub def visibleBlocks(keep: Mesh3d.Bounds -> Bool, mm: MultiMesh3d.MultiMesh3d): Option[MultiMesh3d.MultiMesh3d]`
 
 ## Noise — `engine/src/core/Noise.flix`
 - 格子点 (x, y) と seed から決まる 32 bit の hash（PCG）。同じ入力は PC でもブラウザでも同じ値。

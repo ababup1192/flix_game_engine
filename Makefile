@@ -1254,6 +1254,8 @@ sync-engine-full-web-unlocked: gl-jar web-jar shader-bake-jar ### | sync-engine-
 	done
 	@# 式の前段の入口はブラウザ版（engine_web の素通し）だけを残す。書き出しが shader.json を木に開くので、wasm に前段を入れない。
 	@rm -f $(WEB_FULL_DIR)/src/$(notdir $(ENGINE_DIR))/shader/ShaderJson/Internal/ExprStage.flix
+	@# MultiMesh の分割もブラウザ版に切り替える。engine の契約層から実行環境を読まない。
+	@rm -f $(WEB_FULL_DIR)/src/$(notdir $(ENGINE_DIR))/scene3d/MultiMesh3d/Internal/Parallel.flix
 	@awk -v web='"$(WEB_JAR_NAME)" = "url:https://github.com/ababup1192/flix_game_engine/releases/download/v$(VERSION)/$(WEB_JAR_NAME)"' \
 	     -v jso='"org.teavm:teavm-jso" = "$(TEAVM_VERSION)"\n"org.teavm:teavm-jso-apis" = "$(TEAVM_VERSION)"\n"org.teavm:teavm-interop" = "$(TEAVM_VERSION)"' \
 	     '{ print } /^\[jar-dependencies\]/ { print web } /^\[mvn-dependencies\]/ { print jso }' \

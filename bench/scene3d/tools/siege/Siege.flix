@@ -320,15 +320,18 @@ mod Siege {
             mul(pos(Num.cos(a)*33.0,0.0,123.0+Num.sin(a)*22.0),uni(1.15+1.23*rand(i)))
         });
         let spire = batch(keep(),1,_ -> mul(pos(0.0,0.0,125.0),uni(3.23)));
+        // 同じ座標と縮尺のまま近所の木と小石を隣り合わせ、ブロックごと視野外にできるようにする。
+        let treeOrder = List.range(0,1650) |> Sort.sortStableBy(i -> (rem(i,2),integer(rand(i+321)*65536.0))) |> List.toVector;
+        let gritOrder = List.range(0,6200) |> Sort.sortStableBy(i -> (integer(rand(i)*5.0),integer(rand(i+111)*65536.0))) |> List.toVector;
         let trees = batch(cone(0.0,2.45,0.0,1.5,0.0,4.83,6,Color.rgb8(30,63,67)) :::
-            cone(0.0,4.15,0.0,1.07,0.0,3.87,6,Color.rgb8(40,76,75)),1650,i ->
-            mul(pos(side(i)*(106.0+rand(i+71)*56.0),0.0,rand(i+321)*235.0-139.0),uni(0.48+rand(i)*1.77)));
-        let grit = batch(cone(0.0,0.02,0.0,0.24,0.13,0.13,5,gray()),6200,i ->
-            mul(pos(rand(i)*220.0-110.0,0.0,rand(i+111)*208.0-125.0),uni(0.32+rand(i+72)*0.955))) |> noShadow;
+            cone(0.0,4.15,0.0,1.07,0.0,3.87,6,Color.rgb8(40,76,75)),1650,j -> { let i = Vector.get(j,treeOrder);
+            mul(pos(side(i)*(106.0+rand(i+71)*56.0),0.0,rand(i+321)*235.0-139.0),uni(0.48+rand(i)*1.77)) });
+        let grit = batch(cone(0.0,0.02,0.0,0.24,0.13,0.13,5,gray()),6200,j -> { let i = Vector.get(j,gritOrder);
+            mul(pos(rand(i)*220.0-110.0,0.0,rand(i+111)*208.0-125.0),uni(0.32+rand(i+72)*0.955)) }) |> noShadow;
         List#{tiles,walls,towers,city,capital,spire,trees,hills,grit}
 
 
-    def integer(n:Float64):Int32 = Option.getWithDefault(0,Float64.tryToInt32(n))
+    def integer(n:Float64):Int32 = Float64.truncateToInt32(n)
     def pose(rows:Vector[Float64],i:Int32,phase:Float64):Mat4.Mat4 =
         let y = Vector.get(i+1,rows);
         let tilt = Vector.get(i+4,rows);
@@ -472,10 +475,10 @@ mod Siege {
         v(x*(1.0-a)+end#x*a,(1.0-a)*h+a*0.64+42.0*a*(1.0-a),z*(1.0-a)+end#z*a)
 
     def strip(a:Vec3.Vec3,b:Vec3.Vec3,r:Float64):Mat4.Mat4 =
-        let d = Vec3.sub(b,a);
-        let flat = Num.sqrt(d#x*d#x+d#z*d#z);
-        let m = Vec3.mul(Vec3.add(a,b),0.5);
-        Mat4.trs(m,v(Num.atan2(0.0-d#y,flat),Num.atan2(d#x,d#z),0.0),v(r,r,0.01+Num.sqrt(flat*flat+d#y*d#y)))
+        let x = b#x-a#x; let y = b#y-a#y; let z = b#z-a#z;
+        let flat = Num.sqrt(x*x+z*z);
+        let mid = v((a#x+b#x)*0.5,(a#y+b#y)*0.5,(a#z+b#z)*0.5);
+        Mat4.trs(mid,v(Num.atan2(0.0-y,flat),Num.atan2(x,z),0.0),v(r,r,0.01+Num.sqrt(flat*flat+y*y)))
 
     def magic(): (Float64,Vector[Vec3.Vec3]) -> List[MultiMesh3d.MultiMesh3d] =
         let seal = build(glyph());
@@ -777,11 +780,14 @@ mod Siege {
         let redEdge = edge(Color.rgb(5.3,0.47,0.108));
         (t,on,data) -> {
             let num = i -> integer(Vector.get(i,data));
-            let offset = k -> 4+16*(if(k==0) 0 else if(k==1) num(0) else num(0)+num(1));
+            let second = 4+16*num(0);
+            let third = second+16*num(1);
+            let offsets = Vector#{4,second,third};
             let groups = List.range(0,3) |> List.map(k -> () -> {
                 let meshes = Vector.get(k,rigs);
                 let n = num(k);
-                let row = i -> offset(k)+16*i;
+                let start = Vector.get(k,offsets);
+                let row = i -> start+16*i;
                 if(n==0) Nil else {
                     let bones = Vector.range(0,n) |> Vector.map(i -> joints(t,k,data,row(i)));
                     let bodies = List.range(0,Vector.length(meshes)) |> List.map(j ->
@@ -805,7 +811,9 @@ mod Siege {
                 }
             }) |> MultiMesh3d.collect;
             let n = num(3);
-            let get = (i,j) -> Vector.get(offset(3)+5*i+j,data);
+            // Crowd.detail は 3 兵種の姿勢の後ろに、命中ごとに 5 個ずつ値を置く。
+            let hits = third+16*num(2);
+            let get = (i,j) -> Vector.get(hits+5*i+j,data);
             let hit = i -> v(get(i,0),get(i,1),get(i,2));
             if(not on or n==0) groups else {
                 let glints = mm(core,n,i -> mul(Mat4.translate(hit(i)),uni(0.003+0.159*(1.0-ease(get(i,3)*8.7)))));

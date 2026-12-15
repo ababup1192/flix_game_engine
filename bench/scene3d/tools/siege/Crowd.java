@@ -253,14 +253,15 @@ public final class Crowd {
             clampWall(i,t);
         }
         for(int pass=0;pass<2;pass++){
-            index();
+            // Only earlier agents can be paired with i. Insert i after its scan
+            // using the pre-contact cell, preserving the original solver order.
+            Arrays.fill(heads,-1);
             // Equal-mass horizontal contact solver; test each pair just once.
             for(int i=0;i<N;i++){
                 if(y[i]>.22)continue;
                 int h=cell(x[i],z[i]);
                 for(int dz=-W;dz<=W;dz+=W)for(int dx=-1;dx<=1;dx++)
                     for(int j=heads[h+dx+dz];j!=-1;j=next[j]){
-                        if(j>=i || y[j]>.22)continue;
                         double a=x[i]-x[j],b=z[i]-z[j],r=a*a+b*b;
                         if(r>4.0 || r<1e-10)continue;
                         double gap=rival[i]==j?1.81:(rival[i]>=0 || rival[j]>=0?1.34:1.06);
@@ -271,6 +272,7 @@ public final class Crowd {
                         double impulse=.54*approach/r;
                         vx[i]-=impulse*a;vx[j]+=impulse*a;vz[i]-=impulse*b;vz[j]+=impulse*b;
                     }
+                next[i]=heads[h];heads[h]=i;
             }
             for(int i=0;i<N;i++)clampWall(i,t);
         }

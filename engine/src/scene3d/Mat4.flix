@@ -20,18 +20,21 @@ pub mod Mat4 {
                         0.0, 0.0, 1.0, 0.0,
                         0.0, 0.0, 0.0, 1.0 })
 
+    // WhyNot: WASM で要素ごとに行・列をクロージャへ渡さず、添字を定数にする。
+    @Inline
+    def productAt(x: Vector[Float64], y: Vector[Float64], row: Int32, col: Int32): Float64 =
+        Vector.get(row * 4, x) * Vector.get(col, y) + Vector.get(row * 4 + 1, x) * Vector.get(4 + col, y) +
+        Vector.get(row * 4 + 2, x) * Vector.get(8 + col, y) + Vector.get(row * 4 + 3, x) * Vector.get(12 + col, y)
+
     /// a × b（点には b を先に当て、次に a を当てる）。
     // WhyNot: 16 個をリストで作ってから詰め直さない — 骨の姿勢と描画で 1 コマに何千回も呼ばれ、リストの組み立てが掛け算より重くなる。
     pub def mul(a: Mat4, b: Mat4): Mat4 =
         let Mat4Data.Mat4Data(x) = a;
         let Mat4Data.Mat4Data(y) = b;
-        let at = (row, col) ->
-            Vector.get(row * 4, x) * Vector.get(col, y) + Vector.get(row * 4 + 1, x) * Vector.get(4 + col, y) +
-            Vector.get(row * 4 + 2, x) * Vector.get(8 + col, y) + Vector.get(row * 4 + 3, x) * Vector.get(12 + col, y);
-        ofRows(Vector#{ at(0, 0), at(0, 1), at(0, 2), at(0, 3),
-                        at(1, 0), at(1, 1), at(1, 2), at(1, 3),
-                        at(2, 0), at(2, 1), at(2, 2), at(2, 3),
-                        at(3, 0), at(3, 1), at(3, 2), at(3, 3) })
+        ofRows(Vector#{ productAt(x, y, 0, 0), productAt(x, y, 0, 1), productAt(x, y, 0, 2), productAt(x, y, 0, 3),
+                        productAt(x, y, 1, 0), productAt(x, y, 1, 1), productAt(x, y, 1, 2), productAt(x, y, 1, 3),
+                        productAt(x, y, 2, 0), productAt(x, y, 2, 1), productAt(x, y, 2, 2), productAt(x, y, 2, 3),
+                        productAt(x, y, 3, 0), productAt(x, y, 3, 1), productAt(x, y, 3, 2), productAt(x, y, 3, 3) })
 
     /// 点を写す（w = 1 で掛け、w での割り算はしない。射影の行列には applyPerspective）。
     pub def apply(m: Mat4, p: Vec3.Vec3): Vec3.Vec3 =

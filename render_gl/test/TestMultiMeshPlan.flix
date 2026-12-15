@@ -281,4 +281,14 @@ mod Render3d.TestMultiMeshPlan {
         let fresh = packedAt(freshMultiCarry(), 1i64, base);
         Assert.assertEq(expected = (List.repeat(5, fresh), 1), (runs, Array.get(0, carry#maps).size()))
     }
+
+    @Test
+    def testBlocksKeepShortTailAndShadowCasters(): Unit \ {Assert, IO} =
+        let mm = MultiMesh3d.build(plainTriangle(), 515, i ->
+            Mat4.translate(Vec3.v3(0.0, 0.0, if (i < 256) -20.0 else if (i < 512) -500.0 else 0.0)));
+        let spot = { position = Vec3.v3(0.0, 5.0, -20.0), target = Vec3.v3(0.0, 0.0, -20.0) | shadowSpot() };
+        let (p, used) = numbered(withMulti(mm, sceneOf(Nil)));
+        let (_, shared) = numbered({ spotLights = spot :: Nil | withMulti(mm, sceneOf(Nil)) });
+        let (_, colored) = numbered(withMulti(MultiMesh3d.withColors(_ -> Color.rgb(1.0, 0.0, 0.0), mm), sceneOf(Nil)));
+        Assert.assertEq(expected = (3 :: Nil, 3, 259, 515), (counts(p#draws#plain), used, shared, colored))
 }

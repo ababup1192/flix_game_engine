@@ -107,7 +107,7 @@ pub mod MultiMesh3d {
     /// 例: collect(List#{() -> birds(t), () -> fish(t), () -> boats(t)}) を場面の multiMeshes に渡す。
     pub def collect(groups: List[Unit -> List[MultiMesh3d]]): List[MultiMesh3d] =
         match groups {
-            case _ :: _ :: _ :: _ =>
+            case _ :: _ :: _ :: _ if MultiMesh3d.Internal.Parallel.enabled() =>
                 let builders = List.toVector(groups);
                 mapOrdered(true, Vector.length(builders), i -> Vector.get(i, builders)())
                     |> Vector.toList |> List.flatten
@@ -120,7 +120,7 @@ pub mod MultiMesh3d {
     pub def buildParts(count: Int32, poseOf: Int32 -> a,
                        assemble: ((Mesh3d.Mesh3d, (Int32, a) -> Mat4.Mat4) -> MultiMesh3d) -> List[MultiMesh3d]): List[MultiMesh3d] =
         let n = Int32.max(0, count);
-        let poses = mapOrdered(n >= 8192, n, poseOf);
+        let poses = mapOrdered(n >= 8192 and MultiMesh3d.Internal.Parallel.enabled(), n, poseOf);
         assemble((mesh, worldOf) -> build(mesh, n, i -> worldOf(i, Vector.get(i, poses))))
 
     /// 全体の行列だけを更新する。色・材質・影の設定は元の群れから引き継ぐ。
@@ -151,7 +151,7 @@ pub mod MultiMesh3d {
         let size = 256;
         let n = (count + size - 1) / size;
         let blockAt = i -> buildBlock(mesh, i * size, Int32.min(size, count - i * size), worldOf, None);
-        mapOrdered(count >= 8192, n, blockAt)
+        mapOrdered(count >= 8192 and MultiMesh3d.Internal.Parallel.enabled(), n, blockAt)
 
     // 姿勢を全部そろえてから各部品へ進むので、同じ群れを二重に並列化しない。
     def mapOrdered(parallel: Bool, n: Int32, at: Int32 -> a): Vector[a] =
@@ -208,8 +208,18 @@ pub mod MultiMesh3d {
     def putOne(a: Array[Float64, r], world: Mat4.Mat4, i: Int32): Unit \ Read[r] + Write[r] =
         let m = Mat4.asRows(world);
         let o = i * 12;
-        let put = (k: Int32) -> Array.put(Vector.get(k, m), o + k, a);
-        put(0); put(1); put(2); put(3); put(4); put(5); put(6); put(7); put(8); put(9); put(10); put(11);
+        Array.put(Vector.get(0, m), o + 0, a);
+        Array.put(Vector.get(1, m), o + 1, a);
+        Array.put(Vector.get(2, m), o + 2, a);
+        Array.put(Vector.get(3, m), o + 3, a);
+        Array.put(Vector.get(4, m), o + 4, a);
+        Array.put(Vector.get(5, m), o + 5, a);
+        Array.put(Vector.get(6, m), o + 6, a);
+        Array.put(Vector.get(7, m), o + 7, a);
+        Array.put(Vector.get(8, m), o + 8, a);
+        Array.put(Vector.get(9, m), o + 9, a);
+        Array.put(Vector.get(10, m), o + 10, a);
+        Array.put(Vector.get(11, m), o + 11, a);
         ()
 
     /// 箱の中心と、中心から角までの距離。
