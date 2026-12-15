@@ -9,5 +9,5 @@
     "netplay-core"
   ],
   "engine": "",
-  "usage": "Plugin.NetplayServer.serve(Plugin.NetplayServer.defaultConfig(), hooks)（テスト時は start / portOf / stop を使用）"
+  "usage": "Plugin.NetplayServer.serve(Plugin.NetplayServer.defaultConfig(), hooks)（テスト時は start / portOf / stop を使用）。状態同期は Plugin.NetplayServer.StateSync.serve(cfg, next)。next は snapshot・delta の需要に応じて同じ tick の状態を返す"
 }

@@ -1,10 +1,11 @@
 ### 部品（Plugin）を足す
 summary: 使い回せる部品（体力・升の移動・横スクロールの体・セーブ）をゲームへ足す手順
-keywords: plugin, profile-mesh, 回転体, loft, ロフト, 断面, daylight, 夜明け, 環境光, population, 群衆, 浮遊, 部品, vitals, grid-move, grid-pick, grid-ray, 射線, 射程, platformer-body, save, セーブ, ロード, 続きから, 記録, 写す
+keywords: ネットワーク, ネットワークゲーム, マルチプレイ, netplay, multiplayer, plugin, profile-mesh, 回転体, loft, ロフト, 断面, daylight, 夜明け, 環境光, population, 群衆, 浮遊, 部品, vitals, grid-move, grid-pick, grid-ray, 射線, 射程, platformer-body, save, セーブ, ロード, 続きから, 記録, 写す
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
 |---|---|
+| ネットワークゲーム・ネットワーク・マルチプレイ・オンライン対戦・netplay・multiplayer | 低帯域の入力同期は engine の `examples/netplay-demo/README.md` から。client・server・shared を一緒にコピー。shared/GameProtocol.flix に操作、shared/GameWorld.flix に固定 tick の判定を書き、サーバー確定入力を FrameBatch で配る。起動は `fge server run`。 |
 | マス目の射線・射程を壁や対象で止める | `bin/fge plugin add grid-ray`。上下左右の `Plugin.GridRay.trace(origin, dir, limit, classify)` で、マスごとに Plugin.GridRay.Step.Pass（通過）、Plugin.GridRay.Step.Block（手前で止まる）、Plugin.GridRay.Step.Stop（含めて止まる）を選ぶ。結果の cells を範囲表示、last を終点判定に使う。進めないときは cells が空、last は始点 |
 | 輪郭から3Dの形を作る | `bin/fge plugin add profile-mesh --example`。回転体は `Plugin.ProfileMesh.revolve(profile, segments, color)` に下から (高さ, 半径) を並べる。曲げる場合は `Plugin.ProfileMesh.loft(sections, segments, color)`。端は半径0で閉じる |
 | 3D の動きや光をどこにつなぐか | `bin/fge plugin list` で対応を確認。`bin/fge plugin add <名前> --example` で編集用の src/*Example.flix も追加。3Dスターターでは <ゲーム>/src/Scenery.flix の build から呼ぶ。形・色・配置は自作。編集済みの例は --force でも保護する |

@@ -142,6 +142,13 @@ make status          # one-screen summary of where things stand
 make help            # every other target
 ```
 
+On Windows, install the Go version specified in `go/go.mod`. In an engine checkout,
+`.\bin\fge.cmd --version` builds the CLI on first use. To rebuild after editing Go code, run this in PowerShell at the repository root:
+
+```powershell
+go -C go build -ldflags="-s -w" -o ../bin/fge-go.exe .
+```
+
 Re-run `make sync` after editing an engine package. Run a template with
 `cd templates/<name> && flix run` (`flix test` for its tests). To make a game from this clone:
 
@@ -299,6 +306,13 @@ make sync            # 全エンジンパッケージを組み、templates・ben
 make go-build        # go/ から bin/fge を組む
 make status          # 今の状態を 1 画面で
 make help            # 他の口の一覧
+```
+
+Windows では `go/go.mod` 指定の Go をインストールすると、engine の clone で
+`.\bin\fge.cmd --version` の初回実行時に CLI がビルドされます。Go コードを変更した後は、リポジトリのルートで PowerShell からビルドできます。
+
+```powershell
+go -C go build -ldflags="-s -w" -o ../bin/fge-go.exe .
 ```
 
 エンジンパッケージを直したら `make sync` で反映します。テンプレートは

@@ -15,8 +15,7 @@ The engine needs `git`. Check with `git --version`.
   Open a new shell afterwards so the new PATH is seen.
 - **Linux**: install git with the distribution's package manager (ask the user before using `sudo`).
 
-Nothing else is needed: `make`, `perl`, Java, Go, devbox and the Flix compiler are **not** required.
-The JDK and the engine are downloaded automatically in step 3.
+For a game made with the released CLI, install Git and use the prebuilt CLI below. Step 3 downloads the engine and JDK. Building the CLI itself from a source checkout is a separate developer workflow.
 
 ## 2. Install the `fge` command
 
@@ -34,7 +33,14 @@ The JDK and the engine are downloaded automatically in step 3.
 
 It puts one binary at `~/.flix_ge/bin/fge` (Windows: `%USERPROFILE%\.flix_ge\bin\fge.exe`) and does not
 change the user's shell settings. **Call it by that absolute path** for the rest of this session.
-Ask the user before adding it to their PATH.
+Ask the user before adding it to their PATH. In PowerShell, keep the executable path in a variable:
+
+```powershell
+$fge = Join-Path $env:USERPROFILE '.flix_ge/bin/fge.exe'
+& $fge new --list
+```
+
+In the steps below, run global `fge` commands as `& $fge` in PowerShell or `"$HOME/.flix_ge/bin/fge"` in a POSIX shell. Inside a generated game, use its local `.\bin\fge.cmd` in PowerShell or `./bin/fge` in a POSIX shell.
 
 ## 3. Make the game
 
@@ -86,3 +92,17 @@ The game folder has its own agent settings (rules, checks, skills) that load onl
 images; without them it still works and the files are just larger.
 macOS: `brew install ffmpeg webp` (if Homebrew is there). Windows: `winget install ffmpeg`.
 Ask the user before installing.
+
+## Optional: develop a multiplayer server
+
+For a client/server game, the engine repository includes `examples/netplay-demo` with a Flix server, a client and shared game rules. A game created by `fge new` only has this server layout if its template supplies it.
+
+In an engine checkout, run `.\bin\fge.cmd server --help` (PowerShell) or `./bin/fge server --help` (macOS/Linux) from the repository root. If it lists `build` and `run`, follow `examples/netplay-demo/README.md` to prepare the matching engine version, then run:
+
+```powershell
+.\bin\fge.cmd server run --dir examples/netplay-demo
+```
+
+`run` builds and starts the server. Use `server build` with the same directory to produce `server/artifact/server.jar` for deployment. Check the running server at `http://127.0.0.1:8080/health`.
+
+If the CLI does not list these commands, check the README from the same engine revision before choosing a build command. On Windows, a fresh **source checkout** can build its CLI on first use with the Go version in `go/go.mod`; the released CLI is already compiled.
