@@ -1,0 +1,35 @@
+#!/bin/bash
+# Run from a checkout with engine_full synchronized (make sync-engine-full).
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+cd "$here/../../../.."
+root=$PWD
+mkdir -p build
+out=$(mktemp -d "$root/build/siege.XXXXXX")
+echo "Output: $out"
+cp -RL engine_full/{src,lib,flix.toml} "$out/"
+cp -R bench/scene3d/{assets,project.json} "$out/"
+cp -RL bench/scene3d/src "$out/src/studio"
+# Compile the local engine and scene together; the fge package mount isn't used.
+python3 - "$out" <<'PY'
+from pathlib import Path
+import re
+import sys
+for p in (Path(sys.argv[1]) / "src/studio").rglob("*.flix"):
+    text = re.sub(r"(?m)^\s*use fge::\{[^}]*\}\s*", "\n", p.read_text())
+    text = text.replace("use fge::Clock", "").replace("use fge::LwjglLayer", "")
+    p.write_text(text.replace("use fge::ShaderDoc.", "use ShaderDoc."))
+PY
+cp "$here/Siege.flix" "$out/src/"
+export FLIX_GE_GPU_TIMER=1 FLIX_GE_GPU_TIMER_EVERY=1
+cd "$out"
+run_scene() {
+    "$root/bin/flix" run --entrypoint "Siege.$1" > "$1.log" 2>&1 || { tail -30 "$1.log"; exit 1; }
+    grep -q '^ERRORS 0$' "$1.log" || { tail -10 "$1.log"; exit 1; }
+}
+run_scene measure
+python3 "$here/report.py" "$out" | tee results.txt
+if [ "${1:-}" = film ]; then
+    run_scene film
+    bash "$here/encode.sh" "$out"
+fi
