@@ -72,6 +72,30 @@ for t in [2.5,26.28,26.51,26.87,27.2]:
 for j in range(135):
     t=26.28+rng.random()**2*2.48
     voice(t,.36,160+rng.random()*1000,.126,.002,4.2,rng.uniform(-1,1),slide=360,noise=.88)
+# Match the shared contact clock and soften the score for the close shots.
+for cycle in range(14):
+    for j,offset in enumerate([.72,1.82,2.83,4.11,5.49]):
+        t=cycle*6+offset
+        if int(t//3) not in (1,4,5,11,18,19,25,26) or t>79: continue
+        side=.26*(-1)**(j+cycle)
+        for ch in track:
+            for i in range(int((t-.21)*sr),int((t+.29)*sr)):
+                ch[i]*=1-.32*min(1,(i/sr-t+.21)*10,(t+.29-i/sr)*7)
+        voice(t-.204,.217,1260,.18,.15,1.1,side,slide=-1050,noise=.99)
+        voice(t,.115,4030,.245,.001,5,side,noise=.91)
+        voice(t,.33,138,.27,.001,5,slide=147)
+        for p,fr in enumerate((1291,1967,3274,4683)):
+            voice(t,.68,fr*(1+.045*j),.086/(1+p*.32),.001,5,-side,slide=13,brightness=.11)
+for j in range(14):
+    t=3.74+j*6
+    for i in range(14):
+        pan=rng.uniform(-.8,.8)
+        dt=rng.uniform(0,.39)
+        voice(t+dt,.089,242,.103,.001,4,pan,slide=660)
+        voice(t+dt,.59,1760,.059,.033,3,-pan,slide=1334,noise=.96)
+        voice(t+dt+1.43,.134,124,.121,.003,5,pan,slide=574,noise=.65)
+drum(78.74,.85)
+voice(79.19,1.3,156,.41,.01,4.6,slide=513,noise=.89)
 out = array('h')
 for i in range(frames):
     for ch in range(2):

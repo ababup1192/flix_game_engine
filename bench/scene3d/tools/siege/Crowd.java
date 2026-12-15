@@ -5,7 +5,7 @@ import java.util.Random;
 
 /** Fixed 30 Hz, deterministic local steering. All agents persist across camera cuts. */
 public final class Crowd {
-    static final int SIDE=6144, N=2*SIDE, W=128, H=128;
+    static final int SIDE=4096, N=2*SIDE, W=128, H=128;
     static final double DT=1.0/30;
     final double[] x=new double[N], z=new double[N], y=new double[N], vx=new double[N], vz=new double[N],
         vy=new double[N], turn=new double[N], spin=new double[N], lane=new double[N],
@@ -22,10 +22,10 @@ public final class Crowd {
             double s=k%2==0?-1:1;
             lane[i]=s*(6.4+(k/2%64)*1.37+(k/32%4)*1.42);
             x[i]=lane[i]+rng.nextDouble()*.46;
-            z[i]=(i<SIDE?-49-row*1.39:row<16?-28+row*1.28:7+(row-16)*1.49)+rng.nextDouble()*.78;
+            z[i]=(i<SIDE?-49-row*1.79:row<10?-28+row*1.86:7+(row-10)*1.86)+rng.nextDouble()*.78;
             speed[i]=3.3+1.53*rng.nextDouble();
             angle[i]=i<SIDE?0:Math.PI;
-            vz[i]=i<SIDE?3.9:row<16?-3.6:0;
+            vz[i]=i<SIDE?3.9:row<10?-3.6:0;
         }
     }
     static int cell(double x,double z){
@@ -99,12 +99,18 @@ public final class Crowd {
         }else if(z[i]<0){
             tx=lane[i]-x[i];tz=-52-z[i];
         }else{
-            tx=(t<27?lane[i]:lane[i]*.44)-x[i];tz=(t<27?5+(i%SIDE/128-16)*1.15:14+Math.abs(lane[i])*.23)-z[i];
+            tx=(t<27?lane[i]:lane[i]*.44)-x[i];tz=(t<27?5+(i%SIDE/128-10)*1.15:14+Math.abs(lane[i])*.23)-z[i];
         }
         double s=speed[i]/Math.sqrt(.35+tx*tx+tz*tz);
         steerX[i]=tx*s;steerZ[i]=tz*s;
     }
     void clampWall(int i,double t){
+        // A little space around the two captains. Leave airborne bodies untouched.
+        double a=x[i]+13,b=z[i]+34;
+        if(y[i]<.1 && a*a+b*b<30.25){
+            double d=5.5/Math.sqrt(a*a+b*b+1e-10);
+            x[i]=-13+a*d;z[i]=-34+b*d;
+        }
         if((t<26.72 || Math.abs(x[i])>7.5) && Math.abs(z[i])<2.64 && y[i]<10){
             z[i]=Math.copySign(2.64,z[i]);vz[i]=0;
         }
@@ -142,7 +148,7 @@ public final class Crowd {
                 if(enemy>=0 && stagger[enemy]==0){
                     double dx=x[enemy]-x[i],dz=z[enemy]-z[i],r=dx*dx+dz*dz;
                     if(r<1.68 && wait[i]==0 && !(i<SIDE && t>12 && Math.abs(lane[i])<36 && z[i]<6)){
-                        hits++;wait[i]=22+rng.nextInt(23);effort[i]=9;
+                        hits++;wait[i]=22+rng.nextInt(23);effort[i]=14;
                         double strength= Math.hypot(vx[i]-vx[enemy],vz[i]-vz[enemy]);
                         double inv=1/Math.sqrt(.001+r);
                         if(strength>6.25 || rng.nextDouble()<.039){
@@ -155,11 +161,12 @@ public final class Crowd {
                         vx[i]*=.29;vz[i]*=.29;
                     }
                 }
-                double accel=wait[i]>16?.22:1;
+                double accel=wait[i]>16?.18:1;
+                if(enemy>=0 && stagger[enemy]==0 && Math.hypot(x[enemy]-x[i],z[enemy]-z[i])<1.21)accel=-.1;
                 vx[i]+=.21*(accel*steerX[i]-vx[i]);vz[i]+=.21*(accel*steerZ[i]-vz[i]);
                 if(frame%3==i%3 && Math.abs(steerX[i])+Math.abs(steerZ[i])>.36)
-                    angle[i]=Math.atan2(steerX[i],steerZ[i]);
-                if(effort[i]>0){turn[i]=.38*Math.sin(effort[i]--*.349);}
+                    {double diff=Math.atan2(steerX[i],steerZ[i])-angle[i];angle[i]+=.58*Math.atan2(Math.sin(diff),Math.cos(diff));}
+                if(effort[i]>0){turn[i]=.34*Math.sin(effort[i]--*.224);}
                 for(int j=0;j<9;j++){
                     double dx=x[i]-ox[j];
                     if(Math.abs(dx)>4)continue;
@@ -223,9 +230,10 @@ public final class Crowd {
             int at=cursor[b];cursor[b]+=6;
             result[at]=x[i];result[at+1]=y[i];result[at+2]=z[i];result[at+3]=angle[i];
             result[at+4]=turn[i];result[at+5]=i;
+            if(effort[i]>0 && stagger[i]==0)result[at+5]+=N*effort[i];
         }
         for(int j=0;j<96;j++){
-            int i=j*128+64;
+            int i=j*85+42;
             result[p]=x[i];result[p+1]=y[i];result[p+2]=z[i];result[p+3]=angle[i];
             result[p+4]=turn[i];result[p+5]=i;p+=6;
         }

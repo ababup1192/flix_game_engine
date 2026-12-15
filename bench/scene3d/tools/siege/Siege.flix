@@ -1,6 +1,7 @@
 mod Siege {
     use RenderPaint.Internal.WebGpuPaint
     import java.nio.ByteBuffer
+    import java.nio.channels.FileChannel
     import java.lang.System
     import siege.Crowd
     import java.io.FileOutputStream
@@ -51,10 +52,8 @@ mod Siege {
         let body = box(0.0,1.05,0.0,0.49,0.75,0.376,c) :::
             box(0.0,1.65,0.03,0.354,0.391,0.365,gray()) :::
             box(0.0,1.935,-0.03,0.095,0.2,0.45,c) :::
-            at(-0.315,1.09,0.307,tx(Mat4.rotateX(1.57),cone(0.0,0.0,0.0,0.379,0.37,0.093,6,c))) :::
+
             tx(Mat4.rotateX(-0.36),box(0.0,1.02,0.162,0.64,0.98,0.07,c));
-        let arm = at(0.4,1.16,0.18,tx(Mat4.rotateX(0.94+phase*0.12),
-            box(0.0,0.8,0.0,0.06,3.52,0.06,iron()) ::: cone(0.0,2.77,0.0,0.105,0.0,0.47,4,moon())));
         let detail = if(not near) Nil else
             cone(0.0,1.82,0.02,0.29,0.17,0.235,8,moon()) :::
             box(0.0,1.68,0.253,0.419,0.116,0.055,iron()) :::
@@ -65,7 +64,7 @@ mod Siege {
                 box(s*0.382,1.16,0.11,0.181,0.195,0.34,iron()) :::
                 box(-0.385+s*0.23,1.09,0.352,0.041,0.84,0.042,gold())) :::
             diamond(-0.385,1.09,0.37,0.213,gold());
-        legs ::: body ::: arm ::: detail
+        legs ::: body ::: detail
 
     def ball(x:Float64,y:Float64,z:Float64,w:Float64,h:Float64,d:Float64,n:Int32,c:Color):Faces =
         let rings = n/2;
@@ -113,29 +112,19 @@ mod Siege {
             cone(0.0,1.769,0.0,0.224,0.102,0.211,n,steel) :::
             box(0.0,1.643,0.186,0.047,0.174,0.062,brass) :::
             at(0.0,1.934,0.0,tx(Mat4.rotateX(-0.89),cone(0.0,0.055,0.0,0.042,0.089,0.343,6,c)));
-        let gear = at(0.381,1.18,0.13,tx(Mat4.rotateX(1.14+phase*0.14),
-            cone(0.0,0.814,0.0,0.027,0.025,3.235,6,dark) :::
-            cone(0.0,2.643,0.0,0.082,0.0,0.436,5,moon()) :::
-            cone(0.0,2.332,0.0,0.048,0.046,0.217,6,brass))) :::
-            sides(s -> cone(s*0.29,1.404,0.0,0.162,0.12,0.162,n,slate()) :::
+        let gear = sides(s -> cone(s*0.29,1.404,0.0,0.162,0.12,0.162,n,slate()) :::
                 at(0.344*s,1.312,0.0,tx(Mat4.rotateX(-0.65),cone(0.0,-0.128,0.0,0.089,0.119,0.293,6,dark))));
-        let shield = at(-0.316,1.067,0.393,tx(Mat4.rotateX(1.571),
-            cone(0.0,0.0,0.0,0.401,0.394,0.077,n,brass) :::
-            cone(0.0,0.049,0.0,0.369,0.343,0.044,n,c) :::
-            cone(0.0,0.106,0.0,0.099,0.062,0.094,n,steel)));
         let detail = if(not high) Nil else
             ball(0.0,1.785,0.0,0.213,0.126,0.213,12,steel) :::
             cone(0.0,1.719,0.0,0.224,0.222,0.039,14,brass) :::
             cone(0.0,1.601,0.0,0.173,0.19,0.079,12,steel) :::
             diamond(0.0,1.299,0.291,0.145,brass) ::: diamond(0.0,1.299,0.325,0.084,c) :::
             mass(4,i -> cone(0.0,1.091+f(i)*0.064,0.0,0.25+f(i)*0.015,0.234+f(i)*0.015,0.038,12,slate())) :::
-            mass(12,i -> at(-0.316,1.067,0.47,tx(Mat4.rotateZ(arc(i,12)),
-                cone(0.0,0.193,0.0,0.036,0.0,0.209,4,brass) ::: box(0.0,0.371,-0.018,0.029,0.028,0.034,moon())))) :::
             sides(s -> ball(s*0.319,1.446,0.0,0.163,0.126,0.179,10,steel) :::
                 ball(s*0.368,1.169,0.179,0.091,0.099,0.115,8,dark) :::
                 cone(s*0.321,1.359,0.0,0.183,0.179,0.042,10,brass) :::
                 box(s*0.149,1.612,0.107,0.061,0.19,0.087,steel));
-        if(lod==2) pikeman(phase,false,c) else legs ::: chest ::: helm ::: gear ::: shield ::: cloth(c,phase,if(high) 12 else 4) ::: detail
+        if(lod==2) pikeman(phase,false,c) else legs ::: chest ::: helm ::: gear ::: cloth(c,phase,if(high) 12 else 4) ::: detail
 
     def weathered(weave:Bool):Texture3d.Texture3d =
         let pixels = Vector.range(0,256*256) |> Vector.map(i -> {
@@ -169,41 +158,103 @@ mod Siege {
         sides(s -> at(0.4*s,1.38,-0.06,tx(Mat4.rotateX(-1.73),cone(0.0,0.31,0.0,0.156,0.262,0.65,7,sea()))))
 
     def giant():Faces =
-        let skin = Color.rgb8(107,116,77);
+        let skin = Color.rgb8(88,111,59);
         let steel = Color.rgb8(65,54,61);
-        ball(0.0,5.31,0.0,2.26,2.08,1.53,20,skin) ::: ball(0.0,4.87,0.14,1.38,1.46,1.49,18,skin) :::
+        ball(0.0,5.31,0.0,2.26,2.08,1.53,36,skin) ::: ball(0.0,4.87,0.14,1.38,1.46,1.49,18,skin) :::
         cone(0.0,3.69,0.0,1.65,1.22,1.31,10,red()) ::: cone(0.0,4.32,0.0,1.43,1.48,0.47,10,iron()) :::
         diamond(0.0,4.29,1.48,0.67,gold()) :::
         at(0.0,5.6,1.64,tx(Mat4.rotateZ(0.64),box(0.0,0.0,0.0,0.43,3.24,0.34,iron()))) :::
         sides(s -> at(s*0.819,5.91,1.76,tx(Mat4.rotateZ(0.0-s*0.23),ball(0.0,0.0,-0.33,0.94,0.59,0.426,16,skin))) :::
             box(s*1.03,3.74,1.0,0.42,0.99,0.32,steel) ::: cone(s*1.03,3.33,1.0,0.01,0.28,0.66,5,gold())) :::
-        ball(0.0,7.08,1.03,1.14,1.23,1.16,20,skin) :::
-        ball(0.0,6.56,1.91,0.943,0.51,0.69,16,skin) ::: box(0.0,6.93,2.49,1.57,0.154,0.14,iron()) :::
+        ball(0.0,7.08,1.03,1.14,1.23,1.16,42,skin) :::
+        ball(0.0,6.56,1.91,0.943,0.51,0.69,32,skin) ::: ball(0.0,6.942,2.344,0.802,0.162,0.219,22,iron()) :::
         ball(0.0,7.23,2.21,0.35,0.28,0.31,12,Color.rgb8(76,88,54)) :::
-        cone(0.0,8.0,0.93,1.34,0.74,0.88,9,steel) ::: cone(0.0,7.73,0.93,1.31,1.3,0.15,9,gold()) :::
-        diamond(0.0,7.915,2.196,0.418,red()) ::: box(0.0,8.47,0.88,0.26,0.76,1.36,red()) :::
+        cone(0.0,8.0,0.93,1.34,0.74,0.88,28,steel) ::: cone(0.0,7.73,0.93,1.31,1.3,0.15,28,gold()) :::
+        diamond(0.0,7.915,2.196,0.418,red()) ::: mass(24,j -> at(0.0,7.97,0.93,tx(Mat4.rotateX(0.79-f(j)*0.081),cone(0.0,0.87,0.0,0.108,0.16,1.02,7,if(rem(j,3)==0) red() else iron())))) :::
         sides(s -> {
             let x = s*0.52;
-            cone(s*0.65,7.225,2.443,0.21,0.0,0.99,6,moon()) :::
+            ball(s*0.368,6.389,2.272,0.465,0.348,0.361,24,skin) :::
+            ball(s*0.319,7.162,2.311,0.218,0.133,0.139,16,skin) :::
+            ball(s*0.277,7.125,2.424,0.095,0.066,0.037,12,iron()) :::
+            ball(s*0.688,7.175,1.953,0.442,0.272,0.298,22,skin) :::
+            at(s*0.556,7.59,2.037,tx(Mat4.rotateZ(s*0.326),ball(0.0,0.0,0.0,0.522,0.169,0.216,24,skin))) :::
+            ball(s*0.538,7.393,2.135,0.142,0.088,0.077,14,fire()) :::
+            ball(s*0.534,7.386,2.208,0.028,0.069,0.024,10,iron()) :::
+            mass(18,i -> ball(s*(1.456+0.204*Num.cos(arc(i,18))),6.969+0.281*Num.sin(arc(i,18)),1.22,0.046,0.059,0.052,8,gold())) :::
+            mass(6,i -> at(s*(0.351+f(i)*0.155),6.332-f(i)*0.342,1.921-f(i)*0.133,tx(Mat4.rotateZ(0.51*s),box(0.0,0.0,0.0,0.263,0.257,0.088,steel)))) :::
+            mass(4,i -> at(s*(1.94+f(i)*0.209),6.029,1.034,tx(Mat4.rotateZ(s*0.23),cone(0.0,0.0,0.0,0.041,0.108,0.431,8,moon())))) :::
+            cone(s*0.65,7.225,2.443,0.198,0.0,1.09,14,moon()) :::
             at(x,7.42,2.062,tx(Mat4.rotateZ(s*0.32),box(0.0,0.0,0.0,0.483,0.141,0.147,fire()) ::: box(0.0,0.18,0.0,0.91,0.235,0.37,steel))) :::
             at(s*1.05,8.09,1.01,tx(Mat4.rotateZ(0.0-s*0.91),cone(0.0,0.68,0.0,0.42,0.04,1.59,6,moon()))) :::
-            ball(s*2.13,6.41,0.0,1.31,0.841,1.3,18,steel) :::
+            ball(s*2.13,6.41,0.0,1.31,0.841,1.3,32,steel) :::
             ball(s*0.715,7.075,1.825,0.42,0.24,0.41,10,skin) :::
             mass(11,i -> ball(s*2.13+1.26*Num.cos(arc(i,11)),6.35,1.26*Num.sin(arc(i,11)),0.11,0.11,0.11,6,gold())) :::
-            mass(3,i -> cone(s*(0.12+0.138*f(i)),7.02,2.525,0.065,0.0,0.23,6,moon())) :::
+            mass(3,i -> cone(s*(0.12+0.138*f(i)),7.022,2.49,0.065,0.0,0.175,8,moon())) :::
             at(s*1.0,7.23,1.07,tx(Mat4.rotateZ(0.0-s*1.17),cone(0.0,0.45,0.0,0.353,0.0,1.02,9,skin))) ::: cone(s*2.13,5.99,0.0,1.26,1.22,0.22,8,gold()) :::
             mass(3,i -> cone(s*(1.53+0.59*f(i)),7.27,0.0,0.29,0.0,0.93,5,moon()))
         })
 
     def limb(hand:Bool):Faces =
-        let skin = Color.rgb8(107,116,77);
+        let skin = Color.rgb8(88,111,59);
         cone(0.0,-1.55,0.0,0.675,0.76,3.2,8,skin) :::
         cone(0.0,-2.41,0.0,0.89,0.8,1.39,8,iron()) :::
         cone(0.0,-2.94,0.0,0.926,0.93,0.18,8,gold()) :::
-        ball(0.0,-1.09,0.0,0.86,1.28,0.814,16,skin) :::
+        ball(0.0,-1.09,0.0,0.86,1.28,0.814,28,skin) :::
         mass(3,i -> cone(0.0,-1.93-0.32*f(i),0.0,0.948,0.92,0.086,16,gray())) :::
         ball(0.0,-3.3,0.24,0.82,if(hand) 0.85 else 0.464,if(hand) 0.84 else 1.1,16,if(hand) skin else iron()) :::
-        mass(4,i -> ball(-0.48+0.32*f(i),-3.53,0.83,0.21,0.385,0.28,10,if(hand) skin else gray()))
+        (if(hand) ball(0.632,-3.167,0.73,0.321,0.349,0.457,22,skin) ::: mass(4,i -> {
+            let x = -0.517+0.331*f(i);
+            ball(x,-3.463,0.872,0.204,0.36,0.267,18,skin) ::: ball(x,-3.706,0.69,0.189,0.205,0.266,16,skin) :::
+            ball(x,-3.634,1.037,0.116,0.129,0.065,12,Color.rgb8(128,129,82))
+        }) else mass(4,i -> ball(-0.48+0.32*f(i),-3.53,0.83,0.21,0.385,0.28,10,gray())))
+
+    def skull(n:Int32):Faces =
+        let bone = Color.rgb8(228,214,172);
+        let voidColor = Color.rgb8(21,15,20);
+        let dome = ball(0.0,0.112,0.0,0.19,0.191,0.183,n,bone) :::
+            box(0.0,0.0,0.098,0.21,0.16,0.156,bone) :::
+            box(0.0,-0.041,0.179,0.174,0.058,0.025,voidColor);
+        dome ::: sides(s ->
+            ball(s*0.079,0.085,0.159,0.071,0.066,0.041,if(n>10) 12 else 6,voidColor) :::
+            box(s*0.079,0.079,0.2,0.041,0.015,0.012,fire()) :::
+            at(0.082*s,0.151,0.174,tx(Mat4.rotateZ(s*0.36),box(0.0,0.0,0.0,0.163,0.045,0.056,bone))) :::
+            box(s*0.11,0.005,0.138,0.064,0.065,0.062,bone) :::
+            (if(n>10) mass(3,i -> box(s*(0.015+f(i)*0.028),-0.029,0.195,0.022,0.046,0.024,bone)) else Nil)) :::
+            cone(0.0,0.014,0.184,0.028,0.006,0.078,5,voidColor)
+
+    def invader(phase:Float64,lod:Int32,goblin:Bool):Faces =
+        let near = lod==0;
+        let far = lod==2;
+        let n = if(near) 12 else if(far) 4 else 6;
+        let bone = Color.rgb8(218,211,183);
+        let skin = Color.rgb8(100,148,54);
+        let flesh = if(goblin) skin else bone;
+        let face = if(not goblin) (if(far) box(0.0,0.1,0.0,0.34,0.37,0.32,bone) ::: box(0.0,0.103,0.167,0.301,0.081,0.032,iron()) else skull(n))
+            else (if(far) box(0.0,0.1,0.0,0.54,0.4,0.38,skin) else
+                ball(0.0,0.091,0.0,0.26,0.247,0.232,n,skin) :::
+                ball(0.0,-0.003,0.149,0.191,0.115,0.134,n,skin) :::
+                cone(0.0,0.094,0.25,0.092,0.014,0.17,n,skin) :::
+                box(0.0,-0.006,0.276,0.27,0.025,0.02,iron()) :::
+                sides(s -> at(0.115*s,0.141,0.198,tx(Mat4.rotateZ(s*0.41),box(0.0,0.0,0.0,0.138,0.054,0.043,fire()) :::
+                    box(0.0,0.043,0.0,0.21,0.055,0.061,iron()))) :::
+                    cone(s*0.123,0.005,0.261,0.033,0.002,0.12,5,bone))) :::
+                sides(s -> at(s*0.289,0.187,0.0,tx(Mat4.rotateZ(-1.04*s),cone(0.0,0.04,0.0,0.118,0.001,0.362,4,skin))));
+        let rib = if(goblin or far) cone(0.0,1.21,0.0,0.178,0.32,0.51,n,if(goblin) iron() else bone)
+            else box(0.0,1.18,-0.063,0.091,0.58,0.09,bone) :::
+                mass(if(near) 6 else 4,j -> {
+                    let w = 0.18+0.017*f(j);
+                    tx(scale(1.0,1.0,0.717),cone(0.0,1.09+f(j)*(if(near) 0.06 else 0.087),0.0,w,w+0.015,0.041,n,bone))
+                });
+        let body = at(0.0,1.568,0.046,face) ::: rib :::
+            cone(0.0,0.861,0.0,0.31,0.181,0.35,n,red()) :::
+            cone(0.0,1.457,0.0,0.283,0.198,0.16,n,red()) :::
+            sides(s -> at(0.143*s,0.834,0.0,tx(Mat4.rotateX(s*phase*0.601),
+                box(0.0,-0.37,0.0,if(goblin) 0.162 else 0.089,0.754,0.127,flesh) :::
+                (if(far) Nil else ball(0.0,-0.719,0.057,0.126,0.11,0.176,n,iron()) ::: cone(0.0,-0.525,0.0,0.091,0.116,0.28,n,gray())))) :::
+                box(s*0.307,1.26,0.052,0.122,0.321,0.18,flesh)) :::
+            (if(far) Nil else cloth(red(),phase,5) ::: cone(0.0,1.0,0.0,0.245,0.243,0.091,n,iron()) :::
+                sides(s -> cone(s*0.293,1.407,0.0,0.164,0.105,0.153,n,gray()) ::: cone(s*0.317,1.543,0.0,0.074,0.0,0.21,5,moon())));
+        if(goblin) tx(scale(1.02,0.812,1.0),body) else body
 
     def keep():Faces =
         cone(0.0,8.0,0.0,4.83,3.77,16.0,12,gray()) :::
@@ -290,8 +341,18 @@ mod Siege {
         if(Float64.abs(tilt)<0.48) m else mul(pos(0.0,0.76,0.0),mul(m,pos(0.0,-0.76,0.0)))
 
     def army(c:Color,team:Int32,mat:Scene3d.Material3d): (Float64,Vector[Float64]) -> List[MultiMesh3d.MultiMesh3d] =
-        let models = List.range(0,24) |> List.map(j ->
-            build(soldier(Num.sin(arc(rem(j,8),8)),j/8,c)) |> Mesh3d.withBoxUvs(1.42)) |> List.toVector;
+        let models = List.range(0,if(team==0) 48 else 24) |> List.map(j -> {
+            let step = Num.sin(arc(rem(j,8),8));
+            build(if(team==0) invader(step,rem(j/8,3),j>=24) else soldier(step,j/8,c)) |> Mesh3d.withBoxUvs(1.42)
+        }) |> List.toVector;
+        let blades = Vector#{build(sword() ::: ball(0.0,0.0,0.0,0.099,0.087,0.103,8,iron()) ::: box(0.0,0.0,-0.15,0.142,0.129,0.31,gray())),
+            build(box(0.0,0.0,0.519,0.078,0.054,1.19,moon()) ::: box(0.0,0.0,0.07,0.33,0.062,0.07,gold()) ::: box(0.0,0.0,-0.123,0.111,0.107,0.29,iron()))};
+        let shields = Vector.range(0,2) |> Vector.map(i -> {
+            let n = if(i==0) 14 else 6;
+            build(tx(Mat4.rotateX(1.571),cone(0.0,0.0,0.0,0.374,0.37,0.069,n,if(i==0) gold() else c) :::
+                (if(i==1) Nil else cone(0.0,0.046,0.0,0.344,0.336,0.051,n,c) ::: cone(0.0,0.103,0.0,0.084,0.058,0.089,9,moon()) :::
+                mass(8,h -> tx(Mat4.rotateY(arc(h,8)),box(0.0,0.079,0.212,0.022,0.022,0.234,gold()))))))
+        });
         let banners = build(flag(c));
         (t,rows) -> {
             let offset = List.foldLeft((acc,i) -> acc+integer(Vector.get(i,rows))*6,48,List.range(0,team*24));
@@ -302,11 +363,33 @@ mod Siege {
                 let n = integer(Vector.get(team*24+j,rows));
                 let k = rem(j+phase,8);
                 let step = Num.sin(arc(k,8));
-                let body = Vector.get((j/8)*8+k,models);
+                let short = team==0 and rem(j,2)==0;
+                let body = Vector.get((j/8)*8+k+(if(short) 24 else 0),models);
                 if(n==0) state else {
-                    let group = mm(body,n,i -> pose(rows,start+6*i,step));
-                    let group2 = if(j>=16) noShadow(group) else MultiMesh3d.withMaterial(mat,group);
-                    (start+6*n,group2::out)
+                    let root = i -> pose(rows,start+6*i,step);
+                    let parts = MultiMesh3d.buildParts(n,root,part -> {
+                        let group = part(body,(_,m) -> m);
+                        let detail = if(j<8) 0 else 1;
+                        let y = if(short) 0.812 else 1.0;
+                        let action = i -> {
+                            let e = f(integer(Vector.get(start+6*i+5,rows))/8192);
+                            ease((14.0-e)/6.0)*ease(e/5.0)
+                        };
+                        let blade = part(Vector.get(detail,blades),(i,m) -> {
+                            let slash = action(i);
+                            let swing = Mat4.trs(v(0.371-0.119*slash,y*(1.203+0.231*slash+0.074*step),0.263+0.183*slash),
+                                v(-0.925+slash*1.34+step*0.13,0.2-0.64*slash,0.0),v(1.0,1.0,1.0));
+                            mul(m,swing)
+                        });
+                        let shield = part(Vector.get(detail,shields),(i,m) -> {
+                            let u = volleyAge(t)-1.57;
+                            let lift = if(team==0 and Vector.get(start+6*i+2,rows)<0.0) ease((u+0.61)*3.0)*(1.0-ease((u-0.33)*3.0)) else 0.0;
+                            mul(m,Mat4.trs(v(-0.318,y*(1.14+0.586*lift),0.38+0.055*step),v(-1.15*lift,-0.24-0.45*action(i),0.0),v(1.0,1.0,1.0)))
+                        });
+                        let group2 = if(j>=16) noShadow(group) else MultiMesh3d.withMaterial(mat,group);
+                        List#{group2,noShadow(blade),noShadow(shield)}
+                    });
+                    (start+6*n,parts ::: out)
                 }
             },(offset,List#{flags}),List.range(0,24));
             groups
@@ -497,6 +580,200 @@ mod Siege {
             }
         }
 
+    def volleyAge(t:Float64):Float64 = t-3.74-6.0*Float64.floor((t-3.74+2.0)/6.0)
+
+    def archers(): Float64 -> List[MultiMesh3d.MultiMesh3d] =
+        let wood = Color.rgb8(97,54,28);
+        let tunic = Color.rgb8(19,78,75);
+        let archer = build(
+            sides(s -> at(0.17*s,0.461,0.124*s,tx(Mat4.rotateZ(0.13*s),
+                cone(0.0,0.0,0.0,0.108,0.14,0.78,10,slate()) ::: ball(0.0,-0.366,-0.058,0.121,0.115,0.21,12,wood)))) :::
+            cone(0.0,1.02,0.0,0.339,0.219,0.71,16,tunic) :::
+            cone(0.0,1.034,0.0,0.297,0.289,0.092,16,wood) :::
+            cone(0.0,1.374,0.0,0.361,0.175,0.289,16,slate()) :::
+            cone(0.0,1.283,0.0,0.347,0.338,0.037,16,gold()) :::
+            ball(0.0,1.636,0.0,0.214,0.252,0.203,18,tunic) :::
+            ball(0.0,1.602,-0.139,0.143,0.171,0.106,12,iron()) :::
+            sides(s -> box(s*0.056,1.653,-0.24,0.053,0.011,0.014,moon())) :::
+            at(-0.194,1.349,0.252,tx(Mat4.rotateZ(0.32),
+                cone(0.0,0.0,0.0,0.113,0.127,0.727,12,wood) :::
+                mass(6,i -> box(0.07*Num.sin(arc(i,6)),0.478+0.07*rand(i),0.07*Num.cos(arc(i,6)),0.032,0.312,0.021,moon())))) :::
+            cloth(tunic,0.0,9) |> tx(Mat4.rotateY(3.14159)));
+        let stick = (a,b,r,c) -> tx(strip(a,b,r),box(0.0,0.0,0.0,1.0,1.0,1.0,c));
+        let point = i -> {let y = 0.092*f(i)-0.828; v(0.0,y,0.55*y*y)};
+        let bow = build(mass(18,i -> stick(point(i),point(i+1),0.039,if(rem(i,4)==0) gold() else wood)) :::
+            ball(0.0,0.0,0.0,0.091,0.099,0.09,12,wood));
+        let arm = build(box(0.0,0.0,0.0,0.157,0.14,1.0,slate()) ::: box(0.0,0.0,0.33,0.168,0.155,0.078,gold()));
+        let line = build(box(0.0,0.0,0.0,1.0,1.0,1.0,moon()));
+        let shaft = build(box(0.0,0.0,0.0,0.034,0.034,0.98,iron()) :::
+            box(0.0,0.0,-0.411,0.036,0.106,0.19,moon()) ::: box(0.0,0.0,0.46,0.079,0.057,0.137,gray()));
+        let root = i -> v(side(i)*(20.0+f(rem(i/2,9))*2.0+28.0*f(i/18)),10.0,-1.09);
+        let lineUp = mm(archer,72,i -> Mat4.translate(root(i)));
+        t -> {
+            let age = i -> volleyAge(t)-0.39*rand(i);
+            let pull = i -> ease((age(i)+1.15)*1.44)*(1.0-ease(age(i)*14.0));
+            let palm = i -> Vec3.add(root(i),v(0.18,1.162+0.451*pull(i),-0.708));
+            let grip = i -> Vec3.add(root(i),v(0.157-0.23*pull(i),1.24+0.29*pull(i),-0.361+0.46*pull(i)));
+            let arcPos = (i,u) -> {
+                let base = root(i);
+                v(base#x*(1.0-0.61*u)+u*rand(i+36)*6.0,11.63*(1.0-u)+29.0*u*(1.0-u),-1.72-u*(24.0+12.0*rand(i+20)))
+            };
+            let missiles = mm(shaft,72,i -> {
+                let u = sat(age(i)/1.43);
+                let a = arcPos(i,u);
+                let d = Vec3.sub(arcPos(i,u+0.005),a);
+                if(age(i)<0.0) strip(grip(i),Vec3.add(palm(i),v(0.0,0.06,-0.23)),1.0)
+                else strip(a,Vec3.add(a,Vec3.mul(d,4.21)),1.0-ease(age(i)-2.4))
+            });
+            let streaks = mm(line,72,i -> {
+                let u = sat(age(i)/1.43);
+                strip(arcPos(i,u),arcPos(i,Float64.max(0.0,u-0.075)),if(u>0.0 and u<1.0) 0.022 else 0.00001)
+            });
+            List#{lineUp,mm(bow,72,i -> Mat4.translate(palm(i))),
+                mm(arm,72,i -> strip(Vec3.add(root(i),v(0.26,1.39,0.0)),palm(i),1.0)),
+                mm(arm,72,i -> strip(Vec3.add(root(i),v(-0.27,1.39,0.04)),grip(i),1.0)),
+                mm(line,144,i -> strip(grip(i/2),Vec3.add(palm(i/2),point(if(rem(i,2)==0) 0 else 18)),0.009)),
+                missiles,noShadow(streaks)}
+        }
+
+    // Both captains use a shared contact track. Each beat has its own anticipation and recovery.
+    def closeShot(i:Int32):Bool = i==1 or i==4 or i==5 or i==11 or i==18 or i==19 or i==25 or i==26
+    def beat(t:Float64):(Float64,Int32) =
+        let cycle = Float64.floor(t/6.0);
+        let a = t-6.0*cycle;
+        let k = if(a<1.15) 0 else if(a<2.31) 1 else if(a<3.34) 2 else if(a<4.71) 3 else 4;
+        (a-Vector.get(k,Vector#{0.72,1.82,2.83,4.11,5.49}),k+integer(cycle)*5)
+
+    def contact(t:Float64):Vec3.Vec3 =
+        let (_,k) = beat(t);
+        v(-13.0+0.42*Num.sin(t*1.81),1.31+0.37*Num.sin(f(k)*2.15),-34.0+0.21*Num.cos(t*2.3))
+
+    def sword():Faces =
+        let edge = Color.rgb(1.05,1.11,1.17);
+        let metal = Color.rgb8(102,126,151);
+        let p = (i,j) -> {
+            let w = if(j==2) 0.002 else if(j==1) 0.035 else 0.058;
+            v(w*Num.cos(arc(i,4)),w*0.37*Num.sin(arc(i,4)),if(j==2) 1.24 else if(j==1) 0.99 else 0.14)
+        };
+        mass(2,j -> List.range(0,4) |> List.map(i ->
+            {points=List#{p(i,j),p(i+1,j),p(i+1,j+1),p(i,j+1)},color=if(rem(i,2)==0) edge else metal})) :::
+        sides(s -> box(s*0.041,0.0,0.395,0.009,0.014,0.49,edge) :::
+            at(s*0.107,0.0,0.119,tx(Mat4.rotateY(0.29*s),box(0.0,0.0,0.0,0.224,0.045,0.043,gold())))) :::
+        ball(0.0,0.0,0.12,0.069,0.051,0.062,10,gold()) :::
+        ball(0.0,0.0,-0.239,0.047,0.045,0.067,10,gold()) :::
+        box(0.0,0.0,-0.057,0.054,0.057,0.34,iron())
+
+    def captain(c:Color,redSide:Bool):Vector[Faces] =
+        let steel = if(redSide) Color.rgb8(95,100,115) else Color.rgb8(157,173,187);
+        let trim = if(redSide) Color.rgb8(222,149,67) else Color.rgb8(202,179,111);
+        let hide = Color.rgb8(54,30,24);
+        let visor = Color.rgb8(12,15,21);
+        let torso = ball(0.0,0.31,0.0,0.295,0.325,0.196,24,steel) :::
+            cone(0.0,0.515,0.0,0.238,0.187,0.134,20,c) :::
+            cone(0.0,-0.044,0.0,0.312,0.211,0.28,18,c) :::
+            cone(0.0,0.027,0.0,0.254,0.241,0.086,20,hide) :::
+            box(0.0,0.028,0.25,0.108,0.062,0.02,trim) :::
+            mass(4,j -> tx(scale(1.0,1.0,0.766),cone(0.0,0.107+0.047*f(j),0.0,0.258+f(j)*0.01,0.245+f(j)*0.01,0.047,24,steel))) :::
+            sides(s -> at(0.129*s,0.38,0.176,tx(Mat4.rotateZ(s*0.83),box(0.0,0.0,0.0,0.034,0.37,0.035,trim))) :::
+                mass(4,i -> ball(s*(0.07+0.043*f(i)),0.379+0.03*f(i),0.162,0.013,0.013,0.02,8,trim))) :::
+            diamond(0.0,0.311,0.207,0.115,trim) ::: diamond(0.0,0.311,0.235,0.063,c);
+        let head = if(redSide) skull(22) ::: cone(0.0,0.233,0.0,0.203,0.188,0.064,22,trim) ::: mass(8,i -> tx(Mat4.rotateY(arc(i,8)),cone(0.0,0.316,0.169,0.047,0.0,0.188,5,trim))) ::: sides(s -> at(s*0.182,0.25,0.0,tx(Mat4.rotateZ(-0.72*s),cone(0.0,0.097,0.0,0.071,0.0,0.351,9,moon())))) else ball(0.0,0.096,0.0,0.18,0.222,0.19,24,steel) :::
+            cone(0.0,0.052,0.0,0.16,0.182,0.18,24,visor) :::
+            cone(0.0,0.151,0.0,0.197,0.191,0.028,24,trim) :::
+            ball(0.0,0.009,0.053,0.17,0.108,0.168,20,steel) :::
+            box(0.0,0.081,0.194,0.028,0.165,0.052,trim) :::
+            sides(s -> mass(4,i -> box(s*(0.037+f(i)*0.023),0.015,0.218-f(i)*0.009,0.012,0.064,0.02,visor)) :::
+                ball(s*0.171,0.105,0.0,0.029,0.056,0.062,12,trim)) :::
+            (if(redSide) mass(18,i -> {
+                let a = f(i)*0.14-0.78;
+                tx(Mat4.rotateX(0.0-a),cone(0.0,0.347,0.0,0.036,0.061,0.218,7,if(rem(i,3)==1) red() else Color.rgb8(96,15,14)))
+            }) else sides(s -> at(0.148*s,0.22,0.0,tx(Mat4.rotateZ(-0.48*s),cone(0.0,0.067,0.0,0.065,0.0,0.29,6,trim)))));
+        let arm = tx(Mat4.rotateX(1.571),cone(0.0,0.0,0.0,0.079,0.11,1.0,14,steel) :::
+            mass(3,i -> cone(0.0,0.34-0.13*f(i),0.0,0.107,0.109,0.052,14,trim)));
+        let shoulder = ball(0.0,0.0,0.0,0.184,0.14,0.186,18,steel) :::
+            cone(0.0,-0.046,0.0,0.19,0.181,0.041,18,trim);
+        let hand = ball(0.0,0.0,0.0,0.093,0.085,0.095,12,hide) :::
+            mass(4,i -> ball(0.0,0.032,0.033*f(i)-0.044,0.083,0.063,0.027,8,steel));
+        let leg = tx(Mat4.rotateX(1.571),cone(0.0,0.0,0.0,0.095,0.124,1.0,14,slate()) :::
+            cone(0.0,0.35,0.0,0.121,0.11,0.21,16,steel));
+        let boot = ball(0.0,0.0,0.063,0.117,0.104,0.206,16,hide) ::: ball(0.0,0.043,0.146,0.113,0.065,0.124,12,steel);
+        let buckler = tx(Mat4.rotateX(1.57),
+            cone(0.0,0.0,0.0,0.328,0.32,0.059,24,trim) ::: cone(0.0,0.04,0.0,0.30,0.287,0.04,24,c) :::
+            ball(0.0,0.085,0.0,0.118,0.061,0.118,16,steel) :::
+            mass(12,i -> tx(Mat4.rotateY(arc(i,12)),ball(0.267,0.071,0.0,0.017,0.016,0.017,8,trim))));
+        Vector#{torso,head,sword(),buckler,arm,arm,arm,arm,shoulder,shoulder,hand,hand,leg,leg,leg,leg,boot,boot,
+            at(0.0,-1.49,0.19,cloth(c,0.06,18))}
+
+    def joints(t:Float64,s:Float64):Vector[Mat4.Mat4] =
+        let (u,k) = beat(t);
+        let lead = side(k)==s;
+        let wind = ease((u+0.51)/0.25)*(1.0-ease((u+0.25)/0.25));
+        let clash = ease((u+0.25)/0.25)*(1.0-ease((u-0.046)/0.33));
+        let recoil = ease(u/0.16)*(1.0-ease((u-0.16)/0.29));
+        let stride = 0.055*Num.sin(t*3.2+s);
+        let finish = ease((t-78.83)/0.52)*(1.0-ease((t-81.1)/0.9));
+        let fall = if(s<0.0) finish else 0.0;
+        let reach = (if(lead) 0.286 else 0.087)*clash-0.13*wind-(if(lead) 0.05 else 0.24)*recoil;
+        let h = 0.91-0.083*clash+0.032*Num.sin(6.1*t+s)-0.44*fall;
+        let z = 0.0-1.12+reach+stride-fall*0.37;
+        let origin = mul(pos(-13.0+0.42*Num.sin(t*1.81),0.0,-34.0+0.21*Num.cos(t*2.3)),Mat4.rotateY(if(s>0.0) 0.0 else 3.14159265));
+        let twist = 0.28*clash-0.41*wind+0.11*Num.sin(3.4*t);
+        let body = Mat4.trs(v(0.0,h,z),v(0.109+0.27*clash-0.36*recoil+0.55*fall,0.0-twist,0.08*s*recoil),v(1.0,1.0,1.0));
+        let head = mul(body,mul(pos(0.0,0.599,0.0),mul(Mat4.rotateY(twist),Mat4.rotateX(-0.15*clash+0.19*recoil))));
+        let a = Mat4.apply(body,v(0.309,0.464,0.0));
+        let b = Mat4.apply(body,v(-0.309,0.464,0.0));
+        let hand = Vec3.add(a,v(0.091+wind*0.18-0.21*clash,-0.24+wind*0.58+clash*(if(lead) 0.38 else -0.098),0.35+0.19*clash-0.48*wind));
+        let guard = Vec3.add(b,v(-0.08-0.17*clash,-0.26+0.17*recoil,0.376+0.1*recoil));
+        let rest = Vec3.add(hand,v(-0.31+wind*0.48,0.65+0.29*wind-0.82*recoil-0.96*fall,0.73-1.31*wind));
+        let dest = v(0.0,(contact(t))#y,0.0);
+        let lock = if(t>78.99 and t<81.0) 0.0 else clash;
+        let tip = Vec3.add(rest,Vec3.mul(Vec3.sub(dest,rest),lock));
+        let delta = Vec3.sub(tip,hand);
+        let blade = mul(Mat4.translate(hand),mul(Mat4.rotateY(Num.atan2(delta#x,delta#z)),Mat4.rotateX(Num.atan2(0.0-delta#y,Num.sqrt(delta#x*delta#x+delta#z*delta#z)))));
+        let elbow = (p,q,sign) -> Vec3.add(Vec3.mul(Vec3.add(p,q),0.5),v(sign*(0.136-0.073*clash),-0.15,-0.074));
+        let e = elbow(a,hand,1.0);
+        let g = elbow(b,guard,-1.0);
+        let leg = sign -> {
+            let hip = Mat4.apply(body,v(sign*0.139,-0.064,0.0));
+            let foot = v(sign*0.21,0.083+0.106*Float64.max(0.0,sign*Num.sin(3.3*t)), -1.12+sign*0.29+stride+reach*(0.5+sign*0.5)-0.36*fall);
+            let knee = Vec3.add(Vec3.mul(Vec3.add(hip,foot),0.5),v(sign*0.04,-0.041-fall*0.14,0.153+0.09*clash+0.15*fall));
+            (strip(hip,knee,1.0),strip(knee,foot,1.0),Mat4.translate(foot))
+        };
+        let (l,m,n) = leg(1.0);
+        let (r,p,q) = leg(-1.0);
+        let cape = mul(body,mul(pos(0.0,0.49,-0.17),Mat4.rotateX(0.28+0.22*clash+0.135*Num.sin(t*6.2))));
+        Vector#{body,head,blade,mul(Mat4.translate(guard),Mat4.rotateY(-0.61)),strip(a,e,1.0),strip(e,hand,1.0),strip(b,g,1.0),strip(g,guard,1.0),
+          Mat4.translate(a),Mat4.translate(b),Mat4.translate(hand),Mat4.translate(guard),l,m,r,p,n,q,cape} |> Vector.map(j -> mul(origin,j))
+
+    def duel(mail:Scene3d.Material3d): (Float64,Bool) -> List[MultiMesh3d.MultiMesh3d] =
+        let rigs = Vector#{captain(sea(),false),captain(red(),true)} |> Vector.map(parts -> Vector.map(piece -> Mesh3d.withBoxUvs(0.71,build(piece)),parts));
+        let spark = build(box(0.0,0.0,0.0,1.0,1.0,1.0,Color.rgb(9.0,4.9,1.37)));
+        let dirt = build(cone(0.0,0.0,0.0,1.0,0.22,1.0,5,Color.rgb8(107,79,59)));
+        (t,on) -> {
+            let pair = List.range(0,2) |> List.flatMap(i -> {
+                let bones = joints(t,side(i));
+                let meshes = Vector.get(i,rigs);
+                List.range(0,Vector.length(bones)) |> List.map(j ->
+                    mm(Vector.get(j,meshes),1,_ -> Vector.get(j,bones)) |> MultiMesh3d.withMaterial(mail))
+            });
+            let (u,k) = beat(t);
+            if(not on or u<0.0 or u>0.455 or (t>78.95 and t<81.0)) pair else {
+                let hit = contact(t-u);
+                let sparks = mm(spark,74,i -> {
+                    let a = arc(i,74);
+                    let speed = 1.5+4.8*rand(i+k);
+                    let path = dt -> Vec3.add(hit,v(Num.sin(a)*speed*dt,dt*(rand(i+51)*8.0-3.0)-7.9*dt*dt,Num.cos(a)*speed*dt));
+                    strip(path(u),path(Float64.max(0.0,u-0.031)),(0.006+0.011*rand(i))*(1.0-ease(u*2.29)))
+                });
+                let dust = mm(dirt,55,i -> {
+                    let a = arc(i,55);
+                    let d = 0.41+u*(1.0+rand(i));
+                    mul(pos(hit#x+d*Num.sin(a),u*(1.0+rand(i)*1.57)-5.8*u*u,hit#z+d*Num.cos(a)),uni(0.016+0.022*rand(i+3)))
+                });
+                noShadow(sparks)::noShadow(dust)::pair
+            }
+        }
+
     def camera(t:Float64):Camera3d.Camera3d =
         let shot = Int32.min(27,integer(t/3.0));
         let u = t/3.0-f(shot);
@@ -504,19 +781,19 @@ mod Siege {
             (v(-44.0,43.0,-95.0),v(-12.0,14.0,-64.0),v(0.0,1.0,-35.0)),
             (v(12.0,2.3,-34.0),v(17.0,6.0,-30.0),v(15.0,1.8,-39.0)),
             (v(-18.0,15.0,4.0),v(-31.0,17.0,4.0),v(-26.0,13.0,-5.0)),
-            (v(-40.0,13.0,-23.0),v(-7.0,8.0,-25.0),v(-24.0,1.0,-37.0)),
+            (v(26.2,12.0,-4.1),v(31.1,11.58,-3.24),v(25.0,11.47,-1.21)),
             (v(10.0,6.5,-23.0),v(22.0,11.0,-21.0),v(19.0,2.0,-35.0)),
             (v(49.0,32.0,-57.0),v(30.0,8.0,-49.0),v(24.0,2.0,-33.0)),
-            (v(7.0,8.0,-11.0),v(18.0,11.0,-8.0),v(4.0,1.0,-33.0)),
-            (v(35.0,19.0,-44.0),v(13.0,11.0,-30.0),v(0.0,6.0,-10.0)),
+            (v(6.6,8.2,-12.3),v(0.6,12.04,-6.0),v(0.0,11.12,-14.0)),
+            (v(18.0,12.1,0.5),v(24.0,14.0,-4.9),v(26.0,10.9,-6.0)),
             (v(-10.0,6.0,-3.0),v(-5.8,11.0,-3.0),v(0.0,9.1,-7.0)),
             (v(15.0,11.0,-16.0),v(6.0,16.0,-24.0),v(-2.0,6.0,-1.0)),
             (v(-9.0,6.0,11.0),v(-14.0,12.0,18.0),v(1.0,6.0,-2.0)),
             (v(21.0,23.0,32.0),v(-12.0,25.0,23.0),v(0.0,3.0,4.0)),
             (v(8.0,7.0,23.0),v(27.0,12.0,23.0),v(15.0,2.0,8.0)),
             (v(-4.0,22.0,4.0),v(9.0,39.0,9.0),v(1.0,0.0,8.0)),
-            (v(-31.0,3.0,-28.0),v(-10.0,7.0,-27.0),v(-22.0,1.0,-16.0)),
-            (v(44.0,26.0,-44.0),v(12.0,16.0,-42.0),v(28.0,2.0,-17.0)),
+            (v(-11.0,1.18,-32.0),v(-13.1,1.76,-30.9),v(-17.0,1.28,-28.0)),
+            (v(-31.0,11.72,-3.8),v(-27.92,12.52,-6.2),v(-24.0,11.56,-1.02)),
             (v(-32.0,6.0,20.0),v(-21.0,13.0,26.0),v(-18.0,2.0,7.0)),
             (v(27.0,12.0,11.0),v(21.0,6.0,8.0),v(5.0,2.0,18.0)),
             (v(8.0,8.0,-23.0),v(-9.0,20.0,-21.0),v(0.0,6.0,3.0)),
@@ -524,13 +801,19 @@ mod Siege {
             (v(31.0,46.0,7.0),v(12.0,28.0,6.0),v(8.0,2.0,23.0)),
             (v(-44.0,13.0,37.0),v(-5.0,8.0,38.0),v(-17.0,1.0,19.0)),
             (v(-18.0,8.0,9.0),v(-34.0,13.0,6.0),v(-21.0,2.0,18.0)),
-            (v(22.0,28.0,46.0),v(-23.0,29.0,40.0),v(3.0,1.0,21.0)),
+            (v(33.0,13.5,-8.0),v(13.0,6.5,-31.0),v(26.0,9.3,-15.0)),
             (v(34.0,6.0,37.0),v(9.0,9.0,46.0),v(20.0,1.0,25.0)),
             (v(-23.0,6.0,42.0),v(2.0,14.0,45.0),v(0.0,6.0,26.0)),
             (v(1.0,19.0,9.0),v(25.0,31.0,13.0),v(0.0,3.0,25.0)),
             (v(12.0,21.0,48.0),v(-48.0,76.0,122.0),v(3.0,4.0,6.0))};
-        let (a,b,q) = Vector.get(shot,paths);
-        let shake = 0.31*(1.0-sat(Float64.abs(t-26.4)*1.5))+0.07*(1.0-sat(Float64.abs(t-hitTime(wave(t),7))*2.0));
+        let (age,_) = beat(t);
+        let (a,b,q) = if(closeShot(shot)) {
+            let angle = 0.89*Num.sin(t*0.97);
+            let d0 = 2.69+0.42*Num.cos(t*1.23);
+            let eye = v(-13.0+0.42*Num.sin(t*1.81)+d0*Num.cos(angle),1.26+0.59*Num.sin(t*1.46),-34.0+d0*Num.sin(angle));
+            (eye,eye,v(-13.0+0.42*Num.sin(t*1.81),1.21+0.09*Num.sin(t*3.7),-34.0+0.21*Num.cos(t*2.3)))
+        } else Vector.get(shot,paths);
+        let shake = if(closeShot(shot)) 0.047*(1.0-ease(Float64.abs(age)*6.3)) else 0.31*(1.0-sat(Float64.abs(t-26.4)*1.5))+0.07*(1.0-sat(Float64.abs(t-hitTime(wave(t),7))*2.0));
         let p = Vec3.add(a,Vec3.mul(Vec3.sub(b,a),u));
         let d = Vec3.sub(q,p);
         let pitch = Num.atan2(0.0-d#y,Num.sqrt(d#x*d#x+d#z*d#z));
@@ -545,8 +828,10 @@ mod Siege {
         let guards = army(sea(),1,mail);
         let giants = beasts(surface(plate,0.13,0.56));
         let wall = breach();
+        let knights = duel(mail);
+        let volley = archers();
         let effects = magic();
-        let casters = mm(Mesh3d.withBoxUvs(1.0,build(mage())),96,i -> pos(mageX(i),10.0,-0.71)) |> MultiMesh3d.withMaterial(surface(clothTex,0.1,0.73));
+        let casters = mm(Mesh3d.withBoxUvs(1.0,build(mage())),96,i -> pos(mageX(i),10.0,0.41)) |> MultiMesh3d.withMaterial(surface(clothTex,0.1,0.73));
         let horizon = Color.rgb8(255,176,101);
         let sky = Scene3d.gradientSky(Color.rgb8(17,38,81),horizon,slate()) |>
             Scene3d.withSkyCurve(0.46) |> Scene3d.withSkySun({angularDiameter = 7.7, glow = 1.75, glowSpread = 15.0 | Scene3d.skySun(v(-0.47,-0.27,-1.0))});
@@ -557,12 +842,15 @@ mod Siege {
             let cam = camera(t);
             let base = Scene3d.scene(cam,Vec2.v2(1920.0,1080.0));
             let env = {ambient = Color.rgb8(143,158,194),hemisphere = 0.25,
-                    fog = Some({color = Color.rgb8(170,148,153), near = 34.0+cam#eye#y, far = 317.0+cam#eye#y}) | base#environment};
-            let all = casters :: land ::: wall(t) ::: guards(t,rows) ::: attackers(t,rows) ::: giants(t,loc);
+                    fog = Some({color = Color.rgb8(170,148,153), near = if(closeShot(integer(t/3.0))) 2.8 else 34.0+cam#eye#y, far = if(closeShot(integer(t/3.0))) 18.0 else 317.0+cam#eye#y}) | base#environment};
+            let all = casters :: volley(t) ::: knights(t,on) ::: land ::: wall(t) ::: guards(t,rows) ::: attackers(t,rows) ::: giants(t,loc);
             {textures = List#{plate,clothTex},multiMeshes = if(on) List.append(all,effects(t,targets)) else all,
              camera = cam, environment = env, directionalLight = Some(key), sky = Some(sky), time = t,
              rayVolumes = if(on) volumes(asset,t,targets) else Nil, volumeDivisor = 3, pointLights = if(on) lights(t,targets) else Nil | base}
         }
+
+    def writePixels(channel:FileChannel,b:ByteBuffer):Unit \ IO =
+        if(b.hasRemaining()) { discard channel.write(b); writePixels(channel,b) } else ()
 
     def runScene(mode:Int32): Unit \ IO =
         let loaded = run { ElementalVolume.load("fire",false) } with Fs.FileRead.runWithIO;
@@ -585,9 +873,9 @@ mod Siege {
                 let fonts: RenderPaint.Fonts = unsafe { Read[Global], Write[Global] } as IO {
                     { atlases = Ref.fresh(Static,Map.empty()), grow = (a,_) -> checked_ecast(a), missing = Ref.fresh(Static,Set.empty()) }
                 };
-                let times = if(mode==0) List.range(0,28) |> List.map(i -> i*90+49)
+                let times = if(mode==0) List.range(0,28) |> List.map(i -> i*90+22)
                     else List.range(0,2520);
-                let runs = if(mode==1) List#{true,false} else List#{true};
+                let runs = List#{true};
                 List.forEach(on -> {
                     let sim = new Crowd();
                     List.forEach(frame -> {
@@ -598,8 +886,10 @@ mod Siege {
                         let cam = camera(t);
                         let dir = Camera3d.forward(cam);
                         let rows = unsafe { Read[Global] } as IO { Array.toVector(sim.pose(cam#eye#x,cam#eye#y,cam#eye#z,dir#x,dir#y,dir#z)) };
+                        let packed = System.nanoTime();
                         let loc = List.range(0,9) |> List.map(j -> v(Crowd.giantX(j,t),0.0,Crowd.giantZ(j,t))) |> List.toVector;
                         let scene = make(t,on,rows,loc);
+                        let assembled = System.nanoTime();
                         let view = PostStack.build({size = size, clear = clear,world = Render.scene3d(Vec2.zero(),scene) :: Nil}, stack);
                         WebGpuPaint.handleGpuResources(p,fonts,() ->
                             WebGpuPaint.handleTarget(p,() ->
@@ -613,11 +903,11 @@ mod Siege {
                         let d = WebGpuPaint.consumeDiagnostics(p);
                         let c = d#scene3dCounts;
                         let gpuNs = List.foldLeft((_,s) -> s#gpuNs,0i64,WebGpuPaint.takeGpuSamples(p));
-                        println("ROW ${on} ${t} ${elapsed} ${d#submitNs} ${gpuNs} ${c#instances} ${c#drawCalls} ${c#meshUploads} ${List.length(scene#rayVolumes)} ${tick} ${sim.melee()} ${sim.thrown()} ${sim.airborne()} ${sim.blast()} ${sim.trampled()} ${sim.charged()}");
-                        if(mode==1) () else {
+                        println("ROW ${on} ${t} ${elapsed} ${d#submitNs} ${gpuNs} ${c#instances} ${c#drawCalls} ${c#meshUploads} ${List.length(scene#rayVolumes)} ${tick} ${sim.melee()} ${sim.thrown()} ${sim.airborne()} ${sim.blast()} ${sim.trampled()} ${sim.charged()} ${assembled-packed}");
+                        if(mode==1 and rem(frame,90)!=22) () else {
                             WebGpuPaint.readFrame(p,pixels);
                             discard pixels.clear();
-                            discard channel.write(pixels)
+                            writePixels(channel,pixels)
                         }
                     },times)
                 },runs);

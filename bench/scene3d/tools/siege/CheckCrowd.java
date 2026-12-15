@@ -6,6 +6,21 @@ public final class CheckCrowd {
   for(int k=0;k<2520;k++){
     a.advance(k);
     if(k%120==119){
+      // Check every submitted soldier and the 96 banners in a wide view.
+      double[] rows=a.pose(0,10,-160,0,0,1);
+      int visible=0;
+      for(int b=0;b<48;b++)visible+=(int)rows[b];
+      if(rows.length!=48+6*(visible+96))throw new AssertionError("instance count");
+      boolean[] seen=new boolean[Crowd.N];
+      for(int at=48;at<rows.length;at+=6){
+        int code=(int)rows[at+5],id=code%Crowd.N;
+        if(code<0 || code/Crowd.N>14 || rows[at]!=a.x[id] || rows[at+2]!=a.z[id])
+          throw new AssertionError("pose mismatch");
+        if(at<48+6*visible){
+          if(seen[id])throw new AssertionError("duplicate actor");
+          seen[id]=true;
+        }
+      }
       int red=0, blue=0,alive=0;
       double middle=0;
       for(int i=0;i<a.N;i++){
