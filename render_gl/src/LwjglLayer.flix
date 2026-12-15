@@ -602,7 +602,8 @@ pub mod LwjglLayer {
                     }
                 }
             } catch {
-                case e: Throwable => { discard pool.shutdownNow(); throw e }
+                // 描画が例外で抜けて finishTask に届かない時も更新を回収してから再送出する。
+                case e: Throwable => { discard pool.shutdownNow(); pool.close(); throw e }
             };
             discard pool.shutdownNow();
             result

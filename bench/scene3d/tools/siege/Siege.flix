@@ -3,9 +3,6 @@ mod Siege {
     import java.nio.ByteBuffer
     import java.nio.channels.FileChannel
     import java.lang.System
-    import java.util.concurrent.Callable
-    import java.util.concurrent.ForkJoinPool
-    import java.util.concurrent.FutureTask
     import siege.Crowd
     import java.io.FileOutputStream
 
@@ -781,7 +778,7 @@ mod Siege {
         (t,on,data) -> {
             let num = i -> integer(Vector.get(i,data));
             let offset = k -> 4+16*(if(k==0) 0 else if(k==1) num(0) else num(0)+num(1));
-            let groups = List.range(0,3) |> List.flatMap(k -> {
+            let groups = List.range(0,3) |> List.map(k -> () -> {
                 let meshes = Vector.get(k,rigs);
                 let n = num(k);
                 let row = i -> offset(k)+16*i;
@@ -806,7 +803,7 @@ mod Siege {
                         noShadow(trails)::bodies
                     }
                 }
-            });
+            }) |> MultiMesh3d.collect;
             let n = num(3);
             let get = (i,j) -> Vector.get(offset(3)+5*i+j,data);
             let hit = i -> v(get(i,0),get(i,1),get(i,2));
@@ -912,7 +909,12 @@ mod Siege {
             let base = Scene3d.scene(cam,Vec2.v2(1920.0,1080.0));
             let env = {ambient = Color.rgb8(143,158,194),hemisphere = 0.25,
                     fog = Some({color = Color.rgb8(170,148,153), near = if(closeShot(integer(t/3.0))) 2.8 else 34.0+cam#eye#y, far = if(closeShot(integer(t/3.0))) 32.0 else 317.0+cam#eye#y}) | base#environment};
-            let all = casters :: volley(t) ::: knights(t,on,data) ::: land ::: wall(t) ::: guards(t,rows) ::: attackers(t,rows) ::: giants(t,loc);
+            let all = MultiMesh3d.collect(List#{
+                () -> casters :: volley(t),
+                () -> knights(t,on,data) ::: land ::: wall(t),
+                () -> guards(t,rows),
+                () -> attackers(t,rows),
+                () -> giants(t,loc) });
             {textures = List#{plate,clothTex},multiMeshes = if(on) List.append(all,effects(t,targets)) else all,
              camera = cam, environment = env, directionalLight = Some(key), sky = Some(sky), time = t,
              rayVolumes = if(on) volumes(asset,t,targets) else Nil, volumeDivisor = 3, pointLights = if(not on) Nil else if(Float64.abs(Vector.get(3,focus))<0.135)
@@ -951,9 +953,9 @@ mod Siege {
                 List.forEach(on -> {
                     let sim = new Crowd();
                     let wallStart = System.nanoTime();
-                    let prepare = frame -> {
+                    let update = frame -> {
                         let t = f(frame)/30.0;
-                        let tick = sim.awaitFrame(frame);
+                        let tick = sim.advanceTimed(frame);
                         let focus = unsafe { Read[Global] } as IO { Array.toVector(sim.focus()) };
                         let cam = camera(t,focus);
                         let dir = Camera3d.forward(cam);
@@ -967,42 +969,20 @@ mod Siege {
                         let giants = sim.trampled();
                         let charges = sim.charged();
                         let pairs = sim.engagements();
+                        (focus,cam,rows,detail,tick,hits,launches,air,spells,giants,charges,pairs)
+                    };
+                    let assemble = (frame,snapshot) -> {
                         let packed = System.nanoTime();
-                        if(mode != 0 and frame<2519 and (mode != 1 or rem(frame,90)!=22 and rem(frame,90)!=21)) sim.prepareNext(frame+1) else ();
+                        let (focus,cam,rows,detail,tick,hits,launches,air,spells,giants,charges,pairs) = snapshot;
+                        let t = f(frame)/30.0;
                         let loc = List.range(0,9) |> List.map(j -> v(Crowd.giantX(j,t),0.0,Crowd.giantZ(j,t))) |> List.toVector;
                         let scene = make(t,on,rows,loc,cam,detail,focus);
                         let assembled = Crowd.afterScene(List.length(scene#multiMeshes));
                         (scene,focus,tick,hits,launches,air,spells,giants,charges,pairs,assembled-packed)
                     };
-                    // Only immutable frame data crosses the boundary. Dawn stays on the render thread.
-                    let queue = frame -> unsafe { Read[Global], Write[Global] } as IO {
-                        let cell = Ref.fresh(Static,None);
-                        let task = new FutureTask(new Callable[String] {
-                            def call(_this: Callable[String]): String \ IO = unsafe { Read[Global], Write[Global] } as IO {
-                                Ref.put(Some(prepare(frame)),cell);
-                                ""
-                            }
-                        });
-                        ForkJoinPool.commonPool().execute(task);
-                        () -> {
-                            discard task.get();
-                            match Ref.get(cell) {
-                                case Some(value) => value
-                                case None => bug!("missing scene")
-                            }
-                        }
-                    };
-                    let pending = unsafe { Write[Global] } as IO { Ref.fresh(Static,None) };
-                    List.forEach(frame -> {
+                    let draw = (frame,start,ready) -> {
+                        let (scene,focus,tick,hits,launches,air,spells,giants,charges,pairs,assembly) = ready;
                         let t = f(frame)/30.0;
-                        let start = System.nanoTime();
-                        let (scene,focus,tick,hits,launches,air,spells,giants,charges,pairs,assembly) =
-                            match unsafe { Read[Global] } as IO { Ref.get(pending) } {
-                                case Some(take) => take()
-                                case None => prepare(frame)
-                            };
-                        let next = if(mode != 0 and frame<2519 and (mode != 1 or rem(frame,90)!=22)) Some(queue(frame+1)) else None;
-                        unsafe { Write[Global] } as IO { Ref.put(next,pending) };
                         let view = PostStack.build({size = size, clear = clear,world = Render.scene3d(Vec2.zero(),scene) :: Nil}, stack);
                         WebGpuPaint.handleGpuResources(p,fonts,() ->
                             WebGpuPaint.handleTarget(p,() ->
@@ -1017,13 +997,24 @@ mod Siege {
                         let c = d#scene3dCounts;
                         let gpuNs = List.foldLeft((_,s) -> s#gpuNs,0i64,WebGpuPaint.takeGpuSamples(p));
                         println("ROW ${on} ${t} ${elapsed} ${d#submitNs} ${gpuNs} ${c#instances} ${c#drawCalls} ${c#meshUploads} ${List.length(scene#rayVolumes)} ${tick} ${hits} ${launches} ${air} ${spells} ${giants} ${charges} ${assembly} ${pairs} ${Vector.get(3,focus)} ${Vector.get(4,focus)}");
-                        if(mode==3 or (mode==1 and rem(frame,90)!=22)) () else {
+                        if(mode>=3 or (mode==1 and rem(frame,90)!=22)) () else {
                             WebGpuPaint.readFrame(p,pixels);
                             discard pixels.clear();
                             writePixels(channel,pixels)
                         }
-                    },times);
-                    if(mode==3) {
+                    };
+                    if(mode==4) LwjglLayer.handleTasks(() -> {
+                        let start = System.nanoTime();
+                        let first = update(0);
+                        let (last,beginLast) = List.foldLeft((state,i) -> {
+                            let (snapshot,begin) = state;
+                            let (next,_,_) = App.Internal.Runner.overlapFrame(() -> update(i+1),
+                                () -> draw(i,begin,assemble(i,snapshot)));
+                            (next,System.nanoTime())
+                        }, (first,start), List.range(0,2519));
+                        draw(2519,beginLast,assemble(2519,last))
+                    }) else LwjglLayer.Internal.renderFrames(times, i -> mode==0 or (mode==1 and rem(i,90)==22), update, assemble, draw);
+                    if(mode>=3) {
                         WebGpuPaint.readFrame(p,pixels);
                         println("WALL ${System.nanoTime()-wallStart}")
                     } else ()
@@ -1038,5 +1029,6 @@ mod Siege {
     pub def measure(): Unit \ IO = runScene(1)
     pub def film(): Unit \ IO = runScene(2)
     pub def throughput(): Unit \ IO = runScene(3)
+    pub def singleStep(): Unit \ IO = runScene(4)
 
 }

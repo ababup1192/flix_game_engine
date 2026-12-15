@@ -283,27 +283,10 @@ public final class Crowd {
         peak=Math.max(peak,active);
         frame++;
     }
-    // Offline playback has no new inputs. Queue only the next step, after copying the
-    // frame's render data and counters. join() propagates failure before any state read.
-    private java.util.concurrent.CompletableFuture<Void> pending;
-    private long stepNs;
-    private void simulate(int index){
+    public long advanceTimed(int index){
         long start=System.nanoTime();
         advance(index);
-        stepNs=System.nanoTime()-start;
-    }
-    public long awaitFrame(int index){
-        if(pending==null)simulate(index);
-        else{
-            pending.join();
-            pending=null;
-            if(frame!=index+1)throw new IllegalStateException("frame mismatch");
-        }
-        return stepNs;
-    }
-    public void prepareNext(int index){
-        if(pending!=null || index!=frame)throw new IllegalStateException("not the next frame");
-        pending=java.util.concurrent.CompletableFuture.runAsync(()->simulate(index));
+        return System.nanoTime()-start;
     }
     public void advance(int index){
         if(index<frame-1)throw new IllegalArgumentException("clock moved backwards");

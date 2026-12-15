@@ -46,10 +46,10 @@ for frame in (120,960,2250):
     print(f"Frame {frame}, {samples[0][1]} pairs, Java {median(r[2] for r in samples)/1e6:.3f} ms, SpatialGrid {median(r[3] for r in samples)/1e6:.3f} ms")
 PY
         exit 0 ;;
-    throughput)
-        run_scene throughput
-        grep -q '^WALL ' throughput.log
-        python3 "$here/report.py" "$out" throughput | tee results.txt
+    throughput|singleStep)
+        run_scene "$1"
+        grep -q '^WALL ' "$1.log"
+        python3 "$here/report.py" "$out" "$1" | tee results.txt
         exit 0 ;;
 esac
 run_scene measure

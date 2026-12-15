@@ -118,6 +118,29 @@ mod TestMultiMesh3d {
             case Ok(_) => false
         })
 
+    @Test
+    def testCollectKeepsOrder(): Unit \ {Assert, IO} =
+        List.forEach(n -> {
+            let ns = List.range(0, n);
+            let build = i -> MultiMesh3d.build(box(), i, worldAt);
+            let parts = ns |> List.map(i -> () -> List#{build(i), build(i + 1)});
+            let counts = MultiMesh3d.collect(parts) |> List.map(MultiMesh3d.countOf);
+            Assert.assertEq(expected = List.flatMap(i -> List#{i, i + 1}, ns), counts)
+        }, List#{0, 1, 2, 3, 4, 5, 11})
+
+    @Test
+    def testCollectPropagatesFailure(): Unit \ {Assert, IO} =
+        let failure = new IllegalStateException("group");
+        let caught = try {
+            Ok(MultiMesh3d.collect(List#{() -> Nil, () -> unsafe IO { throw failure }, () -> Nil}))
+        } catch {
+            case e: IllegalStateException => Err(e)
+        };
+        Assert.assertTrue(match caught {
+            case Err(e) => Objects.equals(e, failure)
+            case Ok(_) => false
+        })
+
     /// 部品別に build した時と同じ順番・変換・境界になり、空の群れも作れる。
     @Test
     def testSharedParts(): Unit \ {Assert, IO} =
@@ -133,7 +156,7 @@ mod TestMultiMesh3d {
                 (MultiMesh3d.countOf(group), boundsOf(group), fields#transforms)
             };
             Assert.assertEq(expected = List.map(snapshot, expected), List.map(snapshot, parts(n)))
-        }, List#{-1, 0, 1, 257, 513})
+        }, List#{-1, 0, 1, 257, 513, 8192, 8195})
 
     /// 最後の 1 体を外へ動かし、元へ戻すと全体の境界も元へ戻る。
     @Test

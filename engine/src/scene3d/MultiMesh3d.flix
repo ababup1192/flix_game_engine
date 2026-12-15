@@ -103,13 +103,24 @@ pub mod MultiMesh3d {
         let blocks = buildBlocks(mesh, count, worldOf);
         MultiMeshData.MultiMeshData({ mesh = mesh, transforms = blocks, colors = None, material = None, blendRequested = false, cpuMotion = None, bounds = combinedBounds(blocks), simulation = None, castShadows = true })
 
+    /// 独立した群れを組み、渡した順にまとめる。各関数を 1 回ずつ呼び、並列に組める。
+    /// 例: collect(List#{() -> birds(t), () -> fish(t), () -> boats(t)}) を場面の multiMeshes に渡す。
+    pub def collect(groups: List[Unit -> List[MultiMesh3d]]): List[MultiMesh3d] =
+        match groups {
+            case _ :: _ :: _ :: _ =>
+                let builders = List.toVector(groups);
+                mapOrdered(true, Vector.length(builders), i -> Vector.get(i, builders)())
+                    |> Vector.toList |> List.flatten
+            case _ => List.flatMap(f -> f(), groups)
+        }
+
     /// 複数の部品で個体の姿勢を共有する。poseOf は個体ごとに 1 回だけ評価する。
     /// part(mesh, (i, pose) -> world) は build と同じ群れを返し、部品別に材質や影を選べる。
     /// 例: buildParts(n, worldAt, part -> List#{part(body, (_, m) -> m), part(rotor, (_, m) -> Mat4.mul(m, spin))})
     pub def buildParts(count: Int32, poseOf: Int32 -> a,
                        assemble: ((Mesh3d.Mesh3d, (Int32, a) -> Mat4.Mat4) -> MultiMesh3d) -> List[MultiMesh3d]): List[MultiMesh3d] =
         let n = Int32.max(0, count);
-        let poses = Vector.range(0, n) |> Vector.map(poseOf);
+        let poses = mapOrdered(n >= 8192, n, poseOf);
         assemble((mesh, worldOf) -> build(mesh, n, i -> worldOf(i, Vector.get(i, poses))))
 
     /// 全体の行列だけを更新する。色・材質・影の設定は元の群れから引き継ぐ。
@@ -140,11 +151,15 @@ pub mod MultiMesh3d {
         let size = 256;
         let n = (count + size - 1) / size;
         let blockAt = i -> buildBlock(mesh, i * size, Int32.min(size, count - i * size), worldOf, None);
+        mapOrdered(count >= 8192, n, blockAt)
+
+    // 姿勢を全部そろえてから各部品へ進むので、同じ群れを二重に並列化しない。
+    def mapOrdered(parallel: Bool, n: Int32, at: Int32 -> a): Vector[a] =
         // WhyNot: 小さい群れまで分割すると並列化の費用が勝つ。大きい群れでも区間を増やすほど合計 CPU 時間が増える。
-        if (count < 8192) Vector.range(0, n) |> Vector.map(blockAt)
+        if (not parallel) Vector.range(0, n) |> Vector.map(at)
         else {
             // WhyNot: par の途中で例外が外へ出ると呼び手が結果を待ち続ける。純粋な計算で起きた例外だけを合流後に投げ直す。
-            let part = (start, end) -> try { Ok(Vector.range(start, end) |> Vector.map(blockAt)) } catch {
+            let part = (start, end) -> try { Ok(Vector.range(start, end) |> Vector.map(at)) } catch {
                 case e: Throwable => Err(e)
             };
             let unwrap = result -> match result {
@@ -152,9 +167,11 @@ pub mod MultiMesh3d {
                 case Err(e) => unsafe IO { throw e }
             };
             // WhyNot: Flix 0.80 の par は末尾の式をほかの結果を待った後で評価するため、そこに大きな区間を置くと直列になる。
-            let k = n / 3;
-            par (xs <- part(0, k); ys <- part(k, 2 * k); zs <- part(2 * k, 3 * k); rest <- part(3 * k, n))
-            yield Vector.append(Vector.append(unwrap(xs), unwrap(ys)), Vector.append(unwrap(zs), unwrap(rest)))
+            // 余りが 2 個なら両端へ 1 個ずつ配る。5 群なら 2・1・2。
+            let k = n / 3 + (if (Int32.modulo(n, 3) == 2) 1 else 0);
+            let j = n - k;
+            par (xs <- part(0, k); ys <- part(k, j); zs <- part(j, n); _ <- ())
+            yield Vector.append(Vector.append(unwrap(xs), unwrap(ys)), unwrap(zs))
         }
 
     def buildBlock(mesh: Mesh3d.Mesh3d, first: Int32, count: Int32, worldOf: Int32 -> Mat4.Mat4, patch: Option[(Vector[Float64], Int32, Int32)]): Block =

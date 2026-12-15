@@ -455,11 +455,12 @@ pub mod App.Internal.Runner {
         // WhyNot: 後回しの素材を traceFrame の中で読まない — 系を純粋のまま保ち、trace・台本・/step が同じ World を出すため。
         let loaded = App.stepBackgroundLoad(app, opened#reloaded);
         // WhyNot: 重ねる App で進めた後の World（advanced）を描かない — 進め終わるのを待ってからでないと描けず、重ねる分が無くなる。
-        if (flags#pipelined) submitTraceFrame(app, frame, st#stepState, loaded) else ();
-        let paintedEarly = if (flags#pipelined) Some(paintAndPresent(app, st, frame, loaded, fired)) else None;
-        let waitStart = System.nanoTime();
-        // 1 フレームの中身は trace・台本・/step と同じ traceFrame の 1 本（音の名前もここで導く）。
-        let (traced, nextStepState) = if (flags#pipelined) joinTraceFrame() else App.traceFrame(app, frame, st#stepState, loaded);
+        let ((traced, nextStepState), paintedEarly, waitStart) = if (flags#pipelined) {
+            // WhyNot: ワーカーには handler がない。withPipelinedRendering が純粋な App だけを許す。
+            let step = unchecked_cast((() -> App.traceFrame(app, frame, st#stepState, loaded)) as Unit -> (App.TraceStep[w], App.StepState) \ IO);
+            let (result, painted, wait) = overlapFrame(step, () -> paintAndPresent(app, st, frame, loaded, fired));
+            (result, Some(painted), wait)
+        } else (App.traceFrame(app, frame, st#stepState, loaded), None, frameStart);
         let updatedAt = System.nanoTime();
         let advanced = traced#after;
         App.Internal.DevTools.hookRecordFrame(hooks, watchedTools, frame, advanced);
@@ -718,14 +719,14 @@ pub mod App.Internal.Runner {
         Platform.Window.presentFrame();
         (painted, System.nanoTime() - start)
 
-    /// world から 1 コマ進める traceFrame を Platform.Tasks へ預ける（受け取るのは joinTraceFrame）。
-    // WhyNot: traceFrame の効果を型のまま預けない — 預けた先のスレッドには handler が無い。呼ぶのは withPipelinedRendering の App（効果が無いと型で決まった物）だけ。
-    def submitTraceFrame(app: App[w, ef], frame: App.Frame, stepState: App.StepState, world: w): Unit \ Platform.Tasks =
-        let detached = unchecked_cast((() -> App.traceFrame(app, frame, stepState, world)) as Unit -> (App.TraceStep[w], App.StepState) \ IO);
-        Platform.Tasks.startTask(() -> unchecked_cast(detached() as JObject))
-
-    /// submitTraceFrame で預けた traceFrame の結果を受け取る。
-    def joinTraceFrame(): (App.TraceStep[w], App.StepState) \ Platform.Tasks = unchecked_cast(Platform.Tasks.finishTask() as (App.TraceStep[w], App.StepState))
+    /// 現在の入力を使う更新を 1 回だけ預け、手元の World を描いてから合流する。
+    /// 返す時刻は描画が終わった直後。入力の先読みはしない。実機と比較用ベンチで共有する。
+    pub def overlapFrame(update: Unit -> a \ IO, draw: Unit -> b \ ef): (a, b, Int64) \ ef + Platform.Tasks + IO =
+        Platform.Tasks.startTask(() -> unchecked_cast((update(), ()) as JObject));
+        let painted = draw();
+        let wait = System.nanoTime();
+        let (result, _) = unchecked_cast(Platform.Tasks.finishTask() as (a, Unit));
+        (result, painted, wait)
 
     /// World から宣言された窓の見た目（withCursor の矢印・withMouseCapture のキャプチャ・withFullscreen の窓）をまとめて当てる。
     /// 返すのは当てた後の矢印とキャプチャの状態（次のフレームの比べる元）。

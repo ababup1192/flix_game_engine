@@ -26,6 +26,14 @@ mod TestApp {
     def emptyFrame(): App.Frame = { viewport = testViewport() | App.emptyFrame() }
 
     /// App.emptyFrame は何も押していない・動いていない・dt 0 の Frame（入力の欄がどれも立っていない）。
+    /// 実機と同じ合流を直列 handler でも使い、更新の結果と描画の値を取り違えない。
+    @Test
+    def testOverlapFrame(): Unit \ {Assert, IO} =
+        let (world, painted, _) = Platform.runTasksInPlace(() ->
+            App.Internal.Runner.overlapFrame(() -> 7, () -> "prior"));
+        Assert.assertEq(expected = 7, world);
+        Assert.assertEq(expected = "prior", painted)
+
     @Test
     def testEmptyFrameHasNoInput(): Unit \ Assert =
         let f = App.emptyFrame();
