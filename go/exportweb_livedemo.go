@@ -11,17 +11,33 @@ import (
 const liveDemoProtocolVersion = 1
 
 type liveDemoManifest struct {
-	ProtocolVersion int                 `json:"protocolVersion"`
-	LiveDemoBridge  bool                `json:"liveDemoBridge"`
-	GameURL         string              `json:"gameUrl"`
-	Meta            liveDemoMeta        `json:"meta"`
-	Docs            []liveDemoDocEntry  `json:"docs"`
+	ProtocolVersion int                `json:"protocolVersion"`
+	LiveDemoBridge  bool               `json:"liveDemoBridge"`
+	GameURL         string             `json:"gameUrl"`
+	Meta            liveDemoMeta       `json:"meta"`
+	Docs            []liveDemoDocEntry `json:"docs"`
+}
+
+// 公開する項目だけを列挙する。ローカルのエディタ設定全体は配布しない。
+type liveDemoConfig struct {
+	Events map[string]struct {
+		Label string `json:"label"`
+		Icon  string `json:"icon"`
+		Tone  string `json:"tone,omitempty"`
+	} `json:"events,omitempty"`
+	Objects map[string]struct {
+		Label string `json:"label"`
+		Doc   string `json:"doc,omitempty"`
+		Tab   string `json:"tab,omitempty"`
+	} `json:"objects,omitempty"`
+	GameKeys []string `json:"gameKeys,omitempty"`
 }
 
 type liveDemoMeta struct {
-	Title        string `json:"title"`
-	DesignWidth  int    `json:"designWidth,omitempty"`
-	DesignHeight int    `json:"designHeight,omitempty"`
+	Live         liveDemoConfig `json:"live"`
+	Title        string         `json:"title"`
+	DesignWidth  int            `json:"designWidth,omitempty"`
+	DesignHeight int            `json:"designHeight,omitempty"`
 }
 
 type liveDemoDocEntry struct {
@@ -82,11 +98,24 @@ func writeLiveDemoAssets(o exportWebOptions, c exportConfig) error {
 	if title == "" {
 		title = c.ID
 	}
+	var project struct {
+		Editor struct {
+			Live liveDemoConfig `json:"live"`
+		} `json:"editor"`
+	}
+	data, err := os.ReadFile(filepath.Join(c.Paths.Game, "project.json"))
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, &project); err != nil {
+		return fmt.Errorf("live-demo: project.json: %w", err)
+	}
 	manifest := liveDemoManifest{
 		ProtocolVersion: liveDemoProtocolVersion,
 		LiveDemoBridge:  true,
 		GameURL:         gameURL,
 		Meta: liveDemoMeta{
+			Live:         project.Editor.Live,
 			Title:        title,
 			DesignWidth:  c.Project.DesignWidth,
 			DesignHeight: c.Project.DesignHeight,

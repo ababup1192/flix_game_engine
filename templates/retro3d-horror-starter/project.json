@@ -172,6 +172,18 @@
   "// precommit": "pre-commit で流す物の名前（tasks の名前か engine の検査の名前）",
   "precommit": ["lint-flixlint"],
   "editor": {
+    "live": {
+      "gameKeys": [],
+      "events": {
+        "move:start": { "icon": "▶", "label": "移動入力開始" },
+        "move:stop": { "icon": "■", "label": "移動入力終了" }
+      },
+      "objects": {
+        "stage": { "label": "画面上の位置" },
+        "sprite": { "label": "スプライト" },
+        "text": { "label": "HUD / テキスト" }
+      }
+    },
     "resources": [
       {
         "id": "look",
