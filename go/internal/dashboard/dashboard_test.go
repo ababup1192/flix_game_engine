@@ -420,3 +420,18 @@ func TestInstallLogKeepsOnlyTheLastProgressOfARewrittenLine(t *testing.T) {
 		t.Fatalf("log=%q", got)
 	}
 }
+
+func TestSetupOpensWorkspaceWithoutImportingCurrentGame(t *testing.T) {
+	for _, reuse := range []bool{false, true} {
+		root := setup(t, true)
+		game := filepath.Join(root, "another-game")
+		write(t, filepath.Join(game, "flix.toml"), "")
+		f := &fakeDeps{ours: reuse, wd: game}
+		port := strconv.Itoa(freePort(t))
+		code, log := runDashboard(t, f, "--setup", "--port", port)
+		ws, err := fgehome.ReadWorkspace()
+		if err != nil || code != 0 || f.served == reuse || len(ws.Games) != 0 || len(f.opened) != 1 || f.opened[0] != "http://127.0.0.1:"+port+"/?setup=1" {
+			t.Fatalf("reuse=%v err=%v games=%v opened=%v log=%s", reuse, err, ws.Games, f.opened, log)
+		}
+	}
+}

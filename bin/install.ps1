@@ -121,7 +121,7 @@ foreach ($p in @(($env:Path -split ';') + ($userPath -split ';'))) {
 }
 if (-not $onPath) {
     Write-Host ''
-    Write-Host 'Add fge to your user PATH (paste this line into PowerShell, then open a new terminal):'
+    Write-Host 'Optional: Add fge to your user PATH (paste this line into PowerShell, then open a new terminal):'
     Write-Host "  [Environment]::SetEnvironmentVariable('Path', '$bin;' + [Environment]::GetEnvironmentVariable('Path', 'User'), 'User')"
 }
 if ($fgeHome -ne (Join-Path $env:USERPROFILE '.flix_ge')) {
@@ -130,7 +130,6 @@ if ($fgeHome -ne (Join-Path $env:USERPROFILE '.flix_ge')) {
 }
 Write-Host "Git Bash: $bash"
 Write-Host ''
-Write-Host 'Next: fge dashboard'
-if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
-    Write-Host 'If you do not have Claude Code yet, install it first: irm https://claude.ai/install.ps1 | iex'
-}
+Write-Host 'If an AI assistant is setting this up, return to the chat.'
+Write-Host 'To open the dashboard manually, run this in PowerShell:'
+Write-Host ("  & '{0}' dashboard --setup" -f $dest.Replace("'", "''"))

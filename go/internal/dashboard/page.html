@@ -93,10 +93,10 @@ input[type=text]:focus-visible,.tpl:focus-visible,.btn:focus-visible,a.btn:focus
   const MAX_Q = 5000;
   const shellQuote = (s) => s !== '' && /^[A-Za-z0-9\/._~-]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'";
   const deepLink = (dir, q) => 'claude-cli://open?cwd=' + encodeURIComponent(dir) + (q ? '&q=' + encodeURIComponent(q.slice(0, MAX_Q)) : '');
-  const claudeLine = (dir, q) => 'cd ' + shellQuote(dir) + ' && claude' + (q ? ' ' + shellQuote(q) : '');
+  const setup = new URLSearchParams(location.search).get("setup") === "1";
   const folderOk = (s) => /^[A-Za-z][A-Za-z0-9_-]*$/.test(s);
-  const draftFor = (name, tpl) => `${name} という名前で、${tpl} から新しいゲームを作って。できたら make run で動くか確かめて、次にやることを教えて`;
-  const GAME_PROMPT = 'このゲームで何ができるか教えて。make status を見て、次にやることを 3 つ挙げて';
+  const draftFor = (name, tpl) => `${name} という名前で、${tpl} から新しいゲームを作って。できたら実際に起動して動くか確かめて、次にやることを教えて`;
+  const GAME_PROMPT = 'このゲームで何ができるか教えて。次にやることを 3 つ挙げて';
 
   const copy = async (text, toast) => {
     try { await navigator.clipboard.writeText(text); }
@@ -113,8 +113,7 @@ input[type=text]:focus-visible,.tpl:focus-visible,.btn:focus-visible,a.btn:focus
   let last = null;
 
   const openHint = () => h('p', {class: 'hint'},
-    '開かない時: 一度 ', h('code', {}, 'claude'), ' を起動して何か送ると、このボタンで開けるようになります。',
-    'Claude Code が無い時は ', h('a', {href: 'https://code.claude.com/docs', target: '_blank', rel: 'noopener noreferrer'}, 'code.claude.com'), ' の手順で入れます。');
+    'Claude Code をお使いの場合は「Claude Code で開く」からも始められます。');
 
   const notice = (st) => !st.newer ? null : h('div', {class: 'notice'},
     h('span', {}, h('b', {}, `engine ${st.latest} が出ています`), `（手元の最新は ${st.newest}）`),
@@ -126,13 +125,15 @@ input[type=text]:focus-visible,.tpl:focus-visible,.btn:focus-visible,a.btn:focus
     if (st.newest && !ins.running && !ins.error) return null;
     const head = ins.running ? 'engine を取っています（初回は約 300 MB・数分）'
       : ins.error ? 'engine を取れませんでした' : '手元に engine がありません';
-    return h('section', {class: 'panel'},
+    return h('section', {class: 'panel hero'},
       h('h2', {}, head),
+      setup && ins.running ? h('p', {class: 'lede'}, 'Flix_GE をセットアップしています。この画面が自動で切り替わるまでお待ちください。') : null,
+      setup && ins.error ? h('p', {}, 'ネットワーク接続を確認して再試行してください。解決しない場合は下のエラーを元の AI チャットに貼ってください。') : null,
       ins.running ? h('div', {class: 'bar'}, h('i')) : null,
       ins.error ? h('p', {class: 'warn'}, ins.error) : null,
       !ins.running ? h('div', {class: 'row', style: 'margin-top:10px'},
-        h('button', {class: 'btn', onclick: startInstall}, ins.error ? 'もう一度取る' : '最新の engine を取る'),
-        h('span', {class: 'hint'}, '端末なら ', h('code', {}, 'fge engines install latest'))) : null,
+        h('button', {class: 'btn', onclick: startInstall}, ins.error ? '再試行' : '最新の engine を取る'),
+        !setup && h('span', {class: 'hint'}, '端末なら ', h('code', {}, 'fge engines install latest'))) : null,
       ins.log.length ? h('div', {class: 'log'}, ins.log.join('\n')) : null);
   };
 
@@ -149,7 +150,7 @@ input[type=text]:focus-visible,.tpl:focus-visible,.btn:focus-visible,a.btn:focus
         g.engineVersion ? h('span', {class: 'chip acc'}, 'engine ' + g.engineVersion) : null,
         !g.exists ? h('span', {class: 'chip hot'}, 'フォルダがありません') : null),
       h('div', {class: 'dir'}, g.dir),
-      h('div', {class: 'row'},
+      !setup && h('div', {class: 'row'},
         h('a', {class: 'btn small', href: deepLink(g.dir, GAME_PROMPT), 'aria-disabled': g.exists ? null : 'true'}, 'Claude Code で開く'),
         h('button', {class: 'btn ghost small', onclick: () => copy(run, toast)}, h('code', {}, 'make run'), ' をコピー')),
       toast);
@@ -160,7 +161,7 @@ input[type=text]:focus-visible,.tpl:focus-visible,.btn:focus-visible,a.btn:focus
     const warn = h('div', {class: 'warn'});
     const q = h('q');
     const open = h('a', {class: 'btn'}, 'Claude Code で開く');
-    const copyBtn = h('button', {class: 'btn ghost'}, 'コピー');
+    const copyBtn = h('button', {class: 'btn ghost'}, '依頼文をコピー');
     if (!st.templates.some((t) => t.name === ui.tpl)) {
       ui.tpl = (st.templates.find((t) => t.name === 'rpg-starter') || st.templates[0] || {}).name || '';
     }
@@ -172,7 +173,7 @@ input[type=text]:focus-visible,.tpl:focus-visible,.btn:focus-visible,a.btn:focus
       q.textContent = draft;
       open.href = deepLink(st.workspaceDir, draft);
       open.setAttribute('aria-disabled', ok ? 'false' : 'true');
-      copyBtn.onclick = () => copy(claudeLine(st.workspaceDir, draft), toast);
+      copyBtn.onclick = () => copy('Flix_GE の ' + st.workspaceDir + ' に ' + draft, toast);
       copyBtn.disabled = !ok;
       for (const b of tplGrid.querySelectorAll('.tpl')) b.setAttribute('aria-pressed', String(b.dataset.name === ui.tpl));
       localStorage.setItem('fge.newName', ui.name);
@@ -186,14 +187,14 @@ input[type=text]:focus-visible,.tpl:focus-visible,.btn:focus-visible,a.btn:focus
       oninput: (e) => { ui.name = e.target.value.trim(); update(); }});
     const panel = h('section', {class: 'panel hero'},
       h('h1', {}, h('span', {}, '新しいゲーム'), 'を作ってみよう'),
-      h('p', {class: 'lede'}, '名前とテンプレートを選んで [Claude Code で開く] を押すと、ワークスペースのフォルダで Claude Code が開き、下の文が入力欄に入ります。Enter を押すと作り始めます。'),
+      h('p', {class: 'lede'}, '名前とテンプレートを選び、依頼文をコピーして Codex などの AI チャットに貼り付けてください。'),
       h('div', {class: 'field'}, h('label', {for: 'new-name'}, 'ゲームの名前（フォルダ名）'), input, warn),
       h('div', {class: 'sub'}, 'テンプレート'),
       st.templates.length ? tplGrid : h('div', {class: 'empty'}, 'engine を取ると、テンプレートが並びます'),
       h('div', {class: 'draft'},
-        h('div', {class: 'sub', style: 'margin:0'}, 'Claude Code に渡す文（下書き・ワークスペース ', h('code', {}, st.workspaceDir), ' で開きます）'),
+        h('div', {class: 'sub', style: 'margin:0'}, 'AI に渡す文（作成先 ', h('code', {}, st.workspaceDir), '）'),
         q,
-        h('div', {class: 'row'}, open, copyBtn, toast),
+        h('div', {class: 'row'}, copyBtn, open, toast),
         openHint()));
     update();
     return panel;
@@ -201,11 +202,19 @@ input[type=text]:focus-visible,.tpl:focus-visible,.btn:focus-visible,a.btn:focus
 
   const gamesPanel = (st) => h('section', {class: 'panel'},
     h('h2', {}, 'ゲームの一覧'),
-    h('p', {class: 'lede'}, 'Claude Code が作ったゲームはここに並びます。続きの作業はゲームのフォルダで開いた Claude Code に頼みます。'),
+    st.games.length ? h('p', {class: 'lede'}, 'ゲーム名を選ぶと作品のページが開きます。') : null,
     st.games.length ? h('div', {class: 'games'}, st.games.map((g) => gameCard(g, false)))
-      : h('div', {class: 'empty'}, 'まだありません。上のカードから作ってみましょう。'));
+      : h('div', {class: 'empty'}, 'ゲームを作るとここに表示されます。'));
 
-  const renderWorkspace = (st) => [notice(st), installPanel(st), createPanel(st), gamesPanel(st)];
+  const setupComplete = () => h('section', {class: 'panel hero'},
+    h('h1', {}, h('span', {}, 'Flix_GE'), ' のセットアップが完了しました'),
+    h('p', {}, '元の AI チャットに戻り、作りたいゲームを伝えてください。'),
+    h('p', {class: 'lede'}, '例えば「選択肢で結末が変わる、放課後のミステリーを作りたい」'),
+    h('p', {class: 'lede'}, 'このページは開いたままで大丈夫です。'));
+
+  const renderWorkspace = (st) => setup
+    ? [installPanel(st) || setupComplete(), gamesPanel(st)]
+    : [notice(st), installPanel(st), createPanel(st), gamesPanel(st)];
 
   const renderGame = (st) => {
     const g = st.games.find((x) => x.name === gameName);
@@ -227,7 +236,7 @@ input[type=text]:focus-visible,.tpl:focus-visible,.btn:focus-visible,a.btn:focus
     $('#ver').textContent = st.newest ? 'engine ' + st.newest : '';
     if (focusedName) return;
     $('#main').replaceChildren(...(gameName ? renderGame(st) : renderWorkspace(st)).filter(Boolean),
-      h('p', {class: 'foot'}, 'fge: ', h('code', {}, st.fgePath)));
+      setup ? h('a', {class: 'foot', href: '/'}, '通常のダッシュボードを開く') : h('p', {class: 'foot'}, 'fge: ', h('code', {}, st.fgePath)));
   };
 
   let timer = 0;
@@ -239,7 +248,10 @@ input[type=text]:focus-visible,.tpl:focus-visible,.btn:focus-visible,a.btn:focus
       if (res.ok) st = await res.json();
     } catch (_) {}
     if (st) render(st);
-    else $('#main').replaceChildren(h('section', {class: 'panel'}, h('h2', {}, 'サーバーに届きません'), h('p', {class: 'lede'}, 'fge dashboard を打ち直してください。')));
+    else {
+      last = null;
+      $('#main').replaceChildren(h('section', {class: 'panel'}, h('h2', {}, 'サーバーに届きません'), h('p', {class: 'lede'}, setup ? '元の AI チャットで「ダッシュボードをもう一度開いて」と伝えてください。' : 'fge dashboard を打ち直してください。')));
+    }
     timer = setTimeout(refresh, st && st.install.running ? 1500 : 8000);
   };
   refresh();

@@ -37,7 +37,7 @@ const (
 // DefaultPort はワークスペースのサーバーの番号。
 const DefaultPort = 8790
 
-const usage = "使い方: fge dashboard [--port <番号>] [--no-open] [--dir <ワークスペースのフォルダ>]\n" +
+const usage = "使い方: fge dashboard [--setup] [--port <番号>] [--no-open] [--dir <ワークスペースのフォルダ>]\n" +
 	"        bin/fge dashboard post <post.json> [--author <名前>] [--json]   人に見せる物を置く\n" +
 	"        bin/fge dashboard inbox [--json] [--all]                       人の返事を拾う\n" +
 	"        bin/fge dashboard resolve <id>                                 拾った返事を片付ける\n" +
@@ -107,16 +107,17 @@ func Main(args []string, asJSON bool, stdout, stderr io.Writer, d Deps) int {
 // Run は fge dashboard の本体。出力は居座るサーバーなので stdout へ直に書く。
 func Run(args []string, stdout, stderr io.Writer, d Deps) int {
 	port := DefaultPort
-	var noOpen, showVersion bool
+	var noOpen, showVersion, setupMode bool
 	var dir, base string
 	fs := flag.NewFlagSet("dashboard", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.IntVar(&port, "port", DefaultPort, "待つ番号（塞がっていれば空いた番号）")
+	fs.BoolVar(&setupMode, "setup", false, "AI チャットからの初回セットアップ画面を開く")
 	fs.BoolVar(&noOpen, "no-open", false, "ブラウザを開かない")
 	fs.StringVar(&dir, "dir", "", "ワークスペースのフォルダ（workspace.json に残す。既定 ~/flix-games）")
 	fs.StringVar(&base, "base", "", "このゲームの頁だけを /<名前>/ の下で出す")
 	fs.BoolVar(&showVersion, "version", false, "約束の版を出す")
-	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || port < 0 || port > 65535 {
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || port < 0 || port > 65535 || (setupMode && base != "") {
 		fmt.Fprintln(stderr, usage)
 		return exitBadUsage
 	}
@@ -129,7 +130,13 @@ func Run(args []string, stdout, stderr io.Writer, d Deps) int {
 	}
 
 	openPath := "/"
-	game, err := prepareWorkspace(dir, d.Getwd)
+	getwd := d.Getwd
+	if setupMode {
+		// AI の作業ディレクトリにある別のゲームを登録しない。
+		openPath = "/?setup=1"
+		getwd = func() (string, error) { return "", os.ErrNotExist }
+	}
+	game, err := prepareWorkspace(dir, getwd)
 	if err != nil {
 		fmt.Fprintf(stderr, "!! %v\n", err)
 		return exitProblem
