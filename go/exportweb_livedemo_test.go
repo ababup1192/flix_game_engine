@@ -41,7 +41,7 @@ func TestWriteLiveDemoAssetsEmitsDocUrlNameAndDesignSize(t *testing.T) {
 		"title": "Demo Game",
 		"designWidth": 816,
 		"designHeight": 624,
-		"editor": { "resources": [
+		"editor": { "live":{"events":{"gameplay:hit":{"icon":"!","label":"Hit","private":"hidden"}},"objects":{"hero":{"label":"Hero","doc":"a"}},"gameKeys":["P"]}, "resources": [
 			{"id":"a","pattern":"assets/a/stage.json","title":"ステージA","schema":"assets/stage.schema.json","role":"tuning"},
 			{"id":"b","pattern":"assets/b/stage.json","title":"ステージB","schema":"assets/stage.schema.json","role":"tuning"}
 		]}
@@ -71,10 +71,53 @@ func TestWriteLiveDemoAssetsEmitsDocUrlNameAndDesignSize(t *testing.T) {
 	if m.Meta.DesignWidth != 816 || m.Meta.DesignHeight != 624 {
 		t.Fatalf("unexpected design size: %+v", m.Meta)
 	}
+	if m.Meta.Live.Events["gameplay:hit"].Icon != "!" || m.Meta.Live.Objects["hero"].Doc != "a" || strings.Join(m.Meta.Live.GameKeys, ",") != "P" || strings.Contains(string(raw), "hidden") {
+		t.Fatal("editor.live export", string(raw))
+	}
 	if len(m.Docs) != 2 {
 		t.Fatalf("expected 2 docs, got %d", len(m.Docs))
 	}
 	if m.Docs[0].Name != "ステージA" || m.Docs[0].DocURL != "./docs/assets/a/stage.json" || m.Docs[1].DocURL != "./docs/assets/b/stage.json" {
 		t.Fatalf("unexpected doc entries: %+v", m.Docs)
+	}
+}
+
+func TestLiveDemoTemplateDefaults(t *testing.T) {
+	paths, err := filepath.Glob("../templates/*/project.json")
+	if err != nil || len(paths) == 0 {
+		t.Fatal("templates", err)
+	}
+	for _, path := range paths {
+		game := filepath.Dir(path)
+		t.Run(filepath.Base(game), func(t *testing.T) {
+			var cfg exportConfig
+			cfg.Paths.Game = game
+			cfg.Paths.Out = t.TempDir()
+			if err := writeLiveDemoAssets(exportWebOptions{LiveDemo: true}, cfg); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(filepath.Join(cfg.Paths.Out, "demo-manifest.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var m liveDemoManifest
+			if err := json.Unmarshal(raw, &m); err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range []string{"move:start", "move:stop"} {
+				if m.Meta.Live.Events[id].Icon == "" {
+					t.Error("missing event", id)
+				}
+			}
+			if m.Meta.Live.Objects["text"].Label == "" {
+				t.Error("missing text target")
+			}
+			for _, doc := range m.Docs {
+				if doc.ID == "keys" && doc.SchemaURL != "" {
+					return
+				}
+			}
+			t.Error("missing key bindings or schema")
+		})
 	}
 }

@@ -81,7 +81,10 @@
       }
     ],
     "live": {
+      "gameKeys": [],
       "events": {
+        "move:start": { "icon": "▶", "label": "移動入力開始" },
+        "move:stop": { "icon": "■", "label": "移動入力終了" },
         "action": { "icon": "⚡", "label": "アクション" },
         "clear":  { "icon": "🏆", "label": "クリア", "tone": "success" },
         "miss":   { "icon": "💀", "label": "ミス", "tone": "danger" }

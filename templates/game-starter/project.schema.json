@@ -201,6 +201,11 @@
           "label": "ライブエディタのイベントアイコン・オブジェクト選択設定（未設定でも汎用アイコンで動作）",
           "order": 1,
           "fields": {
+            "gameKeys": {
+              "type": { "list": "text" },
+              "label": "キー設定ファイル以外でゲームに割り当てるキー（KeyP・KeyM など）",
+              "order": 3
+            },
             "events": {
               "type": "map",
               "label": "タイムラインに出すイベント名ごとのアイコン（icon）・表示名（label）・色調（tone: default|danger|success）",
