@@ -86,10 +86,24 @@ jobs:
       run:
         shell: pwsh
     steps:
-      # 配る https の小さなサーバー（.github/windows-ci/serve_https.py）だけを取る。ゲームと engine は artifact から。
+      # PowerShell からの CLI 初回ビルドとデモには checkout を、配布版の検証には artifact を使う。
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: .github
+          sparse-checkout: |
+            .github
+            bin
+            go
+            examples/netplay-demo
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+
+      - name: Bootstrap fge from source in PowerShell
+        run: |
+          .\bin\fge.cmd server --help
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path bin/fge-go.exe)) { throw 'CLI bootstrap failed' }
 
       - uses: actions/setup-python@v5
         with:
@@ -187,6 +201,38 @@ jobs:
         run: |
           .\bin\fge.cmd --version
           if ($LASTEXITCODE -ne 0) { throw "bin\fge.cmd failed ($LASTEXITCODE)" }
+
+      - name: Build and run the netplay server from PowerShell
+        timeout-minutes: 15
+        working-directory: examples/netplay-demo
+        run: |
+          $cli = Join-Path $env:GITHUB_WORKSPACE 'bin/fge-go.exe'
+          & $cli server build
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path server/artifact/server.jar)) { throw 'server build failed' }
+          $env:PORT = '18783'
+          $server = Start-Process $cli -ArgumentList 'server','run' -PassThru -NoNewWindow
+          try {
+            $ready = $false
+            foreach ($i in 1..180) {
+              if ($server.HasExited) { throw "server exited ($($server.ExitCode))" }
+              try {
+                $ready = (Invoke-WebRequest -TimeoutSec 2 "http://127.0.0.1:$env:PORT/health").StatusCode -eq 200
+              } catch {}
+              if ($ready) { break }
+              Start-Sleep 1
+            }
+            if (!$ready) { throw 'server startup timed out' }
+            $ws = [System.Net.WebSockets.ClientWebSocket]::new()
+            $timeout = [Threading.CancellationTokenSource]::new(10000)
+            try {
+              $ws.ConnectAsync([uri]"ws://127.0.0.1:$env:PORT/ws", $timeout.Token).GetAwaiter().GetResult()
+              $buffer = [ArraySegment[byte]]::new([byte[]]::new(65536))
+              $frame = $ws.ReceiveAsync($buffer, $timeout.Token).GetAwaiter().GetResult()
+              if ($frame.Count -eq 0 -or $frame.MessageType -ne 'Binary') { throw 'missing binary snapshot' }
+            } finally { $ws.Dispose(); $timeout.Dispose() }
+          } finally {
+            if (!$server.HasExited) { taskkill /T /F /PID $server.Id }
+          }
 
       - name: bin/fge check
         timeout-minutes: 20

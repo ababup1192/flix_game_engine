@@ -6,14 +6,24 @@ rem WhyNot: sh の方に任せないのは、Windows の素の cmd に sh が無
 rem (Git Bash からは bin/fge の方が呼ばれる)。
 setlocal
 set "here=%~dp0"
-set "go=%here%fge-go.exe"
+set "fge_cli=%here%fge-go.exe"
 
-if not exist "%go%" (
-  echo fge: bin\fge-go.exe がありません。>&2
-  echo      engine のリポジトリなら: make go-build>&2
-  echo      ゲームのリポジトリなら:   engine 側で make sync-agents GAME^=%CD%>&2
+if exist "%fge_cli%" goto run
+if not exist "%here%..\go\go.mod" (
+  echo fge: fge-go.exe is missing from this distribution. Restore it from your engine package. 1>&2
   exit /b 127
 )
+where.exe go.exe >nul 2>&1
+if errorlevel 1 (
+  echo fge: Install the Go toolchain specified in go/go.mod to build fge-go.exe. 1>&2
+  exit /b 127
+)
+setlocal
+set "CGO_ENABLED=0"
+go.exe -C "%here%..\go" build -ldflags="-s -w" -o "%fge_cli%" .
+if errorlevel 1 exit /b %ERRORLEVEL%
+endlocal
 
-"%go%" %*
+:run
+"%fge_cli%" %*
 exit /b %ERRORLEVEL%

@@ -36,10 +36,10 @@ test-server:
 test: test-client test-server
 
 build-server-jar:
-	cd server && $(CURDIR)/$(ENGINE_ROOT)/bin/flix build-jar
+	"$(ENGINE_ROOT)/bin/fge" server build
 
-run-server: build-server-jar
-	java -XX:+UseZGC -Xms64m -Xmx256m -jar server/artifact/server.jar
+run-server:
+	"$(ENGINE_ROOT)/bin/fge" server run
 
 run-client:
 	cd client && $(CURDIR)/$(ENGINE_ROOT)/bin/flix run

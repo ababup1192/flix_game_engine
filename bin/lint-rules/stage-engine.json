@@ -280,6 +280,28 @@
       "why": "bin/fge plugin list・add が引く Plugin の元（plugin.json と写す src・test）。無いとゲームから plugin add が「plugins/ がありません」で止まる"
     },
     {
+      "src": "examples/netplay-demo",
+      "dest": "examples/netplay-demo",
+      "pruneDirs": ["lib", "build", "artifact", ".devbox"],
+      "why": "ネットワークゲームの共有 World とサーバーの実例"
+    },
+    {
+      "src": "examples/netplay-demo/shared/GameProtocol.flix",
+      "dest": "examples/netplay-demo/client/src/Shared/GameProtocol.flix"
+    },
+    {
+      "src": "examples/netplay-demo/shared/GameWorld.flix",
+      "dest": "examples/netplay-demo/client/src/Shared/GameWorld.flix"
+    },
+    {
+      "src": "examples/netplay-demo/shared/GameProtocol.flix",
+      "dest": "examples/netplay-demo/server/src/Shared/GameProtocol.flix"
+    },
+    {
+      "src": "examples/netplay-demo/shared/GameWorld.flix",
+      "dest": "examples/netplay-demo/server/src/Shared/GameWorld.flix"
+    },
+    {
       "src": "templates",
       "dest": "templates",
       "pruneDirs": ["lib", "build", ".devbox"],
