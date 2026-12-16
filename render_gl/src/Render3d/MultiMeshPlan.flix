@@ -2,7 +2,7 @@
 // 材質は置いた物と同じく backend に聞く。並びを詰めて場面の pass と影の地図の pass へ足すのは Render3d.InstanceValues.mapBatchesWithMultiMeshes。
 // WhyNot: 置いた物の計画（Render3d.ScenePlan.groupWith）へ 1 体ずつ通さない — 1 体ごとの分け方・視錐台・詰めの仕事を消すための口で、体はみな同じ形と材質。
 pub mod Render3d.MultiMeshPlan {
-    import java.lang.{Object => HeadObject}
+    use Render3d.ScenePlan.Reuse.{CachedHead, canReuse, lookupHead, rememberHead, reuseKey}
     use Render3d.{MeshDraw}
     use Render3d.ProgramKey.{ProgramKind, ShaderVariant}
     use Render3d.ScenePlan.{MaterialRequest, Planner, Tables, kindOf, kindWith, requestOf, verifiedHandle, warnOnce}
@@ -13,45 +13,37 @@ pub mod Render3d.MultiMeshPlan {
     /// backend の答えを当てた MultiMesh 1 つ。material = (handle, 順の番号, 版, 材質)（頂点の色で描くなら None。backend が使えないと答えた材質も None）。
     pub type alias Planned = { mesh = MultiMesh3d.MultiMesh3d, head = MeshDraw, material = Option[(Int32, Int32, ProgramKind, Scene3d.MaterialFields)] }
 
-    // 群れの参照が同じ間だけ材質と版を再利用する。handle は毎回その場面の表で引く。
-    enum CachedHead {
-        case CachedHead(MeshDraw, Option[(Int32, Bool, Bool, MaterialRequest)])
-    }
-
-    def cachedHead(planner: Planner, mm: MultiMesh3d.MultiMesh3d): CachedHead \ IO =
-        let key = unchecked_cast(mm as HeadObject);
-        match IdentityCache.lookup(planner#multiHeads, key) {
-            case Some(v) => unchecked_cast(v as CachedHead)
-            case None =>
-                noteMisuse(planner, MultiMesh3d.Backend.blocksOf(mm));
-                let h = { fields = Scene3d.instanceFieldsOf(MultiMesh3d.headOf(mm)), pose = None, poseRow = 0, culled = false };
-                let entry = CachedHead.CachedHead(h, None);
-                IdentityCache.put(planner#multiHeads, key, unchecked_cast(entry as HeadObject));
-                entry
-        }
-
     /// 場面の multiMeshes の材質を聞く（0 体の物は外す）。wants = この pass で材質のプログラムを組む材質か（Render3d.ScenePlan の materialWantedIn）。
     /// 半透明を頼まれた物（MultiMesh3d.withMaterial が落とした）と骨の重みを持つ形は、形ごとに 1 回知らせる。
     pub def groupedOf(planner: Planner, tables: Tables, wants: Scene3d.MaterialFields -> Bool, coverage: Bool, variant: ShaderVariant, reflectionsOff: Bool,
                       multis: List[MultiMesh3d.MultiMesh3d]): List[Grouped] \ IO =
         if (List.isEmpty(multis)) Nil else
-        let code = Render3d.ProgramKey.kindCodeBitsOf(variant);
+        let policy = Render3d.ScenePlan.reflectionPolicy(reflectionsOff);
+        let key = reuseKey(planner#reuseMode, variant, coverage, policy);
         multis |> List.filter(mm -> MultiMesh3d.countOf(mm) > 0) |> List.map(mm -> {
             let r = MultiMesh3d.Backend.blocksOf(mm);
-            let CachedHead.CachedHead(head, saved) = cachedHead(planner, mm);
+            let cached = lookupHead(planner#multiHeads, key, mm);
+            let CachedHead.CachedHead(head, saved) = match cached {
+                case Some(entry) => entry
+                case None =>
+                    noteMisuse(planner, r);
+                    let h = { fields = Scene3d.instanceFieldsOf(MultiMesh3d.headOf(mm)), pose = None, poseRow = 0, culled = false };
+                    CachedHead.CachedHead(h, None)
+            };
             match r#material |> Option.map(Scene3d.materialFieldsOf) |> Option.filter(wants) {
                 case Some(asked) =>
                     let (m, kind) = match saved {
-                        case Some((v, c, off, surface)) if v == code and c == coverage and off == reflectionsOff => surface
+                        case Some((previous, surface)) if canReuse(key, previous) => surface
                         case _ =>
                             let mat = Render3d.ScenePlan.internOf(planner, asked);
-                            let surface = (mat, kindWith(reflectionsOff, coverage, variant, head, mat));
-                            let entry = CachedHead.CachedHead(head, Some((code, coverage, reflectionsOff, surface)));
-                            IdentityCache.put(planner#multiHeads, unchecked_cast(mm as HeadObject), unchecked_cast(entry as HeadObject));
+                            let surface = (mat, kindWith(policy, coverage, variant, head, mat));
+                            rememberHead(planner#multiHeads, key, mm, CachedHead.CachedHead(head, Some((key, surface))));
                             surface
                     };
                     { mesh = mm, head = head, surface = Some((m, kind)), handle = verifiedHandle(planner, tables, requestOf(tables, m, kind), m, kind) }
-                case None => { mesh = mm, head = head, surface = None, handle = -1 }
+                case None =>
+                    if (Option.isEmpty(cached)) rememberHead(planner#multiHeads, key, mm, CachedHead.CachedHead(head, None)) else ();
+                    { mesh = mm, head = head, surface = None, handle = -1 }
             }
         })
 

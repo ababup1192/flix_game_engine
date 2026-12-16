@@ -12,6 +12,7 @@ mod Render3d.ShadowMaps {
     use Render3d.SceneList.{SceneList, SceneRowKind, billboardAt, billboardValueFloats, countAt, firstInstanceAt, headAt, kindAt, rowCountOf, textureIdAt, valuesAt}
     use Render3d.InstanceValues.{floatsPerInstance}
     use Render3d.{matrixArray}
+    import java.lang.System
     import java.lang.Double
     import java.lang.Float
     import java.lang.Long
@@ -411,11 +412,16 @@ mod Render3d.ShadowMaps {
     /// 面の中身の鍵に入れる物（動く物と板）の数の上限。超えた面は鍵を作らず毎コマ描く。
     def maxKeyedInstances(): Int32 = 512
 
+    /// 試しの旗 FLIX_GE_SHADOW_CACHE=off なら、動かない物の影の地図を控えずに毎コマ描く（控えの有無で同じ絵かを比べる・控えの効き目を測る）。
+    /// ブラウザは環境変数を持たないので、頁の旗 ?fge=shadowcache-off が入れる System の property fge.shadowCacheOff も見る（比べの門が 1 つの JVM の中で旗を切り替えるのにも使う）。
+    pub def isShadowCacheOff(): Bool \ IO =
+        Object.toOption(System.getenv("FLIX_GE_SHADOW_CACHE")) == Some("off") or Object.toOption(System.getProperty("fge.shadowCacheOff")) == Some("1")
+
     /// passes の点光源の面に、描く中身の鍵を入れる。out = 1 体ごとの値（Render3d.InstanceValues が番号を振って詰めた float。1 体 floatsPerInstance 個）・
     /// textureOf = 板の絵の名前 → 全体の登録の絵（版と、レンダーターゲットの絵か）。試しの旗で切っている時は何も入れない（鍵を作る手間も払わない）。
     /// 1 体の値の hash は、この呼び出し（prepare の場面 1 つ）で 1 回だけ求めて、その体が入る全部の面で使い回す。
     pub def withContentKeys(out: FloatBuffer, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO, passes: List[ShadowPass]): List[ShadowPass] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        if (Render3d.GpuSpans.isShadowCacheOff()) passes
+        if (isShadowCacheOff()) passes
         else {
             let bodies = Array.repeat(Static, bodyCountOf(passes), 0i64);
             passes |> List.map(p -> { contents = contentKeyOf(out, textureOf, bodies, p) | p })

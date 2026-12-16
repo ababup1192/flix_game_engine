@@ -3,6 +3,10 @@
 // 記録するのは言語と描き手によらない論理の鍵（場面の変種と材質の形）。書き出しの道具は requiredKeysOf で両方の言語の要る字へ広げて表にする。
 // 材質の frag は部品の所が空いた字（Render3dGlsl.materialFragmentTemplate）を作っておき、描き手が ShaderGen の字を withMaterialPart で入れる。
 pub mod Render3d.ShaderLibrary {
+    use Render3d.ProgramKey.{SkinnedFlag, UvFlag, NormalMapFlag, LightmapFlag, BlendFlag}
+    use Render3d.ProgramKey.{DoubleSidedFlag, CoverageFlag, MetallicRoughnessFlag, ScreenAoOnBlendFlag, MaterialOcclusionFlag}
+    use Render3d.ProgramKey.{WindFlag, NormalLayersFlag, OpaqueCopyFlag, ScreenReflectionsFlag, ThinSheetFlag}
+    use Render3d.ProgramKey.{TransmissionFresnelFlag, ClearcoatFlag, BumpFieldFlag, VertexTintFlag}
     import java.nio.file.Files
     import java.nio.file.Path
     import java.nio.file.StandardCopyOption
@@ -206,7 +210,7 @@ pub mod Render3d.ShaderLibrary {
         });
         (fromPlaced ::: fromMulti) |> List.foldLeft((acc, dm) -> {
             let (d, m) = dm;
-            let kind = Render3d.ScenePlan.kindWith(off, false, v, d, m);
+            let kind = Render3d.ScenePlan.kindWith(Render3d.ScenePlan.reflectionPolicy(off), false, v, d, m);
             unionCollection(acc, shapeKeys(kind, m#cutout, not List.isEmpty(Scene3d.Backend.materialTexReadsOf(m))))
         }, variantKeys(v))
 
@@ -249,10 +253,27 @@ pub mod Render3d.ShaderLibrary {
         let variants = if (not v#bakedShadows) v :: Nil
                        else if (s#skinned or s#lightmap) Render3d.ProgramKey.litVariantOf(v) :: Nil
                        else v :: Render3d.ProgramKey.litVariantOf(v) :: Nil;
-        let kindOf = (coverage: Bool, kv: ShaderVariant) -> Render3d.ProgramKey.makeKind(s#skinned, s#uv, s#normalMap, s#lightmap, s#blend,
-                                           s#doubleSided, coverage, s#metallicRoughness,
-                                           s#screenAoOnBlend and v#ambientOcclusion, s#materialOcclusion, s#wind,
-                                           s#normalLayers, s#opaqueCopy, s#screenReflections, s#thinSheet, s#transmissionFresnel, s#clearcoat, s#bumpField, false, kv);
+        let kindOf = (coverage: Bool, kv: ShaderVariant) -> Render3d.ProgramKey.makeKind(
+            if (s#skinned) SkinnedFlag.On else SkinnedFlag.Off,
+            if (s#uv) UvFlag.On else UvFlag.Off,
+            if (s#normalMap) NormalMapFlag.On else NormalMapFlag.Off,
+            if (s#lightmap) LightmapFlag.On else LightmapFlag.Off,
+            if (s#blend) BlendFlag.On else BlendFlag.Off,
+            if (s#doubleSided) DoubleSidedFlag.On else DoubleSidedFlag.Off,
+            if (coverage) CoverageFlag.On else CoverageFlag.Off,
+            if (s#metallicRoughness) MetallicRoughnessFlag.On else MetallicRoughnessFlag.Off,
+            if (s#screenAoOnBlend and v#ambientOcclusion) ScreenAoOnBlendFlag.On else ScreenAoOnBlendFlag.Off,
+            if (s#materialOcclusion) MaterialOcclusionFlag.On else MaterialOcclusionFlag.Off,
+            if (s#wind) WindFlag.On else WindFlag.Off,
+            if (s#normalLayers) NormalLayersFlag.On else NormalLayersFlag.Off,
+            if (s#opaqueCopy) OpaqueCopyFlag.On else OpaqueCopyFlag.Off,
+            if (s#screenReflections) ScreenReflectionsFlag.On else ScreenReflectionsFlag.Off,
+            if (s#thinSheet) ThinSheetFlag.On else ThinSheetFlag.Off,
+            if (s#transmissionFresnel) TransmissionFresnelFlag.On else TransmissionFresnelFlag.Off,
+            if (s#clearcoat) ClearcoatFlag.On else ClearcoatFlag.Off,
+            if (s#bumpField) BumpFieldFlag.On else BumpFieldFlag.Off,
+            VertexTintFlag.Off,
+            kv);
         // WhyNot: 材質の頂点の鍵を 1 本にしない — GL は lightmap をそのまま読み、WebGPU は骨つきでない時だけ読むので、骨つきの lightmap の形で鍵が分かれる。
         let vertex = ShaderSourceKey.MaterialVertex({ skinned = s#skinned, uv = s#uv, lightmap = s#lightmap, psx = v#psx, wind = s#wind, tint = false });
         let bakedVertex = ShaderSourceKey.MaterialVertex({ skinned = s#skinned, uv = s#uv, lightmap = s#lightmap and not s#skinned, psx = v#psx, wind = s#wind, tint = false });

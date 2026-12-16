@@ -19,10 +19,13 @@ mod Render3d.MaterialValues {
     pub type alias Layout = { readCount = Int32, paramNames = List[String] }
 
     /// 材質の木の鍵（MaterialFields#shaderHash）→ 並びの元と、それを数えた材質の木（Render3d.MaterialCacheCheck）。
-    pub type alias Layouts = Ref[Map[Int64, (Layout, Render3d.MaterialCacheCheck.Built)], Static]
+    pub type alias Layouts = {
+        entries = Ref[Map[Int64, (Layout, Render3d.MaterialCacheCheck.Built)], Static],
+        bindings = IdentityCache.IdentityCache, lastId = Ref[Int64, Static]
+    }
 
     pub def freshLayouts(): Layouts \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Ref.fresh(Static, Map.empty())
+        { entries = Ref.fresh(Static, Map.empty()), bindings = IdentityCache.fresh(), lastId = Ref.fresh(Static, 0i64) }
     }
 
     /// 絵の名前を表の番号へ引く元。source = 場面の textures と全体の登録・gpuMip = 段を GPU に作らせる backend か（鍵の作り方）・
@@ -42,7 +45,7 @@ mod Render3d.MaterialValues {
     // WhyNot: 毎コマ木から uParamN の並びを数え直さない — 材質の行は物の数だけあり、木を回すのが行の数だけ増える。
     pub def layoutOf(layouts: Layouts, m: Scene3d.MaterialFields): Layout \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = force m#shaderHash;
-        let entries = Ref.get(layouts);
+        let entries = Ref.get(layouts#entries);
         match Map.get(key, entries) {
             case Some((found, built)) if Render3d.MaterialCacheCheck.isMostRecent(built, m) => found
             case hit =>
@@ -53,7 +56,7 @@ mod Render3d.MaterialValues {
                     }
                     case None => (countLayout(m), Render3d.MaterialCacheCheck.makeBuilt(m))
                 };
-                Ref.put(Map.insert(key, (layout, built), entries), layouts);
+                Ref.put(Map.insert(key, (layout, built), entries), layouts#entries);
                 layout
         }
     }

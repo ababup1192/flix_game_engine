@@ -132,3 +132,19 @@ mod Render3d.TestUniformRetain {
         putLights(gl, locs, lights());
         Assert.assertEq(expected = 4, uniformCalls(log))
 }
+
+mod Render3d.Uniforms.TestSlots {
+    use Render3d.Uniforms.{R3dUniform, plainHandles, fixedSlot, locationsWith, locationOf}
+
+    @Test
+    def testSlotOrderAndSparseLocations(): Unit \ {Assert, IO} =
+        List.forEach(e -> {
+            let (index, u) = e;
+            Assert.assertEq(expected = index, fixedSlot(u))
+        }, List.zipWithIndex(plainHandles()));
+        let table = locationsWith(List.toMap((R3dUniform.Ambient, 9) :: (R3dUniform.Param(177), 33) :: Nil));
+        Assert.assertEq(expected = Some(9), Option.map(fst, locationOf(R3dUniform.Ambient, table)));
+        Assert.assertEq(expected = Some(33), Option.map(fst, locationOf(R3dUniform.Param(177), table)));
+        Assert.assertEq(expected = None, locationOf(R3dUniform.Eye, table));
+        Assert.assertEq(expected = None, locationOf(R3dUniform.Param(178), table))
+}

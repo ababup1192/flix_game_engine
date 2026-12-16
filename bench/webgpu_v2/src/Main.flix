@@ -514,7 +514,7 @@ mod V2Main {
 
     def carryFrames(): Int32 = 60
 
-    /// 持ち越す・持ち越さない（試しの旗と同じ。Render3d.GpuSpans.isShadowCacheOff）で 1 コマずつ描いて読む。skipped = 描き手が影の pass を省いた数の合計を取り出す関数。
+    /// 持ち越す・持ち越さない（試しの旗と同じ。Render3d.ShadowMaps.isShadowCacheOff）で 1 コマずつ描いて読む。skipped = 描き手が影の pass を省いた数の合計を取り出す関数。
     def carryRun(off: Bool, shoot: Case -> ByteBuffer \ IO, skipped: Unit -> Int32 \ IO): (List[ByteBuffer], Int32) \ IO =
         if (off) discard System.setProperty("fge.shadowCacheOff", "1") else discard System.clearProperty("fge.shadowCacheOff");
         discard skipped();

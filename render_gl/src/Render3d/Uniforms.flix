@@ -239,7 +239,8 @@ pub mod Render3d.Uniforms {
     // WhyNot: 控えを location で引かない — ブラウザ版の location は全プログラム共通の通し番号で大きくなり、プログラムを組むほど並びが伸びる。
     // WhyNot: 控えの型を pub にしない — 外から location や控えを書けると、GL の実際の値と控えがずれて差し漏らす。
     enum LocationState {
-        case LocationState({ at = Map[R3dUniform, (Int32, Int32)], known = Array[Bool, Static], floats = Array[Array[Float32, Static], Static], ints = Array[Int32, Static] })
+        case LocationState(Vector[Option[(Int32, Int32)]], Map[R3dUniform, (Int32, Int32)],
+                           Array[Bool, Static], Array[Array[Float32, Static], Static], Array[Int32, Static])
     }
 
     pub type alias UniformLocations = LocationState
@@ -247,13 +248,15 @@ pub mod Render3d.Uniforms {
     /// location の表 locations（handle → location）に、宣言順の slot（0 から詰めた番号）を付けて控えの並びを作る。
     def locationsWith(locations: Map[R3dUniform, Int32]): UniformLocations \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let size = Map.size(locations);
-        let at = Map.toList(locations) |> List.zipWithIndex |> List.map(e -> { let (slot, (u, loc)) = e; (u, (loc, slot)) }) |> List.toMap;
-        LocationState.LocationState({
-            at = at,
-            known = Array.repeat(Static, size, false),
-            floats = Array.repeat(Static, size, Array.repeat(Static, 0, 0.0f32)),
-            ints = Array.repeat(Static, size, 0)
-        })
+        let fixed = Array.repeat(Static, List.length(plainHandles()), None);
+        let numbered = Map.toList(locations) |> List.zipWithIndex |> List.filterMap(e -> {
+            let (slot, (u, loc)) = e;
+            let index = fixedSlot(u);
+            if (index < 0) Some((u, (loc, slot)))
+            else { Array.put(Some((loc, slot)), index, fixed); None }
+        }) |> List.toMap;
+        LocationState.LocationState(Array.toVector(fixed), numbered, Array.repeat(Static, size, false),
+            Array.repeat(Static, size, Array.repeat(Static, 0, 0.0f32)), Array.repeat(Static, size, 0))
     }
 
     /// 宣言の無いプログラムの location（何も差さない）。
@@ -268,17 +271,123 @@ pub mod Render3d.Uniforms {
         }, Map.empty());
         locationsWith(at)
 
+    // plainHandles と同じ順。番号つきの uniform は範囲を仮定せず従来の表から引く。
+    def fixedSlot(u: R3dUniform): Int32 = match u {
+        case R3dUniform.View => 0
+        case R3dUniform.Proj => 1
+        case R3dUniform.InstanceBase => 2
+        case R3dUniform.InstanceTexture => 3
+        case R3dUniform.JointTexture => 4
+        case R3dUniform.Ambient => 5
+        case R3dUniform.Hemisphere => 6
+        case R3dUniform.ToonSteps => 7
+        case R3dUniform.PointCount => 8
+        case R3dUniform.PointPos => 9
+        case R3dUniform.PointColor => 10
+        case R3dUniform.PointRange => 11
+        case R3dUniform.SpotCount => 12
+        case R3dUniform.SpotPos => 13
+        case R3dUniform.SpotDir => 14
+        case R3dUniform.SpotColor => 15
+        case R3dUniform.SpotRange => 16
+        case R3dUniform.SpotCone => 17
+        case R3dUniform.FogOn => 18
+        case R3dUniform.FogColor => 19
+        case R3dUniform.FogRange => 20
+        case R3dUniform.Eye => 21
+        case R3dUniform.ShadowOn => 22
+        case R3dUniform.ShadowSpot => 23
+        case R3dUniform.ShadowMatrix => 24
+        case R3dUniform.ShadowMap => 25
+        case R3dUniform.ShadowBias => 26
+        case R3dUniform.ShadowPcf => 27
+        case R3dUniform.ShadowStrength => 28
+        case R3dUniform.SunDir => 29
+        case R3dUniform.SunColor => 30
+        case R3dUniform.SunShadowOn => 31
+        case R3dUniform.SunMatrix => 32
+        case R3dUniform.SunMap => 33
+        case R3dUniform.SunBias => 34
+        case R3dUniform.SunNormalShift => 35
+        case R3dUniform.SunPcf => 36
+        case R3dUniform.SunStrength => 37
+        case R3dUniform.SunForward => 38
+        case R3dUniform.SunFade => 39
+        case R3dUniform.SunSoftness => 40
+        case R3dUniform.PointShadows => 41
+        case R3dUniform.PointShadowAtlas => 42
+        case R3dUniform.PointShadowBias => 43
+        case R3dUniform.PointShadowMap => 44
+        case R3dUniform.InverseUnitsPerMeterSquared => 45
+        case R3dUniform.Psx => 46
+        case R3dUniform.PsxTarget => 47
+        case R3dUniform.VertexSnap => 48
+        case R3dUniform.Sh => 49
+        case R3dUniform.SkyContribution => 50
+        case R3dUniform.Zenith => 51
+        case R3dUniform.Horizon => 52
+        case R3dUniform.Ground => 53
+        case R3dUniform.Curve => 54
+        case R3dUniform.SkySunDir => 55
+        case R3dUniform.SkySunDisk => 56
+        case R3dUniform.SkySunGlow => 57
+        case R3dUniform.EnvOn => 58
+        case R3dUniform.EnvBoxOn => 59
+        case R3dUniform.EnvBoxMin => 60
+        case R3dUniform.EnvBoxMax => 61
+        case R3dUniform.EnvBoxCenter => 62
+        case R3dUniform.EnvMap => 63
+        case R3dUniform.EnvLevels => 64
+        case R3dUniform.EnvIntensity => 65
+        case R3dUniform.EnvSrgb => 66
+        case R3dUniform.DepthRange => 67
+        case R3dUniform.DepthOut => 68
+        case R3dUniform.Cutout => 69
+        case R3dUniform.Clearcoat => 70
+        case R3dUniform.Time => 71
+        case R3dUniform.WindWave => 72
+        case R3dUniform.WindShape => 73
+        case R3dUniform.NormalMap => 74
+        case R3dUniform.NormalStrength => 75
+        case R3dUniform.NormalFlip => 76
+        case R3dUniform.NormalLevels => 77
+        case R3dUniform.NormalLayerOffsets => 78
+        case R3dUniform.NormalLayerParams => 79
+        case R3dUniform.BumpStrength => 80
+        case R3dUniform.Lightmap => 81
+        case R3dUniform.LightmapLevels => 82
+        case R3dUniform.LightmapUvRect => 83
+        case R3dUniform.LightmapSrgb => 84
+        case R3dUniform.LightmapIntensity => 85
+        case R3dUniform.Right => 86
+        case R3dUniform.Up => 87
+        case R3dUniform.RightPerBillboard => 88
+        case R3dUniform.Facing => 89
+        case R3dUniform.Image => 90
+        case R3dUniform.Viewport => 91
+        case R3dUniform.Forward => 92
+        case R3dUniform.AoMask => 93
+        case R3dUniform.AoValues => 94
+        case R3dUniform.BakedChannels => 95
+        case R3dUniform.BakedAtlasA => 96
+        case R3dUniform.BakedAtlasB => 97
+        case R3dUniform.OpaqueCopy => 98
+        case R3dUniform.OpaqueCopyFrame => 99
+        case _ => -1
+    }
+
     def locationOf(u: R3dUniform, locs: UniformLocations): Option[(Int32, Int32)] =
-        let LocationState.LocationState(state) = locs;
-        Map.get(u, state#at)
+        let LocationState.LocationState(fixed, at, _, _, _) = locs;
+        let index = fixedSlot(u);
+        if (index < 0) Map.get(u, at) else Vector.get(index, fixed)
 
     /// プログラムが u を宣言しているか。
     pub def has(u: R3dUniform, locs: UniformLocations): Bool = not Option.isEmpty(locationOf(u, locs))
 
     /// 控えを使わない口で差す前に、その slot の控えを捨てる（控えと GL の値をずらさない）。
     def forget(locs: UniformLocations, slot: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let LocationState.LocationState(state) = locs;
-        Array.put(false, slot, state#known)
+        let LocationState.LocationState(_, _, known, _, _) = locs;
+        Array.put(false, slot, known)
     }
 
     /// u を宣言していれば、その location の控えを捨てて f(location) を呼ぶ。
@@ -315,35 +424,35 @@ pub mod Render3d.Uniforms {
     /// slot の控えが v と同じなら true。違えば（無ければ）控えを v にして false。
     // WhyNot: 控えを GL の State や World に持たない — プログラムを組み直す時（読み直し・context を失った時）に GL の値と一緒に捨てる必要があり、プログラムごとの UniformLocations なら取り違えない。
     def sameAsRetainedFloats(locs: UniformLocations, slot: Int32, v: Array[Float32, Static]): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let LocationState.LocationState(state) = locs;
-        let old = Array.get(slot, state#floats);
+        let LocationState.LocationState(_, _, known, floats, _) = locs;
+        let old = Array.get(slot, floats);
         let sameLength = Array.length(old) == Array.length(v);
-        if (sameLength and Array.get(slot, state#known) and sameFrom(0, old, v)) true
+        if (sameLength and Array.get(slot, known) and sameFrom(0, old, v)) true
         else {
-            let dst = if (sameLength) old else { let fresh = Array.repeat(Static, Array.length(v), 0.0f32); Array.put(fresh, slot, state#floats); fresh };
+            let dst = if (sameLength) old else { let fresh = Array.repeat(Static, Array.length(v), 0.0f32); Array.put(fresh, slot, floats); fresh };
             copyFrom(0, v, dst);
-            Array.put(true, slot, state#known);
+            Array.put(true, slot, known);
             false
         }
     }
 
     /// sameAsRetainedFloats の、要素 1 つの版（比べるだけの並びを作らない）。
     def sameAsRetainedFloat(locs: UniformLocations, slot: Int32, v: Float32): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let LocationState.LocationState(state) = locs;
-        let old = Array.get(slot, state#floats);
-        if (Array.length(old) == 1 and Array.get(slot, state#known) and sameFloat(Array.get(0, old), v)) true
+        let LocationState.LocationState(_, _, known, floats, _) = locs;
+        let old = Array.get(slot, floats);
+        if (Array.length(old) == 1 and Array.get(slot, known) and sameFloat(Array.get(0, old), v)) true
         else {
-            let dst = if (Array.length(old) == 1) old else { let fresh = Array.repeat(Static, 1, 0.0f32); Array.put(fresh, slot, state#floats); fresh };
+            let dst = if (Array.length(old) == 1) old else { let fresh = Array.repeat(Static, 1, 0.0f32); Array.put(fresh, slot, floats); fresh };
             Array.put(v, 0, dst);
-            Array.put(true, slot, state#known);
+            Array.put(true, slot, known);
             false
         }
     }
 
     def sameAsRetainedInt(locs: UniformLocations, slot: Int32, v: Int32): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let LocationState.LocationState(state) = locs;
-        if (Array.get(slot, state#known) and Array.get(slot, state#ints) == v) true
-        else { Array.put(v, slot, state#ints); Array.put(true, slot, state#known); false }
+        let LocationState.LocationState(_, _, known, _, ints) = locs;
+        if (Array.get(slot, known) and Array.get(slot, ints) == v) true
+        else { Array.put(v, slot, ints); Array.put(true, slot, known); false }
     }
 
     /// u を宣言していれば f(location) を呼ぶ（控えは捨てない。差すかどうかは f が控えと比べて決める）。

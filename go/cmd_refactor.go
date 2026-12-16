@@ -44,6 +44,9 @@ func cmdRefactor(out, errOut *strings.Builder, rest []string, asJSON bool) int {
 	if asJSON {
 		rest = append(dropJSONFlag(rest), "--json")
 	}
+	if len(rest) > 0 && rest[0] == "complexity" {
+		return runComplexity(out, errOut, root, rest[1:])
+	}
 	if hasFlag(rest, "--cached") {
 		return runCached(out, errOut, root, rest)
 	}
@@ -81,6 +84,7 @@ func cmdRefactor(out, errOut *strings.Builder, rest []string, asJSON bool) int {
 // engineRefactorUsage は bin/fge refactor が flixlint の操作の上に足した物の使い方（--help の後ろに出す）。
 const engineRefactorUsage = `
   bin/fge が足した口:
+  complexity <Module.def | --all> [--depth N] [--limit N] [--json]  AST の操作別計算量。詳細は complexity --help
   usages --receiver T --what pattern                   型 T（record の alias か record を持つ enum の case）を record の
                                                        パターン（let { a = … | _ } = e・case { … } =>）で分解している所を
                                                        欄を問わず全部: file:line:col・囲む def・パターンに出る欄・| _ の有無

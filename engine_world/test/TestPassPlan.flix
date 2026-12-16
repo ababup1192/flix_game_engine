@@ -53,11 +53,28 @@ mod TestPassPlan {
     }
 
     /// a と b が同じ物（参照が同じ）か。
-    def sameObject(a: List[Scene3d.Billboard3d], b: List[Scene3d.Billboard3d]): Bool = unsafe IO {
+    def sameObject(a: x, b: x): Bool = unsafe IO {
         new WeakReference(unchecked_cast(a as JObject)).refersTo(unchecked_cast(b as JObject))
     }
 
     // まだ描いていない Pass を読むのだけが問題になる（前の Pass と自分の名前は問題ではない）。
+    @Test
+    def testValidReadsReusePassUntilTargetBecomesKnown(): Unit \ Assert =
+        let original = pass("dst", spriteOf("texture") :: Nil);
+        let plan = Render.passPlan(original :: Nil);
+        let valid = Render.resolvePassReads(Set.empty(), plan);
+        let invalid = Render.resolvePassReads(Set.singleton("texture"), plan);
+        Assert.assertEq(expected = true, List.exists(p -> sameObject(original, p), valid#plan#passes));
+        Assert.assertEq(expected = ("@missing:texture" :: Nil) :: Nil, List.map(readsIn, invalid#plan#passes))
+
+    @Test
+    def testLongAndShortPassListsRejectSameForwardRead(): Unit \ Assert =
+        let short = chainPlan();
+        let extra = List.map(i -> pass("extra${i}", Nil), 1 :: 2 :: 3 :: 4 :: 5 :: 6 :: 7 :: 8 :: 9 :: 10 :: 11 :: 12 :: 13 :: 14 :: Nil);
+        let longPlan = Render.passPlan(List.append(short#passes, extra));
+        Assert.assertEq(expected = Render.resolvePassReads(Set.empty(), short)#issues,
+                        Render.resolvePassReads(Set.empty(), longPlan)#issues)
+
     @Test
     def testLaterPassReadIsTheOnlyIssue(): Unit \ Assert =
         Assert.assertEq(expected = Render.PassPlanIssue.ReadsLaterPass("a", "c") :: Nil,
@@ -208,4 +225,27 @@ mod TestPassPlan {
     def testDrawPassPlanGrowsKnownTargets(): Unit \ Assert =
         let plan = Render.passPlan(pass("a", Nil) :: pass("b", readsFill("a") :: Nil) :: Nil);
         Assert.assertEq(expected = Set#{"old", "a", "b"}, drawPassPlanStubbed(Set#{"old"}, plan))
+    @Test
+    def testCompiledPassesUseCurrentItemsAndRejectChangedDependencies(): Unit \ Assert = {
+        let facts = Render.Internal.SpecFacts.fresh();
+        let make = tex -> Render.passPlan(pass("a", Nil) :: pass("b", spriteOf(tex) :: Nil) :: Nil);
+        let saved = Render.Internal.PassReads.resolveReusing(facts, Set.empty(), make("a"), None)#compiled;
+        Assert.assertTrue(Option.nonEmpty(saved));
+        let fresh = Render.passPlan(pass("a", Nil) :: pass("b", readsFill("a") :: Nil) :: Nil);
+        let hit = Render.Internal.PassReads.resolveReusing(facts, Set.empty(), fresh, saved);
+        Assert.assertTrue(sameObject(fresh, hit#plan));
+        let reversed = { passes = List.reverse(fresh#passes) | fresh };
+        let badScale = { targets = Map#{ "a" => { scale = 2.0 | RenderTarget.defaultDescriptor() } } | fresh };
+        List.forEach(plan -> {
+            let got = Render.Internal.PassReads.resolveReusing(facts, Set.empty(), plan, saved);
+            let expected = Render.resolvePassReads(Set.empty(), plan);
+            Assert.assertEq(expected = expected#issues, got#issues);
+            Assert.assertTrue(Option.isEmpty(got#compiled))
+        }, reversed :: badScale :: make("b") :: chainPlan() :: Nil);
+        let external = make("old");
+        let prior = Render.Internal.PassReads.resolveReusing(facts, Set.empty(), external, None);
+        let known = Set#{"old"};
+        let changed = Render.Internal.PassReads.resolveReusing(facts, known, external, prior#compiled);
+        Assert.assertEq(expected = Render.resolvePassReads(known, external)#issues, changed#issues)
+    }
 }

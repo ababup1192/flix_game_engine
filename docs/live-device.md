@@ -211,3 +211,11 @@ LAN の `http://192.168.x.x` は secure context でないので WebGPU が無く
 - [web-export.md](web-export.md): 書き出しと頁の旗。[web-capture.md](web-capture.md): 頁の画素を撮る。
 - 実装: `engine_web/js/fge-telemetry.js`（頁）・`App.DevTools.browserWithTelemetry`（wasm）・`go/cmd_webserve.go`（受け手）・`go/exportweb_telemetry.go`（`--telemetry` の書き換え）。
   確かめ: `make web-telemetry-check`（engine のリポだけ・約 2 分）。
+
+### 実機でのフレーム時間の読み方
+
+- `fps` は requestAnimationFrame の間隔から求める。ディスプレイの実表示回数は取れない。`gameFps` はゲームの CPU 処理が完了した回数から求める。measure と keys は全区間の CPU 値を使う。開始・終了をまたいだ待機や間引きで件数が異なるので frames も見る。
+- `waitMs` は CPU 記録から次のゲーム再開までの経過時間。間引きやブラウザの都合も含む。`tickMs` は CPU と待機の合計。50 ms 以上を spikeCount に数え、長い順に 5 件まで前後 2 フレームを spikes に残す。列は spikeCols を参照。
+- WebGL2 の gl は直近のフレーム。passes は連続する描画先ごとの [FBO番号, draw数, 三角形数, インスタンス数]。番号 0 は画面、-1 は 13 区間目以降の合計。同じ描画先を再利用するパスは区別できない。三角形数はインスタンス数込みの送信量。GPU タイマーは最初の draw から CPU 記録までを非同期に回収し、gpuFrame が対象の番号。未取得は null。
+- canvas は [幅, 高さ, DPR]。gl.viewport は最後の viewport。bufferBytes と textureBytes はバッファと非圧縮 2D テクスチャの推定確保量。memory.linearBytes は WASM 線形メモリの容量で GC ヒープを含まない。resizeNotifications は TeaVM の拡張通知の累計。
+- 回帰テストは engine 直下で `node engine_web/test/telemetry.cjs`。

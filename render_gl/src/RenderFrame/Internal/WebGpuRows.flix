@@ -13,6 +13,12 @@ pub mod RenderFrame.Internal.WebGpuRows {
                                          rowCountOf, rowsOf, sceneIndexAt, screenClearColorOf, setDesignSize, stencilRefOf, surfaceFirstReadAt, surfaceMaskCountAt,
                                          surfaceMaskFirstAt, surfaceReadCountAt, surfaceStencilAt, targetTextureOf, texVertexSlots, textureAt, valueCountOf, valuesAt, valuesOf}
 
+    // draw の先頭は要素番号、uniform の位置は byte。両者の変換は転送側で済ませる。
+    pub enum InstanceIndex { case InstanceIndex(Int32) }
+    pub enum VertexIndex { case VertexIndex(Int32) }
+    pub enum UniformOffset { case UniformOffset(Int32) }
+    pub type alias UploadBases = (InstanceIndex, VertexIndex, UniformOffset)
+
     /// 描き先（texture）は上下逆に格納しない（行 0 が上）。
     pub def targetUpsideDown(): Bool = false
 
@@ -87,7 +93,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
         drawCounts = RenderDrawCounts.Holder,
         instancesFor = Int32 -> FloatBuffer \ IO,
         verticesFor = Int32 -> FloatBuffer \ IO,
-        upload = (Int32, Int32, Array[Float32, Static], Int32) -> (Int32, Int32, Int32) \ IO,
+        upload = (Int32, Int32, Array[Float32, Static], Int32) -> UploadBases \ IO,
         openPass = PassSpec -> RenderPass \ IO,
         setPipeline = (RenderPass, Int32, Int32, Int32) -> Unit \ IO,
         setTexture = (RenderPass, Int32, Bool) -> Unit \ IO,
@@ -125,7 +131,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
             if (letterboxed) writeInstAt(instances, used, 0.0, 0.0, cfg#designW, cfg#designH,
                                          clearBox(screenClearColorOf(spec) |> Option.getWithDefault({ r = 0.0, g = 0.0, b = 0.0 })), false, false) else ();
             let sent = if (letterboxed) used + 1 else used;
-            let (base, vertexBase, valuesBase) = cfg#upload(sent, nextVertexOf(list), valuesOf(list), valueCountOf(list));
+            let bases = cfg#upload(sent, nextVertexOf(list), valuesOf(list), valueCountOf(list));
             // WhyNot: いつも stencil つきの pass にしない — mask を使わない画面まで stencil の attachment のメモリと clear・書き出しを払う。
             let stencil = usesStencil(st);
             let pass = cfg#openPass(if (stencil) { depthStencil = DepthStencil.DepthAndStencil | spec } else spec);
@@ -133,12 +139,13 @@ pub mod RenderFrame.Internal.WebGpuRows {
             pass.setViewport(Int32.toFloat64(vpX), Int32.toFloat64(viewportTop(fbH, vpY, vpH)),
                              Int32.toFloat64(vpW), Int32.toFloat64(vpH), 0.0, 1.0);
             let setPipeline = cfg#setPipeline;
-            let geom = geometryOf(fbW, fbH, vp, (base, vertexBase, valuesBase), targetTextureOf(spec),
+            let geom = geometryOf(fbW, fbH, vp, bases, targetTextureOf(spec),
                                   if (stencil) stencilKeep() else stencilNone());
             if (letterboxed) {
                 bindPipeline(pass, geom, setPipeline, shapeSprite(), 0);
                 putScissor(geom, 0, 0, fbW, fbH);
                 applyScissor(pass, geom);
+                let (InstanceIndex.InstanceIndex(base), _, _) = bases;
                 pass.draw(6, 1, 0, base + used)
             } else ();
             drawRowsFrom(pass, DrawTally.DrawTally(st), rowsOf(list), ReadTable.ReadTable(readsOf(list)), PassState.PassState(geom), setPipeline, cfg#setTexture, cfg#setVertices, cfg#setValues, cfg#drawSurface, cfg#drawScene, skip, warnLog,
@@ -156,10 +163,10 @@ pub mod RenderFrame.Internal.WebGpuRows {
     // 25=pass を開いた後に stencil へ書いたか（1 = 書いた） 26=pass に積んである stencil の比べる値
     // WhyNot: record や組で持ち回らない — 行が描く物の数だけある画面で、行ごとに record の欄を辿る代金と組の割り当てが 1 コマに出る（RenderFrame の st と同じ形）。
     /// sent = 送った位置（instance の番号, 頂点の番号, values の bytes）・readsForbidden = 描き先と同じ絵の番号・stencil = mask でない行の stencil の使い方。
-    def geometryOf(fbW: Int32, fbH: Int32, vp: (Int32, Int32, Int32, Int32), sent: (Int32, Int32, Int32), readsForbidden: Int32,
+    def geometryOf(fbW: Int32, fbH: Int32, vp: (Int32, Int32, Int32, Int32), sent: UploadBases, readsForbidden: Int32,
                    stencil: Int32): Array[Int32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (vpX, vpY, vpW, vpH) = vp;
-        let (base, vertexBase, valuesBase) = sent;
+        let (InstanceIndex.InstanceIndex(base), VertexIndex.VertexIndex(vertexBase), UniformOffset.UniformOffset(valuesBase)) = sent;
         Array#{fbW, fbH, vpX, vpY, vpW, vpH, base, readsForbidden, -1, 0, 0, 0, 0, 0, 0, 0, -1, 0, vertexSourceInstances(), 0, -1,
                vertexBase, valuesBase, Int32.maxValue(), stencil, 0, 0} @ Static
     }

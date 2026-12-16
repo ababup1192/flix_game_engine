@@ -144,15 +144,7 @@ pub mod RenderPaint.GlPaint {
           buffers = BuffersOf.BuffersOf(createBuffers(parts#quadVBO)), frameState = FrameStateOf.FrameStateOf(frameState) }
     }
 
-    /// スプライト・タイル・多角形を描く program と uniform の location と、VAO と、1 フレームぶんを書き溜める入れ物。
-    type alias BatchParts = {
-        tileShader = Int32, instShader = Int32, polyBatchShader = Int32,
-        tileUniforms = RenderShader.TileUniforms, instMultiplyBlend = Int32, polyBatchUniforms = RenderShader.PolyBatchUniforms,
-        vao = Int32, quadVBO = Int32, polyBatchVao = Int32, polyBatchVbo = Int32, instVao = Int32, instVbo = Int32,
-        instBuf = RenderBuf.Buf, polyBuf = RenderBuf.Buf, texPoly = RenderFrame.TexPolyParts
-    }
-
-    def createBatchParts(gl: GlContext, screenW: Float64, screenH: Float64): BatchParts \ IO =
+    def createBatchParts(gl: GlContext, screenW: Float64, screenH: Float64): GlRows.BatchParts \ IO =
         let tileShader = RenderShader.createShaderProgram(gl,
             RenderShader.tileVertexShaderSource(),
             RenderShader.tileFragmentShaderSource());
@@ -237,21 +229,16 @@ pub mod RenderPaint.GlPaint {
 
     /// renderFrameMixed への FrameArgs の共通ベース。固定値（シェーダ・VAO・buf・uniforms 等）が大半なので 1 つ組み、呼び出し側は変わる所だけ上書きする。
     /// registry / targetNames は毎フレーム育つ Ref から読むため、ベースの値は仮（空）に置き、呼び出し時に必ず上書きする。
-    def frameArgsBaseOf(parts: BatchParts, clearColor: Color, screenW: Float64, screenH: Float64, drawSurface: GlRows.SurfaceDrawer): RenderFrame.Internal.GlRows.FrameArgs \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def frameArgsBaseOf(parts: GlRows.BatchParts, clearColor: Color, screenW: Float64, screenH: Float64, drawSurface: GlRows.SurfaceDrawer): RenderFrame.Internal.GlRows.FrameArgs \ IO = unsafe { Read[Global], Write[Global] } as IO {
         // 見つからないと知らせたテクスチャ名（renderFrameMixed へ毎フレーム貸す）。
         // フレームごとに作り直すと、同じ知らせが 60 回/秒 出てしまう。
         let missingTextureRef: Ref[Set[String], Static] = Ref.fresh(Static, Set.empty());
-        { tileShader = parts#tileShader, vao = parts#vao,
+        { bindings = GlRows.bindingsOf(parts),
           registry = Map.empty(), clearColor = clearColor,
           designW = screenW, designH = screenH, fbW = 0, fbH = 0,
           sprites = Nil, tileMaps = Nil, polygons = Nil,
           staticRanges = Nil,
-          polyBatchShader = parts#polyBatchShader, polyBatchVao = parts#polyBatchVao,
-          polyBatchVbo = parts#polyBatchVbo, polyBatchUniforms = parts#polyBatchUniforms, texPoly = parts#texPoly,
-          instShader = parts#instShader, instVao = parts#instVao, instVbo = parts#instVbo,
           instBuf = parts#instBuf, polyBuf = parts#polyBuf,
-          tileUniforms = parts#tileUniforms,
-          instMultiplyBlend = parts#instMultiplyBlend,
           surfaces = Nil, multiMeshes = Nil, drawSurface = drawSurface,
           scenes = Scene3dRenderer.noScenes(),
           targetClear = None, targetNames = Set.empty(),
@@ -416,23 +403,12 @@ pub mod RenderPaint.GlPaint {
             surfaces = surfaces, multiMeshes = multiMeshes, scenes = prepared,
             targetClear = Some(op),
             targetNames = TargetTable.names(targets),
-            tileShader = frameArgsBase#tileShader,
-            vao = frameArgsBase#vao,
+            bindings = frameArgsBase#bindings,
             clearColor = frameArgsBase#clearColor,
             tileMaps = frameArgsBase#tileMaps,
             staticRanges = frameArgsBase#staticRanges,
-            polyBatchShader = frameArgsBase#polyBatchShader,
-            polyBatchVao = frameArgsBase#polyBatchVao,
-            polyBatchVbo = frameArgsBase#polyBatchVbo,
-            polyBatchUniforms = frameArgsBase#polyBatchUniforms,
-            texPoly = frameArgsBase#texPoly,
-            instShader = frameArgsBase#instShader,
-            instVao = frameArgsBase#instVao,
-            instVbo = frameArgsBase#instVbo,
             instBuf = frameArgsBase#instBuf,
             polyBuf = frameArgsBase#polyBuf,
-            tileUniforms = frameArgsBase#tileUniforms,
-            instMultiplyBlend = frameArgsBase#instMultiplyBlend,
             drawSurface = frameArgsBase#drawSurface,
             texWarnLog = frameArgsBase#texWarnLog,
             drawCounts = frameArgsBase#drawCounts };

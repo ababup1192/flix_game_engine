@@ -6,7 +6,10 @@ mod RenderFrame.Internal.WebGpuRows.TestWebGpuRows {
     import java.nio.FloatBuffer
     use RenderFrame.{closeSpriteRun, emitSprite, stateSize}
     use RenderFrame.Internal.RenderList.{appendSceneRow, blendAt, countAt, instanceFloats, newRenderList, rowsOf, textureAt}
-    use RenderFrame.Internal.WebGpuRows.{drawSceneRow, firstInstanceAt, geometryOf, isSameScissor, noteScissor, putScissor, scissorInto, stencilKeep, viewportTop}
+    use RenderFrame.Internal.WebGpuRows.{InstanceIndex, VertexIndex, UniformOffset, UploadBases, drawSceneRow, firstInstanceAt, geometryOf, isSameScissor, noteScissor, putScissor, scissorInto, stencilKeep, viewportTop}
+
+    def zeroBases(): UploadBases =
+        (InstanceIndex.InstanceIndex(0), VertexIndex.VertexIndex(0), UniformOffset.UniformOffset(0))
 
     def fb(): (Int32, Int32) = (320, 200)
 
@@ -15,7 +18,7 @@ mod RenderFrame.Internal.WebGpuRows.TestWebGpuRows {
     /// scissorInto が置いた (x, y, 幅, 高さ) を組で読む。
     def scissorOf(fb: (Int32, Int32), vp: (Int32, Int32, Int32, Int32), clipFlag: Int32,
                   x0: Int32, y0: Int32, x1: Int32, y1: Int32): (Int32, Int32, Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let geom = geometryOf(fst(fb), snd(fb), vp, (0, 0, 0), -1, 0);
+        let geom = geometryOf(fst(fb), snd(fb), vp, zeroBases(), -1, 0);
         scissorInto(geom, clipFlag, x0, y0, x1, y1);
         (Array.get(10, geom), Array.get(11, geom), Array.get(12, geom), Array.get(13, geom))
     }
@@ -55,7 +58,7 @@ mod RenderFrame.Internal.WebGpuRows.TestWebGpuRows {
     /// まだ何も積んでいない時は同じでない・積んだと控えた後の同じ矩形は同じ・違う矩形に替えると同じでない。
     @Test
     def testSameScissorOnlyAfterNoted(): Unit \ {Assert, IO} =
-        let geom = geometryOf(320, 200, vp(), (0, 0, 0), -1, 0);
+        let geom = geometryOf(320, 200, vp(), zeroBases(), -1, 0);
         putScissor(geom, 0, 0, 320, 200);
         let first = isSameScissor(geom);
         noteScissor(geom);
@@ -96,7 +99,7 @@ mod RenderFrame.Internal.WebGpuRows.TestWebGpuRows {
         let st: Array[Int32, Static] = Array.empty(Static, stateSize());
         let list = newRenderList(FloatBuffer.allocate(0), FloatBuffer.allocate(0));
         appendSceneRow(list, 2);
-        let geom = geometryOf(320, 200, vp(), (0, 0, 0), -1, stencilKeep());
+        let geom = geometryOf(320, 200, vp(), zeroBases(), -1, stencilKeep());
         Array.put(7, 8, geom);
         Array.put(5, 9, geom);
         putScissor(geom, 0, 0, 320, 200);

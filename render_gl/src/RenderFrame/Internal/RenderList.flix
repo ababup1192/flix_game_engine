@@ -573,7 +573,7 @@ pub mod RenderFrame.Internal.RenderList {
     pub def screenPass(size: (Int32, Int32), design: (Float64, Float64), clearColor: Color, depthStencil: DepthStencil): PassSpec =
         let (width, height) = size;
         let (designW, designH) = design;
-        let (vpX, vpY, vpW, vpH) = RenderFrame.calcViewport(width, height, designW, designH);
+        let (vpX, vpY, vpW, vpH) = calcViewport(width, height, designW, designH);
         let viewport = (vpX, height - vpY - vpH, vpW, vpH);
         let letterbox = if (viewport != (0, 0, width, height)) Letterbox.Black else Letterbox.Absent;
         { target = PassTarget.Screen({ clearColor = clearColor, letterbox = letterbox }),
@@ -670,6 +670,26 @@ pub mod RenderFrame.Internal.RenderList {
         match pass#target {
             case PassTarget.Screen(screen) => screen#letterbox
             case PassTarget.Target(_, _)   => Letterbox.Absent
+        }
+
+    /// デザイン解像度のアスペクト比を維持しつつ、フレームバッファに収まる最大矩形を計算。
+    /// 戻り値: (vpX, vpY, vpW, vpH)
+    pub def calcViewport(fbW: Int32, fbH: Int32, designW: Float64, designH: Float64): (Int32, Int32, Int32, Int32) =
+        let floatToInt32 = RenderUtil.floatToInt32;
+        let designAspect = designW / designH;
+        let windowAspect = Int32.toFloat64(fbW) / Int32.toFloat64(fbH);
+        if (windowAspect > designAspect) {
+            // ピラーボックス (左右黒帯)
+            let vpH = fbH;
+            let vpW = floatToInt32(Int32.toFloat64(fbH) * designAspect);
+            let vpX = (fbW - vpW) / 2;
+            (vpX, 0, vpW, vpH)
+        } else {
+            // レターボックス (上下黒帯)
+            let vpW = fbW;
+            let vpH = floatToInt32(Int32.toFloat64(fbW) / designAspect);
+            let vpY = (fbH - vpH) / 2;
+            (0, vpY, vpW, vpH)
         }
 
     /// viewport を GL の左下が原点の (x, y, 幅, 高さ) で。

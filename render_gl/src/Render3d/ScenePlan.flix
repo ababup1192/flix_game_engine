@@ -1,6 +1,11 @@
 // Render3d.ScenePlan — 3D の描き手（Render3d）の、prepare の中で場面を描く物へ分ける所（計画の側。GL を呼ばない）。描く順（半透明の物の遠い順も）と姿勢の行はここで決まる。約束は Render3d.flix の頭。
 // WhyNot: backend を計画の中から呼ばない — 計画が GL を知ることになり、WebGPU の backend が同じ計画を使えない。描き先の能力と材質の答えは値で受け取る（groupScenes の後・planScenes の前に backend が材質を引く）。
 mod Render3d.ScenePlan {
+    use Render3d.ProgramKey.{SkinnedFlag, UvFlag, NormalMapFlag, LightmapFlag, BlendFlag}
+    use Render3d.ProgramKey.{DoubleSidedFlag, CoverageFlag, MetallicRoughnessFlag, ScreenAoOnBlendFlag, MaterialOcclusionFlag}
+    use Render3d.ProgramKey.{WindFlag, NormalLayersFlag, OpaqueCopyFlag, ScreenReflectionsFlag, ThinSheetFlag}
+    use Render3d.ProgramKey.{TransmissionFresnelFlag, ClearcoatFlag, BumpFieldFlag, VertexTintFlag}
+    use Render3d.ScenePlan.Reuse.{ReuseMode, ReuseKey, layoutKey, canReuse, bindingOrder, ReflectionPolicy}
     use Render3d.Batch.{isSkinned}
     import java.lang.Integer
     import java.lang.Object
@@ -29,7 +34,7 @@ mod Render3d.ScenePlan {
     pub type alias Planner = {
         placement = Render3d.ScenePlan.StaticPlacement.Cache, drawMode = DrawMode, combineMode = Scene3d.StaticBatch.CombineMode, sceneWarnedRef = Ref[Set[String], Static], skinWarnedRef = Ref[Set[String], Static], shadowWarnedRef = Ref[Set[String], Static], sunHeldRef = Ref[List[Vec3.Vec3], Static],
         crowdedScenesRef = Ref[Int32, Static], shapeSplitScenesRef = Ref[Int32, Static], sameShapeScenesRef = Ref[Int32, Static], spreadScenesRef = Ref[Int32, Static],
-        colorLayout = LayoutCache, shadowLayout = LayoutCache,
+        reuseMode = ReuseMode, colorLayout = LayoutCache, shadowLayout = LayoutCache,
         multiHeads = IdentityCache.IdentityCache, verified = IdentityCache.IdentityCache, shapes = Render3d.ContentMatch.Checked, remade = Array[Int32, Static], interned = Render3d.ScenePlan.MaterialIntern.MaterialIntern
     }
 
@@ -43,7 +48,7 @@ mod Render3d.ScenePlan {
         { placement = Render3d.ScenePlan.StaticPlacement.fresh(), drawMode = drawMode, combineMode = combineMode, sceneWarnedRef = Ref.fresh(Static, Set.empty()), skinWarnedRef = Ref.fresh(Static, Set.empty()),
           shadowWarnedRef = Ref.fresh(Static, Set.empty()), sunHeldRef = Ref.fresh(Static, Nil), crowdedScenesRef = Ref.fresh(Static, 0), shapeSplitScenesRef = Ref.fresh(Static, 0),
           sameShapeScenesRef = Ref.fresh(Static, 0), spreadScenesRef = Ref.fresh(Static, 0), multiHeads = IdentityCache.fresh(), verified = IdentityCache.fresh(), shapes = Render3d.ContentMatch.fresh(),
-          colorLayout = freshLayoutCache(), shadowLayout = freshLayoutCache(),
+          reuseMode = ReuseMode.Automatic, colorLayout = freshLayoutCache(), shadowLayout = freshLayoutCache(),
           remade = Array#{0, 0, 0, 0} @ Static, interned = Render3d.ScenePlan.MaterialIntern.fresh() }
     }
 
@@ -204,7 +209,7 @@ mod Render3d.ScenePlan {
     pub type alias ScenePlan[b] = { cmd = Scene3d.RenderCmd, frustum = Frustum.Frustum, mainPass = ScenePassSpec, draws = SceneDraws[b], shadowPlans = List[ShadowPlan[b]], multis = List[Render3d.MultiMeshPlan.Planned] }
 
     /// 材質を backend に聞く 1 つ（材質とプログラムの版）。聞く並びの番号が、そのまま材質の表の番号（Render3d.Batch.handleOfMaterialBatch）になる。
-    pub type alias MaterialRequest = (Scene3d.MaterialFields, ProgramKind)
+    pub type alias MaterialRequest = Render3d.ScenePlan.Reuse.MaterialRequest
 
     /// batch の候補 1 つ。surface = 頭の物の材質とプログラムの版（無ければ頂点の色で描く）・handle = surface を聞いた番号（surface が無ければ -1）。
     pub type alias Group = { batch = SpanBatch, surface = Option[MaterialRequest], handle = Int32 }
@@ -240,28 +245,49 @@ mod Render3d.ScenePlan {
         }, (Map.empty(): Map[Int32, List[a]]), xs);
         Map.foldRightWithKey((_, group, acc) -> List.reverse(group) ::: acc, Nil, byKey)
 
+    pub def reflectionPolicy(disabled: Bool): ReflectionPolicy =
+        if (disabled) ReflectionPolicy.EnvironmentOnly else ReflectionPolicy.UseMaterial
+
     /// kindOf の、映り込みを切る場面（reflectionsOff）では材質の ScreenSpace を環境マップへ戻した版。
     // WhyNot: 切る時に材質の値 m を呼び手へ返さない — プログラムの版（kind）と写しの段だけが変わればよく、材質の値の同一性（cache・鍵）は保つ。
-    pub def kindWith(reflectionsOff: Bool, coverage: Bool, variant: ShaderVariant, d: MeshDraw, m: Scene3d.MaterialFields): ProgramKind =
+    pub def kindWith(policy: ReflectionPolicy, coverage: Bool, variant: ShaderVariant, d: MeshDraw, m: Scene3d.MaterialFields): ProgramKind =
         let uv = hasUv(d);
         let hasLightmap = Option.nonEmpty(Scene3d.Backend.lightmapOfFields(d#fields));
         let pbr = Option.nonEmpty(m#metallicRoughnessShade);
         let normal = uv and Option.nonEmpty(m#normalMap);
         let skinned = isSkinned(d);
-        let ssr = not reflectionsOff and pbr and m#reflections == Scene3d.Reflections.ScreenSpace;
+        let ssr = match policy {
+            case ReflectionPolicy.UseMaterial => pbr and m#reflections == Scene3d.Reflections.ScreenSpace
+            case ReflectionPolicy.EnvironmentOnly => false
+        };
         // WhyNot: ベイクした影の変種（+smask）を場面の全部の物に付けない — ベイクしていない物は 2 本目の uv を持たず、ベイクした絵ではなく影の地図で受ける。
         let drawVariant = if (not variant#bakedShadows or (not skinned and not hasLightmap and Scene3d.Internal.Baked.isBakedFields(d#fields))) variant
                           else { bakedShadows = false | variant };
-        Render3d.ProgramKey.makeKind(skinned, uv, normal, hasLightmap,
-          m#blend, m#doubleSided, isCoverageCutout(coverage, m),
-          pbr, Render3d.ProgramKey.screenAoOnBlendOf(variant, m),
-          Scene3d.Backend.hasMaterialOcclusion(m), Scene3d.Internal.Wind.isOffset(m),
-          normal and Option.nonEmpty(m#normalFlows), force m#seesThrough or ssr, ssr, m#thinSheet, m#transmissionFresnel and pbr, Scene3d.Backend.hasClearcoat(m), Option.nonEmpty(m#bumpField),
-          Option.nonEmpty(Mesh3d.Internal.vertexTintsOf(d#fields#mesh)), drawVariant)
+        Render3d.ProgramKey.makeKind(
+            if (skinned) SkinnedFlag.On else SkinnedFlag.Off,
+            if (uv) UvFlag.On else UvFlag.Off,
+            if (normal) NormalMapFlag.On else NormalMapFlag.Off,
+            if (hasLightmap) LightmapFlag.On else LightmapFlag.Off,
+            if (m#blend) BlendFlag.On else BlendFlag.Off,
+            if (m#doubleSided) DoubleSidedFlag.On else DoubleSidedFlag.Off,
+            if (isCoverageCutout(coverage, m)) CoverageFlag.On else CoverageFlag.Off,
+            if (pbr) MetallicRoughnessFlag.On else MetallicRoughnessFlag.Off,
+            if (Render3d.ProgramKey.screenAoOnBlendOf(variant, m)) ScreenAoOnBlendFlag.On else ScreenAoOnBlendFlag.Off,
+            if (Scene3d.Backend.hasMaterialOcclusion(m)) MaterialOcclusionFlag.On else MaterialOcclusionFlag.Off,
+            if (Scene3d.Internal.Wind.isOffset(m)) WindFlag.On else WindFlag.Off,
+            if (normal and Option.nonEmpty(m#normalFlows)) NormalLayersFlag.On else NormalLayersFlag.Off,
+            if (force m#seesThrough or ssr) OpaqueCopyFlag.On else OpaqueCopyFlag.Off,
+            if (ssr) ScreenReflectionsFlag.On else ScreenReflectionsFlag.Off,
+            if (m#thinSheet) ThinSheetFlag.On else ThinSheetFlag.Off,
+            if (m#transmissionFresnel and pbr) TransmissionFresnelFlag.On else TransmissionFresnelFlag.Off,
+            if (Scene3d.Backend.hasClearcoat(m)) ClearcoatFlag.On else ClearcoatFlag.Off,
+            if (Option.nonEmpty(m#bumpField)) BumpFieldFlag.On else BumpFieldFlag.Off,
+            if (Option.nonEmpty(Mesh3d.Internal.vertexTintsOf(d#fields#mesh))) VertexTintFlag.On else VertexTintFlag.Off,
+            drawVariant)
 
     /// 置いた物 d を材質 m で、場面の変種 variant で描くプログラムの版。法線マップは uv つきの形にだけ当てる。
     pub def kindOf(coverage: Bool, variant: ShaderVariant, d: MeshDraw, m: Scene3d.MaterialFields): ProgramKind =
-        kindWith(false, coverage, variant, d, m)
+        kindWith(ReflectionPolicy.UseMaterial, coverage, variant, d, m)
 
     /// プログラムの版の欄を 1 つの数にした物（Render3d.ProgramKey.materialKey の版の部分と同じ欄）。
     // WhyNot: Render3d.Batch.kindBits を使わない — あちらは batch にしない版（lightmap・blend）を落とした batch の鍵で、材質の問い合わせは別のプログラムの版を分けなければいけない。
@@ -284,7 +310,7 @@ mod Render3d.ScenePlan {
 
     /// 材質の値と頂点の形 1 組の分け方。surface = 聞く材質（頂点の色で描くなら None）・handle = その聞いた番号（無ければ -1）・
     /// key = batch の鍵の番号（-1 = batch にしない）・texture = 材質の絵の名前の並びの番号・needsUv = 法線マップを持つ材質（uv の無い形なら知らせる）。
-    pub type alias Placement = { surface = Option[MaterialRequest], handle = Int32, key = Int32, texture = Int32, needsUv = Bool }
+    pub type alias Placement = Render3d.ScenePlan.Reuse.Placement
 
     /// 候補に分ける時に変わらない物。variant = 場面のシェーダーの変種・cache = 材質の値（同じ 1 つの値）→ 頂点の形の番号 → Placement。
     pub type alias Grouping = {
@@ -484,12 +510,14 @@ mod Render3d.ScenePlan {
     /// 前のコマの Tables・問い合わせ番号・カメラは保持しない。
     type alias LayoutKey = { fields = WeakReference[Object], mesh = WeakReference[Object], material = WeakReference[Object] }
     // 色の作業配列は emitSpans が要素を members に移すまでだけ使う。照合元の draws は書き換えない。
-    type alias SavedLayout = { scratch = Array[MeshDraw, Static], placements = Array[Placement, Static], keys = Array[LayoutKey, Static], draws = Array[MeshDraw, Static], layout = SpanLayout, variant = Int32, coverage = Bool, reflectionsOff = Bool }
-    type alias LayoutCache = { previous = Ref[Option[SavedLayout], Static], current = Ref[Option[SavedLayout], Static] }
+    type alias SavedLayout = { scratch = Array[MeshDraw, Static], placements = Array[Placement, Static], keys = Array[LayoutKey, Static], draws = Array[MeshDraw, Static], layout = SpanLayout, reuseKey = ReuseKey, bindings = Array[Int32, Static] }
+    // テスト・診断でだけ集計する。色と影で別々に持ち、インスタンスのループ内では数えない。
+    type alias LayoutStats = { hits = Int32, bypass = Int32, cold = Int32, conditions = Int32, resized = Int32, members = Int32 }
+    type alias LayoutCache = { stats = Option[Ref[LayoutStats, Static]], previous = Ref[Option[SavedLayout], Static], current = Ref[Option[SavedLayout], Static] }
     type alias FrameBatches = { draws = Array[MeshDraw, Static], placements = Array[Placement, Static], layout = SpanLayout }
 
     def freshLayoutCache(): LayoutCache \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { previous = Ref.fresh(Static, None), current = Ref.fresh(Static, None) }
+        { stats = None, previous = Ref.fresh(Static, None), current = Ref.fresh(Static, None) }
     }
 
     def rotateLayout(cache: LayoutCache): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
@@ -501,20 +529,33 @@ mod Render3d.ScenePlan {
     def frameBatches(g: Grouping, items: List[Scene3d.Instance3d], shadow: Bool): FrameBatches \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = List.length(items);
         let cache = if (shadow) g#planner#shadowLayout else g#planner#colorLayout;
-        let eligible = n >= 16 and n <= 16384 and g#planner#drawMode == DrawMode.Instanced;
-        let variant = if (eligible) Render3d.ProgramKey.kindCodeBitsOf(g#variant) else 0;
-        let reuse = match Ref.get(cache#previous) {
-            case Some(old) if eligible and Array.length(old#draws) == n and old#variant == variant and old#coverage == g#coverage
-                              and old#reflectionsOff == g#reflectionsOff =>
+        let key = layoutKey(g#planner#reuseMode, g#planner#drawMode, n, g#variant, g#coverage, reflectionPolicy(g#reflectionsOff));
+        let previous = Ref.get(cache#previous);
+        let reuse = match previous {
+            case Some(old) if canReuse(key, old#reuseKey) and Array.length(old#draws) == n =>
                 let draws = if (shadow) Array.empty(Static, n) else old#scratch;
                 if (refreshFrom(g, old, items, draws, shadow, 0)) Some((old, draws)) else None
             case _ => None
+        };
+        match cache#stats {
+            case None => ()
+            case Some(stats) =>
+                let c = Ref.get(stats);
+                let next = if (Option.nonEmpty(reuse)) { hits = c#hits + 1 | c }
+                    else if (key == ReuseKey.Bypass) { bypass = c#bypass + 1 | c }
+                    else match previous {
+                        case None => { cold = c#cold + 1 | c }
+                        case Some(old) if not canReuse(key, old#reuseKey) => { conditions = c#conditions + 1 | c }
+                        case Some(old) if Array.length(old#draws) != n => { resized = c#resized + 1 | c }
+                        case Some(_) => { members = c#members + 1 | c }
+                    };
+                Ref.put(next, stats)
         };
         let batches = match reuse {
             case Some((old, draws)) =>
                 // 影の材質は空で、骨も無い。全 batch で同じ分け方を使える。
                 let placements = if (shadow) Array.repeat(Static, n, plainPlacement(g, Array.get(0, old#draws))) else old#placements;
-                if (not shadow) bindFrom(g, old#layout, placements, 0, n) else ();
+                if (not shadow) bindFrom(g, old#bindings, placements, 0) else ();
                 { draws = draws, placements = placements, layout = old#layout }
             case None =>
                 // WhyNot: キャッシュを使える時は先頭から 1 回しか読まないので、添字で引くための配列を作らない。
@@ -524,7 +565,7 @@ mod Render3d.ScenePlan {
                 discard placeSome(w, Int32.maxValue());
                 { draws = w#draws, placements = w#placements, layout = layoutOf(w#split, w#levels, w#subs) }
         };
-        if (eligible and not Option.exists(s -> Array.length(s#draws) >= n, Ref.get(cache#current))) {
+        if (key != ReuseKey.Bypass and not Option.exists(s -> Array.length(s#draws) >= n, Ref.get(cache#current))) {
             match reuse {
                 case Some((old, _)) => Ref.put(Some(old), cache#current)
                 case None =>
@@ -532,8 +573,8 @@ mod Render3d.ScenePlan {
                         let keys = Array.map(Static, layoutKeyOf, batches#draws);
                         let scratch = Array.empty(Static, if (shadow) 0 else n);
                         let saved = if (shadow) Array.empty(Static, 0) else batches#placements;
-                        Ref.put(Some({ keys = keys, scratch = scratch, placements = saved, draws = batches#draws, layout = batches#layout, coverage = g#coverage,
-                                       variant = variant, reflectionsOff = g#reflectionsOff }), cache#current)
+                        Ref.put(Some({ keys = keys, scratch = scratch, placements = saved, draws = batches#draws, layout = batches#layout, reuseKey = key,
+                                       bindings = bindingOrder(batches#layout, saved) }), cache#current)
                     } else ()
             }
         } else ();
@@ -579,22 +620,21 @@ mod Render3d.ScenePlan {
     }
 
     // WhyNot: 一致を確かめながら問い合わせない。途中で外れた時に、今回の表に余分な問い合わせが残る。
-    def bindFrom(g: Grouping, layout: SpanLayout, placements: Array[Placement, Static], i: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        if (i >= n) ()
-        else {
-            // 形・材質の参照と版は照合済み。番号は今回の表へ元の順で問い合わせ直す。
-            if (Array.get(Array.get(i, layout#groupOf), layout#heads) == i) {
+    def bindFrom(g: Grouping, indices: Array[Int32, Static], placements: Array[Placement, Static], j: Int32): Unit \ IO =
+        unsafe { Read[Global], Write[Global] } as IO {
+            if (j >= Array.length(indices)) ()
+            else {
+                let i = Array.get(j, indices);
                 let p = Array.get(i, placements);
                 match p#surface {
                     case None => ()
                     case Some((m, kind)) =>
                         let handle = requestOf(g#tables, m, kind);
                         if (handle == p#handle) () else Array.put({ handle = handle | p }, i, placements)
-                }
-            } else ();
-            bindFrom(g, layout, placements, i + 1, n)
+                };
+                bindFrom(g, indices, placements, j + 1)
+            }
         }
-    }
 
     def freshSplit(): Split \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { buckets = (new HashMap(): HashMap[String, Object]), firstTexture = MutList.empty(Static), subCount = MutList.empty(Static),
@@ -726,7 +766,7 @@ mod Render3d.ScenePlan {
             if (m#reflections == Scene3d.Reflections.ScreenSpace and Option.isEmpty(m#metallicRoughnessShade))
                 warnOnce(g#planner, "@ssr-no-pbr:" + m#spec#name, "scene3d: 材質 '${m#spec#name}' の映り込みは ScreenSpace だが withMetallicRoughness が無い — 映り込みは出ない")
             else ();
-            let kind = kindWith(g#reflectionsOff, g#coverage, g#variant, d, m);
+            let kind = kindWith(reflectionPolicy(g#reflectionsOff), g#coverage, g#variant, d, m);
             let names = Scene3d.Backend.materialTexReadsOf(m) |> List.map(fst);
             { surface = Some((m, kind)), handle = requestOf(g#tables, m, kind), key = keySlotOf(g#tables, batchKeyOf(g#planner#drawMode, d, Some((m, kind)))),
               texture = textureSlotOf(g#tables, names), needsUv = Option.nonEmpty(m#normalMap) }

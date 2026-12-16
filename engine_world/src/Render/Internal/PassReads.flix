@@ -84,39 +84,100 @@ pub mod Render.Internal.PassReads {
         resolveWith(facts, knownTargets, plan)
     }
 
+    // 短いパス列では毎フレームの木の構築を省く。長い列では全件走査の繰り返しを避ける。
+    enum Names {
+        case Short(List[String])
+        case Indexed(Set[String])
+    }
+
+    def containsName(name: String, names: Names): Bool = match names {
+        case Names.Short(xs) => List.memberOf(name, xs)
+        case Names.Indexed(xs) => Set.memberOf(name, xs)
+    }
+
+    def noteName(name: String, names: Names): Names = match names {
+        case Names.Short(xs) => Names.Short(name :: xs)
+        case Names.Indexed(xs) => Names.Indexed(Set.insert(name, xs))
+    }
+
+    // 自己参照の検査は個別の読み先だけに限定する。
+    def readsSelf(target: String, reads: List[String]): Bool = match reads {
+        case Nil => false
+        case name :: rest => name == target or readsSelf(target, rest)
+    }
+
+    // 宣言順が実行順。並べ替えも書き換えも不要と証明した依存だけを保存する。
+    // Pass 本体は動画・時刻・絵・カメラを含むため保持しない。
+    pub enum Compiled {
+        case Direct(List[(String, List[String])], Set[String], List[(String, Float64)])
+    }
+
+    def matches(facts: Render.Internal.SpecFacts.Table, steps: List[(String, List[String])], passes: List[Render.Pass]): Bool =
+        match (steps, passes) {
+            case (Nil, Nil) => true
+            case ((name, reads) :: rest, p :: tail) =>
+                name == p#name and reads == passReadNames(facts, p#items) and matches(facts, rest, tail)
+            case _ => false
+        }
+
+    /// 書き換えが必要な履歴読みと不正な計画は、毎回最新の項目で警告と名前を決める。
+    pub def resolveReusing(facts: Render.Internal.SpecFacts.Table, known: Set[String], plan: Render.PassPlan, saved: Option[Compiled]):
+            { plan = Render.PassPlan, issues = List[Render.PassPlanIssue], compiled = Option[Compiled] } =
+        let scales = Map.toList(plan#targets) |> List.map(nd -> (fst(nd), snd(nd)#scale));
+        match saved {
+            case Some(Compiled.Direct(steps, targets, sizes)) if targets == known and sizes == scales and matches(facts, steps, plan#passes) =>
+                { plan = plan, issues = Nil, compiled = saved }
+            case _ =>
+                let result = resolveWith(facts, known, plan);
+                let compiled = if (List.isEmpty(result#issues) and not List.isEmpty(plan#passes)) {
+                    let steps = plan#passes |> List.map(p -> (p#name, passReadNames(facts, p#items)));
+                    if (List.exists(step -> readsSelf(fst(step), snd(step)), steps)) None
+                    else Some(Compiled.Direct(steps, known, scales))
+                } else None;
+                { plan = result#plan, issues = result#issues, compiled = compiled }
+        }
+
     /// resolve の、面の Spec の答えを facts（App の 1 コマの表）から引く形。
     pub def resolveWith(facts: Render.Internal.SpecFacts.Table, knownTargets: Set[String], plan: Render.PassPlan):
             { plan = Render.PassPlan, issues = List[Render.PassPlanIssue] } = unsafe IO {
-        let declared = plan#passes |> List.map(p -> p#name) |> List.toSet;
+        let passNames = plan#passes |> List.map(p -> p#name);
+        let (declared, initial) = if (List.length(passNames) <= 16) (Names.Short(passNames), Names.Short(Nil))
+                                  else (Names.Indexed(List.toSet(passNames)), Names.Indexed(Set.empty()));
         let (keptRev, _, issuesRev) = plan#passes |> List.foldLeft((acc, p) -> {
             let (kept, seen, issues) = acc;
             if (String.contains({ substr = "@" }, p#name)) (kept, seen, Render.PassPlanIssue.ReservedPassName(p#name) :: issues)
-            else if (Set.memberOf(p#name, seen)) (kept, seen, Render.PassPlanIssue.DuplicatePass(p#name) :: issues)
+            else if (containsName(p#name, seen)) (kept, seen, Render.PassPlanIssue.DuplicatePass(p#name) :: issues)
             else {
                 let issueOf = name ->
-                    if (name == p#name or Set.memberOf(name, seen)) None
-                    else if (Set.memberOf(name, declared)) Some(Render.PassPlanIssue.ReadsLaterPass(p#name, name))
+                    if (name == p#name or containsName(name, seen)) None
+                    else if (containsName(name, declared)) Some(Render.PassPlanIssue.ReadsLaterPass(p#name, name))
                     else if (Set.memberOf(name, knownTargets)) Some(Render.PassPlanIssue.ReadsUndeclaredTarget(p#name, name))
                     else None;
-                let found = passReadNames(facts, p#items) |> List.filterMap(issueOf);
-                let rename = name ->
-                    if (name == p#name) RenderTarget.historyName(name)
-                    else if (Option.isEmpty(issueOf(name))) name
-                    else missingName(name);
-                let renamedOf = Render.specTable();
-                let renameSpec = spec -> {
-                    let names = Render.Internal.SpecFacts.factsOf(facts, spec)#texNames;
-                    Render.cachedBySpec(renamedOf, sp -> renameKeepingSame(rename, names, sp), spec)
+                let reads = passReadNames(facts, p#items);
+                let found = reads |> List.filterMap(issueOf);
+                // 検証済みの読み先に不正な参照も自己参照もなければ、元の Pass をそのまま使える。
+                let p1 = if (List.isEmpty(found) and not readsSelf(p#name, reads)) p
+                else {
+                    let rename = name ->
+                        if (name == p#name) RenderTarget.historyName(name)
+                        else if (Option.isEmpty(issueOf(name))) name
+                        else missingName(name);
+                    let renamedOf = Render.specTable();
+                    let renameSpec = spec -> {
+                        let names = Render.Internal.SpecFacts.factsOf(facts, spec)#texNames;
+                        Render.cachedBySpec(renamedOf, sp -> renameKeepingSame(rename, names, sp), spec)
+                    };
+                    { items = p#items |> List.map(placed -> { item = renameReads(rename, renameSpec, placed#item) | placed }) | p }
                 };
-                let p1 = { items = p#items |> List.map(placed -> { item = renameReads(rename, renameSpec, placed#item) | placed }) | p };
-                (p1 :: kept, Set.insert(p#name, seen), List.append(List.reverse(found), issues))
+                (p1 :: kept, noteName(p#name, seen), List.append(List.reverse(found), issues))
             }
-        }, (Nil, Set.empty(), Nil));
-        let unknown = Map.keysOf(plan#targets) |> Set.toList
-            |> List.filter(name -> not Set.memberOf(name, declared))
+        }, (Nil, initial, Nil));
+        let descriptors = Map.toList(plan#targets);
+        let unknown = descriptors |> List.map(fst)
+            |> List.filter(name -> not containsName(name, declared))
             |> List.map(Render.PassPlanIssue.UnknownDescriptor);
         // WhyNot: 範囲の外の scale を黙って 1 に直さない — 「画面の画素で描きたい」つもりの 2.0 が design の寸法に縮み、絵が荒いまま気づかない。
-        let outOfRange = Map.toList(plan#targets)
+        let outOfRange = descriptors
             |> List.filter(nd -> not RenderTarget.isScaleInRange(snd(nd)))
             |> List.map(nd -> Render.PassPlanIssue.ScaleOutOfRange(fst(nd), snd(nd)#scale));
         { plan = { passes = List.reverse(keptRev) | plan },

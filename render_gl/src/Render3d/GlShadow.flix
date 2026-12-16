@@ -192,7 +192,7 @@ mod Render3d.GlShadow {
     /// 場面に持ち越した集まりがあれば、pass の地図（atlas は面）の動かない物だけの控えと、今作ったか（作った控えは中身が無い）。
     /// 集まりが無い場面と、試しの旗 FLIX_GE_SHADOW_CACHE=off の時は None（毎コマ集まりも描く）。
     def cacheOf(gl: GlContext, state: State, gen: Int64, pass: ShadowPass, carried: List[Render3d.GlStatic.CarriedDraw]): Option[(Render3d.GlShadowCache.Entry, Bool)] \ IO =
-        if (List.isEmpty(carried) or Render3d.GpuSpans.isShadowCacheOff()) None
+        if (List.isEmpty(carried) or Render3d.ShadowMaps.isShadowCacheOff()) None
         else {
             let size = Render3d.ShadowMaps.cacheSizeOf(pass);
             let key = Render3d.ShadowMaps.cacheKeyOf(size, pass, Render3d.GlStatic.keyOfCarried(carried));

@@ -120,6 +120,97 @@ fgeWireErrorOverlay();
 
 // WhyNot: 普段の起動で見ない — getError は GPU の待ちになり、1 コマが何倍にも延びる。
 var fgeGlCheck = { calls: 0, errors: 0, seen: Object.create(null), counts: Object.create(null) };
+var fgeGlCacheStats = null;
+// WebGL の状態は context ごと。診断用の glcheck では省略せず全呼び出しを検査する。
+function fgeCacheGlState(gl) {
+  var program = null, unit = gl.TEXTURE0, textures = [], caps = Object.create(null);
+  var values = new WeakMap(), stateHits = 0, uniformHits = 0;
+  var use = gl.useProgram, active = gl.activeTexture, bind = gl.bindTexture, remove = gl.deleteTexture;
+  gl.useProgram = function (p) {
+    if (program === p) { stateHits++; return; }
+    use.call(gl, p);
+    program = p;
+  };
+  gl.activeTexture = function (u) {
+    if (unit === u) { stateHits++; return; }
+    active.call(gl, u);
+    unit = u;
+  };
+  gl.bindTexture = function (target, texture) {
+    if (target === gl.TEXTURE_2D) {
+      var slot = unit - gl.TEXTURE0;
+      if (textures[slot] === texture) { stateHits++; return; }
+      textures[slot] = texture;
+    }
+    bind.call(gl, target, texture);
+  };
+  gl.deleteTexture = function (texture) {
+    for (var i = 0; i < textures.length; i++) if (textures[i] === texture) textures[i] = undefined;
+    remove.call(gl, texture);
+  };
+  ["enable", "disable"].forEach(function (key) {
+    var original = gl[key], on = key === "enable";
+    gl[key] = function (cap) {
+      if (caps[cap] === on) { stateHits++; return; }
+      original.call(gl, cap);
+      caps[cap] = on;
+    };
+  });
+  // 配列は別の location から一括上書きできる。個別の要素を記憶しない。
+  var lookup = gl.getUniformLocation, link = gl.linkProgram;
+  var tables = new WeakMap();
+  gl.getUniformLocation = function (p, name) {
+    var loc = lookup.call(gl, p, name);
+    if (!loc) return loc;
+    var table = tables.get(p);
+    if (!table) { table = Object.create(null); tables.set(p, table); }
+    var base = name.split("[", 1)[0];
+    if (name === base && !table[base]) {
+      var entry = { program:p, key:null };
+      table[base] = entry;
+      values.set(loc, entry);
+    } else {
+      if (table[base]) table[base].program = undefined;
+      table[base] = { program:undefined };
+    }
+    return loc;
+  };
+  gl.linkProgram = function (p) {
+    var table = tables.get(p);
+    if (table) {
+      Object.keys(table).forEach(function (name) { table[name].program = undefined; });
+      tables.delete(p);
+    }
+    link.call(gl, p);
+  };
+  ["uniform1fv","uniform2fv","uniform3fv","uniform4fv","uniform1iv"].forEach(function (key) {
+    var original = gl[key];
+    if (!original) return;
+    gl[key] = function (loc) {
+      var entry = values.get(loc);
+      if (entry) entry.key = null;
+      return original.apply(gl, arguments);
+    };
+  });
+  ["uniform1i","uniform1f","uniform2f","uniform3f","uniform4f"].forEach(function (key) {
+    var original = gl[key];
+    gl[key] = function (loc,a,b,c,d) {
+      var entry = values.get(loc);
+      if (entry && entry.program === program) {
+        if (entry.key === key && Object.is(entry.a,a) && Object.is(entry.b,b) &&
+            Object.is(entry.c,c) && Object.is(entry.d,d)) { uniformHits++; return; }
+        entry.key = key; entry.a = a; entry.b = b; entry.c = c; entry.d = d;
+      }
+      original.apply(gl, arguments);
+    };
+  });
+  return function () {
+    var counts = { state:stateHits, uniforms:uniformHits };
+    stateHits = uniformHits = 0;
+    return counts;
+  };
+}
+
 function fgeCheckedGl(gl) {
   if (!fgeSwitches.glcheck) return gl;
   var wrapped = Object.create(null);
@@ -391,6 +482,7 @@ function fgeInitWebGl2() {
   fgeGl.pixelStorei(fgeGl.UNPACK_COLORSPACE_CONVERSION_WEBGL, fgeGl.NONE);
   // WhyNot: 行の揃えを既定の 4 のままにしない — 字の距離場（1 画素 1 バイト）は行を詰めて渡すので、幅が 4 の倍数でないと texImage2D が足りないと言って断る。
   fgeGl.pixelStorei(fgeGl.UNPACK_ALIGNMENT, 1);
+  if (!fgeSwitches.glcheck) fgeGlCacheStats = fgeCacheGlState(fgeGl);
   fgeGl = fgeCheckedGl(fgeGl);
   // 人の決定（コンテキストロスト）: 戻すのは頁の読み直しとセーブから。
   // WhyNot: 入力の配線（fgeWireInput）の中に置かない — 押す前に main を呼ぶ頁は押すまで配線しないので、押す前に失った文脈を誰も受けない。
@@ -465,6 +557,41 @@ function fgeWatchDeviceLost(device) {
   });
 }
 
+// 解像度を変えると描画先を作り直すため、短い停止やタブ復帰には反応しない。
+function fgeResolutionController() {
+  var last = null, elapsed = 0, frames = 0, slow = 0, fast = 0;
+  return function (now, paused, scale) {
+    var dt = last === null ? 0 : now - last;
+    last = paused ? null : now;
+    if (paused || dt > 250) {
+      elapsed = frames = slow = fast = 0;
+      return scale;
+    }
+    if (dt <= 0) return scale;
+    elapsed += dt;
+    frames++;
+    if (elapsed < 2000) return scale;
+    var fps = 1000 * frames / elapsed;
+    elapsed = frames = 0;
+    slow = fps < 48 ? slow + 1 : 0;
+    fast = fps > 58 ? fast + 1 : 0;
+    var next = scale;
+    if (slow >= 2) next = 0.75;
+    if (fast >= 6) next = 1;
+    if (next !== scale) last = null;
+    if (next !== scale) slow = fast = 0;
+    return next;
+  };
+}
+var fgeRenderScale = 1;
+var fgeAdaptive = null;
+function fgeAdaptFrame() {
+  var next = fgeAdaptive(performance.now(), document.hidden || fgeBootShown, fgeRenderScale);
+  if (next === fgeRenderScale) return;
+  fgeRenderScale = next;
+  fgeResizeCanvas();
+}
+
 function fgeResizeCanvas() {
   if (fgeCaptureFrame > 0 && fgeCaptureDesign !== null) {
     if (fgeCanvas.width !== fgeCaptureDesign.w || fgeCanvas.height !== fgeCaptureDesign.h) {
@@ -473,7 +600,7 @@ function fgeResizeCanvas() {
     }
     return;
   }
-  var dpr = window.devicePixelRatio || 1;
+  var dpr = (window.devicePixelRatio || 1) * fgeRenderScale;
   var rect = fgeCanvas.getBoundingClientRect();
   var w = Math.max(1, Math.round(rect.width * dpr));
   var h = Math.max(1, Math.round(rect.height * dpr));
@@ -516,6 +643,7 @@ function fgePointerDown(button) { return !!(fgePointer.buttons[button] || fgePoi
 var fgeFrameNo = 0;
 function fgeBeginFrame() {
   fgeFrameNo++;
+  if (fgeAdaptive) fgeAdaptFrame();
   if (fgeMissingWaitOpen !== null) fgeMissingWaitOpen.frames = fgeFrameNo - fgeMissingWaitOpen.firstFrame;
   if (fgeUsedAssets !== null) fgeUsedAssets.frame++;
   fgeFrameLatch = fgeLatch;
@@ -1648,6 +1776,31 @@ function fgeSplashTint(color) {
 function fgeSplashText(ctx, text, L, top, color) {
   if (text) fgeSplashTextPartial(ctx, text, text.length, L, top, color);
 }
+// main の同期処理中は canvas を描き直せない。進捗が不明な間だけ合成側でゲージを動かす。
+var fgeBusyBar = null;
+function fgeHideBusyBar() {
+  if (!fgeBusyBar) return;
+  fgeBusyBar.remove();
+  fgeBusyBar = null;
+}
+function fgeShowBusyBar(layout) {
+  var boot = document.getElementById("fge-boot");
+  if (!boot || !boot.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+  var L = layout.L, k = layout.k;
+  if (!fgeBusyBar) {
+    fgeBusyBar = document.createElement("div");
+    fgeBusyBar.style.cssText = "position:absolute;background:white;pointer-events:none;will-change:transform";
+    boot.appendChild(fgeBusyBar);
+    fgeBusyBar.animate([{transform:"translateX(0)"}, {transform:"translateX(300%)"}],
+      {duration:950, iterations:Infinity, direction:"alternate", easing:"ease-in-out"});
+  }
+  var style = fgeBusyBar.style;
+  style.left = (layout.x + k * L.gaugeLeft) + "px";
+  style.top = (layout.y + k * L.gaugeTop) + "px";
+  style.width = (k * L.gaugeW / 4) + "px";
+  style.height = (k * L.gaugeH) + "px";
+  return true;
+}
 function fgeSplashDraw() {
   var canvas = fgeSplash.canvas || (fgeSplash.canvas = document.getElementById("fge-splash"));
   if (!canvas) return;
@@ -1656,10 +1809,9 @@ function fgeSplashDraw() {
   // WhyNot: 押した後に design を測り直さない — 押した後の design は WebLayer が main で 1 回だけ決め、その後は回しても変えない。
   if (!fgeSplash.tapped && fgeSplash.bundle) fgeSplash.design = fgeSplashDesign(fgeSplash.bundle, fgeSplash.data);
   var dw = fgeSplash.design.w, dh = fgeSplash.design.h;
-  var turns = 0;
-  if (fgeSplash.ratio === null) { var sec = (performance.now() - fgeSplash.startedAt) / 1000; turns = sec - Math.floor(sec); }
+
   var sub = fgeSplashDeferredRatio();
-  var key = [cw, ch, dw, dh, fgeSplash.phase, fgeSplash.ratio, turns, sub, !!fgeSplash.font, !!fgeSplash.logo].join("|");
+  var key = [cw, ch, dw, dh, fgeSplash.phase, fgeSplash.ratio, sub, !!fgeSplash.font, !!fgeSplash.logo].join("|");
   if (key === fgeSplash.drawn) return;
   fgeSplash.drawn = key;
   var ctx = fgeSplashBegin(canvas, cw, ch, dw, dh, dpr);
@@ -1675,11 +1827,12 @@ function fgeSplashDraw() {
   ctx.fillRect(L.gaugeLeft, L.gaugeTop, L.gaugeW, L.gaugeH);
   ctx.globalAlpha = 1;
   if (fgeSplash.ratio !== null) {
+    fgeHideBusyBar();
     var fw = Math.floor(L.gaugeW * fgeSplash.ratio);
     if (fw >= 1) ctx.fillRect(L.gaugeLeft, L.gaugeTop, fw, L.gaugeH);
-  } else {
+  } else if (!fgeShowBusyBar(fgeSplash.layout)) {
     var bw = Math.floor(L.gaugeW * 0.25);
-    ctx.fillRect(L.gaugeLeft + Math.floor((L.gaugeW - bw) * turns), L.gaugeTop, bw, L.gaugeH);
+    ctx.fillRect(L.gaugeLeft + Math.floor((L.gaugeW - bw) / 2), L.gaugeTop, bw, L.gaugeH);
   }
   // 2 本目の細い線: 後回しの素材。押すのを待たせる物ではないので、ゲージより細く薄く。
   if (sub !== null) {
@@ -1755,6 +1908,7 @@ function fgeAfterTapStart() {
   var cfg = fgeAfterTapConfig();
   if (cfg === null || cfg.mode === "none" || fgeCaptureFrame > 0 || fgeAfterTapSeen()) return;
   if (fgeAfterTapRemainingSeconds(cfg) < cfg.minSeconds) return;
+  fgeHideBusyBar();
   fgeAfterTap.showing = true;
   fgeAfterTap.startedAt = performance.now();
   // ロゴの間の押しは捕捉の段で止め、ゲームの入力（fgeWireInput）へ渡さない（飛ばす押しが「はじめから」を決めないように）。keyup は止めない（押しっぱなしのキーが残らないように）。
@@ -2018,9 +2172,14 @@ function fgeFramePresented() {
   boot.style.pointerEvents = "none";
   boot.style.transition = "opacity .25s ease-out";
   boot.style.opacity = "0";
-  setTimeout(function () { fgeShow("fge-boot", false); }, 250);
+  setTimeout(function () { fgeHideBusyBar(); fgeShow("fge-boot", false); }, 250);
 }
 function fgeStarted() {
+  // 固定解像度のゲーム、録画、WebGPU では描画先を変えない。
+  if (fgeCanvas.hasAttribute("data-adaptive-resolution") && fgeIsCoarse() &&
+      fgeCaptureFrame <= 0 && !window.fgeWebGpuTaken && fgeGl) {
+    fgeAdaptive = fgeResolutionController();
+  }
   window.fgeBootTimes.firstFrameAt = performance.now();
   if (window.fgeBootTimes.gateAt < 0) window.fgeBootTimes.gateAt = window.fgeBootTimes.firstFrameAt;
   fgeSplash.running = false;
@@ -2926,7 +3085,17 @@ async function fgeBoot() {
       }, function () { /* 頼めない頁 */ });
     }
   };
-  var callMain = function (teavm) {
+  var callMain = async function (teavm) {
+    // 同じタスク内で main を呼ぶと、最初の描画までゲージが開始しない。
+    if (fgeSplash.tapped && fgeCaptureFrame <= 0 && !document.hidden && !fgeAfterTap.showing) {
+      fgeSplashDraw();
+      await new Promise(function (resolve) {
+        var timeout = setTimeout(resolve, 150);
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () { clearTimeout(timeout); resolve(); });
+        });
+      });
+    }
     window.fgeBootTimes.mainAt = performance.now();
     try {
       teavm.exports.main([]);
@@ -3009,7 +3178,7 @@ async function fgeBoot() {
     }
   }
   fgeNetStartClock();
-  callMain(teavm);
+  await callMain(teavm);
 }
 
 // ── Service Worker（2 回目からの起動。中身は engine_web/js/fge-sw.js・docs/web-export.md の「起動の始まりと 2 回目からの起動」）──

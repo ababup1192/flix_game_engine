@@ -113,6 +113,17 @@ mod TestPostStackReuse {
         Assert.assertEq(expected = Nil, stale)
 
     @Test
+    def testTargetsTrackSceneDisappearingAndReturning(): Unit \ Assert =
+        let s = base();
+        let w = worldOf(100.0);
+        let first = reuse(None, s, PostStack.noParams(), w);
+        let empty = reuse(Some(first#skeleton), s, PostStack.noParams(), Nil);
+        let again = reuse(Some(empty#skeleton), s, PostStack.noParams(), w);
+        Assert.assertEq(expected = Map.keysOf(fresh(s, Nil)#plan#targets), Map.keysOf(empty#plan#targets));
+        Assert.assertEq(expected = Map.keysOf(first#plan#targets), Map.keysOf(again#plan#targets));
+        Assert.assertEq(expected = textOfReused(first), textOfReused(again))
+
+    @Test
     def testSameStackWithAnotherCameraFarRebuildsTheSkeleton(): Unit \ Assert =
         let s = base();
         let r1 = reuse(None, s, PostStack.noParams(), worldOf(100.0));

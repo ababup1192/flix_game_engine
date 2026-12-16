@@ -416,6 +416,7 @@ pub mod VideoOut {
                         // 面の rect は左上で置くので、貼り絵も左上で置く（Render.sprite の既定は真ん中で置く —— そのままだと
                         // 面の半分の大きさだけ左上へずれて、机や紙の面が欠ける）。
                         case Render.Item.Sprite(sp) => Render.Item.Sprite({ scale = { x = shrink, y = shrink }, centered = false | sp })
+                        // catch-all-ok: Render.sprite の戻りは Sprite。縮尺の変更対象は Sprite だけ。
                         case other                  => other
                     };
                     { at = sc#rect#position, item = item } });

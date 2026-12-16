@@ -136,7 +136,7 @@ pub mod PostStack.Internal.Passes {
     type alias Finishing = { passes = List[Entry], present = Render.PlacedItem }
 
     /// 骨組みが場面から受ける形: 霧の Pass が有るか・奥行きのぼかしの半径と読む奥行きの出所。Stack が同じでもこれが替われば組み直す。
-    type alias Tail = { fogSpec = Option[PostStack.Internal.Fog.Cached], focus = Option[(Float64, String, Float64, Bool)] }
+    type alias Tail = { targets = TargetCache, fogSpec = Option[PostStack.Internal.Fog.Cached], focus = Option[(Float64, String, Float64, Bool)] }
 
     /// 前のコマの骨組み。source = resolveQuality の前の Stack（参照で比べる）・fields = 画面の区分で Quality を決めた後の欄（毎コマの数を差す前）。
     // WhyNot: Stack を == で比べない — Spec を持つ欄は中身を辿る比べになり、控えで省きたい仕事と同じ重さになる。
@@ -201,9 +201,9 @@ pub mod PostStack.Internal.Passes {
         let sceneTarget = RenderTarget.withMsaa(samplesOf(f#msaa), sceneLikeTarget);
         let scenePass = entryOf(PostStack.sceneName(), RenderTarget.LoadOp.Clear(input#clear), screenWorldOf(f, dp#far, largestAt, input#world), sceneTarget);
         let depthItem = depthItemFor(dp#focus, cs#customDepth or fogNeedsDepthPass, largest);
-        let tail = { fogSpec = fogSpec, focus = dp#focus |> Option.map(fo -> (fo#blur, fo#source#name, fo#source#range, fo#source#linear)) };
+        let focus = dp#focus |> Option.map(fo -> (fo#blur, fo#source#name, fo#source#range, fo#source#linear));
         let bare = match reuse {
-            case Some((t, b)) if Option.nonEmpty(t#fogSpec) == Option.nonEmpty(tail#fogSpec) and t#focus == tail#focus => b
+            case Some((t, b)) if Option.nonEmpty(t#fogSpec) == Option.nonEmpty(fogSpec) and t#focus == focus => b
             case _                         => bareOf(size, aspect, f, cs, tune, current, afterFog, distortion, dp#focus)
         };
         let focusParams = dp#focus |> Option.map(fo -> fo#params) |> Option.getWithDefault(Map.empty());
@@ -215,7 +215,14 @@ pub mod PostStack.Internal.Passes {
             :: depthEntriesOf(tune, fogNeedsDepthPass and not dp#fogOwnDepth, depthItem)
             :: fogDepthEntriesOf(dp#fogOwnDepth, fogScene) :: fogPasses :: distortPasses
             :: bare#soft :: bare#bloom :: finishing#passes :: Nil);
-        { built = planOf(all, finishing#present, issues), tail = tail, bare = bare }
+        let targets = match reuse {
+            case Some((t, _)) if sameTargets(all, fst(t#targets)) => t#targets
+            case _ =>
+                let entries = List.map(e -> (fst(e)#name, snd(e)), all);
+                (entries, List.toMap(entries))
+        };
+        { built = planOf(all, snd(targets), finishing#present, issues),
+          tail = { fogSpec = fogSpec, focus = focus, targets = targets }, bare = bare }
 
     /// Spec の面（Const に書き込まれる欄だけで決まる物）を組む。
     def bareOf(size: Vec2.Vec2, aspect: Float64, f: Fields, cs: Customs, tune: Tuning, current: String, afterFog: String,
@@ -251,8 +258,19 @@ pub mod PostStack.Internal.Passes {
         }, (Map.empty(), Nil), m)
         |> match (ok, errs) -> (ok, List.reverse(errs))
 
-    def planOf(all: List[Entry], present: Render.PlacedItem, issues: List[Issue]): Built =
-        { plan = { targets = List.toMap(List.map(e -> (fst(e)#name, snd(e)), all)) | Render.passPlan(List.map(fst, all)) },
+    // 前のフレームの描画アイテムは保持しない。重複した名前も順番を含めて比較する。
+    type alias TargetCache = (List[(String, RenderTarget.Descriptor)], Map[String, RenderTarget.Descriptor])
+
+    def sameTargets(all: List[Entry], prev: List[(String, RenderTarget.Descriptor)]): Bool = match (all, prev) {
+        case (Nil, Nil) => true
+        case ((p, d) :: rest, (name, old) :: more) =>
+            p#name == name and d#scale == old#scale and d#format == old#format and
+            d#basis == old#basis and d#samples == old#samples and sameTargets(rest, more)
+        case _ => false
+    }
+
+    def planOf(all: List[Entry], targets: Map[String, RenderTarget.Descriptor], present: Render.PlacedItem, issues: List[Issue]): Built =
+        { plan = { targets = targets | Render.passPlan(List.map(fst, all)) },
           present = present, issues = issues }
 
     /// 自分の Spec の振り分け（並びは宣言のまま）。reserved = 予約の名前を使った物・before / after = 予約でない物の置き場所ごと・
@@ -630,12 +648,13 @@ pub mod PostStack.Internal.Passes {
         let tx = ty * size#x / size#y;
         let py = Num.sin(prev#fovY * 0.5) / Num.cos(prev#fovY * 0.5);
         let px = py * size#x / size#y;
-        let axis = (name, v) -> Map#{
-            name + "x" => Vec3.dot(Camera3d.right(cam), v),
-            name + "y" => Vec3.dot(Camera3d.up(cam), v),
-            name + "z" => Vec3.dot(Camera3d.forward(cam), v),
-            name + "d" => Vec3.dot(delta, v)
-        };
+        // 軸ごとの一時 Map と union を省き、カメラの基底は各 1 回だけ求める。
+        let right = Camera3d.right(cam);
+        let up = Camera3d.up(cam);
+        let forward = Camera3d.forward(cam);
+        let prevRight = Camera3d.right(prev);
+        let prevUp = Camera3d.up(prev);
+        let prevForward = Camera3d.forward(prev);
         let currOffset = jittered({ lensShift = Vec2.zero() | cam }, t, t#frame)#lensShift;
         let valid = if (Option.nonEmpty(t#previous) and t#frame > 0) 1.0 else 0.0;
         Map#{ "tr_tx" => tx, "tr_ty" => ty, "tr_sx" => cam#lensShift#x, "tr_sy" => cam#lensShift#y,
@@ -644,10 +663,19 @@ pub mod PostStack.Internal.Passes {
               "tr_jy" => prev#lensShift#y - old#lensShift#y + currOffset#y,
               "tr_cx" => 0.0 - currOffset#x, "tr_cy" => currOffset#y,
               "tr_range" => depthRange, "tr_weight" => valid * t#historyWeight,
-              "tr_shutter" => valid * t#shutter, "tr_near" => t#protectNear }
-            |> Map.union(axis("tr_r", Camera3d.right(prev)))
-            |> Map.union(axis("tr_u", Camera3d.up(prev)))
-            |> Map.union(axis("tr_f", Camera3d.forward(prev)))
+              "tr_shutter" => valid * t#shutter, "tr_near" => t#protectNear,
+              "tr_rx" => Vec3.dot(right, prevRight),
+              "tr_ry" => Vec3.dot(up, prevRight),
+              "tr_rz" => Vec3.dot(forward, prevRight),
+              "tr_rd" => Vec3.dot(delta, prevRight),
+              "tr_ux" => Vec3.dot(right, prevUp),
+              "tr_uy" => Vec3.dot(up, prevUp),
+              "tr_uz" => Vec3.dot(forward, prevUp),
+              "tr_ud" => Vec3.dot(delta, prevUp),
+              "tr_fx" => Vec3.dot(right, prevForward),
+              "tr_fy" => Vec3.dot(up, prevForward),
+              "tr_fz" => Vec3.dot(forward, prevForward),
+              "tr_fd" => Vec3.dot(delta, prevForward) }
 
     def quotient(a: Field, b: Field): Field = Field.Bin({ op = BinOp.Div, a = a, b = b })
     def magnitude(a: Field): Field = Field.Un({ op = ShaderDoc.UnOp.Abs, of = a })

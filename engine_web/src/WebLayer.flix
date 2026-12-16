@@ -108,7 +108,7 @@ pub mod WebLayer {
         else withProject3dPage(rootDir, f)
 
     def withProject3dPage(rootDir: String, f: Unit -> a \ ef): a \ ef - Platform.Services - LoadProgress + IO + Fs.FileRead =
-        // 3D の描き手は環境変数を持たないブラウザでも System の property で試しの旗を読む（Render3d.GpuSpans.isShadowCacheOff）。
+        // 3D の描き手は環境変数を持たないブラウザでも System の property で試しの旗を読む（Render3d.ShadowMaps.isShadowCacheOff）。
         if (Browser.isShadowCacheOff()) discard System.setProperty("fge.shadowCacheOff", "1") else ();
         WebLayer.Internal.GlbWorker.warmUp();
         let config = loadBootConfigOrBug(rootDir);

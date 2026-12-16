@@ -43,6 +43,28 @@ mod Render3d.TestSceneList {
     def listOf(plain: List[MeshBatch], skinned: List[MeshBatch], opaque: List[MaterialBatch[MeshBatch]]): SceneList \ IO =
         buildSceneList(Render3d.SceneList.contextOf(freshTables(), sceneOf(Nil)), { plain = plain, skinned = skinned, opaque = opaque, blended = Nil, billboards = Nil })
 
+    /// 直前の行やシェーダーの種類が変わっても、表を毎回作り直した場合と同じフラグを立てる。
+    @Test
+    def testSharedBindingLayoutsMatchFreshTables(): Unit \ {Assert, IO} = {
+        let ctx = Render3d.SceneList.contextOf(freshTables(), sceneOf(Nil));
+        let a = materialBatch(0, 3, 0.1, batchOf(triangle(1.0), 0, 1));
+        let b = materialBatch(0, 3, 0.1, batchOf(triangle(2.0), 1, 1));
+        let prev = unpackBatch(a);
+        let changed = packBatch({ material = { params = Map#{ "a" => 2.0 } | prev#material } | prev });
+        let moved = packBatch({ handle = 1, order = 4 | prev });
+        let empty = packBatch({ batch = batchOf(triangle(3.0), 1, 0) | unpackBatch(changed) });
+        let covered = packBatch({ kind = Render3d.TestKind.pack({ coverage = true | Render3d.TestKind.unpack(plainKind()) }) | unpackBatch(b) });
+        let runs = (a :: b :: Nil) :: (a :: b :: Nil) :: (moved :: b :: Nil) :: (changed :: b :: Nil) :: (b :: moved :: Nil) ::
+                   (a :: empty :: b :: Nil) :: (a :: covered :: Nil) :: (a :: b :: Nil) :: Nil;
+        let flags = list -> List.range(0, rowCountOf(list)) |> List.map(i ->
+            (hasFlag(list, i, flagSameBinding()), hasFlag(list, i, flagCoverage()), hasFlag(list, i, flagDoubleSided()),
+             hasFlag(list, i, Render3d.SceneList.flagNormalMap()), hasFlag(list, i, Render3d.SceneList.flagLightmap()), hasFlag(list, i, Render3d.SceneList.flagReadsCopy())));
+        List.forEach(rows -> {
+            let shared = buildSceneList(ctx, { plain = Nil, skinned = Nil, opaque = rows, blended = Nil, billboards = Nil });
+            Assert.assertEq(expected = flags(listOf(Nil, Nil, rows)), flags(shared))
+        }, runs)
+    }
+
     def noRegistered(_name: String): Option[Scene3dRenderer.RegisteredTexture] \ IO = checked_ecast(None)
 
     /// 空の表で行を作る材料（全体の登録の絵は無い）。
@@ -132,6 +154,37 @@ mod Render3d.TestSceneList {
     def testOtherProgramHandleRebinds(): Unit \ {Assert, IO} =
         let list = listOf(Nil, Nil, materialBatch(0, 3, 0.1, batchOf(triangle(1.0), 0, 1)) :: materialBatch(1, 3, 0.1, batchOf(triangle(2.0), 1, 1)) :: Nil);
         Assert.assertFalse(hasFlag(list, 1, flagSameBinding()))
+
+    /// 新しい材質が参照キャッシュの2世代分を超えた後も、古い組の復帰と値の切り替えを区別する。
+    @Test
+    def testBindingEvictionAndReturn(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
+        let ctx = Render3d.SceneList.contextOf(freshTables(), sceneOf(Nil));
+        let rows = ds -> buildSceneList(ctx, { plain = Nil, skinned = Nil, opaque = ds, blended = Nil, billboards = Nil });
+        let a = materialBatch(0, 3, 0.1, batchOf(triangle(1.0), 0, 1));
+        let b = materialBatch(0, 3, 0.1, batchOf(triangle(2.0), 1, 1));
+        let seed = unpackBatch(a);
+        let key = unchecked_cast(seed#material as Object);
+        let cached = () -> Option.nonEmpty(IdentityCache.lookup(ctx#layouts#bindings, key));
+        let matches = first -> hasFlag(rows(first :: b :: Nil), 1, flagSameBinding());
+        Assert.assertTrue(matches(a));
+        Assert.assertTrue(cached());
+        let fresh = n -> List.map(i -> packBatch({ material = { doubleSided = i == 0 | seed#material } | seed }), List.range(0, n));
+        let start = Ref.get(ctx#layouts#lastId);
+        let burst = rows(fresh(128));
+        Assert.assertEq(expected = 128, rowCountOf(burst));
+        Assert.assertTrue(Ref.get(ctx#layouts#lastId) - start < 128i64);
+        Assert.assertTrue(hasFlag(burst, 127, flagSameBinding()));
+        Assert.assertTrue(matches(a));
+        List.forEach(_ -> {
+            let list = rows(fresh(8));
+            Assert.assertEq(expected = (8, true, false), (rowCountOf(list), hasFlag(list, 0, flagDoubleSided()), hasFlag(list, 1, flagDoubleSided())))
+        }, List.range(0, 520));
+        Assert.assertFalse(cached());
+        Assert.assertTrue(matches(a));
+        Assert.assertTrue(cached());
+        Assert.assertFalse(matches(packBatch({ material = { params = Map#{ "a" => 2.0 } | seed#material } | seed })));
+        Assert.assertTrue(matches(a))
+    }
 
     /// params が前の行と違う行は付け直す。
     @Test
@@ -329,6 +382,71 @@ mod Render3d.TestSceneList {
         let frame = frameOf(p, next :: Nil);
         let shadows = frame#scenes |> List.flatMap(s -> s#shadowPlans |> List.flatMap(plan -> plan#plain |> List.map(batch -> batch#count)));
         Assert.assertEq(expected = (17 :: Nil, 33), (shadows, MutList.size(frame#members)))
+    }
+
+    // 前フレームの手順を使う場合と毎回組み直す場合で、問い合わせ・可視範囲・影・群れを照合する。
+    def signatureOfFrame(frame: Render3d.ScenePlan.Grouped): (List[(Int32, Int32)], List[(Int64, Int32)], List[(Int32, Int32)], List[(Int32, Int32)], List[Int32]) =
+        let codes = Vector.toList(frame#requests) |> List.map(r -> (force fst(r)#shaderHash, Render3d.ProgramKey.codeOfKind(snd(r))));
+        let shadows = frame#scenes |> List.flatMap(s -> s#shadowPlans |> List.flatMap(plan -> plan#plain |> List.map(b -> (b#start, b#count))));
+        let multis = frame#scenes |> List.flatMap(s -> s#multis |> List.map(m -> (m#handle, MultiMesh3d.countOf(m#mesh))));
+        let starts = frame#scenes |> List.flatMap(s -> s#groups |> List.map(g -> g#batch#start));
+        (countsOfFrame(frame), codes, shadows, multis, starts)
+
+    @Test
+    def testReuseMatchesRebuildAcrossFrames(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
+        let auto = freshPlanner(Render3d.DrawMode.Instanced);
+        let off = { reuseMode = Render3d.ScenePlan.Reuse.ReuseMode.Rebuild | freshPlanner(Render3d.DrawMode.Instanced) };
+        let mesh = triangle(1.0);
+        let mat = materialOf(0.1);
+        let item = on(mesh, mat);
+        let moved = Scene3d.withParent(Mat4.translate(Vec3.v3(200.0, 0.0, 0.0)), item);
+        let mm = MultiMesh3d.build(mesh, 4, _ -> Mat4.identity()) |> MultiMesh3d.withMaterial(mat);
+        let rest = List.map(_ -> item, List.range(0, 31));
+        let scene = first -> { multiMeshes = mm :: Nil, spotLights = Render3d.FakeGl.shadowSpot() :: Nil | sceneOf(first :: rest) };
+        let initial = scene(item);
+        let changed = { lightUnits = Scene3d.LightUnits.Physical | initial };
+        let earlier = sceneOf(on(mesh, materialOf(0.8)) :: Nil);
+        // 同じシーンの順序交換、空のシーン、全消滅と復帰を連続させ、古い位置や影の参照を検出する。
+        let swapped = (earlier :: initial :: Nil) :: (initial :: earlier :: Nil) ::
+                      (sceneOf(Nil) :: initial :: Nil) :: Nil :: (initial :: Nil) :: Nil;
+        let runs = (initial :: Nil) :: (earlier :: scene(moved) :: Nil) :: (changed :: Nil) ::
+                   (changed :: Nil) :: (scene(on(mesh, materialOf(0.4))) :: Nil) :: swapped;
+        List.forEach(scenes -> {
+            let cached = signatureOfFrame(frameOf(auto, scenes));
+            let rebuilt = signatureOfFrame(frameOf(off, scenes));
+            Assert.assertEq(expected = rebuilt, cached)
+        }, runs);
+        Assert.assertTrue(Option.isEmpty(Ref.get(off#colorLayout#previous)));
+        Assert.assertTrue(Option.isEmpty(Ref.get(off#shadowLayout#previous)));
+        Assert.assertTrue(Option.isEmpty(IdentityCache.lookup(off#multiHeads, unchecked_cast(mm as Object))));
+        Assert.assertTrue(Option.nonEmpty(IdentityCache.lookup(auto#multiHeads, unchecked_cast(mm as Object))))
+    }
+
+    /// 同値でも毎回組み直す退行を検出する。配置の境界と、末尾だけ材質が変わる場合。
+    @Test
+    def testLayoutReuseAcrossMovementAndLateMiss(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
+        let base = freshPlanner(Render3d.DrawMode.Instanced);
+        let stats = Ref.fresh(Static, { hits = 0, bypass = 0, cold = 0, conditions = 0, resized = 0, members = 0 });
+        let p = { colorLayout = { stats = Some(stats) | base#colorLayout } | base };
+        let mesh = triangle(1.0);
+        let a = on(mesh, materialOf(0.1));
+        let rest = List.map(_ -> a, List.range(0, 15));
+        discard frameOf(p, sceneOf(rest) :: Nil);
+        Assert.assertTrue(Option.isEmpty(Ref.get(p#colorLayout#previous)));
+        let scene = last -> sceneOf(List.append(rest, last :: Nil));
+        discard frameOf(p, scene(a) :: Nil);
+        let moved = Scene3d.withParent(Mat4.translate(Vec3.v3(200.0, 0.0, 0.0)), a);
+        discard frameOf(p, scene(moved) :: Nil);
+        Assert.assertEq(expected = 1, Ref.get(stats)#hits);
+        let changed = scene(on(mesh, materialOf(0.9))) :: Nil;
+        let result = signatureOfFrame(frameOf(p, changed));
+        let fresh = freshPlanner(Render3d.DrawMode.Instanced);
+        Assert.assertEq(expected = signatureOfFrame(frameOf(fresh, changed)), result);
+        let larger = sceneOf(a :: a :: rest);
+        discard frameOf(p, larger :: Nil);
+        discard frameOf(p, { lightUnits = Scene3d.LightUnits.Physical | larger } :: Nil);
+        let c = Ref.get(stats);
+        Assert.assertEq(expected = (1, 1, 1, 1, 1, 1), (c#hits, c#bypass, c#cold, c#conditions, c#resized, c#members))
     }
 
     @Test
@@ -729,6 +847,23 @@ mod Render3d.TestSceneList {
     def threeStageList(): SceneList \ IO =
         listWithBlended(Nil, copyBatch(0, 1, 0.1, batchOf(triangle(1.0), 0, 1)) :: earlyBatch(1, 2, 0.2, batchOf(triangle(2.0), 1, 1)) ::
                              materialBatch(2, 3, 0.3, batchOf(triangle(3.0), 2, 1)) :: Nil, Nil)
+
+    /// 整列済みの入力でも、段の順を入れ替えた入力でも、行と境界とフラグが一致する。
+    @Test
+    def testOrderedAndUnorderedStagesMatch(): Unit \ {Assert, IO} = {
+        let ordered = listWithBlended(Nil, materialBatch(2, 3, 0.3, batchOf(triangle(3.0), 2, 1)) ::
+                                           earlyBatch(1, 2, 0.2, batchOf(triangle(2.0), 1, 1)) ::
+                                           copyBatch(0, 1, 0.1, batchOf(triangle(1.0), 0, 1)) :: Nil, Nil);
+        let signature = list -> {
+            let flags = List.range(0, rowCountOf(list)) |> List.map(i ->
+                (hasFlag(list, i, flagDoubleSided()), hasFlag(list, i, flagCoverage()), hasFlag(list, i, Render3d.SceneList.flagNormalMap()),
+                 hasFlag(list, i, flagSameBinding()), hasFlag(list, i, Render3d.SceneList.flagLightmap()), hasFlag(list, i, Render3d.SceneList.flagReadsCopy())));
+            let bounds = (Render3d.SceneList.firstCopyRowOf(list), Render3d.SceneList.firstLateCopyRowOf(list),
+                          Render3d.SceneList.firstBillboardRowOf(list), Render3d.SceneList.firstBlendedRowOf(list));
+            (column(list, firstInstanceAt), column(list, countAt), column(list, materialOrderAt), column(list, materialHandleAt), bounds, flags)
+        };
+        Assert.assertEq(expected = signature(threeStageList()), signature(ordered))
+    }
 
     /// 不透明の行は 読まない物 → 映り込みだけを読む物 → 奥が透ける物 の順に並ぶ。
     @Test

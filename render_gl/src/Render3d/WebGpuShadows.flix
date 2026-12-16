@@ -265,7 +265,7 @@ mod Render3d.WebGpuShadows {
     @DontInline
     def cacheOf(sh: Shadows, gen: Int64, draw: ShadowDraw, pass: ShadowPass, statics: RenderPass -> Unit \ IO,
                 shiftedStatics: (RenderPass, BindGroup, Int32) -> Unit \ IO): Option[(Render3d.WebGpuShadowCache.Entry, Float32)] \ IO =
-        if (List.isEmpty(draw#carried) or Render3d.GpuSpans.isShadowCacheOff()) None
+        if (List.isEmpty(draw#carried) or Render3d.ShadowMaps.isShadowCacheOff()) None
         else {
             let size = Render3d.ShadowMaps.cacheSizeOf(pass);
             let shifted = if (isShiftable(pass)) shiftedCacheOf(sh, gen, draw, pass, size, shiftedStatics) else None;

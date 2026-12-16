@@ -13,12 +13,13 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/cdp"
 )
 
-const webPerfUsage = "使い方: fge web-perf <書き出したフォルダ|URL> [--query <a=1&b=2>] [--size WxH] [--cpu <倍>] [--settle <秒>] [--sample <秒>] [--uncapped] [--pagejs <式>] [--inputs <列>] [--ref] [--profile <file.cpuprofile>] [--top <数>] [--out <file>]\n" +
+const webPerfUsage = "使い方: fge web-perf <書き出したフォルダ|URL> [--query <a=1&b=2>] [--size WxH] [--cpu <倍>] [--settle <秒>] [--sample <秒>] [--heap file.heapprofile] [--gl-work count|control|drop-draw|drop-issue] [--uncapped] [--pagejs <式>] [--inputs <列>] [--ref] [--profile <file.cpuprofile>] [--top <数>] [--out <file>]\n" +
 	"  書き出したゲーム（bin/fge export-web）か頁の URL をヘッドレスの Chrome で開き、settle 秒の後 sample 秒のあいだの\n" +
 	"  rAF の間隔と rAF の中の CPU（中央値・p95・p99）を JSON で出す。ゲームの頁でもベンチの頁でもよい（window.__bench は要らない）\n" +
 	"  --profile は sample の間の CPU プロファイル（Chrome の DevTools で開ける形）を書き、自分の時間の多い関数を --top 個（既定 30）出す\n" +
 	"  --inputs は測り始めから頁へ流すキーの列（\"2 | Space:0.5 1.6\" = 2 秒待ち、0.5 秒押して 1.6 秒待つのを繰り返す）\n" +
 	"  --ref は同じ回の前と後に engine の基準の頁を同じ絞りで測り、p95 の比（ref.ratio）を出す（機械の速さと混み具合を割り引く）\n" +
+	"  --gl-work は WebGL2 診断専用。drop は計測中の描画を破棄（表示は壊れる）。count は API 件数とバッファ転送量。\n" +
 	"  --uncapped は vsync と fps の上限を外す・--pagejs は測り終えた時に頁で評価する式（結果は page に入る）。知らせるだけの測り（門ではない）"
 
 func init() {
@@ -30,11 +31,11 @@ func init() {
 }
 
 type webPerfOptions struct {
-	Target, Query, PageJS, Profile, Out, Inputs string
-	Width, Height, Top                          int
-	CPU                                         float64
-	Settle, Sample                              time.Duration
-	Uncapped, Ref                               bool
+	Target, Query, PageJS, Profile, Out, Inputs, GLWork, Heap string
+	Width, Height, Top                                        int
+	CPU                                                       float64
+	Settle, Sample                                            time.Duration
+	Uncapped, Ref                                             bool
 }
 
 func parseWebPerfArgs(args []string) (webPerfOptions, error) {
@@ -47,7 +48,7 @@ func parseWebPerfArgs(args []string) (webPerfOptions, error) {
 			continue
 		}
 		switch a {
-		case "--query", "--size", "--cpu", "--settle", "--sample", "--pagejs", "--profile", "--top", "--out", "--inputs":
+		case "--heap", "--gl-work", "--query", "--size", "--cpu", "--settle", "--sample", "--pagejs", "--profile", "--top", "--out", "--inputs":
 			if i+1 >= len(args) {
 				return o, fmt.Errorf("%s の値がありません", a)
 			}
@@ -85,6 +86,15 @@ func parseWebPerfArgs(args []string) (webPerfOptions, error) {
 					return o, fmt.Errorf("--top は 0 以上の数: %q", v)
 				}
 				o.Top = n
+			case "--heap":
+				o.Heap = v
+			case "--gl-work":
+				switch v {
+				case "control", "count", "drop-draw", "drop-issue":
+					o.GLWork = v
+				default:
+					return o, fmt.Errorf("不明な --gl-work %s", v)
+				}
 			case "--pagejs":
 				o.PageJS = v
 			case "--profile":
@@ -103,6 +113,9 @@ func parseWebPerfArgs(args []string) (webPerfOptions, error) {
 			}
 			o.Target = a
 		}
+	}
+	if o.Heap != "" && (o.Heap == o.Out || o.Heap == o.Profile || o.Ref) {
+		return o, fmt.Errorf("--heap は別ファイルを指定し --ref なしで測ってください")
 	}
 	if o.Target == "" {
 		return o, fmt.Errorf("書き出したフォルダか URL がありません")
@@ -257,12 +270,13 @@ type webRafStats struct {
 
 // webPerfRun は 1 回の測り（頁を 1 つ開いて閉じるまで）の結果。
 type webPerfRun struct {
-	URL, Chrome string
-	Raf         json.RawMessage
-	Stats       webRafStats
-	Page        json.RawMessage
-	Top         []selfTime
-	ProfiledMs  float64
+	URL, Chrome  string
+	Raf          json.RawMessage
+	Stats        webRafStats
+	Page, GLWork json.RawMessage
+	SampledBytes *float64
+	Top          []selfTime
+	ProfiledMs   float64
 }
 
 // webPerfServe は書き出したフォルダを配る口を開いて index.html の URL を返す（URL を渡されたらそのまま・close は空の関数）。
@@ -297,6 +311,9 @@ func measureWebPerf(url string, o webPerfOptions, inputs webInputSeq, namesDir s
 		extra = []string{"--disable-gpu-vsync", "--disable-frame-rate-limit"}
 	}
 	init := webPerfHook
+	if o.GLWork != "" {
+		init += webGLWorkHook + "(" + strconv.Quote(o.GLWork) + ");"
+	}
 	if js := inputs.script(); js != "" {
 		init += ";" + js
 	}
@@ -317,6 +334,11 @@ func measureWebPerf(url string, o webPerfOptions, inputs webInputSeq, namesDir s
 			_ = page.PressKey("Enter", 0)
 		}
 		time.Sleep(250 * time.Millisecond)
+	}
+	if o.Heap != "" {
+		if _, err := page.Call("HeapProfiler.startSampling", map[string]any{"samplingInterval": 32768, "includeObjectsCollectedByMajorGC": true, "includeObjectsCollectedByMinorGC": true}, 10*time.Second); err != nil {
+			return run, err
+		}
 	}
 	if o.Profile != "" {
 		for _, step := range []struct {
@@ -357,6 +379,41 @@ func measureWebPerf(url string, o webPerfOptions, inputs webInputSeq, namesDir s
 			names = readWasmNames(filepath.Join(namesDir, "classes.names"))
 		}
 		run.Top, run.ProfiledMs = topSelfTimes(prof, names, o.Top)
+	}
+	if o.Heap != "" {
+		raw, err := page.Call("HeapProfiler.stopSampling", nil, 60*time.Second)
+		if err != nil {
+			return run, err
+		}
+		var data struct{ Profile json.RawMessage }
+		if err = json.Unmarshal(raw, &data); err != nil {
+			return run, err
+		}
+		var profile struct{ Samples []struct{ Size int64 } }
+		if err = json.Unmarshal(data.Profile, &profile); err != nil {
+			return run, err
+		}
+		if run.Stats.CPUFrames <= 0 || len(profile.Samples) == 0 {
+			return run, fmt.Errorf("ヒープ標本がありません")
+		}
+		var total int64
+		for _, sample := range profile.Samples {
+			total += sample.Size
+		}
+		rate := float64(total) / float64(run.Stats.CPUFrames)
+		run.SampledBytes = &rate
+		if err = writeFileMkdir(o.Heap, data.Profile); err != nil {
+			return run, err
+		}
+	}
+	if o.GLWork != "" {
+		if err := page.Eval("window.__fgeGLWork", &run.GLWork); err != nil {
+			return run, err
+		}
+		var work struct{ Draws int }
+		if json.Unmarshal(run.GLWork, &work) != nil || work.Draws == 0 {
+			return run, fmt.Errorf("WebGL2 draw を検出できません。webgl2 と待機時間を確認してください")
+		}
 	}
 	if o.PageJS != "" {
 		if err := page.Eval(o.PageJS, &run.Page); err != nil {
@@ -454,20 +511,22 @@ func cmdWebPerf(out, errOut *strings.Builder, args []string) int {
 		refOut = newWebPerfRefReport(run.Stats, refBefore.Stats, refAfter.Stats)
 	}
 	text, err := json.MarshalIndent(struct {
-		URL        string            `json:"url"`
-		Chrome     string            `json:"chrome"`
-		Viewport   string            `json:"viewport"`
-		CPU        float64           `json:"cpuThrottle"`
-		Uncapped   bool              `json:"uncapped"`
-		Inputs     string            `json:"inputs,omitempty"`
-		Raf        json.RawMessage   `json:"raf"`
-		Ref        *webPerfRefReport `json:"ref,omitempty"`
-		Seconds    float64           `json:"seconds"`
-		Page       json.RawMessage   `json:"page,omitempty"`
-		ProfiledMs float64           `json:"profiledBusyMs,omitempty"`
-		Top        []selfTime        `json:"selfTop,omitempty"`
+		URL          string            `json:"url"`
+		Chrome       string            `json:"chrome"`
+		Viewport     string            `json:"viewport"`
+		CPU          float64           `json:"cpuThrottle"`
+		Uncapped     bool              `json:"uncapped"`
+		Inputs       string            `json:"inputs,omitempty"`
+		Raf          json.RawMessage   `json:"raf"`
+		Ref          *webPerfRefReport `json:"ref,omitempty"`
+		Seconds      float64           `json:"seconds"`
+		Page         json.RawMessage   `json:"page,omitempty"`
+		SampledBytes *float64          `json:"heapSampleBytesPerFrame,omitempty"`
+		GLWork       json.RawMessage   `json:"glWork,omitempty"`
+		ProfiledMs   float64           `json:"profiledBusyMs,omitempty"`
+		Top          []selfTime        `json:"selfTop,omitempty"`
 	}{url, run.Chrome, fmt.Sprintf("%dx%d", o.Width, o.Height), cpuRateOf(o.CPU), o.Uncapped, o.Inputs, run.Raf, refOut,
-		time.Since(began).Seconds(), run.Page, run.ProfiledMs, run.Top}, "", " ")
+		time.Since(began).Seconds(), run.Page, run.SampledBytes, run.GLWork, run.ProfiledMs, run.Top}, "", " ")
 	if err != nil {
 		fmt.Fprintf(errOut, "web-perf: %v\n", err)
 		return 1

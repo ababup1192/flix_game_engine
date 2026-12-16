@@ -18,6 +18,7 @@
 // GL は今も材質の uniform を materials から差し（values と reads の材質の分を使うのは WebGPU）、ビルボードの値は両方の backend が instance の値として読む。
 // WhyNot: 行ごとに MeshBatch の record を backend へ渡さない — backend 2 つが分かれ目に読む欄（種類・材質・範囲・理由・フラグ）を、GL の側で引き直さずに同じ物を読む。
 mod Render3d.SceneList {
+    import java.lang.Object
     use Render3d.{MeshDraw, TextureSource}
     use Render3d.Batch.{MaterialBatch, MeshBatch}
     use Render3d.Counts.{BatchBreak, breakSlotOf}
@@ -270,21 +271,43 @@ mod Render3d.SceneList {
     pub def buildSceneList(ctx: Context, draws: SceneDraws[MeshBatch]): SceneList \ IO =
         sceneRows(true, ctx, draws)
 
+    // 配置とコピーの境界だけを決める。時刻・絵の番号・可視性による行の値はここで保存しない。
+    enum OpaqueOrder {
+        case Ordered(List[MaterialBatch[MeshBatch]], Int32, Int32, Int32)
+    }
+
+    // Planner の順が通常 → 反射 → 透過ならその並びをそのまま使う。
+    def opaqueOrder(rows: List[MaterialBatch[MeshBatch]], rest: List[MaterialBatch[MeshBatch]], n: Int32, copies: Int32, late: Int32): OpaqueOrder =
+        match rest {
+            case Nil => OpaqueOrder.Ordered(rows, n, copies, late)
+            case d :: tail =>
+                if (not Render3d.ProgramKey.opaqueCopyOfKind(Render3d.Batch.kindOfMaterialBatch(d))) {
+                    if (copies == 0) opaqueOrder(rows, tail, n + 1, copies, late)
+                    else reorderOpaque(rows)
+                } else if (force Render3d.Batch.materialOfMaterialBatch(d)#seesThrough)
+                    opaqueOrder(rows, tail, n + 1, copies + 1, late + 1)
+                else if (late == 0) opaqueOrder(rows, tail, n + 1, copies + 1, late)
+                else reorderOpaque(rows)
+        }
+
+    // 水やガラス越しに反射が見えるよう、各段内の描画順を保って分ける。
+    def reorderOpaque(rows: List[MaterialBatch[MeshBatch]]): OpaqueOrder =
+        let (copy, plain) = List.partition(d -> Render3d.ProgramKey.opaqueCopyOfKind(Render3d.Batch.kindOfMaterialBatch(d)), rows);
+        let (late, early) = List.partition(d -> force Render3d.Batch.materialOfMaterialBatch(d)#seesThrough, copy);
+        let copies = List.length(copy);
+        OpaqueOrder.Ordered(List.append(plain, List.append(early, late)), List.length(plain) + copies, copies, List.length(late))
+
     // ビルボードは GL でも values から VBO へ送る。材質の値を省いた場合は先頭から詰める。
     def sceneRows(packMaterials: Bool, ctx: Context, draws: SceneDraws[MeshBatch]): SceneList \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let shapes = List.length(draws#plain) + List.length(draws#skinned);
-        let firstBillboard = shapes + List.length(draws#opaque);
+        let OpaqueOrder.Ordered(opaque, opaqueCount, copies, late) = opaqueOrder(draws#opaque, draws#opaque, 0, 0, 0);
+        let firstBillboard = shapes + opaqueCount;
         let runs = draws#billboards |> List.map(b -> (b, textureOfBillboard(ctx, b#fields))) |> billboardRunsOf;
         let firstBlended = firstBillboard + List.length(runs);
         let count = firstBlended + List.length(draws#blended);
-        // WhyNot: 写しを読む不透明の材質を写しの後に回すため、不透明の行の並びを写しを読まない物 → 読む物にする（それぞれの中の順は変えない）。
-        let (copyOpaque, plainOpaque) = List.partition(d -> Render3d.ProgramKey.opaqueCopyOfKind(Render3d.Batch.kindOfMaterialBatch(d)), draws#opaque);
-        // WhyNot: 映り込みだけの行を奥が透ける行と同じ段に置かない — 写し 2 の前に描かないと、水・ガラス越しに濡れた床が映らない。
-        let (lateOpaque, earlyOpaque) = List.partition(d -> force Render3d.Batch.materialOfMaterialBatch(d)#seesThrough, copyOpaque);
-        let opaque = List.append(plainOpaque, List.append(earlyOpaque, lateOpaque));
         // WhyNot: デカールの板を写しの前に描くため、写しを読む材質のある場面だけ半透明の行の頭へ集める — 無い場面の並びを替えると既存の絵の重なり方が変わる。
         let blendedCopy = List.length(List.filter(d -> Render3d.ProgramKey.opaqueCopyOfKind(Render3d.Batch.kindOfMaterialBatch(d)), draws#blended));
-        let groupsDecals = not List.isEmpty(copyOpaque) or blendedCopy > 0 or ctx#carriedCopy;
+        let groupsDecals = copies > 0 or blendedCopy > 0 or ctx#carriedCopy;
         let (decalBlended, otherBlended) = if (groupsDecals) List.partition(d -> Render3d.Batch.materialOfMaterialBatch(d)#decal, draws#blended) else (Nil, draws#blended);
         let pairs = (ds: List[MaterialBatch[MeshBatch]]) -> if (packMaterials) layoutPairsOf(ctx, ds) else Nil;
         let opaquePairs = pairs(opaque);
@@ -296,10 +319,10 @@ mod Render3d.SceneList {
         let list = { rows = Array.repeat(Static, Int32.max(1, count * rowStride()), 0), heads = Array.empty(Static, count),
                      materials = Array.empty(Static, count - shapes), firstMaterial = shapes, firstBillboard = firstBillboard, firstBlended = firstBlended,
                      billboards = runHeadsOf(runs), count = count,
-                     firstCopy = firstBillboard - List.length(copyOpaque), firstLateCopy = firstBillboard - List.length(lateOpaque), blendedCopy = blendedCopy, decals = List.length(decalBlended),
+                     firstCopy = firstBillboard - copies, firstLateCopy = firstBillboard - late, blendedCopy = blendedCopy, decals = List.length(decalBlended),
                      values = Array.repeat(Static, Int32.max(1, materialTotal + billboardFloatsOf(runs)), 0.0f32),
                      reads = Array.repeat(Static, Int32.max(1, readTotal * MaterialValues.readStride()), 0) };
-        let next = Array#{0, 0, 0} @ Static;
+        let next = Array#{0, 0, 0, 0} @ Static;
         draws#plain |> List.forEach(b -> putShapeRow(list, next, ctx, SceneRowKind.VertexColor, BatchBreak.Mesh, b));
         draws#skinned |> List.forEach(b -> putShapeRow(list, next, ctx, SceneRowKind.Skinned, BatchBreak.Skinned, b));
         let emit = (ds, packed) -> {
@@ -460,19 +483,95 @@ mod Render3d.SceneList {
     def putShapeRow(list: SceneList, next: Array[Int32, Static], ctx: Context, kind: SceneRowKind, why: BatchBreak, b: MeshBatch): Unit \ IO =
         putRow(list, next, ctx, kind, (0, 0), b, breakSlotOf(why), 0)
 
+    // ID は描き手の表の中だけで有効。追い出された材質に以前の番号を再発行しない。
+    // 先頭用と直前の材質に続ける場合の命令を保持する。GPU の番号、姿勢、描画範囲、時刻は保持しない。
+    enum RowCommand {
+        case Fixed(Int32, Int32)
+        case CheckMesh(Int32)
+    }
+    enum BindingPlan {
+        case BindingPlan(Int64, Int32, Bool, RowCommand, Int64, RowCommand)
+    }
+
+    def compileRow(d: MaterialBatch[MeshBatch], previous: Option[MaterialBatch[MeshBatch]]): RowCommand =
+        let matches = Option.exists(p -> sameParams(p, d), previous);
+        let share = matches and Option.exists(p -> sameInputs(p, d), previous);
+        let flags = flagsOf(d) + (if (share) flagSameBinding() else 0);
+        if (Render3d.Batch.materialOfMaterialBatch(d)#blend) RowCommand.Fixed(flags, breakSlotOf(BatchBreak.Transparent))
+        else if (Render3d.ProgramKey.lightmapOfKind(Render3d.Batch.kindOfMaterialBatch(d))) RowCommand.Fixed(flags, breakSlotOf(BatchBreak.Lightmap))
+        else if (isSkinned(Render3d.Batch.batchOfMaterialBatch(d)#head)) RowCommand.Fixed(flags, breakSlotOf(BatchBreak.Skinned))
+        else if (matches) RowCommand.CheckMesh(flags)
+        else RowCommand.Fixed(flags, breakSlotOf(BatchBreak.Material))
+
+    enum Prior {
+        case Drawn(MaterialBatch[MeshBatch], Int64)
+    }
+
+    def bindingOf(table: MaterialValues.Layouts, next: Array[Int32, Static], d: MaterialBatch[MeshBatch]): BindingPlan \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        let key = unchecked_cast(Render3d.Batch.materialOfMaterialBatch(d) as Object);
+        let code = Render3d.ProgramKey.codeOfKind(Render3d.Batch.kindOfMaterialBatch(d));
+        match IdentityCache.lookup(table#bindings, key) {
+            case Some(obj) =>
+                Array.put(0, 3, next);
+                let plan = unchecked_cast(obj as BindingPlan);
+                let BindingPlan.BindingPlan(id, variant, skin, _, _, _) = plan;
+                if (variant == code and skin == isSkinned(Render3d.Batch.batchOfMaterialBatch(d)#head)) plan else newBinding(table, key, d, id, code)
+            case None =>
+                Array.put(Array.get(3, next) + 1, 3, next);
+                let id = Ref.get(table#lastId) + 1i64;
+                Ref.put(id, table#lastId);
+                newBinding(table, key, d, id, code)
+        }
+    }
+
+    def newBinding(table: MaterialValues.Layouts, key: Object, d: MaterialBatch[MeshBatch], id: Int64, code: Int32): BindingPlan \ IO = {
+        let first = compileRow(d, None);
+        let plan = BindingPlan.BindingPlan(id, code, isSkinned(Render3d.Batch.batchOfMaterialBatch(d)#head), first, 0i64, first);
+        IdentityCache.put(table#bindings, key, unchecked_cast(plan as Object));
+        plan
+    }
+
     /// d の行を足し、前に描いた材質の batch を返す（描く物の無い batch は前の物を替えない）。layout = d の値の並びの元（描く物の無い batch は None で、値を書かない）。
-    /// next = [次の行, 次の値の位置, 次の絵の組]。
-    def putMaterialRow(list: SceneList, next: Array[Int32, Static], ctx: Context, previous: Option[MaterialBatch[MeshBatch]],
-                       dl: (MaterialBatch[MeshBatch], Option[MaterialValues.Layout])): Option[MaterialBatch[MeshBatch]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    /// next = [次の行, 次の値の位置, 次の絵の組, 連続した新規材質の数]。
+    def putMaterialRow(list: SceneList, next: Array[Int32, Static], ctx: Context, previous: Option[Prior],
+                       dl: (MaterialBatch[MeshBatch], Option[MaterialValues.Layout])): Option[Prior] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (d, layout) = dl;
         let drawn = Render3d.Batch.batchOfMaterialBatch(d)#count > 0;
-        let why = if (drawn) batchBreakOf(previous, d) else BatchBreak.Material;
-        let same = if (drawn and Option.exists(p -> isSameBinding(p, d), previous)) flagSameBinding() else 0;
+        // 毎回新しい材質の列では表の更新が照合より重い。残りは直接組み、次のリストで再試行する。
+        // ID 0 は登録しない。このリスト中に再び保存経路へ戻らないので、次の行の参照には使われない。
+        let (id, command) = if (Array.get(3, next) >= 8) {
+            let prior = match previous {
+                case Some(Prior.Drawn(p, _)) if drawn and sameProgram(p, d) => Some(p)
+                case _ => None
+            };
+            (0i64, compileRow(d, prior))
+        } else {
+            let BindingPlan.BindingPlan(id, code, skin, first, prior, continued) = bindingOf(ctx#layouts, next, d);
+            // handle と order はフレーム内の番号なので、同じ材質の並びでも毎回確認する。
+            let command = match previous {
+                case Some(Prior.Drawn(p, pid)) if drawn and sameProgram(p, d) =>
+                    if (pid == prior) continued
+                    else {
+                        let compiled = compileRow(d, Some(p));
+                        let plan = BindingPlan.BindingPlan(id, code, skin, first, pid, compiled);
+                        IdentityCache.put(ctx#layouts#bindings, unchecked_cast(Render3d.Batch.materialOfMaterialBatch(d) as Object), unchecked_cast(plan as Object));
+                        compiled
+                    }
+                case _ => first
+            };
+            (id, command)
+        };
+        let (flags, why) = match command {
+            case RowCommand.Fixed(bits, reason) => (bits, if (drawn) reason else breakSlotOf(BatchBreak.Material))
+            case RowCommand.CheckMesh(bits) =>
+                let different = Option.exists(match Prior.Drawn(p, _) -> not isSameMesh(p, d), previous);
+                (bits, breakSlotOf(if (different) BatchBreak.Mesh else BatchBreak.Material))
+        };
         let row = Array.get(0, next);
         Array.put(Render3d.Batch.materialOfMaterialBatch(d), row - list#firstMaterial, list#materials);
-        putRow(list, next, ctx, SceneRowKind.Material, (Render3d.Batch.handleOfMaterialBatch(d), Render3d.Batch.orderOfMaterialBatch(d)), Render3d.Batch.batchOfMaterialBatch(d), breakSlotOf(why), flagsOf(d) + same);
+        putRow(list, next, ctx, SceneRowKind.Material, (Render3d.Batch.handleOfMaterialBatch(d), Render3d.Batch.orderOfMaterialBatch(d)), Render3d.Batch.batchOfMaterialBatch(d), why, flags);
         layout |> Option.forEach(l -> putMaterialValues(list, next, ctx, row, d, l));
-        if (drawn) Some(d) else previous
+        if (drawn) Some(Prior.Drawn(d, id)) else previous
     }
 
     /// 材質の行 row の値と絵の組を書き、欄 8〜10 に位置を入れる。
@@ -493,7 +592,10 @@ mod Render3d.SceneList {
     /// b を a の後に、プログラムと値と絵を付け直さずに描けるか（lightmap は物ごとに絵が違うので付け直す）。
     /// 持ち越す行を付け直しの要らない組に集める所（Render3d.StaticRows.inBindingOrder）も同じ判定を使う。
     pub def isSameBinding(a: MaterialBatch[x], b: MaterialBatch[y]): Bool =
-        if (Render3d.ProgramKey.lightmapOfKind(Render3d.Batch.kindOfMaterialBatch(b)) or not isSameMaterial(a, b)) false else
+        isSameMaterial(a, b) and sameInputs(a, b)
+
+    def sameInputs(a: MaterialBatch[x], b: MaterialBatch[y]): Bool =
+        if (Render3d.ProgramKey.lightmapOfKind(Render3d.Batch.kindOfMaterialBatch(b))) false else
             let left = Render3d.Batch.materialOfMaterialBatch(a);
             let right = Render3d.Batch.materialOfMaterialBatch(b);
             Scene3d.Backend.cutoutUniformOf(left) == Scene3d.Backend.cutoutUniformOf(right) and left#wrap == right#wrap
@@ -532,21 +634,17 @@ mod Render3d.SceneList {
         let bit = (on, value) -> if (on) value else 0;
         bit(Render3d.Batch.materialOfMaterialBatch(d)#doubleSided, flagDoubleSided()) + bit(Render3d.ProgramKey.coverageOfKind(kind), flagCoverage()) + bit(Render3d.ProgramKey.normalMapOfKind(kind), flagNormalMap()) + bit(Render3d.ProgramKey.lightmapOfKind(kind), flagLightmap()) + bit(Render3d.ProgramKey.opaqueCopyOfKind(kind), flagReadsCopy())
 
-    /// 材質の batch d が 1 つの draw call に分かれた理由（優先の順は FrameDiagnostics.Scene3dBatchBreaks）。previous = 同じ並びで前に描いた batch。
-    /// 形が前と違って材質が同じ時だけ Mesh（形も材質も同じで分かれたのは、材質の絵の組が違う時）。
-    def batchBreakOf(previous: Option[MaterialBatch[MeshBatch]], d: MaterialBatch[MeshBatch]): BatchBreak =
-        if (Render3d.Batch.materialOfMaterialBatch(d)#blend) BatchBreak.Transparent
-        else if (Render3d.ProgramKey.lightmapOfKind(Render3d.Batch.kindOfMaterialBatch(d))) BatchBreak.Lightmap
-        else if (isSkinned(Render3d.Batch.batchOfMaterialBatch(d)#head)) BatchBreak.Skinned
-        else if (Option.exists(p -> isSameMaterial(p, d) and not isSameMesh(p, d), previous)) BatchBreak.Mesh
-        else BatchBreak.Material
-
     /// 順の番号・材質のプログラムの番号・params が同じか。
     // WhyNot: 材質の木の鍵（shaderHash）で同じプログラムと見なさない — 64 bit のハッシュで、違う木が同じ鍵になりうる（番号は計画が木で確かめた物）。
     def isSameMaterial(a: MaterialBatch[x], b: MaterialBatch[y]): Bool =
+        sameProgram(a, b) and sameParams(a, b)
+
+    def sameProgram(a: MaterialBatch[x], b: MaterialBatch[y]): Bool =
         Render3d.Batch.orderOfMaterialBatch(a) == Render3d.Batch.orderOfMaterialBatch(b)
             and Render3d.Batch.handleOfMaterialBatch(a) == Render3d.Batch.handleOfMaterialBatch(b)
-            and Render3d.Batch.materialOfMaterialBatch(a)#params == Render3d.Batch.materialOfMaterialBatch(b)#params
+
+    def sameParams(a: MaterialBatch[x], b: MaterialBatch[y]): Bool =
+        Render3d.Batch.materialOfMaterialBatch(a)#params == Render3d.Batch.materialOfMaterialBatch(b)#params
 
     def isSameMesh(a: MaterialBatch[MeshBatch], b: MaterialBatch[MeshBatch]): Bool =
         Mesh3d.contentHash(Render3d.Batch.batchOfMaterialBatch(a)#head#fields#mesh) == Mesh3d.contentHash(Render3d.Batch.batchOfMaterialBatch(b)#head#fields#mesh)

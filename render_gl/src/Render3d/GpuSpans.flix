@@ -36,11 +36,6 @@ mod Render3d.GpuSpans {
     /// 今の環境で場面の pass の draw を積まないか。
     pub def skipsColorDraws(): Bool \ IO = isColorSkippedBy(skipText())
 
-    /// 試しの旗 FLIX_GE_SHADOW_CACHE=off なら、動かない物の影の地図を控えずに毎コマ描く（控えの有無で同じ絵かを比べる・控えの効き目を測る）。
-    /// ブラウザは環境変数を持たないので、頁の旗 ?fge=shadowcache-off が入れる System の property fge.shadowCacheOff も見る（比べの門が 1 つの JVM の中で旗を切り替えるのにも使う）。
-    pub def isShadowCacheOff(): Bool \ IO =
-        Object.toOption(System.getenv("FLIX_GE_SHADOW_CACHE")) == Some("off") or Object.toOption(System.getProperty("fge.shadowCacheOff")) == Some("1")
-
     /// 試しの旗 FLIX_GE_SHADOW_SHIFT=off（か System の property fge.shadowShiftOff=1）なら、太陽の地図の控えをずらさず、光の行列が替わるたびに全部を描き直す
     /// （ずらした絵と描き直した絵を比べる・ずらす効き目を測る。Render3d.WebGpuShadows.shiftedCacheOf）。
     pub def isShadowShiftOff(): Bool \ IO =

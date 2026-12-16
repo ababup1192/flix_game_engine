@@ -278,7 +278,7 @@ pub mod App.Internal.Paint {
     pub type alias TileCache =
         { gen = Int32, entries = Map[String, (Int32, String, GpuHandle.TileVao, Int32)], passTargets = Set[String],
           generated = Map[String, GeneratedSeen],
-          preload3d = (Option[GameEngine.StaticKey], Scene3d.PreloadProgress), autoPreload = App.Internal.AutoPreload.State, postSkeleton = Option[PostStack.Skeleton],
+          preload3d = (Option[GameEngine.StaticKey], Scene3d.PreloadProgress), autoPreload = App.Internal.AutoPreload.State, postSkeleton = Option[PostStack.Skeleton], passGraph = PassGraph,
           specFacts = Render.Internal.SpecFacts.Carried }
 
     /// 作った絵 1 枚の前のコマの覚え。changedRun = key が前のコマと違った状態が続いたコマ数。
@@ -286,7 +286,7 @@ pub mod App.Internal.Paint {
 
     /// まだ何も生成していない起動時の持ち回し。
     pub def freshTileCache(): TileCache =
-        { gen = 0, entries = Map.empty(), passTargets = Set.empty(), generated = Map.empty(), preload3d = (None, Scene3d.noPreload()), autoPreload = App.Internal.AutoPreload.fresh(), postSkeleton = None,
+        { gen = 0, entries = Map.empty(), passTargets = Set.empty(), generated = Map.empty(), preload3d = (None, Scene3d.noPreload()), autoPreload = App.Internal.AutoPreload.fresh(), postSkeleton = None, passGraph = None,
           specFacts = Nil }
 
     /// freshTileCache の、最初のコマの前に作った物（preloadBeforeLoop の答え）を持ち越す版。
@@ -439,7 +439,9 @@ pub mod App.Internal.Paint {
     type alias PassTargets = Set[String]
 
     /// 通常描画とキャプチャは同じフレームの表を共有し、単独の描画では None を渡す。
-    type alias FrameFacts = Option[Render.Internal.SpecFacts.Table]
+    type alias FactsTable = Render.Internal.SpecFacts.Table
+    type alias PassGraph = Option[Render.Internal.PassReads.Compiled]
+    type alias FrameFacts = Option[FactsTable]
 
     /// submitGpuItems の、面の Spec の答えを facts（App の 1 コマの表）から引く形。None は 1 回きりの呼び出し（Render の pub の関数がそれぞれの表で引く）。
     // WhyNot: None の代わりに SpecFacts.fresh() を渡さない — 純粋な表は closure の中へ畳まれて面ごとに空になりうる（Render.drawShaders の WhyNot）。
@@ -543,8 +545,8 @@ pub mod App.Internal.Paint {
     /// facts = このコマの面の Spec の答えの表（resolvePassReads と全部の submitGpuItems で分け合い、最後に TileCache#specFacts へ渡す）。
     /// （欄を足してよいのは App.Internal の型で api-digest に載らないから。字で組むのは buildPainted とテスト 1 か所だけ）
     pub type alias Built = { items = List[Render.PlacedItem], plan = Render.PassPlan, letterbox = Option[List[Render.PlacedItem]],
-                             tiles = List[TileLayerSpec], retained = Bool, postSkeleton = Option[PostStack.Skeleton],
-                             facts = Render.Internal.SpecFacts.Table }
+                             tiles = List[TileLayerSpec], retained = Bool, postSkeleton = Option[PostStack.Skeleton], passGraph = PassGraph,
+                             facts = FactsTable }
 
     /// 組み立てた 1 コマが名前で引く絵とフォント（画面・Pass の中・余りの絵・タイル層のアトラス）。3D の場面の中は数えない。
     pub def assetNamesOf(built: Built): Set[String] =
@@ -569,7 +571,8 @@ pub mod App.Internal.Paint {
                     { plan = swapped#plan, items = swapped#items | framed }
             };
             let facts = Render.Internal.SpecFacts.tableFrom(tileCache#specFacts);
-            let plan = resolveFramePasses(warnOnce, facts, tileCache#passTargets, frame#plan);
+            let resolved = Render.Internal.PassReads.resolveReusing(facts, tileCache#passTargets, frame#plan, tileCache#passGraph);
+            let plan = notePassIssues(warnOnce, { plan = resolved#plan, issues = resolved#issues });
             let letterboxItems = letterboxItemsOf(app, design, ctx, world);
             // タイル層と静的層は GPU 側でカメラを掛けるので、見え方（F8 のズーム・パン）を掛けられない。
             // 見え方が等倍でない間だけ、ほかの絵と同じ PlacedItem に直して一緒に掛ける。
@@ -583,7 +586,7 @@ pub mod App.Internal.Paint {
             // fixed は本番ビルドで Nil — 空の append で本編全件を cons し直さない。
             let items = if (List.isEmpty(look#fixed)) inspected else List.append(inspected, look#fixed);
             let tiles = if (retained) (App.Internal.RecFields.lookOf(r)#tileLayers |> Option.map(f -> f(world)) |> Option.getWithDefault(Nil)) else Nil;
-            { items = items, plan = plan, letterbox = letterboxItems, tiles = tiles, retained = retained, postSkeleton = frame#skeleton, facts = facts }
+            { items = items, plan = plan, letterbox = letterboxItems, tiles = tiles, retained = retained, postSkeleton = frame#skeleton, passGraph = resolved#compiled, facts = facts }
         })
 
     /// buildPainted で組んだ 1 コマを描き手へ渡す（アトラスの上げ・先に上げる 3D・Pass・余り・字の用意・タイル層・本編の順）。
@@ -605,7 +608,7 @@ pub mod App.Internal.Paint {
                 Option.forEach(drawLetterbox(warnOnce, Some(shown#facts), design), shown#letterbox);
                 let letterboxItems = Option.getWithDefault(Nil, shown#letterbox);
                 let cacheSeen = { passTargets = passList |> List.foldLeft((acc, p) -> Set.insert(p#name, acc), tileCache#passTargets)
-                                  | { generated = generated, preload3d = preloaded, autoPreload = auto, postSkeleton = frame#postSkeleton | tileCache } };
+                                  | { generated = generated, preload3d = preloaded, autoPreload = auto, postSkeleton = frame#postSkeleton, passGraph = frame#passGraph | tileCache } };
                 let retained = shown#retained;
                 let items = shown#items;
                 // 字の欠け照合はレンダーターゲットの中の字も一緒に見る（ターゲットも本編と
@@ -768,11 +771,11 @@ pub mod App.Internal.Paint {
         renderPasses(warnOnce, None, design, resolved);
         resolved#passes |> List.foldLeft((acc, p) -> Set.insert(p#name, acc), known)
 
-    def resolveFramePasses(note: WarnSink.WarnSink, facts: Render.Internal.SpecFacts.Table, known: PassTargets, plan: Render.PassPlan): Render.PassPlan =
+    def resolveFramePasses(note: WarnSink.WarnSink, facts: FactsTable, known: PassTargets, plan: Render.PassPlan): Render.PassPlan =
         notePassIssues(note, Render.Internal.PassReads.resolveWith(facts, known, plan))
 
     /// 連続キャプチャでも通常プレイと同じ表を全パスと最後の合成で共有する。
-    pub def drawCapture(facts: Render.Internal.SpecFacts.Table, design: Vec2.Vec2, plan: Render.PassPlan, present: Render.PlacedItem):
+    pub def drawCapture(facts: FactsTable, design: Vec2.Vec2, plan: Render.PassPlan, present: Render.PlacedItem):
             Unit \ (Platform.Rendering + RenderTarget.Target) =
         let note = WarnSink.quiet();
         let resolved = resolveFramePasses(note, facts, Set.empty(), plan);

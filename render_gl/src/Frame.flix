@@ -58,22 +58,7 @@ mod RenderFrame {
     /// デザイン解像度のアスペクト比を維持しつつ、フレームバッファに収まる最大矩形を計算。
     /// 戻り値: (vpX, vpY, vpW, vpH)
     pub def calcViewport(fbW: Int32, fbH: Int32, designW: Float64, designH: Float64): (Int32, Int32, Int32, Int32) =
-        let floatToInt32 = RenderUtil.floatToInt32;
-        let designAspect = designW / designH;
-        let windowAspect = Int32.toFloat64(fbW) / Int32.toFloat64(fbH);
-        if (windowAspect > designAspect) {
-            // ピラーボックス (左右黒帯)
-            let vpH = fbH;
-            let vpW = floatToInt32(Int32.toFloat64(fbH) * designAspect);
-            let vpX = (fbW - vpW) / 2;
-            (vpX, 0, vpW, vpH)
-        } else {
-            // レターボックス (上下黒帯)
-            let vpW = fbW;
-            let vpH = floatToInt32(Int32.toFloat64(fbW) / designAspect);
-            let vpY = (fbH - vpH) / 2;
-            (0, vpY, vpW, vpH)
-        }
+        RenderFrame.Internal.RenderList.calcViewport(fbW, fbH, designW, designH)
 
     /// 鍵の昇順・同鍵内は入力順のまま、に並べ替える（鍵は Order を持つ任意の型）。
     /// 比較ソートにしないのは、1 比較ごとにキー関数の呼び出しと多相比較が走り、

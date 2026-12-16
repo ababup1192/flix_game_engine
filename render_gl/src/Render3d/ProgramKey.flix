@@ -27,17 +27,25 @@ pub mod Render3d.ProgramKey {
     // WhyNot: 差し込み（Render3dShaders.ShaderFeature）を行の欄に持たない — 鍵の字を引くだけのブラウザの描き手まで、シェーダーの木を組む関数を wasm に持つ。
     pub type alias FlagRow = { flag = VariantFlag, key = String, kindCodeBit = Int32, billboard = Bool, group0 = List[Group0Binding] }
 
+    def pointShadowsBit(): Int32 = 256
+    def physicalUnitsBit(): Int32 = 512
+    def psxBit(): Int32 = 1024
+    def skyIrradianceBit(): Int32 = 2048
+    def ambientOcclusionBit(): Int32 = 4096
+    def bakedShadowsBit(): Int32 = 33554432
+    def softShadowsBit(): Int32 = 2097152
+
     /// 変種のフラグの表（鍵の並びの順）。
     // WhyNot: ビルボードに点光源の影を受けさせない — 板は薄く、点光源の影の地図の 6 面を引くと 1 枚の板のために全部の面を読む。
     pub def flagRows(): List[FlagRow] =
-        { flag = VariantFlag.PointShadows,  key = "+ps",  kindCodeBit = 256,  billboard = false, group0 = Group0Binding.LightBuffer :: Group0Binding.PointShadowAtlas :: Nil } ::
-        { flag = VariantFlag.PhysicalUnits, key = "+pu",  kindCodeBit = 512,  billboard = true,  group0 = Group0Binding.LightBuffer :: Nil } ::
-        { flag = VariantFlag.Psx,           key = "+psx", kindCodeBit = 1024, billboard = true,  group0 = Group0Binding.LightBuffer :: Nil } ::
-        { flag = VariantFlag.SkyIrradiance, key = "+sh",  kindCodeBit = 2048, billboard = true,  group0 = Group0Binding.LightBuffer :: Nil } ::
-        { flag = VariantFlag.AmbientOcclusion, key = "+ao", kindCodeBit = 4096, billboard = true, group0 = Group0Binding.AoMask :: Nil } ::
-        { flag = VariantFlag.BakedShadows,  key = "+smask", kindCodeBit = 1048576, billboard = false,
+        { flag = VariantFlag.PointShadows,  key = "+ps",  kindCodeBit = pointShadowsBit(),  billboard = false, group0 = Group0Binding.LightBuffer :: Group0Binding.PointShadowAtlas :: Nil } ::
+        { flag = VariantFlag.PhysicalUnits, key = "+pu",  kindCodeBit = physicalUnitsBit(),  billboard = true,  group0 = Group0Binding.LightBuffer :: Nil } ::
+        { flag = VariantFlag.Psx,           key = "+psx", kindCodeBit = psxBit(), billboard = true,  group0 = Group0Binding.LightBuffer :: Nil } ::
+        { flag = VariantFlag.SkyIrradiance, key = "+sh",  kindCodeBit = skyIrradianceBit(), billboard = true,  group0 = Group0Binding.LightBuffer :: Nil } ::
+        { flag = VariantFlag.AmbientOcclusion, key = "+ao", kindCodeBit = ambientOcclusionBit(), billboard = true, group0 = Group0Binding.AoMask :: Nil } ::
+        { flag = VariantFlag.BakedShadows,  key = "+smask", kindCodeBit = bakedShadowsBit(), billboard = false,
           group0 = Group0Binding.LightBuffer :: Group0Binding.PointShadowAtlas :: Group0Binding.BakedAtlas :: Nil } ::
-        { flag = VariantFlag.SoftShadows,   key = "+pcss",  kindCodeBit = 2097152, billboard = false,
+        { flag = VariantFlag.SoftShadows,   key = "+pcss",  kindCodeBit = softShadowsBit(), billboard = false,
           group0 = Group0Binding.LightBuffer :: Nil } :: Nil
 
     /// 変種 v のフラグの集まり（render_gl へ入る所で 1 回だけ変える）。
@@ -104,7 +112,15 @@ pub mod Render3d.ProgramKey {
     pub def variantKeyOf(v: ShaderVariant): String = rowsOf(v) |> List.map(row -> row#key) |> String.flatten
 
     /// 変種 v の、材質の版を 1 つの数にする時の bit の和。
-    pub def kindCodeBitsOf(v: ShaderVariant): Int32 = rowsOf(v) |> List.foldLeft((acc, row) -> acc + row#kindCodeBit, 0)
+    // 描画中に flagRows のリストとレコードを組み立てない。表との一致は全組み合わせでテストする。
+    pub def kindCodeBitsOf(v: ShaderVariant): Int32 =
+        (if (v#pointShadows) pointShadowsBit() else 0) +
+        (if (v#physicalUnits) physicalUnitsBit() else 0) +
+        (if (v#psx) psxBit() else 0) +
+        (if (v#skyIrradiance) skyIrradianceBit() else 0) +
+        (if (v#ambientOcclusion) ambientOcclusionBit() else 0) +
+        (if (v#bakedShadows) bakedShadowsBit() else 0) +
+        (if (v#softShadows) softShadowsBit() else 0)
 
     /// 材質のプログラムを分ける形。skinned = 骨つき・uv = uv とタンジェントを持つ・normalMap = 法線マップを当てる（uv つきの時だけ真）・
     /// lightmap = ベイクした光を 2 本目の uv で読む（Scene3d.Backend.lightmapOfFields が Some の時だけ真。骨つきには付かない）・
@@ -127,23 +143,72 @@ pub mod Render3d.ProgramKey {
         case ProgramKind(Int32, ShaderVariant)
     }
 
-    /// 材質の版を最初から計画のキーと同じビット配置で持つ。変種用のビットは空けておく。
-    pub def makeKind(skinned: Bool, uv: Bool, normalMap: Bool, lightmap: Bool,
-                     blend: Bool, doubleSided: Bool, coverage: Bool, metallicRoughness: Bool,
-                     screenAoOnBlend: Bool, materialOcclusion: Bool, wind: Bool, normalLayers: Bool,
-                     opaqueCopy: Bool, screenReflections: Bool, thinSheet: Bool, transmissionFresnel: Bool,
-                     clearcoat: Bool, bumpField: Bool, vertexTint: Bool, variant: ShaderVariant): ProgramKind =
-        let bit = (on, value) -> if (on) value else 0;
-        let flags = bit(skinned, 1) + bit(uv, 2) + bit(normalMap, 4) +
-                    bit(lightmap, 8) + bit(blend, 16) + bit(doubleSided, 32) +
-                    bit(coverage, 64) + bit(metallicRoughness, 128) + bit(screenAoOnBlend, 8192) +
-                    bit(materialOcclusion, 16384) + bit(wind, 32768) + bit(normalLayers, 65536) +
-                    bit(opaqueCopy, 131072) + bit(screenReflections, 262144) + bit(thinSheet, 16777216) +
-                    bit(transmissionFresnel, 524288) + bit(clearcoat, 4194304) + bit(bumpField, 8388608) +
-                    bit(vertexTint, 1048576);
-        ProgramKind.ProgramKind(flags, variant)
+    // 引数の入れ替えをコンパイルで検出する。描画ごとのレコード構築を避け、値を持たないケースだけを渡す。
+    pub enum SkinnedFlag { case Off, On }
+    pub enum UvFlag { case Off, On }
+    pub enum NormalMapFlag { case Off, On }
+    pub enum LightmapFlag { case Off, On }
+    pub enum BlendFlag { case Off, On }
+    pub enum DoubleSidedFlag { case Off, On }
+    pub enum CoverageFlag { case Off, On }
+    pub enum MetallicRoughnessFlag { case Off, On }
+    pub enum ScreenAoOnBlendFlag { case Off, On }
+    pub enum MaterialOcclusionFlag { case Off, On }
+    pub enum WindFlag { case Off, On }
+    pub enum NormalLayersFlag { case Off, On }
+    pub enum OpaqueCopyFlag { case Off, On }
+    pub enum ScreenReflectionsFlag { case Off, On }
+    pub enum ThinSheetFlag { case Off, On }
+    pub enum TransmissionFresnelFlag { case Off, On }
+    pub enum ClearcoatFlag { case Off, On }
+    pub enum BumpFieldFlag { case Off, On }
+    pub enum VertexTintFlag { case Off, On }
 
-    def flagsOfKind(k: ProgramKind): Int32 =
+    /// 材質の版を最初から計画のキーと同じビット配置で持つ。変種のビットもここで一度だけ詰める。
+    pub def makeKind(
+        skinned: SkinnedFlag,
+        uv: UvFlag,
+        normalMap: NormalMapFlag,
+        lightmap: LightmapFlag,
+        blend: BlendFlag,
+        doubleSided: DoubleSidedFlag,
+        coverage: CoverageFlag,
+        metallicRoughness: MetallicRoughnessFlag,
+        screenAoOnBlend: ScreenAoOnBlendFlag,
+        materialOcclusion: MaterialOcclusionFlag,
+        wind: WindFlag,
+        normalLayers: NormalLayersFlag,
+        opaqueCopy: OpaqueCopyFlag,
+        screenReflections: ScreenReflectionsFlag,
+        thinSheet: ThinSheetFlag,
+        transmissionFresnel: TransmissionFresnelFlag,
+        clearcoat: ClearcoatFlag,
+        bumpField: BumpFieldFlag,
+        vertexTint: VertexTintFlag,
+        variant: ShaderVariant): ProgramKind =
+        let flags =
+            (match skinned { case SkinnedFlag.On => 1 case SkinnedFlag.Off => 0 }) +
+            (match uv { case UvFlag.On => 2 case UvFlag.Off => 0 }) +
+            (match normalMap { case NormalMapFlag.On => 4 case NormalMapFlag.Off => 0 }) +
+            (match lightmap { case LightmapFlag.On => 8 case LightmapFlag.Off => 0 }) +
+            (match blend { case BlendFlag.On => 16 case BlendFlag.Off => 0 }) +
+            (match doubleSided { case DoubleSidedFlag.On => 32 case DoubleSidedFlag.Off => 0 }) +
+            (match coverage { case CoverageFlag.On => 64 case CoverageFlag.Off => 0 }) +
+            (match metallicRoughness { case MetallicRoughnessFlag.On => 128 case MetallicRoughnessFlag.Off => 0 }) +
+            (match screenAoOnBlend { case ScreenAoOnBlendFlag.On => 8192 case ScreenAoOnBlendFlag.Off => 0 }) +
+            (match materialOcclusion { case MaterialOcclusionFlag.On => 16384 case MaterialOcclusionFlag.Off => 0 }) +
+            (match wind { case WindFlag.On => 32768 case WindFlag.Off => 0 }) +
+            (match normalLayers { case NormalLayersFlag.On => 65536 case NormalLayersFlag.Off => 0 }) +
+            (match opaqueCopy { case OpaqueCopyFlag.On => 131072 case OpaqueCopyFlag.Off => 0 }) +
+            (match screenReflections { case ScreenReflectionsFlag.On => 262144 case ScreenReflectionsFlag.Off => 0 }) +
+            (match thinSheet { case ThinSheetFlag.On => 16777216 case ThinSheetFlag.Off => 0 }) +
+            (match transmissionFresnel { case TransmissionFresnelFlag.On => 524288 case TransmissionFresnelFlag.Off => 0 }) +
+            (match clearcoat { case ClearcoatFlag.On => 4194304 case ClearcoatFlag.Off => 0 }) +
+            (match bumpField { case BumpFieldFlag.On => 8388608 case BumpFieldFlag.Off => 0 }) +
+            (match vertexTint { case VertexTintFlag.On => 1048576 case VertexTintFlag.Off => 0 });
+        ProgramKind.ProgramKind(flags + kindCodeBitsOf(variant), variant)
+
+    def packedCode(k: ProgramKind): Int32 =
         let ProgramKind.ProgramKind(flags, _) = k;
         flags
 
@@ -151,27 +216,27 @@ pub mod Render3d.ProgramKey {
         let ProgramKind.ProgramKind(_, v) = k;
         v
 
-    pub def codeOfKind(k: ProgramKind): Int32 = flagsOfKind(k) + kindCodeBitsOf(variantOfKind(k))
+    pub def codeOfKind(k: ProgramKind): Int32 = packedCode(k)
 
-    pub def skinnedOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 1) != 0
-    pub def uvOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 2) != 0
-    pub def normalMapOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 4) != 0
-    pub def lightmapOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 8) != 0
-    pub def blendOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 16) != 0
-    pub def doubleSidedOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 32) != 0
-    pub def coverageOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 64) != 0
-    pub def metallicRoughnessOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 128) != 0
-    pub def screenAoOnBlendOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 8192) != 0
-    pub def materialOcclusionOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 16384) != 0
-    pub def windOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 32768) != 0
-    pub def normalLayersOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 65536) != 0
-    pub def opaqueCopyOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 131072) != 0
-    pub def screenReflectionsOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 262144) != 0
-    pub def thinSheetOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 16777216) != 0
-    pub def transmissionFresnelOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 524288) != 0
-    pub def clearcoatOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 4194304) != 0
-    pub def bumpFieldOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 8388608) != 0
-    pub def vertexTintOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(flagsOfKind(k), 1048576) != 0
+    pub def skinnedOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 1) != 0
+    pub def uvOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 2) != 0
+    pub def normalMapOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 4) != 0
+    pub def lightmapOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 8) != 0
+    pub def blendOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 16) != 0
+    pub def doubleSidedOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 32) != 0
+    pub def coverageOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 64) != 0
+    pub def metallicRoughnessOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 128) != 0
+    pub def screenAoOnBlendOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 8192) != 0
+    pub def materialOcclusionOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 16384) != 0
+    pub def windOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 32768) != 0
+    pub def normalLayersOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 65536) != 0
+    pub def opaqueCopyOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 131072) != 0
+    pub def screenReflectionsOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 262144) != 0
+    pub def thinSheetOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 16777216) != 0
+    pub def transmissionFresnelOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 524288) != 0
+    pub def clearcoatOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 4194304) != 0
+    pub def bumpFieldOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 8388608) != 0
+    pub def vertexTintOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 1048576) != 0
 
     /// 多層の流れる法線と透過を持つ SSR 材質だけ履歴を使う。通常の窓や床には不要。
     pub def temporalSsr(k: ProgramKind): Bool =

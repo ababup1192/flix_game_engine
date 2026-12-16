@@ -217,9 +217,91 @@
       }
     }
   }
+  var memory = null, growths = 0, wasmStart = null, wasmReady = null, initialBytes = null;
+  if (typeof TeaVM !== "undefined" && TeaVM.wasmGC) {
+    var loadModule = TeaVM.wasmGC.load;
+    TeaVM.wasmGC.load = function (src, options) {
+      if (options || wasmStart !== null) return loadModule.apply(this, arguments);
+      wasmStart = performance.now();
+      return loadModule.call(this, src, {
+        installImports: function (imports) {
+          memory = imports.env && imports.env.memory;
+          initialBytes = memory ? memory.buffer.byteLength : null;
+        },
+        memory: { onResize: function () { growths++; } }
+      }).then(function (module) { wasmReady = performance.now(); return module; });
+    };
+  }
+  var endGl = null, frameId = 0, pendingFrame = null, latestGl = null;
+  if (typeof fgeInitWebGl2 === "function") {
+    var initGl = fgeInitWebGl2;
+    fgeInitWebGl2 = function () {
+      var value = initGl.apply(this, arguments);
+      endGl = installGlMetrics(fgeGl);
+      return value;
+    };
+  }
+  function display() {
+    var canvas = window.fgeCanvas;
+    return [canvas ? canvas.width : null, canvas ? canvas.height : null, window.devicePixelRatio];
+  }
+  function memoryStats() {
+    return { initialBytes: initialBytes, linearBytes: memory ? memory.buffer.byteLength : null, resizeNotifications: growths };
+  }
+  function distribution(values) {
+    if (!values.length) return null;
+    values.sort(function (a,b) { return a-b; });
+    return { frames: values.length, median: q95(values, .5), p95: q95(values, .95), max: q95(values, 1) };
+  }
+  function finishFrame(ms) {
+    var stop = performance.now(), id = ++frameId;
+    latestGl = endGl ? endGl(id) : null;
+    if (latestGl && window.fgeGlCacheStats) latestGl.skipped = window.fgeGlCacheStats();
+    if (!measuring) return;
+    var m = measuring, g = latestGl;
+    m.cpu.push(ms);
+    if (g && g.gpuFrame > m.start && g.gpuMs !== null) m.gpu.push(g.gpuMs);
+    var size = display();
+    if (size.join() !== m.size.join()) { m.size = size; m.resizes++; }
+    pendingFrame = { id: id, stop: stop, cpu: ms, triangles: g && g.triangles,
+      instances: g && g.instances, upload: g && g.uploadBytes, draws: g && g.draws };
+    if (g) { m.triangles.push(g.triangles); m.instances.push(g.instances); }
+  }
+  function resumeFrame() {
+    var f = pendingFrame, m = measuring;
+    pendingFrame = null;
+    if (!f || !m || f.id <= m.start) return;
+    var wait = performance.now() - f.stop, total = f.cpu + wait;
+    m.wait.push(wait);
+    m.ticks.push(total);
+    var row = [f.id, r1(total), r1(f.cpu), r1(wait), f.draws, f.triangles, f.instances, f.upload];
+    m.recent.push(row);
+    if (m.recent.length > 3) m.recent.shift();
+    m.spikes.forEach(function (s) { if (f.id <= s.id + 2) s.rows.push(row); });
+    if (total >= 50) {
+      m.spikeCount++;
+      m.spikes.push({ id: f.id, ms: r1(total), rows: m.recent.slice() });
+      m.spikes.sort(function (a,b) { return b.ms-a.ms; });
+      if (m.spikes.length > 5) m.spikes.pop();
+    }
+  }
+  var sampleCpu = [], sampleWait = [];
+  if (window.fgeStats && typeof fgeStats.lag === "function") {
+    var origLag = fgeStats.lag;
+    fgeStats.lag = function () {
+      if (lastStop !== null) sampleWait.push(performance.now() - lastStop);
+      lastStop = null;
+      resumeFrame();
+      return origLag.apply(this, arguments);
+    };
+  }
+  var lastStop = null;
   if (window.fgeStats && typeof fgeStats.cpu === "function") {
     var origCpu = fgeStats.cpu;
     fgeStats.cpu = function (ms) {
+      lastStop = performance.now();
+      sampleCpu.push(ms);
+      finishFrame(ms);
       var r = suRow(); r[SU_AT.cpu] = ms; r[1] = Math.round(performance.now());
       if (r[0] >= SU_FRAMES && !su.sent) sendStartup("frames");
       return origCpu.apply(this, arguments);
@@ -248,7 +330,7 @@
     var busy = su.longTasksPreTap.reduce(function (a, t) { return a + t[1]; }, 0);
     var tapped = bt.atTap ? Object.assign({}, bt.atTap, { preTapBusyMs: busy }) : null;
     var m = { why: why, backend: backendName(), frames: su.rows.length ? su.rows[su.rows.length - 1][0] : 0,
-      origin: { openAt: 0, readyAt: at(bt.readyAt), mainAt: at(bt.mainAt), gateAt: at(bt.gateAt), tapAt: at(bt.tapAt), firstFrameAt: at(bt.firstFrameAt), firstPresentAt: at(bt.firstPresentAt), nowAt: Math.round(performance.now()),
+      memory: memoryStats(), origin: { openAt: 0, wasmStartAt: at(wasmStart), wasmReadyAt: at(wasmReady), readyAt: at(bt.readyAt), mainAt: at(bt.mainAt), gateAt: at(bt.gateAt), tapAt: at(bt.tapAt), firstFrameAt: at(bt.firstFrameAt), firstPresentAt: at(bt.firstPresentAt), nowAt: Math.round(performance.now()),
         gateWaitMs: bt.gateAt >= 0 && bt.tapAt > bt.gateAt ? Math.round(bt.tapAt - bt.gateAt) : 0 },
       atTap: tapped, glbFellBack: typeof fgeGlbBootFellBackCount === "function" ? fgeGlbBootFellBackCount() : 0,
       totals: totals, over100: over100, cpuMax: cpuMax, cpuMaxFrame: cpuMaxF, cats: cats,
@@ -353,12 +435,12 @@
   var q95 = function (a, p) { return a.length ? +a[Math.min(a.length - 1, Math.floor(p * a.length))].toFixed(2) : null; };
   var measureFor = function (sec, diagnostics, done) {
     var begin = function () {
-      var ring = fgeStats.cpuRing, start = ring.count;
-      measuring = { gaps: [], t0: performance.now(), hiddenSeen: document.hidden };
+      measuring = { gaps: [], cpu: [], wait: [], ticks: [], gpu: [], triangles: [], instances: [],
+        recent: [], spikes: [], spikeCount: 0, start: frameId, size: display(), resizes: 0,
+        t0: performance.now(), hiddenSeen: document.hidden };
       setTimeout(function () {
-        var gaps = measuring.gaps.slice().sort(function (a, b) { return a - b; }), el = (performance.now() - measuring.t0) / 1000;
-        var cpu = [];
-        for (var i = Math.max(start, ring.count - ring.values.length); i < ring.count; i++) cpu.push(ring.values[i % ring.values.length]);
+        var m = measuring, el = (performance.now() - m.t0) / 1000;
+        var gaps = m.gaps.sort(function (a, b) { return a - b; }), cpu = m.cpu;
         cpu.sort(function (a, b) { return a - b; });
         var over = function (x) { return gaps.filter(function (v) { return v > x; }).length; };
         var sum = cpu.reduce(function (a, b) { return a + b; }, 0);
@@ -366,6 +448,11 @@
           frames: gaps.length, intervalMedian: q95(gaps, 0.5), intervalP95: q95(gaps, 0.95), intervalP99: q95(gaps, 0.99),
           intervalMax: gaps.length ? +gaps[gaps.length - 1].toFixed(2) : null, over10ms: over(10), over16ms: over(17.5),
           cpuFrames: cpu.length, cpuMedian: q95(cpu, 0.5), cpuP95: q95(cpu, 0.95), cpuP99: q95(cpu, 0.99), cpuMean: cpu.length ? +(sum / cpu.length).toFixed(2) : null,
+          gameFps: r1(cpu.length / el), waitMs: distribution(m.wait), tickMs: distribution(m.ticks),
+          gpuMs: distribution(m.gpu), triangles: distribution(m.triangles), instances: distribution(m.instances),
+          canvas: m.size, resizes: m.resizes, memory: memoryStats(), gl: latestGl,
+          spikeCount: m.spikeCount, spikes: m.spikes,
+          spikeCols: ["id","tickMs","cpuMs","waitMs","draws","triangles","instances","bufferBytes"],
           hidden: document.hidden, hiddenSeen: measuring.hiddenSeen, backend: backendName(), diagnostics: diagnostics, wasm: wasmFrame };
         measuring = null;
         if (!diagnostics) enqueue({ id: null, raw: "FGE diagnostics on", silent: true });
@@ -454,20 +541,21 @@
   } catch (e) { /* 読めなければ結果を返さない */ }
 
   // ── 2 秒ごとの要約 ──
-  var frames = 0, since = performance.now(), last = since, worst = 0, mark = 0;
+  var frames = 0, since = performance.now(), last = since, worst = 0;
   var tick = function (now) {
-    if (measuring) measuring.gaps.push(now - last);
+    if (measuring && last >= measuring.t0) measuring.gaps.push(now - last);
     frames++; worst = Math.max(worst, now - last); last = now;
     if (now - since >= 2000) {
-      var ring = fgeStats.cpuRing, cpu = ring.summary(), lag = fgeStats.lagRing.summary();
+      var lag = fgeStats.lagRing.summary();
       var sample = { fps: +(frames * 1000 / (now - since)).toFixed(1), worstGapMs: +worst.toFixed(1), backend: backendName(),
-        cpu: cpu.frames ? { median: cpu.median, p95: cpu.p95, max: ring.maxSince(mark) } : null,
+        cpu: distribution(sampleCpu), waitMs: distribution(sampleWait), gameFps: r1(sampleCpu.length * 1000 / (now-since)),
+        canvas: display(), memory: memoryStats(), gl: latestGl,
         lag: lag.frames ? lag.median : null, hidden: document.hidden };
       if (wasmFrame !== null) sample.wasm = wasmFrame;
       if (resumedWhy === "disconnected") { sample.resumed = resumedWhy; resumedWhy = null; }
       if (errors.length > 0) { sample.errors = errors; errors = []; }
       push("sample", sample);
-      mark = ring.count; frames = 0; worst = 0; since = now;
+      sampleCpu = []; sampleWait = []; frames = 0; worst = 0; since = now;
     }
     requestAnimationFrame(tick);
   };
@@ -478,3 +566,149 @@
   // hello を送って受け手に頁（sid）を知らせてから、命令の長い待ちを始める（sid を省いた命令は最後に hello した頁へ渡る）。
   flush(false).then(function () { polls++; pollLoop(); });
 })();
+
+// IDs represent draw targets, not semantic passes. A renderer can reuse one target.
+function installGlMetrics(gl) {
+  const ids = new WeakMap();
+  const ext = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+  const pending = [];
+  let target = 0, next = 1, current = null, active = null;
+  let draws = 0, triangles = 0, instances = 0, uploadBytes = 0, passes = [];
+  function wrap(name, observe) {
+    const original = gl[name];
+    if (!original) return;
+    gl[name] = function () {
+      observe.apply(null, arguments);
+      return original.apply(this, arguments);
+    };
+  }
+  wrap("bindFramebuffer", (binding, fb) => {
+    if (binding === gl.READ_FRAMEBUFFER) return;
+    if (fb && !ids.has(fb)) ids.set(fb, next++);
+    target = fb ? ids.get(fb) : 0;
+  });
+  function draw(mode, count, n = 1) {
+    if (!draws && ext && pending.length < 8 && !gl.isContextLost()) {
+      active = gl.createQuery();
+      if (active) gl.beginQuery(ext.TIME_ELAPSED_EXT, active);
+    }
+    if (!current || current[0] !== target) {
+      current = passes.length < 12 ? [target, 0, 0, 0] : passes[12] || [-1, 0, 0, 0];
+      if (passes.length < 13) passes.push(current);
+    }
+    const total = n * (mode === gl.TRIANGLES ? Math.floor(count / 3) :
+      mode === gl.TRIANGLE_STRIP || mode === gl.TRIANGLE_FAN ? Math.max(0, count - 2) : 0);
+    draws++;
+    triangles += total;
+    instances += n;
+    current[1]++;
+    current[2] += total;
+    current[3] += n;
+  }
+  wrap("drawArrays", (mode, first, count) => draw(mode, count));
+  wrap("drawElements", (mode, count) => draw(mode, count));
+  wrap("drawRangeElements", (mode, start, end, count) => draw(mode, count));
+  wrap("drawArraysInstanced", (mode, first, count, n) => draw(mode, count, n));
+  wrap("drawElementsInstanced", (mode, count, type, offset, n) => draw(mode, count, n));
+  function upload(data, offset, length) {
+    if (!data || !data.byteLength) return;
+    const size = data.BYTES_PER_ELEMENT || 1;
+    uploadBytes += length ? length * size : data.byteLength - (offset || 0) * size;
+  }
+  wrap("bufferData", (binding, data, usage, offset, length) => upload(data, offset, length));
+  wrap("bufferSubData", (binding, dest, data, offset, length) => upload(data, offset, length));
+  const bound = new Map(), sizes = new WeakMap(), textures = new Map(), levels = new WeakMap();
+  let bufferBytes = 0, textureBytes = 0, textureUploadBytes = 0, unit = gl.TEXTURE0;
+  let viewport = [0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight];
+  wrap("viewport", (x, y, w, h) => { viewport = [x, y, w, h]; });
+  wrap("bindBuffer", (target, buffer) => bound.set(target, buffer));
+  function resizeBuffer(buffer, bytes) {
+    if (!buffer) return;
+    bufferBytes += bytes - (sizes.get(buffer) || 0);
+    sizes.set(buffer, bytes);
+  }
+  wrap("deleteBuffer", buffer => resizeBuffer(buffer, 0));
+  wrap("bufferData", (target, data, usage, offset, length) => {
+    const size = data && data.BYTES_PER_ELEMENT || 1;
+    resizeBuffer(bound.get(target), typeof data === "number" ? data :
+      length ? length * size : (data && data.byteLength || 0) - (offset || 0) * size);
+  });
+  wrap("activeTexture", value => { unit = value; });
+  wrap("bindTexture", (target, tex) => { if (target === gl.TEXTURE_2D) textures.set(unit, tex); });
+  function bpp(format) {
+    if ([gl.R8, gl.RED, gl.ALPHA].includes(format)) return 1;
+    if ([gl.RG8, gl.RG, gl.R16F, gl.DEPTH_COMPONENT16, gl.RGB565, gl.RGBA4].includes(format)) return 2;
+    if ([gl.RGB, gl.RGB8, gl.SRGB8].includes(format)) return 3;
+    if ([gl.RGBA16F, gl.RG32F, gl.DEPTH32F_STENCIL8].includes(format)) return 8;
+    if (format === gl.RGBA32F) return 16;
+    return 4;
+  }
+  function allocate(level, w, h, bytes) {
+    const tex = textures.get(unit);
+    if (!tex || !(w > 0 && h > 0)) return;
+    if (!levels.has(tex)) levels.set(tex, new Map());
+    const m = levels.get(tex);
+    textureBytes += w * h * bytes - (m.get(level)?.size || 0);
+    m.set(level, { w, h, bytes, size: w * h * bytes });
+  }
+  wrap("deleteTexture", tex => {
+    if (!levels.has(tex)) return;
+    for (const entry of levels.get(tex).values()) textureBytes -= entry.size;
+    levels.delete(tex);
+  });
+  function mipmaps(w, h, bytes, count) {
+    for (let i = 1; i < count && (w > 1 || h > 1); i++) {
+      w = Math.max(1, w >> 1);
+      h = Math.max(1, h >> 1);
+      allocate(i, w, h, bytes);
+    }
+  }
+  wrap("generateMipmap", target => {
+    const base = levels.get(textures.get(unit))?.get(0);
+    if (target === gl.TEXTURE_2D && base) mipmaps(base.w, base.h, base.bytes, 32);
+  });
+  wrap("texStorage2D", (target, count, format, w, h) => {
+    if (target !== gl.TEXTURE_2D) return;
+    allocate(0, w, h, bpp(format));
+    mipmaps(w, h, bpp(format), count);
+  });
+  function transfer(sub, args) {
+    if (args[0] !== gl.TEXTURE_2D) return;
+    const small = args.length < 9, src = small ? args[args.length - 1] : args[8];
+    const w = small ? src?.width : args[sub ? 4 : 3], h = small ? src?.height : args[sub ? 5 : 4];
+    if (!(w > 0 && h > 0)) return;
+    if (!sub) allocate(args[1], w, h, bpp(args[2]));
+    if (src != null) {
+      const type = small ? args[args.length - 2] : args[7];
+      textureUploadBytes += w * h * bpp(small ? args[args.length - 3] : args[6]) *
+        (type === gl.FLOAT ? 4 : type === gl.HALF_FLOAT ? 2 : 1);
+    }
+  }
+  wrap("texImage2D", function () { transfer(false, arguments); });
+  wrap("texSubImage2D", function () { transfer(true, arguments); });
+  return function(frameId) {
+    let gpuMs = null, gpuFrame = null;
+    if (active) {
+      gl.endQuery(ext.TIME_ELAPSED_EXT);
+      pending.push({ query: active, frameId });
+      active = null;
+    }
+    // Avoid synchronizing with work just submitted. Drop all samples on a clock reset.
+    if (pending.length && (gl.isContextLost() || gl.getParameter(ext.GPU_DISJOINT_EXT))) {
+      for (const item of pending) gl.deleteQuery(item.query);
+      pending.length = 0;
+    } else if (pending.length && pending[0].frameId !== frameId &&
+               gl.getQueryParameter(pending[0].query, gl.QUERY_RESULT_AVAILABLE)) {
+      const item = pending.shift();
+      gpuFrame = item.frameId;
+      gpuMs = Math.round(gl.getQueryParameter(item.query, gl.QUERY_RESULT) / 1000) / 1000;
+      gl.deleteQuery(item.query);
+    }
+    const sample = { draws, triangles, instances, passes, gpuMs, gpuFrame, uploadBytes, textureUploadBytes, bufferBytes, textureBytes, viewport };
+    textureUploadBytes = 0;
+    current = null;
+    draws = triangles = instances = uploadBytes = 0;
+    passes = [];
+    return sample;
+  };
+}

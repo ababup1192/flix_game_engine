@@ -949,6 +949,18 @@
   ]
  },
  "publicApi": {
+  "VideoOut.writeTape": "engine_full の既存の動画出力 API。外部の録画用コードから呼ぶ。",
+  "VideoOut.writeFrames": "engine_full の既存の動画出力 API。外部の録画用コードから呼ぶ。",
+  "VideoOut.writeFramesWithPasses": "engine_full の既存の動画出力 API。外部の録画用コードから呼ぶ。",
+  "VideoOut.tapeMain": "engine_full の既存の動画出力 API。外部の録画用コードから呼ぶ。",
+  "ShotOut.oneMain": "engine_full/src/full/ShotOut.flix の既存の Desktop 向け API。ゲームまたは生成したコードから呼ぶ。",
+  "ShotOut.allMain": "engine_full/src/full/ShotOut.flix の既存の Desktop 向け API。ゲームまたは生成したコードから呼ぶ。",
+  "ShaderVariants.recordFromEnv": "engine_full/src/full/ShaderVariants.flix の既存の Desktop 向け API。ゲームまたは生成したコードから呼ぶ。",
+  "ShaderVariants.missingFrom": "engine_full/src/full/ShaderVariants.flix の既存の Desktop 向け API。ゲームまたは生成したコードから呼ぶ。",
+  "SceneCapture3d.record": "engine_full/src/full/SceneCapture3d.flix の既存の Desktop 向け API。ゲームまたは生成したコードから呼ぶ。",
+  "SceneCapture3d.bakeProbe": "engine_full/src/full/SceneCapture3d.flix の既存の Desktop 向け API。ゲームまたは生成したコードから呼ぶ。",
+  "RawTexture3d.loadPbr": "engine_full/src/full/RawTexture3d.flix の既存の Desktop 向け API。ゲームまたは生成したコードから呼ぶ。",
+  "GpuShot.shotOf": "engine_full/src/full/GpuShot.flix の既存の Desktop 向け API。ゲームまたは生成したコードから呼ぶ。",
   "App.Internal.Paint.drawCapture": "engine_full/src/full/SceneCapture3d.flix の session から撮影時に呼ぶ。通常の索引には full の組み立てが入らない。",
   "RenderPaint.Internal.WebGpuPaint.uploadVolume": "engine_full/src/full/SceneCapture3d.flix の session が線形 ARGB 画像を登録する。",
   "App.DevTools.browserWithTelemetryAndTouch": "ブラウザ版 telemetry / Live Editor デモ向けの VirtualPad プリセット切替付き DevTools 公開 API（engine_world/src/App/DevTools.flix）",
@@ -1000,6 +1012,21 @@
    }
   ],
   "internalEdges": [
+   {
+    "from": "assembly",
+    "to": "app",
+    "refs": 21
+   },
+   {
+    "from": "assembly",
+    "to": "drawing",
+    "refs": 3
+   },
+   {
+    "from": "assembly",
+    "to": "renderer",
+    "refs": 12
+   },
    {
     "from": "renderer",
     "to": "scene",

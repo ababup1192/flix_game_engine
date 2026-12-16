@@ -16,13 +16,19 @@ pub mod RenderFrame.Internal.GlRows {
                                          setDesignSize, readsOf, rowCountOf, sceneIndexAt, surfaceMaskCountAt, surfaceMaskFirstAt, surfaceStencilAt, textureAt, valuesAt,
                                          rowsOf, screenPass, targetPass, valuesOf, vertexFloats}
 
-    /// 1 フレーム描画に必要な材料をひとまとめにした名前付き引数。
-    /// 同じ Int32（シェーダ・VAO・VBO のハンドル）が何個も並ぶので、位置引数だと
-    /// 順番を取り違えても気づけない。名前で渡せば取り違いが起きない。
-    /// 利用例: 実行環境（LWJGL 等）のフレームループがこの1件を組んで renderFrameMixed へ渡す。
+    /// スプライト・タイル・多角形を描く program と uniform の location と、VAO と、1 フレームぶんを書き溜める入れ物。
+    pub type alias BatchParts = {
+        tileShader = Int32, instShader = Int32, polyBatchShader = Int32,
+        tileUniforms = RenderShader.TileUniforms, instMultiplyBlend = Int32, polyBatchUniforms = RenderShader.PolyBatchUniforms,
+        vao = Int32, quadVBO = Int32, polyBatchVao = Int32, polyBatchVbo = Int32, instVao = Int32, instVbo = Int32,
+        instBuf = RenderBuf.Buf, polyBuf = RenderBuf.Buf, texPoly = TexPolyParts
+    }
+
+    /// 初期化時に固定した GL のハンドルと uniform location。viewport は pass ごとに設定する。
+    pub enum Bindings { case Bindings(Vector[Int32]) }
+
     pub type alias FrameArgs = {
-        tileShader = Int32,
-        vao = Int32,
+        bindings = Bindings,
         registry = RenderAsset.TextureRegistry,
         clearColor = Color,
         designW = Float64,
@@ -36,23 +42,10 @@ pub mod RenderFrame.Internal.GlRows {
         // 同じ z 安定ソート列に混ぜて描くので重なり順は壊れない。camera（viewOffset/viewScale）
         // は各レンジが持ち、halfDesign は design/2 をここで計算して当てる。
         staticRanges = List[RenderStatic.Range],
-        // 同 blend / 切り抜き clip 矩形の連続多角形を 1 draw call にまとめるバッチ描画用。
-        polyBatchShader = Int32,
-        polyBatchVao = Int32,
-        polyBatchVbo = Int32,
-        polyBatchUniforms = RenderShader.PolyBatchUniforms,
-        // 絵つきの多角形（PolygonRenderCmd#texture）を 1 個ずつ描く program・VAO・uniform・sampler（TexPolyParts）。
-        texPoly = TexPolyParts,
-        instShader = Int32,
-        instVao = Int32,
-        instVbo = Int32,
         // 1 フレームぶんの instance / 頂点を直に書き溜める使い回しの入れ物
         // （バックエンドが起動時に 1 つずつ作って毎フレーム貸す）。
         instBuf = RenderBuf.Buf,
         polyBuf = RenderBuf.Buf,
-        tileUniforms = RenderShader.TileUniforms,
-        // instanced シェーダの premultiply スイッチ（Multiply ブレンド用）の uniform location。
-        instMultiplyBlend = Int32,
         // 宣言シェーダー面の描画依頼列。sprites/polygons/静的レンジと同じ z 安定ソート列に
         // 第 4 の run 種として混ぜ、各面の zIndex の位置で描く（水を床の上・壁の下に置ける）。
         surfaces = List[DrawCmd.SurfaceRenderCmd],
@@ -173,19 +166,28 @@ pub mod RenderFrame.Internal.GlRows {
     // 16-19=tile シェーダーの uniform location（layerPos・tileSize・tileScale・layerColor）
     // 20=絵つきの多角形の program 21=その VAO 22-25=その uniform location（多角形と同じ並び） 26=その sampler
     // WhyNot: record で持ち回らない — 1 item ごとに record の欄を辿る代金が物量の画面で 1 コマに出る（RenderFrame の st と同じ形）。
-    def glStateOf(args: FrameArgs, pass: PassSpec): Array[Int32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let (vpX, vpY, vpW, vpH) = glViewportOf(pass);
+    pub def bindingsOf(args: BatchParts): Bindings =
         let poly = args#polyBatchUniforms;
         let tile = args#tileUniforms;
         let tex = args#texPoly;
         let texLocs = tex#uniforms;
-        Array#{args#instShader, args#instVao, args#instVbo, args#instMultiplyBlend,
+        Bindings.Bindings(Vector#{args#instShader, args#instVao, args#instVbo, args#instMultiplyBlend,
                args#polyBatchShader, args#polyBatchVao, args#polyBatchVbo,
-               vpX, vpY, vpW, vpH, args#tileShader,
+               0, 0, 0, 0, args#tileShader,
                poly#multiplyBlend, poly#viewOffset, poly#viewScale, poly#halfDesign,
                tile#layerPos, tile#tileSize, tile#tileScale, tile#layerColor,
                tex#shader, tex#vao, texLocs#multiplyBlend, texLocs#viewOffset, texLocs#viewScale, texLocs#halfDesign, tex#sampler,
-               tex#maskBoundsLoc, tex#maskParamsLoc} @ Static
+               tex#maskBoundsLoc, tex#maskParamsLoc})
+
+    def glStateOf(args: FrameArgs, pass: PassSpec): Array[Int32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        let (vpX, vpY, vpW, vpH) = glViewportOf(pass);
+        let Bindings.Bindings(template) = args#bindings;
+        let gs = Vector.toArray(Static, template);
+        Array.put(vpX, 7, gs);
+        Array.put(vpY, 8, gs);
+        Array.put(vpW, 9, gs);
+        Array.put(vpH, 10, gs);
+        gs
     }
 
     def polyLocsAt(): Int32 = 12

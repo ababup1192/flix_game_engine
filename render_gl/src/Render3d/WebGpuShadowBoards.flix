@@ -89,7 +89,7 @@ mod Render3d.WebGpuShadowBoards {
     /// （試しの旗で切った場面は、前のコマまでに見分けた板があっても控えに入れない。太陽の地図の行が全部の板を持つ）。
     pub def idOf(carried: String, slot: (Int32, Int32)): String \ IO =
         let (dest, index) = slot;
-        if (carried == "" or Render3d.GpuSpans.isShadowBoardsOff() or Render3d.GpuSpans.isShadowCacheOff()) ""
+        if (carried == "" or Render3d.GpuSpans.isShadowBoardsOff() or Render3d.ShadowMaps.isShadowCacheOff()) ""
         else "${carried}@${Int32.toString(dest)}:${Int32.toString(index)}"
 
     /// 所 spot が volatile か（gen = 今のコマの世代）: 最後に替わってから volatileFrames の間で、volatileFrames の間に 2 回以上替わった。

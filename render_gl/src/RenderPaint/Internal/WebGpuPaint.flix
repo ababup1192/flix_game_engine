@@ -44,7 +44,8 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     import java.lang.System
     import java.nio.ByteBuffer
     import java.nio.ByteOrder
-    use RenderPaint.Internal.WebGpuPaint.Streams.{Stream, demandOf, floatsFor, freshStream, planUpload, sendPlanned, vertexUsage}
+    use RenderPaint.Internal.WebGpuPaint.UploadPlan.{Alignment, Offset, TransferSize, planUpload}
+    use RenderPaint.Internal.WebGpuPaint.Streams.{Stream, demandOf, floatsFor, freshStream, resetUsage, sendPlanned, vertexUsage}
     use RenderFrame.Internal.RenderList
     use RenderFrame.Internal.RenderList.{DepthStencil, PassHistory, PassSpec}
     use RenderFrame.Internal.WebGpuRows
@@ -568,7 +569,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
                 Array.put(None, 0, encoder);
                 Array.put(0, 0, frameCounters);
                 Array.put(Array.get(1, frameCounters) + 1, 1, frameCounters);
-                List.forEach(stream -> Array.put(0, 1, stream#sizes), instances :: vertices :: values :: Nil);
+                List.forEach(resetUsage, instances :: vertices :: values :: Nil);
                 WebGpuSurfaces.afterSubmit(surfaces);
                 (scenes3d#afterSubmit)()
         }
@@ -586,23 +587,28 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     /// 送り方は planUpload が決める（伸ばす時はいつも submit の後になる — 伸ばす本は頭からでも入らないので、空きにも入らない）。
     /// values は面の値を uniform として読む位置（RenderList.surfaceValueAlign の 4 倍のバイト）が buffer の中でもその倍数になるよう、送る位置をそろえる。
     /// 頂点は送る位置を絵つきの多角形の 1 頂点（RenderList.texVertexSlots 枠）の倍数にそろえる（WebGpuRows.drawTexPolyRow が 2 枠を 1 頂点と数える）。
-    def upload(paint: Paint, instanceCount: Int32, vertexCount: Int32, values: Array[Float32, Static], valueCount: Int32): (Int32, Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def upload(paint: Paint, instanceCount: Int32, vertexCount: Int32, values: Array[Float32, Static], valueCount: Int32): WebGpuRows.UploadBases \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let PaintData.PaintData({gpu = gpu | _}) = paint;
         let {instances = instances, values = valueStream, vertices = vertices | _} = buffersOf(paint);
         let instanceSize = instanceCount * instanceBytes();
         let vertexSize = vertexCount * 4 * RenderList.vertexFloats();
         let valueSize = valueCount * 4;
         let (submit, instancePlan, vertexPlan, valuePlan) =
-            planUpload(demandOf(instances, 4, instanceSize), demandOf(vertices, 4 * RenderList.vertexFloats() * RenderList.texVertexSlots(), vertexSize),
-                       demandOf(valueStream, 4 * RenderList.surfaceValueAlign(), valueSize));
+            planUpload(
+                demandOf(instances, Alignment.Alignment(4), TransferSize.TransferSize(instanceSize)),
+                demandOf(vertices, Alignment.Alignment(4 * RenderList.vertexFloats() * RenderList.texVertexSlots()), TransferSize.TransferSize(vertexSize)),
+                demandOf(valueStream, Alignment.Alignment(4 * RenderList.surfaceValueAlign()), TransferSize.TransferSize(valueSize)));
         if (submit) {
             flushPending(paint);
-            List.forEach(stream -> Array.put(0, 1, stream#sizes), instances :: vertices :: valueStream :: Nil)
+            List.forEach(resetUsage, instances :: vertices :: valueStream :: Nil)
         } else ();
         discard floatsFor(valueStream, valueCount).put(0, values, 0, valueCount);
-        let instanceBase = sendPlanned(gpu, instances, instancePlan, instanceSize) / instanceBytes();
-        let vertexBase = sendPlanned(gpu, vertices, vertexPlan, vertexSize) / (4 * RenderList.vertexFloats());
-        (instanceBase, vertexBase, sendPlanned(gpu, valueStream, valuePlan, valueSize))
+        let Offset.Offset(instanceOffset) = sendPlanned(gpu, instances, instancePlan);
+        let Offset.Offset(vertexOffset) = sendPlanned(gpu, vertices, vertexPlan);
+        let Offset.Offset(valueOffset) = sendPlanned(gpu, valueStream, valuePlan);
+        (WebGpuRows.InstanceIndex.InstanceIndex(instanceOffset / instanceBytes()),
+         WebGpuRows.VertexIndex.VertexIndex(vertexOffset / (4 * RenderList.vertexFloats())),
+         WebGpuRows.UniformOffset.UniformOffset(valueOffset))
     }
 
     /// texture の render pass を spec の色の始末（RenderList.loadOpOf）で開き、group 0・空の絵・instance buffer を付ける。

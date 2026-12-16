@@ -42,3 +42,16 @@ func TestWasmNameOfKeepsUnknownName(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestWebPerfWorkFlags(t *testing.T) {
+	for _, v := range []string{"control", "count", "drop-issue", "drop-draw"} {
+		if opts, e := parseWebPerfArgs([]string{"demo", "--gl-work", v}); e != nil || opts.GLWork != v {
+			t.Fatal(v, e)
+		}
+	}
+	for _, args := range [][]string{{"demo", "--gl-work", "foo"}, {"demo", "--heap", "a", "--out", "a"}} {
+		if _, e := parseWebPerfArgs(args); e == nil {
+			t.Fatal(args)
+		}
+	}
+}
