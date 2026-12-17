@@ -158,4 +158,19 @@ pub mod Model3d {
             case Some(parsed) => Ok(Gltf.Internal.assemble(decoder, options, key, bytes, parsed))
             case None         => Gltf.decodeWith(decoder, options, key, bytes) |> Result.mapErr(e -> "${path}: ${e}")
         }
+
+    /// morphs は model#parts と同じ順番。各 Map はターゲット名から頂点の差分を引く。
+    pub type alias MorphModel = { model = Model3d, morphs = Vector[GltfMorph.Targets] }
+
+    /// スキン付きメッシュ 1 個の GLB を一度読み、モデルと名前付きモーフを返す。対応形式は GltfMorph.decode。
+    pub def loadWithMorphs(loader: Loader, path: String): Result[String, MorphModel] \ Fs.FileRead + IO =
+        Fs.FileRead.readBytes(path) |> Result.mapErr(e -> "${path}: 読めない（${e}）") |> Result.flatMap(decodeWithMorphs(loader, path))
+
+    /// BackgroundLoad などで取得した GLB のバイトからモデルとモーフを作る。
+    pub def decodeWithMorphs(loader: Loader, path: String, bytes: Vector[Int8]): Result[String, MorphModel] \ IO =
+        forM (
+            morphs <- GltfMorph.decode(bytes) |> Result.mapErr(e -> "${path}: ${e}");
+            model <- decode(loader, path, bytes);
+            _ <- if (List.length(model#parts) == Vector.length(morphs)) Ok(()) else Err("${path}: モーフとモデルの primitive 数が一致しません")
+        ) yield { model = model, morphs = morphs }
 }

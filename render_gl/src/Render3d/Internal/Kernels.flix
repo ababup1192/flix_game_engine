@@ -392,4 +392,33 @@ pub mod Render3d.Internal.Kernels {
         "  if (i < params.count) { stateOut[i] = integrate(p, me.vel.xyz, acc); }" ::
         "}" ::
         Nil
+    /// スキニング前のローカル頂点。入出力は WebGpuRows.interleaveVersion。差分の位置・法線は各 vec4 の xyz。差分はターゲット順に全頂点を並べる。
+    /// 各 buffer は実データと同じサイズで、出力は入力と別にする。重みだけ毎フレーム更新できる。
+    pub def morphBlend(): Kernel =
+        { name = "morphBlend",
+          bindings = Access.ReadOnly :: Access.ReadOnly :: Access.ReadOnly :: Access.ReadWrite :: Nil,
+          source = lazy String.unlines(
+            "struct Vertex { p: vec4f, n: vec4f }" ::
+            "@group(0) @binding(0) var<storage, read> base: array<f32>;" ::
+            "@group(0) @binding(1) var<storage, read> deltas: array<Vertex>;" ::
+            "@group(0) @binding(2) var<storage, read> weights: array<f32>;" ::
+            "@group(0) @binding(3) var<storage, read_write> result: array<f32>;" ::
+            "@compute @workgroup_size(64)" ::
+            "fn cs_main(@builtin(global_invocation_id) id: vec3u) {" ::
+            "  let layers = arrayLength(&weights); let i = id.x;" ::
+            "  if (layers == 0u || arrayLength(&deltas) % layers != 0u) { return; }" ::
+            "  let count = arrayLength(&deltas) / layers;" ::
+            "  if (i >= count || arrayLength(&base) != arrayLength(&result)) { return; }" ::
+            "  let stride = arrayLength(&base) / count; let j = i * stride;" ::
+            "  if (stride < 9u || stride * count != arrayLength(&base)) { return; }" ::
+            "  var p = vec3f(base[j],base[j+1u],base[j+2u]);" ::
+            "  let normal = vec3f(base[j+3u],base[j+4u],base[j+5u]); var n = normal;" ::
+            "  for (var k = 0u; k < layers; k++) {" ::
+            "    let w = weights[k]; if (w == 0.0) { continue; }" ::
+            "    let d = deltas[k * count + i]; p += w * d.p.xyz; n += w * d.n.xyz;" ::
+            "  }" ::
+            "  if (dot(n,n) > 1e-16) { n = normalize(n); } else { n = normal; }" ::
+            "  for (var a = 0u; a < 3u; a++) { result[j+a] = p[a]; result[j+3u+a] = n[a]; }" ::
+            "  for (var a = 6u; a < stride; a++) { result[j+a] = base[j+a]; }" ::
+            "}" :: Nil) }
 }

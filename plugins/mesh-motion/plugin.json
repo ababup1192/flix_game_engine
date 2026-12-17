@@ -1,0 +1,9 @@
+{
+  "name": "mesh-motion",
+  "summary": "3Dメッシュの変形、ボーンの揺れ、薄い布や髪のPBR設定",
+  "code": "copy",
+  "uses": ["core", "3d"],
+  "requires": [],
+  "engine": "",
+  "usage": "Plugin.MorphMixer.transition でプリセットを補間し、Plugin.MorphMixer.blend で名前付きモーフを合成。Plugin.Blink.pulse でまばたきの重みを取得。Plugin.SpringBone.step で揺れを進め、Plugin.SurfaceDetail.applyTo で材質を設定する。"
+}

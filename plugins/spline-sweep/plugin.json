@@ -1,0 +1,9 @@
+{
+  "name":"spline-sweep",
+  "summary":"Catmull-Rom 曲線に沿ったチューブ、角、触手、ケーブルの生成",
+  "code":"copy",
+  "uses":["core","3d"],
+  "requires":[],
+  "engine":"",
+  "usage":"Plugin.Sweep.tube(path, 4, 12, color) に中心と半径の組のリストを渡す。端の半径を 0 にすると閉じる。"
+}

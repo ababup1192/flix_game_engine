@@ -185,6 +185,17 @@
 - レイヤー間の z-index ストライド。
   `pub def layerStride(): Int32`
 
+## Cine3d — `engine/src/scene3d/Cine3d.flix`
+- `pub type alias Pose = { eye = Vec3.Vec3, focus = Vec3.Vec3, fov = Float64, roll = Float64 }`
+- `pub def ease(a: Float64, b: Float64, t: Float64): Float64`
+- `pub def mix(a: Vec3.Vec3, b: Vec3.Vec3, k: Float64): Vec3.Vec3`
+- `pub def blend(a: Pose, b: Pose, k: Float64): Pose`
+- 振幅はラジアン。衝撃の前と終了後は必ず 0。
+  `pub def impulse(elapsed: Float64, duration: Float64, amount: Float64): Float64`
+- `pub def camera(p: Pose, shake: Float64): Camera3d.Camera3d`
+- 単位長の形の始点を a、終点を b に置く。太さは X と Y に等しく掛ける。
+  `pub def span(a: Vec3.Vec3, b: Vec3.Vec3, width: Float64): Mat4.Mat4`
+
 ## CollisionShape2D — `engine/src/physics2d/CollisionShape2D.flix`
 - 2 つの形状が重なっているか判定する。
   `pub def checkOverlap(posA: Vec2.Vec2, shapeA: CollisionShape2D, posB: Vec2.Vec2, shapeB: CollisionShape2D): Bool`
@@ -675,6 +686,14 @@
 - .glb のバイトから、絵と材質つきで作る。ゲームは Model3d.loader / load / decode を使う（engine のテストと bench が選択肢を直に渡す時の API）。
   `pub def decodeWith(decoder: ImageData.ImageDecoder, options: LoadOptions, key: Option[String], bytes: Vector[Int8]): Result[String, Model3d.Model3d] \ IO`
 
+## GltfMorph — `engine/src/scene3d/GltfMorph.flix`
+- 頂点順の xyz 差分。法線を持たないターゲットの normals は全要素ゼロ。
+  `pub type alias Target = { positions = Vector[Float64], normals = Vector[Float64] }`
+- ロード時に一度だけ作る名前付き差分。描画時は再構築せず名前で引く。
+  `pub type alias Targets = Map[String, Target]`
+- Model3d.decode と同じ GLB から、primitive 順に名前付きのローカル差分を読む。
+  `pub def decode(bytes: Vector[Int8]): Result[String, Vector[Targets]]`
+
 ## GpuHandle — `engine/src/core/GpuHandle.flix`
 - タイルマップの GPU インスタンスバッファのハンドル（`initTileBuffer` が返す）。
   `pub enum TileVao { case TileVao(Int32) }`
@@ -1163,6 +1182,12 @@
   `pub def load(loader: Loader, path: String): Result[String, Model3d] \ Fs.FileRead + IO`
 - 読んだバイトから作る（BackgroundLoad.Group の decode など。path は鍵を作るのと Err に付けるのに使う）。
   `pub def decode(loader: Loader, path: String, bytes: Vector[Int8]): Result[String, Model3d] \ IO`
+- morphs は model#parts と同じ順番。各 Map はターゲット名から頂点の差分を引く。
+  `pub type alias MorphModel = { model = Model3d, morphs = Vector[GltfMorph.Targets] }`
+- スキン付きメッシュ 1 個の GLB を一度読み、モデルと名前付きモーフを返す。対応形式は GltfMorph.decode。
+  `pub def loadWithMorphs(loader: Loader, path: String): Result[String, MorphModel] \ Fs.FileRead + IO`
+- BackgroundLoad などで取得した GLB のバイトからモデルとモーフを作る。
+  `pub def decodeWithMorphs(loader: Loader, path: String, bytes: Vector[Int8]): Result[String, MorphModel] \ IO`
 
 ## MultiMesh2d — `engine/src/render2d/MultiMesh2d.flix`
 - 中身（engine_world と render_gl の描き手が読む。ゲームは fieldsOf を呼ばず、build・withRotations・withScales・withColors で作る）。

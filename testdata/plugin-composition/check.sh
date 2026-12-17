@@ -11,13 +11,13 @@ done
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/plugin-composition-test.XXXXXX")
 echo "$work"
-for mode in grid-ray profile-mesh daylight population water-surface third-person all; do
+for mode in grid-ray profile-mesh daylight population water-surface third-person mesh-motion spline-sweep all; do
   dir="$work/$mode"
   mkdir -p "$dir/src/Plugin" "$dir/test" "$dir/lib"
   cp "$game/flix.toml" "$dir/"
   cp -RL "$game/lib/github" "$game/lib/external" "$dir/lib/"
   echo '{}' > "$dir/project.json"
-  for name in grid-ray profile-mesh daylight population water-surface third-person; do
+  for name in grid-ray profile-mesh daylight population water-surface third-person mesh-motion spline-sweep; do
     if [ "$mode" = all ] || [ "$mode" = "$name" ]; then
       set -- plugin add "$name" --engine "$root"
       if [ -f "$root/plugins/$name/example.flix" ]; then set -- "$@" --example; fi

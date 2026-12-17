@@ -2,6 +2,7 @@
 // 答えを CPU の答えと比べて固定する（layout は明示・ブラウザの BrowserCompute と同じ API の形）。
 // 組まずに通すのは、Dawn のネイティブを配っていない機種と adapter が無い機械だけ（`[compute-dawn] SKIP:` の行を出す）。
 mod TestComputeDawn {
+    use Render3d.Internal.{Compute, Kernels}
     import fge.webgpu.BindGroupDesc
     import fge.webgpu.BindGroupLayoutDesc
     import fge.webgpu.Buffer
@@ -180,5 +181,31 @@ mod TestComputeDawn {
         withDawn(gpu -> match passTimes(gpu) {
             case None => println("[compute-dawn] SKIP: timestamp-query が無い device"); Assert.assertEq(expected = 0, 0)
             case Some((begin, end)) => Assert.assertEq(expected = (true, true), (begin > 0i64, end >= begin))
+        })
+    @Test
+    def testMorphBlend(): Unit \ {Assert, IO} =
+        withDawn(gpu -> {
+            let c = Compute.create(gpu);
+            let k = Kernels.morphBlend();
+            let base = storage(gpu, "base", 92);
+            let delta = storage(gpu, "delta", 64);
+            let weights = storage(gpu, "weights", 8);
+            let dst = storage(gpu, "result", 92);
+            gpu.writeBuffer(base, 0i64, littleEndian(92).putFloat(0, 1.0f32).putFloat(16, 1.0f32).putFloat(36, 0.75f32).putFloat(88, 0.5f32), 0, 92);
+            gpu.writeBuffer(delta, 0i64, littleEndian(64).putFloat(0, 4.0f32).putFloat(32, -2.0f32).putFloat(52, 2.0f32), 0, 64);
+            gpu.writeBuffer(weights, 0i64, littleEndian(8).putFloat(0, 0.5f32).putFloat(4, 0.25f32), 0, 8);
+            let group = Compute.bindGroupOf(c, k, base :: delta :: weights :: dst :: Nil);
+            let encoder = gpu.createCommandEncoder("morph");
+            let pass = Compute.beginPass(encoder, "morph", None);
+            Compute.dispatch(c, pass, k, group, Compute.groupsFor(1));
+            pass.end();
+            gpu.submit(encoder.finish());
+            let out = readBack(gpu, dst, 92);
+            group.release();
+            Compute.release(c);
+            base.destroy(); delta.destroy(); weights.destroy(); dst.destroy();
+            Assert.assertEq(expected = 2.5f32, out.getFloat(0));
+            Assert.assertEq(expected = (0.75f32, 0.5f32), (out.getFloat(36), out.getFloat(88)));
+            Assert.assertTrue(Float32.abs(out.getFloat(16) - 1.0f32) < 0.00001f32)
         })
 }

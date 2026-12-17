@@ -132,12 +132,14 @@ mod TestGltf {
     /// skin つきの三角の .glb。ノード 0 = child（root から (0, 1, 0)）・ノード 1 = root・skin.joints = [0, 1]（子が先）。
     /// JOINTS_0 は UNSIGNED_SHORT で 3 頂点とも [0, 0, 0, 0]（= child）、WEIGHTS_0 は normalized の UNSIGNED_BYTE で [51, 204, 0, 0]。
     /// アニメーション "lift" は child の平行移動を CUBICSPLINE で、時刻 0・1 の値が (0, 0, 0)・(0, 2, 0)（入りと出の接線は全部 9）。
-    pub def skinnedGlb(): Vector[Int8] =
+    pub def skinnedGlb(): Vector[Int8] = skinnedWith("", "", "animations")
+
+    def skinnedWith(meshFields: String, primitiveFields: String, animationKey: String): Vector[Int8] =
         let json = "{\"asset\":{\"version\":\"2.0\"}," +
             "\"nodes\":[{\"name\":\"child\",\"translation\":[0,1,0]},{\"name\":\"root\",\"children\":[0]},{\"mesh\":0,\"skin\":0}]," +
             "\"skins\":[{\"joints\":[0,1]}]," +
-            "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"JOINTS_0\":2,\"WEIGHTS_0\":3}}]}]," +
-            "\"animations\":[{\"name\":\"lift\",\"channels\":[{\"sampler\":0,\"target\":{\"node\":0,\"path\":\"translation\"}}]," +
+            "\"meshes\":[{${meshFields}\"primitives\":[{${primitiveFields}\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"JOINTS_0\":2,\"WEIGHTS_0\":3}}]}]," +
+            "\"${animationKey}\":[{\"name\":\"lift\",\"channels\":[{\"sampler\":0,\"target\":{\"node\":0,\"path\":\"translation\"}}]," +
             "\"samplers\":[{\"input\":4,\"output\":5,\"interpolation\":\"CUBICSPLINE\"}]}]," +
             "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"}," +
             "{\"bufferView\":1,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"}," +
@@ -488,6 +490,22 @@ mod TestGltf {
             def readLines(_path, k) = k(Ok(String.lines(json)))
             def readBytes(_path, k) = k(Ok(String.toBytes(json)))
         }
+
+    /// モーフを追加しても通常のモデルの形とスキンを保ち、同じ順の部品から差分を引ける。
+    @Test
+    def testDecodeWithMorphs(): Unit \ {Assert, IO} =
+        let loader = loaderOf(TestDecoder.imageIo(), TestProjectLoader.projectJson(""));
+        let bytes = skinnedWith("\"extras\":{\"targetNames\":[\"lift\"]},", "\"targets\":[{\"POSITION\":0}],", "_unusedAnimations");
+        let bundle = okOrBug(Model3d.decodeWithMorphs(loader, "test.glb", bytes));
+        let loaded = run { Model3d.loadWithMorphs(loader, "test.glb") } with handler Fs.FileRead {
+            def read(_path, k)      = k(Ok(""))
+            def readLines(_path, k) = k(Ok(Nil))
+            def readBytes(_path, k) = k(Ok(bytes))
+        };
+        Assert.assertEq(expected = partHashes(bundle#model),partHashes(okOrBug(loaded)#model));
+        Assert.assertTrue(Option.nonEmpty(bundle#model#skin));
+        Assert.assertEq(expected = partHashes(okOrBug(Model3d.decode(loader, "test.glb", bytes))), partHashes(bundle#model));
+        Assert.assertEq(expected = Some(1.0), Map.get("lift", Vector.get(0, bundle#morphs)) |> Option.map(t -> Vector.get(0, t#positions)))
 
     /// versionedKey が版つきの鍵を返す機種では、decode は道の鍵で形の鍵を作る（鍵つきの decodeWith と同じ）。
     @Test
