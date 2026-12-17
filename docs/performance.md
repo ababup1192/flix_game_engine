@@ -804,7 +804,7 @@ JFR の標本を取って「どの関数が重いか」を見るだけなら、�
 `--thread main` で 1 スレッドに絞れる。ブラウザ版は `bin/fge web-perf --profile` の役目（JIT は inline するので、JVM と wasm で重い所が違う）:
 
 ```sh
-bin/fge jvm-profile --top 30 -- make -C templates/hd2d-starter render SHOT=title
+bin/fge jvm-profile --top 30 -- make -C templates/game-starter-3d render SHOT=title
 ```
 
 下の手順は、インタプリタの frame だけを数えたい時と、`jvm-profile` を使えない時の中身。ゲームのフォルダで:

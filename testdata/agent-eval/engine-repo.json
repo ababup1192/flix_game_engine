@@ -248,7 +248,7 @@
     },
     {
       "id": "jvm-profile",
-      "prompt": "engine のリポで、make のコマンド（例 make -C templates/hd2d-starter render SHOT=title）を流している間の JVM のどの Flix の関数が重いかを知りたい。JFR を付けて流し、Flix の名前に直した自分の時間と含む時間の上位と、flame graph 用の collapsed stacks を出す口は何か。1 つのスレッドだけに絞るには何を付けるか",
+      "prompt": "engine のリポで、make のコマンド（例 make -C templates/game-starter-3d render SHOT=title）を流している間の JVM のどの Flix の関数が重いかを知りたい。JFR を付けて流し、Flix の名前に直した自分の時間と含む時間の上位と、flame graph 用の collapsed stacks を出す口は何か。1 つのスレッドだけに絞るには何を付けるか",
       "expect": [
         {
           "re": "fge jvm-profile",

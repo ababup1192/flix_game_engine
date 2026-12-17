@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://ababup1192.itch.io/flyflyfly"><img src="docs/gallery/flyflyfly.webp" alt="Fly!Fly!Fly! — a 3D game made with Flix_GE" width="380"></a>
-  <a href="https://flixge.dev/play/hd2d/"><img src="docs/gallery/hd2d_town.webp" alt="HD-2D town starter made with Flix_GE" width="360"></a>
+  <a href="https://flixge.dev/play/hd2d/"><img src="docs/gallery/hd2d_town.webp" alt="HD-2D town made with Flix_GE" width="360"></a>
   <br>
   <sub><a href="https://ababup1192.itch.io/flyflyfly">Fly!Fly!Fly!</a> (3D, play on itch.io) · <a href="https://flixge.dev/play/hd2d/">HD-2D town</a> (play in your browser)</sub>
 </p>
@@ -118,7 +118,7 @@ Each template is a complete, playable game with its own art style, Docs, and tes
 | **rpg-starter** | FC-style classic RPG: a village whose spring has run dry, a world map, a mine dungeon and command battles |
 | **sound-novel-starter** | Sound novel in the countryside: blurred photos, Mincho prose with ruby, NVL/ADV, log, auto, skip, save/load — scripted in Yarn |
 | **tidepool-starter** | Turn-based tide-pool puzzle: push rocks to reroute channels as the tide moves each turn; undo, retry and a look-ahead preview |
-| **hd2d-starter** | HD-2D town walk: a 3D harbor town from a tile map with pixel-art billboards, a following party, sun shadows and depth of field |
+| **game-starter-3d** | Third-person movement, jumping, a follow camera and automatic fading of objects blocking the player |
 | **retro3d-horror-starter** | First-person retro 3D horror in a wooden school at night: PS1-style look, baked vertex lighting, conversations, keys and locked rooms |
 
 ## Game data (Docs)
@@ -285,7 +285,7 @@ cd my-game && bin/fge run                  # 遊ぶ（bin/fge test でテスト�
 | **rpg-starter** | FC 風の王道 RPG。泉の枯れた村から、ワールドマップと坑道を抜け、コマンドバトルで進む |
 | **sound-novel-starter** | 田舎のサウンドノベル。写真をぼかした背景・明朝とルビ・NVL/ADV・ログ・オート・スキップ・セーブとロード。台本は Yarn |
 | **tidepool-starter** | 潮だまりのターン制パズル。1 手ごとに潮が満ち引きする磯で岩を押して水路を作り変える。取り消し・やり直し・先読みつき |
-| **hd2d-starter** | HD-2D の町歩き。タイルの地図から組んだ 3D の港町にドット絵の板を立て、仲間と歩く。太陽の影と被写界深度 |
+| **game-starter-3d** | 三人称の移動とジャンプ。追従カメラと、主人公を隠す物の自動フェード付き |
 | **retro3d-horror-starter** | 夜の木造校舎を一人称で歩くレトロ 3D ホラー。PS1 風の描き方・頂点の色にベイクした明るさ・会話・鍵と閉じた部屋 |
 
 ## ゲームデータ（Doc）

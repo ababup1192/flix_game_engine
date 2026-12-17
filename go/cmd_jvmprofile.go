@@ -16,7 +16,7 @@ import (
 )
 
 const jvmProfileUsage = "使い方: fge jvm-profile [--out <dir>] [--top N] [--thread <名前>] [--interval 10ms] [--alloc] -- <コマンド…>\n" +
-	"  コマンド（例 make -C templates/hd2d-starter render SHOT=title・make test-engine・make run）を JFR を付けて流し、\n" +
+	"  コマンド（例 make -C templates/game-starter-3d render SHOT=title・make test-engine・make run）を JFR を付けて流し、\n" +
 	"  終わったら JVM ごとの標本を読んで、Flix の名前（Mod.fn）に直した自分の時間と含む時間の上位 N 件（既定 20）を出す\n" +
 	"  --out（既定 build/jvm-profile）に rec-<pid>.jfr・collapsed.txt（flame graph 用・speedscope と flamegraph.pl で開ける）・summary.json を書く\n" +
 	"  --thread は 1 つのスレッドの標本だけを数える（既定は全部）・--interval は標本の間隔（既定 10ms）\n" +

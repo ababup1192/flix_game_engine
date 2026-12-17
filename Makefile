@@ -490,7 +490,7 @@ webgpu-v1-check-web-game-starter: ### [WEB_EXPORT=off] | webgpu-v1-check-web を
 # 3D のゲームをブラウザ版へ書き出し、ヘッドレスの Chrome の WebGPU と WebGL2 の頁で数コマ描けて、console の誤りが 0 件かを見る。
 # 止めたい事故: engine が JDK の新しいメソッドや TeaVM の classlib に無いクラスを呼び、書き出し（TeaVM）か読み込み（wasm）で落ちる
 # （Float.float16ToFloat の時は 2D の門しか書き出していなかったので、どの門も気づけなかった）。絵の画素は比べない（gl-capture-check・webgpu_v2 が見る）。
-# 既定は retro3d-horror-starter（glb の読み込み・影・点と spot の灯り・PSX の描き方を通る。軽い hd2d-starter より覆う範囲が広い。
+# 既定は retro3d-horror-starter（glb の読み込み・影・点と spot の灯り・PSX の描き方を通る。
 # glb の Worker が起きない時は console.warn を出してメインで解くので、この門は Worker の故障までは見ない）。
 # 数えない console の行は WEB_CONSOLE_ALLOW（WebFs の知らせ）だけ。書き出しを省いて頁だけ開き直すなら WEB_EXPORT=off。
 # 作業フォルダは門の置き場の中（--work）。テンプレートの build/web-export を使う別の書き出しとぶつからない。
