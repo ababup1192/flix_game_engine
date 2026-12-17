@@ -94,3 +94,28 @@ func TestLiveHandlerMetaSchemaMemosAndFlows(t *testing.T) {
 		t.Fatalf("expected 403 for non-loopback Host, got %d", rec.Code)
 	}
 }
+
+func TestEditorUsesMatchingBundleBeforeCache(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("FGE_HOME", home)
+	game := t.TempDir()
+	if err := os.WriteFile(filepath.Join(game, "flix.toml"), []byte(`"github:ababup1192/flix_game_engine" = { version = "1.2.3" }`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	bundled := filepath.Join(home, "engines", "1.2.3", "engine_web", "live-editor")
+	override := t.TempDir()
+	for _, dir := range []string{bundled, override, filepath.Join(home, "editors", "game-live")} {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("ok"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for input, want := range map[string]string{"": bundled, override: override} {
+		got, err := resolveEditorBundle("game", input, game)
+		if err != nil || got != want {
+			t.Fatalf("%s %v", got, err)
+		}
+	}
+}

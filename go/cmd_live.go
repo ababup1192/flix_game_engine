@@ -201,7 +201,7 @@ func runLive(out, errOut *strings.Builder, args []string) int {
 	}
 
 	// 2. Resolve static editor bundle (override -> cache -> local sibling dist -> GitHub Release)
-	resolvedEditorDir, err := resolveEditorBundle(kind, editorDir)
+	resolvedEditorDir, err := resolveEditorBundle(kind, editorDir, absGame)
 	if err != nil {
 		fmt.Fprintf(errOut, "live: エディタ本体を用意できませんでした: %v\n", err)
 		return 1
@@ -331,7 +331,7 @@ func resolveEngineDirForLive() string {
 	return filepath.Join(home, "Desktop", "flix_game_engine")
 }
 
-func resolveEditorBundle(kind, override string) (string, error) {
+func resolveEditorBundle(kind, override, gameDir string) (string, error) {
 	hasIndex := func(d string) bool {
 		if d == "" {
 			return false
@@ -341,6 +341,15 @@ func resolveEditorBundle(kind, override string) (string, error) {
 	}
 	if hasIndex(override) {
 		return filepath.Abs(override)
+	}
+	// Prefer the matching editor shipped in the verified engine archive.
+	if kind == "game" {
+		if v := fgehome.ReadGameEngineVersion(gameDir); v != "" && filepath.Base(v) == v && v != "." && v != ".." {
+			bundled := filepath.Join(fgehome.EngineDir(v), "engine_web", "live-editor")
+			if hasIndex(bundled) {
+				return bundled, nil
+			}
+		}
 	}
 	cacheDir := filepath.Join(fgehome.Home(), "editors", kind+"-live")
 	if hasIndex(cacheDir) {

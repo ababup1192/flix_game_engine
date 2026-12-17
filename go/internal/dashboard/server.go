@@ -1,9 +1,11 @@
 package dashboard
 
 import (
-	_ "embed"
+	"bytes"
+	"embed"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -14,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/fetchengine"
 	"github.com/ababup1192/flix_game_engine/go/internal/fgehome"
@@ -22,8 +25,20 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/posts"
 )
 
+//go:embed language.js
+var languageJS []byte
+
 //go:embed page.html
 var pageHTML []byte
+
+//go:embed crest.jpg
+var guideBackdrop []byte
+
+//go:embed icons/*
+var toolIcons embed.FS
+
+//go:embed icon.png
+var brandIcon []byte
 
 // AppName は /_api/whoami が返す名前。既に立っているサーバーが自分の物かを見分ける。
 const AppName = "flix-ge-dashboard"
@@ -32,14 +47,17 @@ var templateNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
 // Server はワークスペースのサーバーの頁と API。
 type Server struct {
-	mu   sync.Mutex
-	port int
+	scans sync.Map // directory -> *gameScan until the filesystem responds
+	mu    sync.Mutex
+	port  int
 
 	install       *installState
 	startInstall  func()
 	latest        func() (fgehome.Latest, bool)
 	installedList func() []string
 	games         *gameProxies
+	live          liveManager
+	desktop       desktopManager
 }
 
 // NewServer は port で待つ前提の Server を作る。startInstall は engine を取る仕事を裏で始める（走っていれば何もしない）。
@@ -50,6 +68,7 @@ func NewServer(port int, install *installState, startInstall func(), latest func
 		startInstall:  startInstall,
 		latest:        latest,
 		installedList: fgeinstall.InstalledVersions,
+		live:          liveManager{build: buildLive, render: renderCover},
 		games:         newGameProxies(execLauncher{log: os.Stderr, goos: runtime.GOOS}),
 	}
 }
@@ -61,6 +80,8 @@ func (s *Server) SetLauncher(l Launcher) {
 
 // Close は起こした子を全部止める。
 func (s *Server) Close() {
+	s.desktop.close()
+	s.live.close()
 	s.games.stopAll()
 }
 
@@ -81,10 +102,50 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	path := r.URL.Path
 	switch {
+	case path == "/_api/crest.jpg":
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+		w.Write(guideBackdrop)
+	case strings.HasPrefix(path, "/_api/icons/"):
+		name := strings.TrimPrefix(path, "/_api/")
+		data, err := toolIcons.ReadFile(name)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		if strings.HasSuffix(name, ".svg") {
+			w.Header().Set("Content-Type", "image/svg+xml")
+		} else {
+			w.Header().Set("Content-Type", "image/png")
+		}
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+		w.Write(data)
+	case path == "/_api/icon.png":
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(brandIcon)
+	case path == "/_api/library":
+		s.library(w, r)
+	case path == "/_api/desktop/start":
+		s.desktop.start(w, r)
+	case path == "/_api/cover":
+		g, ok := findGame(r.URL.Query().Get("name"))
+		if ok {
+			for _, rel := range []string{"build/shots/main.png", "build/shots/title.png", "reference/title.png"} {
+				if file, valid := insideDir(g.Dir, filepath.Join(g.Dir, rel)); valid && strings.EqualFold(filepath.Ext(file), ".png") {
+					w.Header().Set("Content-Type", "image/png")
+					w.Header().Set("Cache-Control", "private, no-cache")
+					http.ServeFile(w, r, file)
+					return
+				}
+			}
+		}
+		http.NotFound(w, r)
 	case path == "/_api/whoami":
 		s.whoami(w)
+	case strings.HasPrefix(path, "/_api/live/"):
+		s.liveAction(w, r)
 	case path == "/_api/state":
-		s.state(w)
+		s.state(w, r)
 	case path == "/_api/engines/install":
 		if r.Method != http.MethodPost {
 			http.Error(w, "POST だけです", http.StatusMethodNotAllowed)
@@ -142,7 +203,7 @@ func servePage(w http.ResponseWriter, html []byte) {
 	// WhyNot: 外の CDN や inline の外の物を読まない — 手元だけで開く頁で、網が無くても同じに見せる。
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Write(html)
+	w.Write(bytes.Replace(html, []byte("/* dashboard-language */"), languageJS, 1))
 }
 
 // gamePath は /<ゲーム名>/ の下を、workspace.json にある名前の時だけそのゲームの子へ中継する。
@@ -199,15 +260,19 @@ func (s *Server) whoami(w http.ResponseWriter) {
 
 // State は /_api/state の形。頁はこれだけを読んで描く。
 type State struct {
-	WorkspaceDir string         `json:"workspaceDir"`
-	FgePath      string         `json:"fgePath"`
-	Engines      []string       `json:"engines"`
-	Newest       string         `json:"newest,omitempty"`
-	Latest       string         `json:"latest,omitempty"`
-	Newer        bool           `json:"newer"`
-	Templates    []TemplateCard `json:"templates"`
-	Games        []GameCard     `json:"games"`
-	Install      InstallView    `json:"install"`
+	Creating     []fgehome.Creation `json:"creating,omitempty"`
+	CustomHome   string             `json:"customHome,omitempty"`
+	Platform     string             `json:"platform"`
+	Shortcut     string             `json:"shortcut"`
+	WorkspaceDir string             `json:"workspaceDir"`
+	FgePath      string             `json:"fgePath"`
+	Engines      []string           `json:"engines"`
+	Newest       string             `json:"newest,omitempty"`
+	Latest       string             `json:"latest,omitempty"`
+	Newer        bool               `json:"newer"`
+	Templates    []TemplateCard     `json:"templates"`
+	Games        []GameCard         `json:"games"`
+	Install      InstallView        `json:"install"`
 }
 
 // TemplateCard はテンプレートのカード 1 枚。
@@ -220,27 +285,52 @@ type TemplateCard struct {
 
 // GameCard はゲームの一覧の 1 行。
 type GameCard struct {
-	Name          string `json:"name"`
-	Dir           string `json:"dir"`
-	EngineVersion string `json:"engineVersion,omitempty"`
-	Exists        bool   `json:"exists"`
+	Checking        bool         `json:"checking,omitempty"`
+	Denied          bool         `json:"denied,omitempty"`
+	Removed         bool         `json:"removed,omitempty"`
+	DisplayName     string       `json:"displayName,omitempty"`
+	ProjectModified int64        `json:"projectModified"`
+	Title           string       `json:"title,omitempty"`
+	CoverVersion    string       `json:"coverVersion,omitempty"`
+	AIUpdatedAt     string       `json:"aiUpdatedAt,omitempty"`
+	WebBuiltAt      string       `json:"webBuiltAt,omitempty"`
+	Desktop         DesktopState `json:"desktop"`
+	Live            LiveState    `json:"live"`
+	Name            string       `json:"name"`
+	Dir             string       `json:"dir"`
+	EngineVersion   string       `json:"engineVersion,omitempty"`
+	Exists          bool         `json:"exists"`
 	// Note はこのゲームの頁を中継できなかった理由（まだ開いていない・開けた時は空）。
 	Note string `json:"note,omitempty"`
 }
 
-func (s *Server) state(w http.ResponseWriter) {
+func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	ws, err := fgehome.ReadWorkspace()
 	if err != nil {
 		http.Error(w, "workspace.json を読めません: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	st := State{
+	st := State{Creating: fgehome.PendingCreations(ws),
+		CustomHome: os.Getenv("FGE_HOME"), Platform: runtime.GOOS,
+		Shortcut:     ws.Shortcut,
 		WorkspaceDir: ws.Dir,
 		FgePath:      filepath.Join(fgehome.BinDir(), fgeExeName()),
 		Engines:      s.installedList(),
 		Templates:    []TemplateCard{},
 		Games:        []GameCard{},
 		Install:      s.install.view(),
+	}
+	if runtime.GOOS == "darwin" {
+		home, _ := os.UserHomeDir()
+		if st.Shortcut == "created" || st.Shortcut == "applications" {
+			st.Shortcut = ""
+		}
+		for _, dir := range []string{"/Applications", filepath.Join(home, "Applications")} {
+			if _, err := os.Stat(filepath.Join(dir, "Flix_GE.app")); err == nil {
+				st.Shortcut = "created"
+				break
+			}
+		}
 	}
 	if st.Engines == nil {
 		st.Engines = []string{}
@@ -253,17 +343,76 @@ func (s *Server) state(w http.ResponseWriter) {
 		st.Latest = l.Version
 		st.Newer = st.Newest != "" && fetchengine.IsNewer(st.Newest, l.Version)
 	}
-	for _, g := range ws.Games {
-		info, err := os.Stat(g.Dir)
-		st.Games = append(st.Games, GameCard{
-			Name:          g.Name,
-			Dir:           g.Dir,
-			EngineVersion: fgehome.ReadGameEngineVersion(g.Dir),
-			Exists:        err == nil && info.IsDir(),
-			Note:          s.games.note(g.Name),
-		})
+	scans := make([]*gameScan, len(ws.Games))
+	for i, g := range ws.Games {
+		if !g.Removed {
+			scans[i] = s.scanGame(g.Dir)
+		}
+	}
+	// A macOS permission prompt or a disconnected volume can block a filesystem call.
+	// Bound the whole response, and reuse outstanding reads on the next poll.
+	deadline := time.NewTimer(400 * time.Millisecond)
+	defer deadline.Stop()
+	expired := false
+	for i, g := range ws.Games {
+		var card GameCard
+		if scan := scans[i]; scan != nil {
+			if !expired {
+				select {
+				case <-scan.done:
+				case <-deadline.C:
+					expired = true
+				case <-r.Context().Done():
+					return
+				}
+			}
+			select {
+			case <-scan.done:
+				card = scan.card
+			default:
+				card.Checking = true
+			}
+		}
+		card.Name, card.Dir, card.Removed, card.DisplayName = g.Name, g.Dir, g.Removed, g.DisplayName
+		card.Desktop = s.desktop.state(g.Dir)
+		card.Live = s.live.state(g.Dir)
+		card.Note = s.games.note(g.Name)
+		st.Games = append(st.Games, card)
 	}
 	writeJSON(w, st)
+}
+
+type gameScan struct {
+	done chan struct{}
+	card GameCard
+}
+
+func (s *Server) scanGame(dir string) *gameScan {
+	scan := &gameScan{done: make(chan struct{})}
+	if existing, ok := s.scans.LoadOrStore(dir, scan); ok {
+		return existing.(*gameScan)
+	}
+	go func() {
+		defer close(scan.done)
+		defer s.scans.Delete(dir)
+		info, err := os.Stat(dir)
+		if err != nil || !info.IsDir() {
+			scan.card.Denied = os.IsPermission(err)
+			return
+		}
+		if _, err := os.Stat(filepath.Join(dir, "project.json")); os.IsPermission(err) {
+			scan.card.Denied = true
+			return
+		}
+		scan.card = GameCard{
+			Exists: true, ProjectModified: projectModified(dir), Title: gameTitle(dir),
+			CoverVersion:  activityTime(dir, "shots/main.png", "shots/title.png"),
+			AIUpdatedAt:   activityTime(dir, "last-ai-edit"),
+			WebBuiltAt:    activityTime(dir, "last-web-build", "web-telemetry-export/export.inputs"),
+			EngineVersion: fgehome.ReadGameEngineVersion(dir),
+		}
+	}()
+	return scan
 }
 
 func templateCards(engineDir string) []TemplateCard {
@@ -354,4 +503,23 @@ func listenLocal(port int) (net.Listener, error) {
 		return ln, err
 	}
 	return net.Listen("tcp", "127.0.0.1:0")
+}
+
+func gameTitle(dir string) string {
+	path, ok := insideDir(dir, filepath.Join(dir, "project.json"))
+	if !ok {
+		return ""
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	var meta struct {
+		Title string `json:"title"`
+	}
+	if json.NewDecoder(io.LimitReader(f, 2<<20)).Decode(&meta) != nil {
+		return ""
+	}
+	return strings.TrimSpace(meta.Title)
 }

@@ -184,8 +184,7 @@ jobs:
           $fge = Join-Path $bin 'fge.exe'
           & $fge --version
 
-          & $fge engines install latest
-          if ($LASTEXITCODE -ne 0) { throw "fge engines install failed ($LASTEXITCODE)" }
+          & .\.github\windows-ci\dashboard.ps1 -Exe $fge
           & $fge engines
 
           Push-Location $env:RUNNER_TEMP

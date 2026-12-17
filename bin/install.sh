@@ -73,7 +73,7 @@ case ":$PATH:" in
     *":$home/bin:"*) ;;
     *)
         say ""
-        say "PATH に足してください（シェルの設定ファイル ~/.zshrc や ~/.bashrc に 1 行）:"
+        say "任意: fge を短いコマンドで使うには PATH に追加できます（シェルの設定ファイル ~/.zshrc や ~/.bashrc に 1 行）:"
         say "  export PATH=\"$home/bin:\$PATH\""
         ;;
 esac
@@ -82,7 +82,6 @@ if [ "$home" != "$HOME/.flix_ge" ]; then
     say "  export FGE_HOME=\"$home\""
 fi
 say ""
-say "次: fge dashboard"
-if ! command -v claude >/dev/null 2>&1; then
-    say "Claude Code が無ければ先に入れてください: curl -fsSL https://claude.ai/install.sh | bash"
-fi
+say "AI とセットアップ中なら、そのままチャットに戻ってください。"
+say "手動でダッシュボードを開く場合は次のコマンドを実行してください。"
+say '"${FGE_HOME:-$HOME/.flix_ge}/bin/fge" dashboard --setup'

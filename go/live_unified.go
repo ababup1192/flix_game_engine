@@ -529,6 +529,10 @@ func runYarnBuildWithTimeout(fgeBin, gameDir string) (string, error) {
 // newUnifiedLiveHandler builds a single-port live server mounting all detected capabilities
 // (doc, yarn, replay, ai-memos) under withLocalGuard.
 func newUnifiedLiveHandler(gameDir, editorDir, fgeBin string) http.Handler {
+	return unifiedLivePreview(gameDir, editorDir, fgeBin, nil)
+}
+
+func unifiedLivePreview(gameDir, editorDir, fgeBin string, generation func() int64) http.Handler {
 	ctx := &LiveContext{GameDir: gameDir, EditorDir: editorDir, FgeBin: fgeBin}
 	projPath := filepath.Join(gameDir, "project.json")
 	webDir := filepath.Join(gameDir, "build", "web-telemetry")
@@ -722,11 +726,30 @@ func newUnifiedLiveHandler(gameDir, editorDir, fgeBin string) http.Handler {
 		})
 	}
 
+	// Only the game iframe reloads. Reloading the editor would discard unsaved edits.
+	if generation != nil {
+		mux.HandleFunc("/api/preview-generation", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
+			fmt.Fprint(w, generation())
+		})
+	}
 	// Static game & editor serving
 	mux.HandleFunc("/game/", func(w http.ResponseWriter, r *http.Request) {
 		rel := strings.TrimPrefix(r.URL.Path, "/game/")
 		if rel == "" {
 			rel = "index.html"
+		}
+		if generation != nil && rel == "index.html" {
+			gen := generation()
+			body, err := os.ReadFile(filepath.Join(webDir, rel))
+			if err != nil {
+				body = []byte("<!doctype html><meta charset=utf-8><p>Web ビルドを準備しています。進捗はダッシュボードで確認できます。</p>")
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Write(body)
+			fmt.Fprintf(w, `<script>setInterval(async()=>{try{const r=await fetch('/api/preview-generation',{cache:'no-store'});if(r.ok && await r.json()!==%d)location.reload()}catch{}},2000)</script>`, gen)
+			return
 		}
 		serveStaticFile(w, r, webDir, rel)
 	})

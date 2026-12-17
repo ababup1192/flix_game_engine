@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/anim"
+	"github.com/ababup1192/flix_game_engine/go/internal/dashboard"
 	"github.com/ababup1192/flix_game_engine/go/internal/explainerror"
 	"github.com/ababup1192/flix_game_engine/go/internal/hooks"
 	"github.com/ababup1192/flix_game_engine/go/internal/sprite"
@@ -121,6 +122,11 @@ func cmdHookFlixTouch(_, errOut *strings.Builder, _ []string, _ bool) int {
 	if !c.active() {
 		return 0
 	}
+	if c.payload["hook_event_name"] == "PostToolUse" {
+		if rules, err := hooks.LoadRules(c.root); err == nil {
+			dashboard.RecordEdit(c.root, c.payload.Cwd(), c.payload.EditedPaths(rules))
+		}
+	}
 	return hooks.RunFlixTouch(errOut, c.root, c.in)
 }
 
@@ -129,7 +135,11 @@ func cmdHookFlixWork(_, errOut *strings.Builder, _ []string, _ bool) int {
 	if !c.active() {
 		return 0
 	}
-	return hooks.RunFlixWork(errOut, c.root, c.in)
+	code := hooks.RunFlixWork(errOut, c.root, c.in)
+	if code == 0 && c.payload["hook_event_name"] == "Stop" {
+		dashboard.NotifyLive(c.root)
+	}
+	return code
 }
 
 func cmdHookFlixEdit(_, errOut *strings.Builder, _ []string, _ bool) int {

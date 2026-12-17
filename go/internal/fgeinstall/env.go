@@ -75,6 +75,9 @@ func (e *Env) open(url string, timeout time.Duration) (io.ReadCloser, error) {
 		resp.Body.Close()
 		return nil, fmt.Errorf("%s が %s を返しました", url, resp.Status)
 	}
+	if timeout >= time.Minute && e.Progress != nil && (resp.ContentLength > 1<<20 || resp.ContentLength < 0) {
+		return &downloadBody{ReadCloser: resp.Body, total: resp.ContentLength, out: e.Progress}, nil
+	}
 	return resp.Body, nil
 }
 
@@ -99,3 +102,27 @@ func (e *Env) fetch(url string, timeout time.Duration, limit int64) ([]byte, err
 func (e *Env) fetchQuick(url string) ([]byte, error) { return e.fetch(url, 15*time.Second, 8<<20) }
 
 func (e *Env) fetchLarge(url string) ([]byte, error) { return e.fetch(url, 30*time.Minute, 512<<20) }
+
+// Report actual bytes. Some mirrors omit Content-Length.
+type downloadBody struct {
+	io.ReadCloser
+	total, received, last int64
+	out                   io.Writer
+}
+
+func (d *downloadBody) Read(p []byte) (int, error) {
+	n, err := d.ReadCloser.Read(p)
+	d.received += int64(n)
+	if d.received-d.last >= 1<<20 || (err == io.EOF && d.received != d.last) {
+		d.last = d.received
+		if d.total > 0 {
+			fmt.Fprintf(d.out, "\r[download] %.1f / %.1f MB (%d%%)", float64(d.received)/1e6, float64(d.total)/1e6, 100*d.received/d.total)
+		} else {
+			fmt.Fprintf(d.out, "\r[download] %.1f MB", float64(d.received)/1e6)
+		}
+	}
+	if err == io.EOF && d.received > 0 {
+		fmt.Fprintln(d.out)
+	}
+	return n, err
+}

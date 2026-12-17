@@ -25,7 +25,10 @@
       "/reference/title.png"
     ],
     "allowedExact": [
-      "reference/title.png"
+      "reference/title.png",
+      "go/internal/dashboard/icon.png",
+      "go/internal/dashboard/crest.jpg",
+      "go/internal/dashboard/icons/chatgpt.png"
     ]
   },
   "checks": [

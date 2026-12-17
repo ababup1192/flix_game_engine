@@ -176,15 +176,18 @@ func WriteLatest(l Latest) error {
 
 // Game は workspace.json の 1 行。
 type Game struct {
-	Name string `json:"name"`
-	Dir  string `json:"dir"`
+	DisplayName string `json:"displayName,omitempty"`
+	Removed     bool   `json:"removed,omitempty"`
+	Name        string `json:"name"`
+	Dir         string `json:"dir"`
 }
 
 // Workspace は workspace.json の形。
 type Workspace struct {
-	Version int    `json:"version"`
-	Dir     string `json:"dir"` // ワークスペースのフォルダ（既定 ~/flix-games）
-	Games   []Game `json:"games"`
+	Shortcut string `json:"shortcut,omitempty"`
+	Version  int    `json:"version"`
+	Dir      string `json:"dir"` // ワークスペースのフォルダ（既定 ~/flix-games）
+	Games    []Game `json:"games"`
 }
 
 // ReadWorkspace は一覧を読む。無ければ空の一覧（Dir は既定）。

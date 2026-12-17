@@ -420,3 +420,34 @@ func TestInstallLogKeepsOnlyTheLastProgressOfARewrittenLine(t *testing.T) {
 		t.Fatalf("log=%q", got)
 	}
 }
+
+func TestSetupOpensWorkspaceWithoutImportingCurrentGame(t *testing.T) {
+	for _, reuse := range []bool{false, true} {
+		root := setup(t, true)
+		game := filepath.Join(root, "another-game")
+		write(t, filepath.Join(game, "flix.toml"), "")
+		f := &fakeDeps{ours: reuse, wd: game}
+		port := strconv.Itoa(freePort(t))
+		code, log := runDashboard(t, f, "--setup", "--port", port)
+		ws, err := fgehome.ReadWorkspace()
+		if err != nil || code != 0 || f.served == reuse || len(ws.Games) != 0 || len(f.opened) != 1 || f.opened[0] != "http://127.0.0.1:"+port+"/?setup=1" {
+			t.Fatalf("reuse=%v err=%v games=%v opened=%v log=%s", reuse, err, ws.Games, f.opened, log)
+		}
+	}
+}
+
+func TestLibraryDoesNotWaitForBlockedFolder(t *testing.T) {
+	setup(t, true)
+	blocked, ready := t.TempDir(), t.TempDir()
+	addGame(t, "waiting", blocked)
+	addGame(t, "ready", ready)
+	s, _ := newTestServer()
+	defer s.Close()
+	scan := &gameScan{done: make(chan struct{})}
+	s.scans.Store(blocked, scan)
+	response := do(s, "GET", "/_api/state", nil)
+	var state State
+	if err := json.Unmarshal(response.Body.Bytes(), &state); err != nil || len(state.Games) != 2 || !state.Games[0].Checking || !state.Games[1].Exists {
+		t.Fatalf("unexpected games: %+v, %v", state.Games, err)
+	}
+}

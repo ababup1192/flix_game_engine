@@ -92,10 +92,10 @@ Then open the dashboard:
 fge dashboard        # opens http://127.0.0.1:8790/
 ```
 
-On the "Make a new game" card, pick a name and a template and press **Open in Claude Code**.
-Claude starts in your games folder (`~/flix-games`), creates the game with `fge new`, checks
-that it runs, and tells you what to do next. The engine and the JDK are downloaded into
-`~/.flix_ge` the first time.
+Copy the new game request into your AI chat and describe your idea.
+The first launch downloads the engine and JDK into `~/.flix_ge`.
+The [AI setup instructions](docs/ai-setup.md) use `fge dashboard --setup` to show
+download progress and direct the user back to the same chat.
 
 Without the dashboard:
 
@@ -260,9 +260,9 @@ irm https://github.com/ababup1192/flix_game_engine/releases/latest/download/inst
 fge dashboard        # ブラウザで http://127.0.0.1:8790/ が開く
 ```
 
-「新しいゲームを作ってみよう」のカードで名前とテンプレートを選び、**Claude Code で開く** を押します。
-Claude がゲームを置くフォルダ（`~/flix-games`）で起動し、`fge new` でゲームを作り、動くか確かめて、
-次にやることを教えてくれます。engine と JDK は初回に `~/.flix_ge` へ自動で取ってきます。
+新しいゲームの依頼文を AI チャットに貼り付け、作りたいゲームを伝えます。
+初回はエンジンと JDK が `~/.flix_ge` にダウンロードされます。
+[AI 向けの手順](docs/ai-setup.md) では `fge dashboard --setup` で進捗を表示し、完了後に元のチャットへ案内します。
 
 ダッシュボードを使わずに作ることもできます:
 

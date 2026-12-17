@@ -78,7 +78,11 @@ func DefaultDeps(e *fgeinstall.Env) Deps {
 func createStreaming(req scaffold.Request) error {
 	signal.Ignore(os.Interrupt)
 	defer signal.Reset(os.Interrupt)
-	return scaffold.Create(req, scaffold.DefaultDeps(os.Stdout, gamesteps.New(req.Engine)))
+	deps := scaffold.DefaultDeps(os.Stdout, gamesteps.New(req.Engine))
+	update, done := fgehome.TrackCreation(req.Game)
+	defer done()
+	deps.OnStep = update
+	return scaffold.Create(req, deps)
 }
 
 type options struct {
@@ -275,7 +279,9 @@ func Run(out, errOut *strings.Builder, args []string, asJSON bool, d Deps) int {
 		}
 	}
 	fmt.Fprintln(out, "次にやること:")
-	fmt.Fprintf(out, "  fge open %s            このゲームのフォルダで Claude Code を開く\n", res.Name)
+	if cmdhint.UnderClaudeCode() {
+		fmt.Fprintf(out, "  fge open %s            このゲームのフォルダで Claude Code を開く\n", res.Name)
+	}
 	fmt.Fprintf(out, "  cd %s && %s   動かしてみる（%s で描き出しの確かめ）\n",
 		res.Name, cmdhint.CommandFor(d.GOOS, "run"), cmdhint.CommandFor(d.GOOS, "debug"))
 	fmt.Fprintln(out, "配られた skills・rules・AGENTS.md の共通部は版上げで上書きされます。ゲーム用に変えたい時は AGENTS.local.md に書くか、別の名前のスキルを足してください。")

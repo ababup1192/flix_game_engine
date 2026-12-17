@@ -23,7 +23,7 @@ FLIX_TEST := $(CURDIR)/bin/flix
 
 # 全パッケージ共通のバージョン (lockstep)。sync 先ディレクトリ名や release の
 # asset 名に使う。make bump FROM=x TO=y で各 flix.toml と一緒に上げる。
-VERSION := 0.136.0
+VERSION := 0.137.0
 
 # engine は契約層 (依存ゼロ)。render_gl / engine_world / engine_tools はその上に載る層。
 ENGINE_DIR       := engine
@@ -805,7 +805,7 @@ GO_OSARCH := darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64
 
 # 記号情報を落として 6.1M → 4.2M。デバッガ用の情報だけが消え、panic の出方は変わらない
 # (落ちた場所の関数名は実行時のメタデータから出るので読める)。
-GO_LDFLAGS := -s -w
+GO_LDFLAGS := -s -w -X main.cliVersion=$(VERSION)
 
 # 配る先ごとのバイナリの置き場。変数にしてあるのは、この先が実在するパスでないため
 # (fge-go-<os>-<arch> は組み立ててから初めて決まる)。check-refs は $( で始まる字を
@@ -1522,6 +1522,7 @@ bundle-zip: go-build ### | Studio に同梱する engine 一式を zip に固め
 	  --natives "$(BUNDLE_NATIVES)" \
 	  --mvn-cache "$(BUNDLE_MVN_CACHE)" \
 	  --flixlint "$(BUNDLE_FLIXLINT)"
+	$(MAKE) --no-print-directory bundle-web
 	cd build/bundle && zip -qry "../../$(BUNDLE_ZIP)" engine
 	@# WhyNot: 照合の相手を release でなく bundle-zip で作るのは、zip と対で作れば
 	@# ズレが原理的に起きないため。Studio の self-update はこれと突き合わせてから差し替える。
@@ -1973,3 +1974,17 @@ upgrade-game: engine-full-fresh ### GAME=/abs/path [REFERENCE=1] | ゲームの 
 
 # WhyNot: 頭で取り込まない — 先に読んだターゲットが既定のターゲットになり、素の make が status でなく help になる。
 include mk/common.mk
+
+.PHONY: bundle-web
+bundle-web:
+	@# WhyNot: build/ ごと写さない — export-web が配布版で読むファイルだけを make sync の出力から選び、別の版の jar や作業用 symlink を除く。
+	mkdir -p "$(BUNDLE_STAGE)/$(WEB_DIR)" "$(BUNDLE_STAGE)/engine/src/render2d" \
+	  "$(BUNDLE_STAGE)/$(WEB_FULL_DIR)/artifact" "$(BUNDLE_STAGE)/build/gl-jar" "$(BUNDLE_STAGE)/build/web-jar"
+	cp -R "$(WEB_DIR)/js" "$(BUNDLE_STAGE)/$(WEB_DIR)/"
+	cp engine/src/render2d/BootFontData.flix "$(BUNDLE_STAGE)/engine/src/render2d/"
+	cp "$(WEB_FULL_DIR)/artifact/package.fpkg" "$(BUNDLE_STAGE)/$(WEB_FULL_DIR)/artifact/"
+	cp "$(WEB_FULL_DIR)/flix.toml" "$(BUNDLE_STAGE)/$(WEB_FULL_DIR)/"
+	cp "$(GL_JAR)" "$(BUNDLE_STAGE)/build/gl-jar/"
+	cp "$(WEB_JAR)" "$(WEB_TOOLS_JAR)" "$(SHADER_BAKE_JAR)" "$(BUNDLE_STAGE)/build/web-jar/"
+	cp -R distribution/live-editor "$(BUNDLE_STAGE)/$(WEB_DIR)/"
+	@cd "$(BUNDLE_STAGE)" && for file in engine_web/js/index.html engine_web/js/fge-web.js engine_web/live-editor/index.html engine_web/live-editor/version.json engine_web/live-editor/assets/*.js engine_web/live-editor/assets/*.css build/engine_full_web/artifact/package.fpkg build/engine_full_web/flix.toml build/gl-jar/$(notdir $(GL_JAR)) build/web-jar/$(notdir $(WEB_JAR)) build/web-jar/$(notdir $(WEB_TOOLS_JAR)) build/web-jar/$(notdir $(SHADER_BAKE_JAR)); do test -s "$$file" || { echo "Missing Web asset: $$file"; exit 1; }; done

@@ -36,7 +36,7 @@ func TestRunStaysQuietAboutHooksOutsideClaudeCode(t *testing.T) {
 	if code := Run(&out, &errOut, []string{"tidepool"}, false, d); code != 0 {
 		t.Fatalf("code=%d %s", code, errOut.String())
 	}
-	if strings.Contains(out.String(), "が効きません") {
+	if strings.Contains(out.String(), "が効きません") || strings.Contains(out.String(), "fge open") {
 		t.Errorf("人の端末では出さない:\n%s", out.String())
 	}
 }

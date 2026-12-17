@@ -110,3 +110,24 @@ func TestUnifiedLiveHandlerHybridDocsETag409MemosAndGuard(t *testing.T) {
 		t.Fatalf("expected 403 for unlisted yarn path, got %d", rec.Code)
 	}
 }
+
+func TestDashboardReloadIsConfinedToGamePreview(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("editor"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	gen := int64(3)
+	h := unifiedLivePreview(dir, dir, "", func() int64 { return gen })
+	get := func(path string) string {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", "http://127.0.0.1:5192"+path, nil))
+		return rec.Body.String()
+	}
+	if get("/") != "editor" || !strings.Contains(get("/game/"), "!==3") {
+		t.Fatal("preview should wait for first build without reloading the editor")
+	}
+	gen++
+	if get("/api/preview-generation") != "4" {
+		t.Fatal("missing generation")
+	}
+}

@@ -151,9 +151,9 @@ func commandNames() []string {
 	return names
 }
 
-// printVersion は engine のバージョンを出す。
-// WhyNot: このバイナリ自身の版 (Version) を出さないのは、呼ぶ側が知りたいのが
-// 「どの engine で組んだゲームか」であって道具の版ではないため。
+// 配布時に埋め込む。ゲームの中では従来どおりゲームが使う engine の版を優先する。
+var cliVersion string
+
 func printVersion() int {
 	// engine リポジトリ自身なら足元の Makefile。ゲームリポジトリなら ENGINE の指す先。
 	root := repoRoot()
@@ -164,9 +164,12 @@ func printVersion() int {
 		}
 	}
 	if version == "" {
-		fmt.Fprintln(os.Stderr,
-			"fge (engine のバージョンが読めません: Makefile の VERSION が見当たらない)")
-		return 1
+		if cliVersion != "" {
+			fmt.Printf("fge v%s\n", cliVersion)
+		} else {
+			fmt.Println("fge (development build)")
+		}
+		return 0
 	}
 	fmt.Printf("fge (engine v%s)\n", version)
 	return 0

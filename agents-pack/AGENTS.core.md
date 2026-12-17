@@ -46,9 +46,8 @@ lint・フック・make の口で止まる決まりはここに書かない（�
 
 ## ライブエディタ連携（起動・AIメモ・flow）
 
-- **起動**：動く版（`bin/fge export-web . --telemetry --no-browser-check`）ができたら `bin/fge live --status` を確認。
-  - 未起動ならバックグラウンドで `bin/fge live .` を起動し、URL を「ブラウザで開いて遊びながら調整＆AIメモ可能」と案内する（ゲーム／ノベル自動判別）。
-  - 別ゲームが起動中（終了コード 3）なら勝手に止めず、`--new-port` か `--replace` かをユーザーへ確認する。
+- 一覧の「ライブエディタを開く」で Web ビルドし、Stop フックで更新。フックが無効なら作業後に「Web ビルドを更新」。並行ビルド禁止。ユーザーが停止したら再起動しない。
+- ダッシュボードを使わない場合だけ、`bin/fge export-web . --telemetry --no-browser-check --reuse` のあと `bin/fge live --status` を確認し、未起動なら `bin/fge live .` をバックグラウンドで起動する。別のゲームが起動中なら `--new-port` を使う。単独起動のエディタはダッシュボードの管理外。
 - **「AIメモを見て」**：`debug/ai-memos/inbox.json` を読み、読込時に `activity.json` 先頭へ `kind:"read"` を記録 → 修正＆テスト通過 → 済んだメモを `archive.json` 先頭へ（`archivedAt` / `summary` 付き）移し、`activity.json` 先頭へ `kind:"applied"` を追記する。
 - **flow 作成**：指示されたら `flows/<id>.flow.json`（`id`, `name`, `description`, `seekFrame`, `expect.events`, `steps`）へ保存する。
 

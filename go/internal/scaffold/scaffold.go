@@ -79,6 +79,7 @@ type Steps interface {
 
 // Deps は外の世界とつなぐ所。テストは差し替える。
 type Deps struct {
+	OnStep     func(string)
 	Out        io.Writer
 	Steps      Steps
 	Git        func(args ...string) error
@@ -119,7 +120,7 @@ func CommitSeed(out io.Writer, game, message string) (bool, error) {
 	for _, key := range []string{"user.name", "user.email"} {
 		v, err := exec.Command("git", "-C", game, "config", key).Output()
 		if err != nil || strings.TrimSpace(string(v)) == "" {
-			fmt.Fprintf(out, "[new-game] git の %s が無いので最初の commit は作りません（設定してから git add -A && git commit）\n", key)
+			fmt.Fprintf(out, "[new-game] ゲームは作成済みです。変更履歴を Git に保存する場合は %s を設定してください\n", key)
 			return false, nil
 		}
 	}
@@ -396,6 +397,9 @@ func Create(r Request, d Deps) error {
 	}{
 		{"check", d.Steps.Check}, {"test", d.Steps.Test}, {"lint-flixlint", d.Steps.LintFlixlint}, {"render-all", d.Steps.RenderAll},
 	} {
+		if d.OnStep != nil {
+			d.OnStep(step.name)
+		}
 		if err := step.run(r.Game); err != nil {
 			return fmt.Errorf("産声の確認の %s で止まりました: %v", step.name, err)
 		}

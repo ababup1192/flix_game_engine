@@ -26,7 +26,7 @@ const (
 var allowedPrefixes = []string{"docs/gallery/", "docs/brand/", "assets/"}
 var allowedSubstrings = []string{"/assets/"}
 var allowedSuffixes = []string{"/reference/title.png"}
-var allowedExact = []string{"reference/title.png"}
+var allowedExact = []string{"reference/title.png", "go/internal/dashboard/icon.png", "go/internal/dashboard/crest.jpg", "go/internal/dashboard/icons/chatgpt.png"}
 
 func human(n int64) string {
 	if n >= 1024*1024 {

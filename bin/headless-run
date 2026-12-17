@@ -541,6 +541,8 @@ fi
 # 段 1 の鍵に混ぜるコンパイラの jar（engine の bin/flix が使う物）。FLIX_CMD で別の flix を渡された時は空（分け合わない）。
 # WhyNot: 別の flix でも分け合わない — その flix がどの jar で組むかを決められず、違うコンパイラの jar を使いうる。
 shared_flix_jar() {
+    # jar fetch/publish は build/headless だけを対象とする。描画専用の narrow-* は別の jar。
+    [ "$out" = build/headless ] || return 1
     [ "$flix" = "$engine/bin/flix" ] || return 1
     # 標準入力は閉じて渡す — bin/flix が FLIX_PRINT_JAR を知らないラッパ（Studio 同梱の engine の物など）に置き換わっていると、
     # 素の java -jar flix.jar = REPL になり、開いた標準入力を待って jar 作りごと止まる（依頼主の Mac で 8 分止まった）。
@@ -576,6 +578,7 @@ try_shared_jar() {
 # 置けなくても描き出しは止めない。
 # 引数 1 に元の指紋を取る所（ゲームの根からの相対）を渡せる（段 1 から取った時は . — 作った写しには src が無い）。
 publish_shared_jar() {
+    [ -f "${1:-$proj}/packages.lock" ] || return 0
     [ -x "$fge_go" ] || return 0
     flix_jar=$(shared_flix_jar) || return 0
     remote=""

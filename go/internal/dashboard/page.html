@@ -5,77 +5,158 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Flix_GE dashboard</title>
 <style>
-:root{color-scheme:dark;--bg:#0e1118;--panel:#151a25;--panel2:#1b2230;--line:#262c3a;--ink:#eef1f6;--mute:#9aa3b5;--acc:#4cc3fa;--acc2:#a58cf0;--ok:#3fd39a;--hot:#f0506e;--grad:linear-gradient(90deg,#38bdf8,#3b6cf6);--mono:ui-monospace,"SF Mono",Menlo,Consolas,"JetBrains Mono",monospace}
+:root{color-scheme:dark;--bg:#030405;--panel:#0c1014;--line:#ffffff21;--ink:#eef2f5;--mute:#a0adb8;--acc:#3ee6f0;--acc2:var(--acc);--ok:#67ebbc;--hot:#ff98a0;--mono:ui-monospace,Menlo,monospace}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;overflow-x:clip}
-code,.mono{font-family:var(--mono);font-size:.92em}
-a{color:var(--acc)}
-.top{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px max(4vw,16px);background:rgba(14,17,24,.92);backdrop-filter:blur(6px);border-bottom:3px solid transparent;border-image:linear-gradient(90deg,#38bdf8,#3b6cf6,#8b6fd6) 1}
-.logo{font:800 18px var(--mono);letter-spacing:-.02em;white-space:nowrap;text-decoration:none;color:var(--ink)}
-.logo b{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
-.crumb{font:500 13px var(--mono);color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.crumb a{text-decoration:none}
-.top .ver{margin-left:auto;font:500 12px var(--mono);color:var(--mute);white-space:nowrap}
-main{max-width:1180px;margin:0 auto;padding:clamp(18px,3vw,36px) max(4vw,16px) 64px;display:grid;gap:clamp(18px,2.4vw,28px)}
-h1{font:800 clamp(24px,3.2vw,34px)/1.15 var(--mono);letter-spacing:-.02em;margin:0}
-h1 span{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
-h2{font:800 clamp(19px,2.2vw,23px)/1.2 var(--mono);letter-spacing:-.01em;margin:0 0 4px}
-.lede{color:var(--mute);margin:4px 0 0;max-width:72ch}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2.4vw,26px)}
-.panel.hero{background:radial-gradient(120% 140% at 100% 0%,rgba(139,111,214,.18),transparent 55%),radial-gradient(90% 120% at 0% 100%,rgba(56,189,248,.12),transparent 60%),var(--panel)}
-.notice{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:1px solid #3b6cf6;background:rgba(59,108,246,.12);border-radius:12px;padding:10px 14px}
-.notice b{font-weight:700}
-.field{display:grid;gap:6px;margin:18px 0 6px;max-width:420px}
-.field label{font-size:13px;color:var(--mute)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 Arial,"Hiragino Sans","Yu Gothic UI",sans-serif}
+a{color:inherit;text-decoration:none}a:hover{color:var(--acc)}
+button,input{font:inherit}button{cursor:pointer;color:inherit}
+code{font:13px var(--mono)}
+.top{display:flex;align-items:center;gap:20px;padding:0 max(5vw,(100% - 1160px)/2);height:66px;border-bottom:1px solid var(--line);background:#030509e8}
+.logo{display:flex;align-items:center;gap:9px;font:bold 23px Arial;letter-spacing:-1px}
+.crumb,.ver{font-size:13px;color:var(--mute)}
+.crumb{border-left:1px solid var(--line);padding-left:20px}
+.ver{margin-left:auto;font:12px var(--mono)}
+main{max-width:1160px;width:90%;margin:36px auto 80px;display:grid;gap:32px}
+h1,h2,h3,p{margin:0}h1,h2,h3{line-height:1.32;letter-spacing:-.035em}
+h1{font-size:clamp(26px,3vw,39px)}h2{font-size:clamp(24px,2.6vw,32px)}
+.lede{color:var(--mute);margin-top:8px}
+.panel,.game,.guide{border-radius:18px;background:var(--panel);border:1px solid var(--line);overflow:hidden}
+.panel{padding:clamp(20px,3vw,36px)}
+.notice,.section-head,.row,.guide-head,.chat-top,.compose-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.notice{border:1px solid var(--line);border-radius:12px;padding:12px 20px}
+.section-head,.guide-head,.chat-top,.compose-tools{justify-content:space-between}
+.btn,.text-btn{border:0;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:bold;font-size:14px;transition:background .16s,color .16s}
+.btn{min-height:44px;padding:0 21px;border-radius:30px;color:#001417;background:var(--acc);box-shadow:0 0 24px #3ee6f019}
+.btn.ghost{background:#ffffff06;color:var(--ink);border:1px solid #ffffff35;box-shadow:none}
+.btn:hover{background:#a3fbff;color:#021315}
+.btn.small{font-size:13px;min-height:37px;padding:0 15px}
+.text-btn{background:none;color:var(--mute);padding:5px 0;font-weight:500}
+.text-btn:hover{color:var(--acc)}
+.btn:disabled,.btn[aria-disabled=true]{opacity:.5;pointer-events:none}
+.eyebrow{font:700 11px var(--mono);text-transform:uppercase;letter-spacing:.14em;color:var(--acc)}
+.guide{background:linear-gradient(110deg,#081419 0%,#090c10 48%);position:relative;isolation:isolate}
+.guide:before{content:"";position:absolute;inset:0 0 0 36%;background:linear-gradient(90deg,#090e12 1%,#03050922 60%),linear-gradient(0deg,#06090da8,transparent 75%),url(/_api/crest.jpg) center/cover;z-index:-1;mask-image:linear-gradient(90deg,transparent,#000 30%)}
+.guide-head{padding:18px 30px;background:#060a0ebd;border-bottom:1px solid var(--line);gap:14px}
+.guide-head strong{font-size:15px}
+.meter{display:flex;gap:5px;align-items:center;flex:1}
+.meter i{display:block;width:28px;height:4px;border-radius:4px;background:#ffffff26}
+.meter i.done{background:var(--acc)}.meter small{margin-left:6px;color:var(--mute);font:12px var(--mono)}
+.guide.folded:before{display:none}.folded .guide-head{border:none}
+.walk{display:grid;grid-template-columns:1fr 1fr;gap:6%;align-items:center;padding:36px 4% 42px}
+.walk h1{margin:10px 0 22px}.walk h1 span{color:var(--acc)}
+.steps{display:grid;gap:10px}
+.step{display:flex;align-items:flex-start;gap:14px;padding:14px 16px;border-radius:12px;background:#10161cef;border:1px solid var(--line)}
+.step.current{background:#0b2128ed;border-color:#3ee6f07a}
+.step input{appearance:none;margin:2px 0 0;flex:none;width:21px;height:21px;border-radius:6px;border:1.5px solid #8091a0;display:grid;place-items:center}
+.step input:checked{background:var(--acc);border-color:var(--acc)}
+.step input:checked:before{content:"";width:9px;height:5px;border:solid #04232a;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+.step:has(input:enabled),.step input:enabled{cursor:pointer}
+.step:has(input:enabled):hover{border-color:var(--acc)}
+.step b{font-size:15px;display:block}
+.step small{display:block;margin-top:3px;color:#b2bec7;font-size:13px;line-height:1.6}
+.example{margin:auto;width:min(100%,430px);padding:20px 0}
+.chat{border:1px solid #ffffff45;background:#0c1118f5;box-shadow:0 24px 60px #0008;border-radius:18px;padding:18px;backdrop-filter:blur(16px)}
+.chat-top{font-size:12px;color:#bdc9d5;padding:0 3px 15px;border-bottom:1px solid var(--line)}
+.dots{letter-spacing:3px;color:#738293}
+.question{display:flex;gap:10px;align-items:center;margin:24px 0;font-weight:600;font-size:14px}
+.ai{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#20323c;color:var(--acc);font-size:20px}
+.compose{border:1px solid var(--acc);border-radius:14px;padding:15px 16px 12px;background:#151d25;box-shadow:0 0 0 4px #3ee6f013}
+.compose p{font-size:14px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.compose p:after{content:"";border-right:2px solid var(--acc);margin-left:3px}
+.compose-tools{margin-top:14px;color:#bac6d0;font-size:22px}
+.send{background:var(--acc);border-radius:50%;width:31px;height:31px;text-align:center;line-height:30px;color:#002328}
+.example .row{justify-content:center;margin-top:18px}
+.example .btn{background:#060d13ed;border:1px solid #ffffff60;color:white}
+.example .btn:hover{border-color:var(--acc);color:var(--acc)}
+.games{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,345px),1fr));gap:18px;margin-top:22px}
+.game{display:flex;flex-direction:column}
+.game:only-child{display:grid;grid-template-columns:36% 1fr}
+.cover{background:#101920 url(/_api/crest.jpg) center/cover;position:relative;min-height:165px}
+.cover img{width:100%;height:100%;position:absolute;inset:0;object-fit:cover}
+.game-body{padding:24px;display:grid;gap:15px;align-content:center}
+.times{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-wrap:wrap;gap:6px 24px;color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+.times>span{display:grid;grid-template-columns:20px auto;align-items:center;column-gap:7px}
+.times svg{grid-row:span 2;color:var(--stamp)}
+.times>span:first-child{--stamp:#59e5ef}
+.times>span:last-child{--stamp:#7de8af}
+.times time{color:var(--stamp);font-size:15px;font-weight:700}
+.symbol{width:18px;height:18px;flex:none}
+.tools{display:inline-flex;gap:10px;align-items:center;color:var(--ink);font-size:14px}
+.tools img{width:23px;height:23px;object-fit:contain;border-radius:6px}
+.chat-top{gap:6px}
+@media(max-width:480px){.tools{gap:6px;font-size:13px}.tools img{width:19px;height:19px}}
+.game h3{font-size:23px;overflow-wrap:anywhere}
+.game .row{gap:9px}.game .warn,.game .hint{overflow-wrap:anywhere;white-space:pre-wrap}
+.chip{font:12px var(--mono);color:var(--mute)}.chip.on{color:var(--ok);display:inline-flex;align-items:center;gap:10px;font:600 13px Arial,sans-serif}
+.chip.on:hover{text-decoration:underline}
+.led{width:9px;height:9px;border-radius:50%;background:#85ffbe;box-shadow:0 0 6px #4ffca4,0 0 15px #28e689ad}
+@media(prefers-reduced-motion:no-preference){.led{animation:pulse 2.4s ease-in-out infinite}}
+@keyframes pulse{50%{background:#46d893;box-shadow:0 0 3px #36d28a,0 0 7px #28e68955}}
+.btn.game-running:disabled{opacity:1;gap:9px}
+.btn.game-running,.btn.live-stop{color:#8bf6c6;background:#133228;border:1px solid #30765c;box-shadow:none}
+.btn.live-stop:hover{background:#1c4939;color:white}
+.game .eyebrow{margin-bottom:6px}
+.empty{text-align:center;border:1px dashed #ffffff30;color:var(--mute);padding:28px;border-radius:14px;margin-top:20px}
+@media(max-width:860px){.walk{grid-template-columns:1fr;gap:14px}.guide:before{inset:40% 0 0;mask-image:linear-gradient(transparent,#000 40%)}.example{padding:4px 0}.game:only-child{display:flex}.cover{aspect-ratio:16/8}.guide-head{padding:15px 18px}}
+@media(max-width:600px){main{margin-top:20px;gap:24px}.top{gap:10px}.crumb{padding-left:10px;font-size:12px}.walk{padding:22px 16px}.step{padding:12px;gap:10px}.chat{padding:12px}.game-body{padding:18px}.section-head .btn{padding:0 14px;font-size:13px}.meter i{width:14px}.guide-head{gap:8px}.guide-head strong,.guide-head button{font-size:13px}.guide-head{padding:14px 12px}.ver{display:none}}
 input[type=text]{font:600 17px var(--mono);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 12px;width:100%}
-input[type=text]:focus-visible,.tpl:focus-visible,.btn:focus-visible,a.btn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input[type=text]:focus-visible,.btn:focus-visible,a.btn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .warn{font-size:13px;color:var(--hot);min-height:1.4em}
 .sub{font-size:13px;color:var(--mute);margin:14px 0 8px}
-.tpls{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:12px}
-.tpl{display:flex;flex-direction:column;background:var(--bg);border:2px solid var(--line);border-radius:12px;padding:0;overflow:hidden;cursor:pointer;text-align:left;color:var(--ink);font:inherit;transition:border-color .15s,transform .15s}
-.tpl:hover{border-color:#3a4256;transform:translateY(-1px)}
-.tpl[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 3px rgba(76,195,250,.22)}
-.tpl .pic{aspect-ratio:16/10;background:#0a0d13 center/contain no-repeat;border-bottom:1px solid var(--line);display:grid;place-items:center;color:var(--mute);font:600 12px var(--mono)}
-.tpl .body{padding:9px 11px 11px;display:grid;gap:2px}
-.tpl b{font-size:14px;line-height:1.35}
-.tpl .name{font:500 11px var(--mono);color:var(--acc2)}
-.tpl .sum{font-size:12px;line-height:1.5;color:var(--mute);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.draft{margin:18px 0 0;display:grid;gap:8px}
-.draft q{display:block;quotes:none;background:var(--bg);border:1px dashed #3a4256;border-radius:10px;padding:10px 12px;font-size:14px}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:.35em;min-height:42px;padding:0 16px;border-radius:10px;border:0;background:var(--grad);color:#fff;font:700 14px system-ui,sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
-.btn.ghost{background:none;border:1px solid #3a4256;color:var(--ink);font-weight:600}
-.btn.small{min-height:34px;padding:0 11px;font-size:13px}
-.btn[aria-disabled=true]{opacity:.45;pointer-events:none}
 .hint{font-size:12.5px;color:var(--mute);margin:4px 0 0}
 .toast{font-size:13px;color:var(--ok)}
 .toast:empty{display:none}
-.games{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;margin-top:12px}
-.game{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:grid;gap:8px;align-content:start}
-.game h3{margin:0;font:800 17px var(--mono);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.game h3 a{color:var(--ink);text-decoration:none}
-.chip{display:inline-block;padding:1px 9px;border:1px solid #3a4256;border-radius:99px;font:500 11.5px var(--mono);color:var(--mute);white-space:nowrap}
-.chip.acc{border-color:rgba(165,140,240,.6);color:var(--acc2)}
-.chip.hot{border-color:var(--hot);color:var(--hot)}
-.dir{font:12px var(--mono);color:var(--mute);overflow-wrap:anywhere}
-.empty{color:var(--mute);font-size:14px;border:1px dashed var(--line);border-radius:12px;padding:16px;margin-top:12px}
 .log{background:#0a0d13;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:12px/1.55 var(--mono);color:#c4cbd8;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px}
 .bar{height:6px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:12px}
-.bar i{display:block;height:100%;width:40%;background:linear-gradient(90deg,#38bdf8,#3b6cf6,#8b6fd6);border-radius:99px}
+.bar i{display:block;height:100%;width:40%;background:var(--acc);border-radius:99px}
 @media(prefers-reduced-motion:no-preference){.bar i{animation:slide 1.4s ease-in-out infinite}}
 @keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
-.foot{font-size:12px;color:var(--mute);text-align:center}
+.warn:empty{display:none}.section-head+.panel{margin-top:20px}.notice{overflow-wrap:anywhere}
 [hidden]{display:none!important}
-@media(max-width:600px){.top .ver{display:none}.btn{flex:1 1 auto}.tpls{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.tpl .sum{display:none}.tpl .body{padding:7px 9px 9px}}
+@media(max-width:600px){.top .ver{display:none}.btn{flex:1 1 auto}}
+
+.library-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px}
+.library-row input,.library-row select,dialog input{background:#101920;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0;max-width:100%}
+.library-row input{flex:1}
+.library-row .hint{flex:1;overflow-wrap:anywhere}
+.archive summary{cursor:pointer;color:var(--mute);margin-top:25px}
+.games.grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,335px),1fr))}
+.grid .game:only-child{display:flex}
+.grid .cover{aspect-ratio:16/9}
+.grid .game-body{padding:18px}
+.game-body{min-width:0}
+.section-head+.guide{margin-top:20px;scroll-margin-top:20px}
+.library-note{margin:22px 0 0;color:var(--acc);font-size:14px}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:20px;width:min(470px,94vw);padding:26px;overflow-wrap:anywhere}
+dialog::backdrop{background:#000a;backdrop-filter:blur(5px)}
+dialog input{width:100%;margin:12px 0}
+dialog .hint{margin:12px 0}
+.danger{color:var(--hot)!important}
+.globe{position:relative;display:inline-grid;place-items:center;flex:none;width:42px;height:38px;border:1px solid #ffffff42;border-radius:2px;color:white}
+.globe:hover,.globe:focus-within{color:var(--acc);border-color:currentColor}
+.globe #language{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;padding:0}
+html[lang=en] .walk h1{font-size:clamp(26px,3.2vw,46px);line-height:1.08;letter-spacing:-.04em}
+html[lang=en] .step small{line-height:1.45}
+@media(max-width:540px){.top .crumb,.top .ver{display:none}.globe{margin-left:auto;width:35px;height:34px}}
+.icon-btn{display:inline-grid;place-items:center;flex:none;width:38px;height:38px;border:1px solid #ffffff38;background:#ffffff06;color:var(--mute);border-radius:50%;cursor:pointer}
+.icon-btn:hover,.icon-btn:focus-visible{color:var(--acc);border-color:currentColor}
+.dialog-head,dialog .danger,.folder-path{display:flex;align-items:center;gap:10px}
+.dialog-head h3{flex:1;min-width:0}
+.dialog-head>.symbol{color:var(--acc)}
+dialog .library-row{border-top:1px solid var(--line);padding-top:18px}
+dialog .folder-path{margin:16px 0 22px}
+dialog .symbol,.icon-btn .symbol{width:19px;height:19px;flex:none}
 </style>
 </head>
 <body>
 <header class="top">
-  <a class="logo" href="/"><b>Flix_GE</b> dashboard</a>
+  <a class="logo" href="/"><img src="/_api/icon.png" width="32" height="32" alt="">Flix_GE</a>
   <span class="crumb" id="crumb"></span>
   <span class="ver" id="ver"></span>
+<label class="globe"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12h20M4 6.5Q12 10 20 6.5M4 17.5Q12 14 20 17.5"/></svg><select id="language" aria-label="Language"><option value="ja">日本語</option><option value="en">English</option></select></label>
 </header>
 <main id="main" aria-live="polite"></main>
+<script>/* dashboard-language */</script>
 <script>
 (() => {
   const $ = (s) => document.querySelector(s);
@@ -90,50 +171,69 @@ input[type=text]:focus-visible,.tpl:focus-visible,.btn:focus-visible,a.btn:focus
     for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) el.append(kid);
     return el;
   };
-  const MAX_Q = 5000;
-  const shellQuote = (s) => s !== '' && /^[A-Za-z0-9\/._~-]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'";
-  const deepLink = (dir, q) => 'claude-cli://open?cwd=' + encodeURIComponent(dir) + (q ? '&q=' + encodeURIComponent(q.slice(0, MAX_Q)) : '');
-  const claudeLine = (dir, q) => 'cd ' + shellQuote(dir) + ' && claude' + (q ? ' ' + shellQuote(q) : '');
-  const folderOk = (s) => /^[A-Za-z][A-Za-z0-9_-]*$/.test(s);
-  const draftFor = (name, tpl) => `${name} という名前で、${tpl} から新しいゲームを作って。できたら make run で動くか確かめて、次にやることを教えて`;
-  const GAME_PROMPT = 'このゲームで何ができるか教えて。make status を見て、次にやることを 3 つ挙げて';
-
+  const paths = {
+    gear:'M9.6 2h4.8l.6 2.8 2 .9 2.5-1.3 2.4 4.1-2.1 1.9v3.2l2.1 1.9-2.4 4.1-2.5-1.3-2 .9-.6 2.8H9.6L9 19.2l-2-.9-2.5 1.3-2.4-4.1 2.1-1.9v-3.2L2.1 8.5l2.4-4.1L7 5.7l2-.9Z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
+    close:'M6 6l12 12M6 18L18 6',
+    trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',
+    check:'M4 12l5 5L20 6',
+    folder:'M3 5h7l2 2h9v13H3Z',
+    restore:'M4 10a9 9 0 1 1 2 9M4 4v6h6M12 8v5l3 2',
+    game:'M8 5h8c3 0 4 3 5 8l1 4c.4 3-2 4-4 2l-3-3H9l-3 3c-2 2-4.4 1-4-2l1-4c1-5 2-8 5-8Z M6 11h4M8 9v4M15 12h.1M18 10h.1',
+    edit:'M12 20H4V5h8M10 15l1-4L19 3l3 3-8 8-4 1Z',
+    stop:'M5 5H19V19H5Z',
+    refresh:'M20 11a8 8 0 1 0-2 6M20 4v7h-7',
+    ai:'M10 4q0 8 8 8-8 0-8 8 0-8-8-8 8 0 8-8ZM19 2v6M16 5h6',
+    web:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM3 12h18M12 3c-5 5-5 13 0 18 5-5 5-13 0-18Z',
+    copy:'M8 8H20V21H8ZM4 16V3H15'
+  };
+  const icon = key => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    for (const [k,v] of Object.entries({class:'symbol',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':1.9,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':true})) svg.setAttribute(k,v);
+    const line = document.createElementNS(svg.namespaceURI,'path');
+    line.setAttribute('d',paths[key]);
+    svg.append(line);
+    return svg;
+  };
+  const tools = () => h('span',{class:'tools'},
+    [['claude.svg','Claude Code'],['chatgpt.png','ChatGPT'],['gemini.svg','Gemini']].map(([file,name]) =>
+      h('img',{src:'/_api/icons/'+file,alt:name,title:name})), tr('あなたのAIツール',"Your AI tool"));
   const copy = async (text, toast) => {
     try { await navigator.clipboard.writeText(text); }
     catch (_) {
       const ta = h('textarea', {style: 'position:fixed;opacity:0'}); ta.value = text; document.body.append(ta); ta.select();
       document.execCommand('copy'); ta.remove();
     }
-    if (toast) { toast.textContent = 'コピーしました: ' + text; }
+    if (toast) { toast.textContent = tr('コピーしました',"Copied"); }
   };
 
   const path = decodeURIComponent(location.pathname);
   const gameName = path === '/' ? '' : path.replace(/^\/|\/$/g, '');
-  const ui = {name: localStorage.getItem('fge.newName') || 'tidepool', tpl: localStorage.getItem('fge.newTemplate') || ''};
   let last = null;
 
-  const openHint = () => h('p', {class: 'hint'},
-    '開かない時: 一度 ', h('code', {}, 'claude'), ' を起動して何か送ると、このボタンで開けるようになります。',
-    'Claude Code が無い時は ', h('a', {href: 'https://code.claude.com/docs', target: '_blank', rel: 'noopener noreferrer'}, 'code.claude.com'), ' の手順で入れます。');
-
   const notice = (st) => !st.newer ? null : h('div', {class: 'notice'},
-    h('span', {}, h('b', {}, `engine ${st.latest} が出ています`), `（手元の最新は ${st.newest}）`),
-    h('button', {class: 'btn ghost small', onclick: (e) => copy(`fge engines install ${st.latest}`, e.target.closest('.notice').querySelector('.toast'))}, h('code', {}, `fge engines install ${st.latest}`), ' をコピー'),
+    h('span', {}, h('b', {}, tr(`engine ${st.latest} が出ています`,`Engine ${st.latest} is available`)), tr(`（手元の最新は ${st.newest}）`,` (installed: ${st.newest})`)),
+    h('button', {class: 'btn ghost small', onclick: (e) => copy(`fge engines install ${st.latest}`, e.target.closest('.notice').querySelector('.toast'))}, h('code', {}, `fge engines install ${st.latest}`), tr(' をコピー'," \u2014 Copy")),
     h('span', {class: 'toast'}));
 
   const installPanel = (st) => {
     const ins = st.install;
     if (st.newest && !ins.running && !ins.error) return null;
-    const head = ins.running ? 'engine を取っています（初回は約 300 MB・数分）'
-      : ins.error ? 'engine を取れませんでした' : '手元に engine がありません';
-    return h('section', {class: 'panel'},
+    const transfer=ins.log.at(-1)?.match(/^\[download\] (.+?)(?: \((\d+)%\))?$/);
+    const jdk=ins.log.some(line=>line.startsWith('[fge engines] JDK '));
+    const head = ins.running ? tr('Flix_GE をセットアップ中','Setting up Flix_GE')
+      : ins.error ? tr('エンジンをダウンロードできませんでした',"Engine download failed") : tr('エンジンをインストールしましょう',"Install the engine");
+    return h('section', {class: 'panel hero'},
       h('h2', {}, head),
-      ins.running ? h('div', {class: 'bar'}, h('i')) : null,
+      ins.running ? h('p', {class: 'lede'}, tr('Flix_GE をセットアップしています。この画面が自動で切り替わるまでお待ちください。',"Setting up Flix_GE. This may take a few minutes. This page will update automatically.")) : null,
+      ins.error ? h('p', {}, tr('ネットワーク接続を確認して再試行してください。解決しない場合は下のエラーを元の AI チャットに貼ってください。',"Check your connection and try again. If the problem persists, paste the error below into your AI chat.")) : null,
+      ins.running && h('div',{class:'library-row'},
+        h('strong',{},jdk?tr('Java の準備','Preparing Java'):tr('エンジンの準備','Preparing the engine')),
+        transfer && h('span',{class:'hint'},transfer[1],transfer[2]?' · '+transfer[2]+'%':'')),
+      ins.running && h('progress',{max:100,value:transfer?.[2],style:'width:100%;accent-color:var(--acc)'}),
       ins.error ? h('p', {class: 'warn'}, ins.error) : null,
       !ins.running ? h('div', {class: 'row', style: 'margin-top:10px'},
-        h('button', {class: 'btn', onclick: startInstall}, ins.error ? 'もう一度取る' : '最新の engine を取る'),
-        h('span', {class: 'hint'}, '端末なら ', h('code', {}, 'fge engines install latest'))) : null,
-      ins.log.length ? h('div', {class: 'log'}, ins.log.join('\n')) : null);
+        h('button', {class: 'btn', onclick: startInstall}, ins.error ? tr('再試行',"Retry") : tr('エンジンをインストール',"Install engine"))) : null,
+      ins.log.length ? h('details',{open:!!document.querySelector('#main details[open]')},h('summary',{},tr('詳細ログ',"Detailed log")),h('div',{class:'log'},ins.log.join('\n'))) : null);
   };
 
   const startInstall = async () => {
@@ -141,107 +241,364 @@ input[type=text]:focus-visible,.tpl:focus-visible,.btn:focus-visible,a.btn:focus
     refresh();
   };
 
-  const gameCard = (g, big) => {
-    const toast = h('span', {class: 'toast'});
-    const run = 'cd ' + shellQuote(g.dir) + ' && make run';
-    return h('article', {class: 'game'},
-      h('h3', {}, big ? g.name : h('a', {href: '/' + encodeURIComponent(g.name) + '/'}, g.name),
-        g.engineVersion ? h('span', {class: 'chip acc'}, 'engine ' + g.engineVersion) : null,
-        !g.exists ? h('span', {class: 'chip hot'}, 'フォルダがありません') : null),
-      h('div', {class: 'dir'}, g.dir),
-      h('div', {class: 'row'},
-        h('a', {class: 'btn small', href: deepLink(g.dir, GAME_PROMPT), 'aria-disabled': g.exists ? null : 'true'}, 'Claude Code で開く'),
-        h('button', {class: 'btn ghost small', onclick: () => copy(run, toast)}, h('code', {}, 'make run'), ' をコピー')),
-      toast);
-  };
-
-  const createPanel = (st) => {
-    const toast = h('span', {class: 'toast'});
-    const warn = h('div', {class: 'warn'});
-    const q = h('q');
-    const open = h('a', {class: 'btn'}, 'Claude Code で開く');
-    const copyBtn = h('button', {class: 'btn ghost'}, 'コピー');
-    if (!st.templates.some((t) => t.name === ui.tpl)) {
-      ui.tpl = (st.templates.find((t) => t.name === 'rpg-starter') || st.templates[0] || {}).name || '';
+  const pending = new Set();
+  const liveErrors = new Map();
+  const opening = new Map();
+  const finishOpening = games => {
+    for (const [name,tab] of opening) {
+      if (pending.has(name)) continue;
+      const live = games.find(g=>g.name===name)?.live;
+      if (live?.busy && !live.url && !tab.closed) continue;
+      opening.delete(name);
+      if (tab.closed) continue;
+      try { if (tab.location.href !== 'about:blank') continue; } catch { continue; }
+      if (live?.url) tab.location.replace(live.url);
+      else tab.close();
     }
-    const update = () => {
-      const ok = folderOk(ui.name) && ui.tpl !== '';
-      warn.textContent = ui.name === '' ? '名前を入れてください'
-        : !folderOk(ui.name) ? '名前は英字ではじめ、英数字と - と _ だけにしてください' : '';
-      const draft = draftFor(ui.name || '〇〇', ui.tpl || '〇〇');
-      q.textContent = draft;
-      open.href = deepLink(st.workspaceDir, draft);
-      open.setAttribute('aria-disabled', ok ? 'false' : 'true');
-      copyBtn.onclick = () => copy(claudeLine(st.workspaceDir, draft), toast);
-      copyBtn.disabled = !ok;
-      for (const b of tplGrid.querySelectorAll('.tpl')) b.setAttribute('aria-pressed', String(b.dataset.name === ui.tpl));
-      localStorage.setItem('fge.newName', ui.name);
-      localStorage.setItem('fge.newTemplate', ui.tpl);
-    };
-    const tplGrid = h('div', {class: 'tpls', role: 'group', 'aria-label': 'テンプレート'},
-      st.templates.map((t) => h('button', {class: 'tpl', 'data-name': t.name, 'aria-pressed': 'false', onclick: () => { ui.tpl = t.name; update(); }},
-        h('div', {class: 'pic', style: t.imageUrl ? `background-image:url("${t.imageUrl}")` : null}, t.imageUrl ? null : '絵なし'),
-        h('div', {class: 'body'}, h('b', {}, t.title || t.name), h('span', {class: 'name'}, t.name), t.summary ? h('span', {class: 'sum'}, t.summary) : null))));
-    const input = h('input', {type: 'text', id: 'new-name', value: ui.name, autocomplete: 'off', spellcheck: 'false',
-      oninput: (e) => { ui.name = e.target.value.trim(); update(); }});
-    const panel = h('section', {class: 'panel hero'},
-      h('h1', {}, h('span', {}, '新しいゲーム'), 'を作ってみよう'),
-      h('p', {class: 'lede'}, '名前とテンプレートを選んで [Claude Code で開く] を押すと、ワークスペースのフォルダで Claude Code が開き、下の文が入力欄に入ります。Enter を押すと作り始めます。'),
-      h('div', {class: 'field'}, h('label', {for: 'new-name'}, 'ゲームの名前（フォルダ名）'), input, warn),
-      h('div', {class: 'sub'}, 'テンプレート'),
-      st.templates.length ? tplGrid : h('div', {class: 'empty'}, 'engine を取ると、テンプレートが並びます'),
-      h('div', {class: 'draft'},
-        h('div', {class: 'sub', style: 'margin:0'}, 'Claude Code に渡す文（下書き・ワークスペース ', h('code', {}, st.workspaceDir), ' で開きます）'),
-        q,
-        h('div', {class: 'row'}, open, copyBtn, toast),
-        openHint()));
-    update();
-    return panel;
+  };
+  const messages = {
+    'ライブエディタを準備しています…':'Preparing live editor…',
+    'Web ビルドを更新しています…':'Updating web build…',
+    'Web ビルドは最新です':'Web build is up to date',
+    'Web ビルドの index.html がありません':'Missing index.html in web build',
+    'サムネイルを更新しています…':'Updating thumbnail…',
+    'ゲーム名を指定してください':'Select a game',
+    'ダッシュボードを終了しています':'Dashboard is shutting down',
+    'ゲームはすでに起動しています':'The game is already running',
+    'ゲームが異常終了しました':'The game closed unexpectedly',
+    'ゲームの project.json が見つかりません':'Game project.json not found',
+    'エディタを起動できません':'Cannot start the editor',
+    '処理中です。完了までお待ちください':'Please wait for the current operation to finish',
+    'Web ビルドに失敗しました':'Web build failed',
+    'Web ビルドは完了しましたが、サムネイルを更新できませんでした。':'Web build completed, but the thumbnail update failed. ',
+    '入力を確認してください':'Check your input',
+    '一覧をロックできません':'Cannot lock the library',
+    '一覧を読み込めません':'Cannot load the library',
+    'ゲームが見つかりません':'Game not found',
+    '表示名は80文字以内で入力してください':'Enter a display name of up to 80 characters',
+    '先にゲームとライブエディタを終了してください':'Close the game and live editor first',
+    '操作を確認してください':'Unknown action',
+    '一覧を保存できません':'Cannot save the library',
+    'インストール済みの fge が見つかりません':'Cannot find the installed fge executable',
+    'ショートカットを作成できません。同名のファイルがないか確認してください':'Cannot create shortcut. Check for an existing file with the same name.',
+    'この OS には対応していません':'Unsupported operating system'
+  };
+  const message = text => {
+    if(!english || !text)return text;
+    const prefix=Object.keys(messages).find(key=>text.startsWith(key));
+    return prefix?messages[prefix]+text.slice(prefix.length):text;
+  };
+  const liveControls = ({name, live: state}) => {
+    const live = state || {};
+    const busy = live.busy || pending.has(name);
+    const error = liveErrors.get(name) || live.error;
+    const action = (op, label) => h('button', {
+      class: 'btn small '+(op==='start'?'':op==='stop'?'live-stop':'ghost'),
+      disabled: pending.has(name) || (live.busy && op!=='stop'),
+      onclick: async (e) => {
+        if (pending.has(name)) return;
+        if (op==='start') {
+          const tab=window.open('about:blank','_blank');
+          if (tab) {
+            tab.opener=null;
+            tab.document.title='Flix_GE';
+            tab.document.body.style.cssText='background:#030405;color:#3ee6f0;font:16px system-ui;display:grid;place-items:center;height:92vh';
+            tab.document.body.textContent=tr('ライブエディタを開いています…',"Opening the live editor\u2026");
+            opening.set(name,tab);
+          }
+        }
+        pending.add(name);
+        liveErrors.delete(name);
+        e.currentTarget.parentElement.querySelectorAll('button').forEach(b => b.disabled = true);
+        try {
+          const res = await fetch('/_api/live/' + op, {
+            method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name})
+          });
+          if (!res.ok) liveErrors.set(name, (await res.text()).trim() || tr('処理に失敗しました。再試行してください。',"Something went wrong. Please try again."));
+        } catch (_) {
+          liveErrors.set(name, tr('接続できませんでした。ダッシュボードを開き直してください。',"Could not connect. Please reopen the dashboard."));
+        } finally {
+          pending.delete(name);
+          last = null;
+          refresh();
+        }
+      }
+    }, icon({start:'edit',stop:'stop',build:'refresh'}[op]), label);
+    return h('div', {},
+      h('div', {class: 'row'},
+        live.url ? action('stop', tr('ライブエディタを停止',"Stop live editor"))
+          : action('start', busy ? tr('起動中…',"Starting\u2026") : tr('ライブエディタを開く',"Open live editor")),
+        live.url && action('build', tr('Web ビルドを更新',"Update web build"))),
+      busy ? h('div', {class: 'bar'}, h('i')) : null,
+      error ? h('p', {class: 'warn'}, message(error))
+        : busy || live.message ? h('p', {class: 'hint'}, message(live.message) || tr('処理中です…',"Working\u2026")) : null);
   };
 
-  const gamesPanel = (st) => h('section', {class: 'panel'},
-    h('h2', {}, 'ゲームの一覧'),
-    h('p', {class: 'lede'}, 'Claude Code が作ったゲームはここに並びます。続きの作業はゲームのフォルダで開いた Claude Code に頼みます。'),
-    st.games.length ? h('div', {class: 'games'}, st.games.map((g) => gameCard(g, false)))
-      : h('div', {class: 'empty'}, 'まだありません。上のカードから作ってみましょう。'));
+  const activity = (symbol,label,iso) => h('span',{},icon(symbol),h('span',{},label),iso
+    ? h('time',{datetime:typeof iso==='number'?new Date(iso).toISOString():iso},new Date(iso).toLocaleString(locale,{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}))
+    : tr('記録なし',"No record"));
+  const gameCard = (g) => {
+    const running = g.desktop?.running;
+    const warning = h('p',{class:'warn',role:'alert'},message(g.desktop?.error) || '');
+    const play = async e => {
+      const button = e.currentTarget;
+      button.disabled = true;
+      button.textContent = tr('起動中…',"Starting\u2026");
+      try {
+        const res = await fetch('/_api/desktop/start',{method:'POST', headers:{'Content-Type':'application/json'},body:JSON.stringify({name:g.name})});
+        if(!res.ok) throw new Error(message(await res.text()));
+        last=null;
+        refresh();
+      } catch(err) {
+        warning.textContent=err.message;
+        button.disabled=false;
+        button.replaceChildren(icon('game'),tr('ゲームを起動',"Play game"));
+      }
+    };
+    return h('article',{class:'game'},
+      h('div',{class:'cover'},g.exists && h('img',{src:'/_api/cover?name='+encodeURIComponent(g.name)+'&v='+encodeURIComponent(g.coverVersion||''),alt:'',loading:'lazy',onerror:e=>e.target.remove()})),
+      h('div',{class:'game-body'},
+        h('div',{class:'section-head'},
+          h('h3',{title:g.dir}, label(g)),
+          g.live?.url && h('a',{class:'chip on',href:g.live.url,target:'_blank',rel:'noopener noreferrer',title:tr('起動中のエディタを別のタブで開く',"Open the running editor in a new tab")},h('i',{class:'led','aria-hidden':'true'}),tr('エディタ起動中 ↗',"Editor running \u2197"))),
+        g.exists ? h('div',{class:'row'},h('button',{
+          class:running?'btn small game-running':'btn small',disabled:running,onclick:play
+        },running && h('i',{class:'led','aria-hidden':'true'}),icon('game'),g.desktop?.starting?tr('起動準備中…','Starting…'):running?tr('ゲーム実行中',"Game running"):tr('ゲームを起動',"Play game"))) : h('p',{class:'warn'},g.checking?tr('フォルダを確認中です。アクセス許可の画面が出ていないか確認してください。','Checking the folder. Look for a permission prompt.'):g.denied?tr('フォルダへのアクセスが許可されていません。','Access to this folder was denied.'):tr('フォルダがありません','Folder not found')),
+        g.desktop?.starting && h('p',{class:'hint'},tr('初回はビルドに数分かかることがあります。ゲーム画面が開くまでお待ちください。','The first build may take a few minutes. Your game will open automatically.')),
+        warning, g.exists && liveControls(g),
+        management(g),
+        h('div',{class:'times'},activity('ai',g.aiUpdatedAt?tr('AI の最終更新','Last AI edit'):tr('プロジェクト更新','Project updated'),g.aiUpdatedAt||g.projectModified||null),activity('web',tr('Web ビルド完了',"Web build completed"),g.webBuiltAt))));
+  };
 
-  const renderWorkspace = (st) => [notice(st), installPanel(st), createPanel(st), gamesPanel(st)];
+  const example = tr('連続ジャンプで穴を飛び越える、3Dのアスレチックゲームを作りたい。',"I want to make a 3D obstacle course where you jump across a series of gaps.");
+  const guideKey = 'fge.guide.';
+  let expanded;
+  let hadGame;
+  let creating = false;
+  let existingDirs, newChecks;
+  const toggleCreation = () => {
+    creating=!creating;
+    existingDirs=new Set(current.games.map(g=>g.dir));
+    newChecks=[false,false,false];
+    redraw();
+    if(creating) $('.guide').scrollIntoView({block:'start'});
+  };
+  let current;
+  const redraw = () => { last = null; document.activeElement?.blur(); render(current); };
+  const guide = (st) => {
+    const made = st.games.some(g => g.exists && (!creating || !existingDirs.has(g.dir)));
+    if(creating && made)newChecks.fill(true);
+    const prompt=[
+      creating?tr('Flix_GEで新しいゲームを作りたいです。まず、どんなゲームにするか私に聞いてください。','I want to create a new Flix_GE game. First ask me what kind of game I want.'):example,
+      tr(`ワークスペース「${st.workspaceDir}」に移動し、そこで fge new を使って直下に未使用の名前で新しいディレクトリを作成してください。`,
+         `Change to the workspace “${st.workspaceDir}” and run fge new there to create a new direct subdirectory with an unused name.`),
+      tr('既存のゲームは変更せず、新しいディレクトリ内で制作し、一覧への追加を確認して起動してください。','Leave existing games untouched. Work inside the new directory, verify it appears in the dashboard, then launch it.'),
+      st.customHome && 'FGE_HOME: '+st.customHome,
+      'fge: '+st.fgePath
+    ].filter(Boolean).join('\n');
+    if (expanded === undefined) expanded = location.hash === '#guide' || (!made && localStorage.getItem(guideKey+'visible') !== 'no');
+    if (!creating && made && hadGame === false) expanded = false;
+    if(!creating)hadGame = made;
+    const visible=creating || expanded;
+    const keys = ['installed','sent','created'].map(key => guideKey + key);
+    const checks = creating?newChecks:[true,made,made].map((fallback,i) => {
+      const saved = localStorage.getItem(keys[i]);
+      return saved === null ? fallback : saved === 'yes';
+    });
+    const progress = checks.filter(Boolean).length;
+    const step = (i,title,detail) =>
+      h('label', {class:'step'+(checks.indexOf(false)===i?' current':'')},
+        h('input',{type:'checkbox', checked:checks[i], onchange:e=>{
+          if(creating)newChecks[i]=e.target.checked;
+          else localStorage.setItem(keys[i],e.target.checked?'yes':'no');
+          redraw();
+          document.querySelectorAll('.step input')[i]?.focus({preventScroll:true});
+        }}),
+        h('span',{},h('b',{},title),h('small',{},detail)));
+    const toast = h('span',{class:'toast',role:'status'});
+    const toggle = () => {
+      expanded = !expanded;
+      localStorage.setItem(guideKey+'visible',expanded?'yes':'no');
+      redraw();
+    };
+    return h('section',{class:'guide'+(visible?'':' folded')},
+      h('div',{class:'guide-head'},h('strong',{},creating?tr('新しいゲームの作り方',"Create a new game"):tr('はじめてのガイド',"Getting started")),
+        h('div',{class:'meter'},[1,2,3].map(i=>h('i',{class:i<=progress?'done':''})),h('small',{},progress+' / 3')),
+        h('button',{class:'text-btn','aria-expanded':String(visible),onclick:creating?toggleCreation:toggle},visible?tr('閉じる  −',"Close  \u2212"):tr('ガイドを開く  ＋',"Open guide  \uff0b"))),
+      visible && h('div',{class:'walk'},
+        h('div',{},h('div',{class:'eyebrow'},'Getting started'),
+          h('h1',{},tr('作りたいゲームを',"Tell your AI what"),h('br'),h('span',{},tr('AI に伝えよう。',"you want to make."))),
+          h('div',{class:'steps'},
+            creating?step(0,tr('依頼文をコピーする',"Copy the prompt"),tr('新しいゲームを別のフォルダに作るための依頼文です。',"This prompt asks your AI to create a game in a separate folder.")):step(0,tr('セットアップが完了しました',"Setup complete"),tr('このページは開いたままで大丈夫です。',"You can leave this page open.")),
+            creating?step(1,tr('あなたのAIツールに貼り付ける',"Paste it into your AI chat"),tr('依頼文を送信し、AI に聞かれたら作りたいゲームを自分の言葉で伝えましょう。',"Send the prompt. When your AI asks, describe the game you want to make.")):step(1,tr('あなたのAIツールに戻る',"Return to your AI chat"),made?tr('元の AI チャットで次のアイデアを伝えると、新しいゲームも作れます。',"Share your next idea in the same chat to start another game."):tr('元の AI チャットの入力欄に、作りたいゲームを自分の言葉で入力。送信したらここにチェックを入れましょう。',"Describe the game in your own words. Check this box after you send the message.")),
+            step(2,made?tr('ゲームが一覧に追加されました',"Game added to your library"):tr('ゲームができるのを待つ',"Wait for your game"),made?tr('下の一覧から「ゲームを起動」を押しましょう。',"Click \u201cPlay game\u201d in the library below."):tr('AI がゲームを作ると、下の一覧に自動で表示されます。',"Your game will appear below automatically when your AI creates it.")))),
+        h('div',{class:'example'},
+          h('div',{class:'chat',role:'img','aria-label':tr('AI チャットの入力例。',"Example AI conversation. ")+prompt},
+            h('div',{class:'chat-top'},tools(),h('span',{},tr('入力例',"Example"))),
+            !creating && h('div',{class:'question'},h('span',{class:'ai'},'✦'),tr('どんなゲームを作りたいですか？',"What kind of game would you like to make?")),
+            h('div',{class:'compose'},h('p',{},prompt),h('div',{class:'compose-tools'},'＋',h('span',{class:'send'},'↑')))),
+          h('div',{class:'row'},h('button',{class:'btn small',onclick:async()=>{
+            await copy(prompt,toast);
+            if(creating){newChecks[0]=true;redraw();$('.guide .toast').textContent=tr('コピーしました。AI に貼り付けてください。',"Copied. Paste it into your AI chat.")}
+          }},icon('copy'),creating?tr('依頼文をコピー',"Copy prompt"):tr('入力例をコピー',"Copy example")),toast))));
+  };
+
+  const label = g => g.displayName || g.title || g.name;
+  const library = async (action,g={},title='') => {
+    const res = await fetch('/_api/library',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action,name:g.name,dir:g.dir,title})});
+    if(!res.ok) throw Error(message(await res.text()));
+    await refresh();
+  };
+  const showDialog = (...content) => {
+    const d=h('dialog',{'aria-labelledby':'dialog-title',onclose:()=>d.remove()},...content);
+    document.body.append(d);
+    d.showModal();
+    return d;
+  };
+  const manage = g => {
+    const input=h('input',{'aria-label':tr('表示名',"Display name"),maxlength:80,value:label(g),placeholder:g.title||g.name});
+    const error=h('p',{class:'warn',role:'alert'});
+    const run=async action=>{
+      try{await library(action,g,input.value);d.close()}catch(e){error.textContent=e.message}
+    };
+    const heading=(symbol,text)=>h('div',{class:'dialog-head'},icon(symbol),h('h3',{id:'dialog-title'},text),
+      h('button',{class:'icon-btn','aria-label':tr('閉じる','Close'),onclick:()=>d.close()},icon('close')));
+    const folder=()=>h('p',{class:'hint folder-path'},icon('folder'),g.dir);
+    const d=showDialog(heading('gear',tr('ゲームを管理','Manage game')),folder(),
+      h('label',{},tr('ダッシュボードの表示名',"Dashboard display name"),input),
+      h('p',{class:'hint'},tr('空欄で元の名前に戻ります。ゲーム内のタイトルとフォルダ名は変わりません。',"Leave blank to reset. This keeps the in-game title and folder name unchanged.")),
+      h('div',{class:'row'},h('button',{class:'btn small',onclick:()=>run('rename')},icon('check'),tr('保存',"Save"))),
+      h('div',{class:'library-row'},h('button',{class:'text-btn danger',onclick:()=>{
+        d.replaceChildren(heading('trash',tr('「',"Remove \u201c")+label(g)+tr('」を一覧から削除しますか？',"\u201d from your library?")),
+          folder(),h('p',{class:'hint'},tr('ファイルは残ります。一覧の下からいつでも復元できます。',"Your files will stay on disk. You can restore the game at the bottom of your library.")),
+          h('div',{class:'row'},h('button',{class:'btn ghost small',onclick:()=>d.close()},tr('キャンセル',"Cancel")),
+          h('button',{class:'btn ghost small danger',onclick:()=>run('remove')},icon('trash'),tr('一覧から削除',"Remove from library"))),error);
+        d.querySelector('.icon-btn').focus();
+      }},icon('trash'),tr('一覧から削除…',"Remove from library\u2026"))),error);
+  };
+  const management=g=>{
+    const toast=h('span',{class:'toast',role:'status'});
+    return h('div',{class:'row'},g.exists && h('button',{class:'btn small ghost',onclick:async()=>{
+      await copy(tr('次のフォルダでゲーム制作を再開してください。',"Resume work on the game in this folder:")+String.fromCharCode(10)+g.dir+String.fromCharCode(10)+tr('プロジェクトの指示と前回の作業内容を確認し、次に何を作りたいか私に聞いてください。',"Read the project instructions and review the previous work, then ask me what I want to make next."),toast);
+      toast.textContent=tr('コピーしました。あなたのAIツールに貼り付けてください。',"Copied. Paste it into your AI chat.");
+    }},icon('ai'),tr('AIで制作を再開',"Resume with AI"),icon('copy')),
+      h('button',{class:'icon-btn',title:tr('ゲームを管理','Manage game'),
+        'aria-label':tr('ゲームを管理','Manage game')+' · '+label(g),onclick:()=>manage(g)},icon('gear')),toast);
+  };
+  const shortcut = st => {
+    const mac=st.platform==='darwin';
+    const installApp=tr('アプリケーションに追加','Add to Applications');
+    if(!st.games.length || st.shortcut==='created') return null;
+    const error=h('p',{class:'warn',role:'alert'});
+    const button=(action,text)=>h('button',{class:action==='skip'?'text-btn':'btn small',onclick:async e=>{
+      const btn=e.currentTarget;btn.disabled=true;
+      try{await library(action)}catch(e){error.textContent=e.message;btn.disabled=false}
+    }},text);
+    return st.shortcut==='skip'?h('div',{class:'library-row'},button('shortcut',mac?installApp:tr('デスクトップにショートカットを作成',"Create desktop shortcut")),error):
+      h('section',{class:'panel'},h('h3',{},mac?tr('Flix_GE をアプリケーションに追加しますか？','Add Flix_GE to Applications?'):tr('デスクトップにショートカットを作りますか？',"Create a desktop shortcut?")),
+      h('p',{class:'hint'},tr('次回は「Flix_GE」をダブルクリックすると、すべてのゲームをこの画面から開けます。',"Next time, double-click Flix_GE to access all your games here.")),
+      h('div',{class:'library-row'},button('shortcut',mac?installApp:tr('ショートカットを作成',"Create shortcut")),button('skip',tr('あとで',"Later"))),error);
+  };
+  let query='',order='recent',archiveOpen=false;
+  const updated=g=>Math.max(Date.parse(g.aiUpdatedAt)||0,Date.parse(g.webBuiltAt)||0,g.projectModified||0);
+  const creationCard = c => {
+    const stages=[
+      ['prepare',tr('フォルダと素材を準備中','Preparing files')],
+      ['check',tr('コードを確認中','Checking code')],
+      ['test',tr('動作をテスト中','Running tests')],
+      ['lint-flixlint',tr('最終チェック中','Checking project files')],
+      ['render-all',tr('サムネイルを作成中','Rendering thumbnails')]
+    ];
+    const index=Math.max(0,stages.findIndex(([id])=>id===c.step));
+    return h('article',{class:'panel',role:'status'},
+      h('div',{class:'row'},icon('ai'),h('h3',{},tr('ゲームを作成中　','Creating game · '),c.name)),
+      h('p',{class:'library-note'},(index+1)+' / '+stages.length+'　'+stages[index][1]),
+      h('div',{class:'bar'},h('i')),
+      h('p',{class:'hint'},tr('初回は数分かかります。完了するとここにゲームが表示されます。','The first build may take a few minutes. Your game will appear here automatically.')));
+  };
+  const gamesPanel = (st) => {
+    const games=st.games.filter(g=>!g.removed).reverse().sort((a,b)=>Number(b.exists)-Number(a.exists)||updated(b)-updated(a));
+    const removed=st.games.filter(g=>g.removed);
+    const many=games.length>=10;
+    const list=h('div',{id:'library'});
+    const draw=()=>{
+      const search=many?query.trim().toLowerCase():'';
+      const visible=games.filter(g=>(label(g)+' '+g.name).toLowerCase().includes(search));
+      const feature=!search && (!many||order==='recent') && visible.length>1 && visible[0].exists;
+      if(many && order==='name')visible.sort((a,b)=>label(a).localeCompare(label(b),'ja'));
+      list.replaceChildren(...(st.creating||[]).map(creationCard));
+      if(feature)list.append(h('h3',{class:'library-note'},tr('前回の制作を再開',"Continue where you left off")),h('div',{class:'games'},gameCard(visible.shift())),h('h3',{class:'library-note'},tr('その他のゲーム',"Other games")));
+      if(visible.length)list.append(h('div',{class:games.length>1?'games grid':'games'},visible.map(gameCard)));
+      else if(!creating&&!st.creating?.length)list.append(h('div',{class:'empty'},search?tr('一致するゲームがありません',"No matching games"):removed.length?tr('一覧にゲームがありません',"Your library is empty"):tr('最初のゲームができると、ここに表示されます。',"Your first game will appear here.")));
+    };
+    draw();
+    return h('section',{},
+      h('div',{class:'section-head'},h('h2',{},tr('マイゲーム',"My games")),
+        h('button',{class:'btn','aria-expanded':String(creating),onclick:toggleCreation},creating?tr('ガイドを閉じる',"Close guide"):tr('＋ 新しいゲーム',"\uff0b New game"))),
+      creating && guide(st),
+      many && h('div',{class:'library-row'},h('input',{id:'library-search',placeholder:tr('ゲーム名で検索',"Search games"),'aria-label':tr('ゲーム名で検索',"Search games"),value:query,oninput:e=>{query=e.target.value;draw()}}),
+        h('select',{'aria-label':tr('並び替え',"Sort by"),onchange:e=>{order=e.target.value;draw()}},h('option',{value:'recent',selected:order==='recent'},tr('更新順',"Recently updated")),h('option',{value:'name',selected:order==='name'},tr('名前順',"Name")))),
+      list,removed.length>0 && h('details',{class:'archive',open:archiveOpen,ontoggle:e=>{if(e.target.isConnected)archiveOpen=e.target.open}},
+        h('summary',{},icon('trash'),tr('一覧から削除したゲーム（',"Removed games (")+removed.length+tr('）',")")),
+        removed.map(g=>h('div',{class:'library-row'},h('span',{class:'hint'},label(g)+'  ·  '+g.dir),
+          h('button',{class:'btn small ghost',onclick:()=>library('restore',g).catch(e=>alert(e.message))},icon('restore'),tr('復元',"Restore"))))),
+      st.shortcut==='skip' && shortcut(st));
+  };
+
+  const renderWorkspace = (st) => {
+    const installation = installPanel(st);
+    return [installation || (!creating && guide(st)), notice(st), !st.shortcut && shortcut(st), st.newest && gamesPanel(st), h('p',{class:'hint',style:'overflow-wrap:anywhere'},tr('ゲームの保存先　','Game folder: '),st.workspaceDir)];
+  };
 
   const renderGame = (st) => {
     const g = st.games.find((x) => x.name === gameName);
-    if (!g) return [h('section', {class: 'panel'}, h('h2', {}, `${gameName} は一覧にありません`), h('a', {href: '/'}, 'ワークスペースへ戻る'))];
+    if (!g) return [h('section', {class: 'panel'}, h('h2', {}, tr(`${gameName} は一覧にありません`,`${gameName} is not in your library`)), h('a', {href: '/'}, tr('ワークスペースへ戻る',"Back to workspace")))];
     return [
       h('section', {class: 'panel hero'},
         h('h1', {}, h('span', {}, g.name)),
-        h('p', {class: 'lede'}, g.note || 'このゲームの頁（Inbox・Tape）を開けませんでした。開き直してください。'),
-        h('div', {class: 'games'}, gameCard(g, true)),
-        h('div', {class: 'draft'}, h('div', {class: 'sub', style: 'margin:0'}, 'Claude Code に渡す文（下書き）'), h('q', {}, GAME_PROMPT), openHint()))];
+        h('p', {class: 'lede'}, g.note || tr('このゲームの頁（Inbox・Tape）を開けませんでした。開き直してください。',"Could not open Inbox and Tape. Please try again.")),
+        gameCard(g))];
   };
 
   const render = (st) => {
+    current=st;
     const key = JSON.stringify(st);
     if (key === last) return;
-    const focusedName = document.activeElement && document.activeElement.id === 'new-name';
+    const search=document.activeElement?.id==='library-search' && document.activeElement;
     last = key;
-    $('#crumb').replaceChildren(gameName ? h('span', {}, h('a', {href: '/'}, 'workspace'), ' / ' + gameName) : 'workspace');
-    $('#ver').textContent = st.newest ? 'engine ' + st.newest : '';
-    if (focusedName) return;
-    $('#main').replaceChildren(...(gameName ? renderGame(st) : renderWorkspace(st)).filter(Boolean),
-      h('p', {class: 'foot'}, 'fge: ', h('code', {}, st.fgePath)));
+    $('#crumb').replaceChildren(gameName ? h('span', {}, h('a', {href: '/'}, 'workspace'), ' / ' + gameName) : tr('ダッシュボード',"Dashboard"));
+    $('#ver').textContent = st.newest ? 'ENGINE  v' + st.newest : '';
+    $('#main').replaceChildren(...(gameName ? renderGame(st) : renderWorkspace(st)).filter(Boolean));
+    if(search && $('#library-search')){
+      $('#library-search').focus();
+      $('#library-search').setSelectionRange(search.selectionStart,search.selectionEnd);
+    }
   };
 
-  let timer = 0;
+  let timer = 0, request = 0;
   const refresh = async () => {
     clearTimeout(timer);
+    const id = ++request;
     let st = null;
     try {
       const res = await fetch('/_api/state', {cache: 'no-store'});
       if (res.ok) st = await res.json();
     } catch (_) {}
-    if (st) render(st);
-    else $('#main').replaceChildren(h('section', {class: 'panel'}, h('h2', {}, 'サーバーに届きません'), h('p', {class: 'lede'}, 'fge dashboard を打ち直してください。')));
-    timer = setTimeout(refresh, st && st.install.running ? 1500 : 8000);
+    if (id !== request) return;
+    if (st) {finishOpening(st.games);render(st);}
+    else {
+      last = null;
+      finishOpening([]);
+      $('#main').replaceChildren(h('section', {class: 'panel'}, h('h2', {}, tr('サーバーに届きません',"Server unavailable")), h('p', {class: 'lede'}, tr('元の AI チャットで「ダッシュボードをもう一度開いて」と伝えてください。',"Ask your AI to reopen the dashboard."))));
+    }
+    timer = setTimeout(refresh, st && (st.install.running || st.creating?.length || !st.games.length || creating || st.games.some(g => g.checking || g.live?.busy || g.desktop?.running)) ? 1500 : 8000);
   };
+  const loading=h('section',{class:'panel'},h('h2',{},tr('ゲーム一覧を読み込み中…','Loading your games…')));
+  $('#main').append(loading);
+  setTimeout(()=>{
+    if(loading.isConnected)loading.append(h('p',{class:'hint'},tr('フォルダへのアクセス許可を求める画面が出ていないか確認してください。','Check for a folder access prompt from your operating system.')));
+  },4000);
   refresh();
 })();
 </script>

@@ -65,6 +65,12 @@ textarea:focus-visible,.btn:focus-visible,.tab:focus-visible,.chipbtn:focus-visi
 .foot{font-size:12px;color:var(--mute);text-align:center}
 [hidden]{display:none!important}
 @media(max-width:600px){.top .ver{display:none}.tab{padding:9px 10px}}
+.globe{position:relative;display:inline-grid;place-items:center;flex:none;width:42px;height:38px;border:1px solid #ffffff42;border-radius:2px;color:white}
+.globe:hover,.globe:focus-within{color:var(--acc);border-color:currentColor}
+.globe #language{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;padding:0}
+html[lang=en] .walk h1{font-size:clamp(26px,3.2vw,46px);line-height:1.08;letter-spacing:-.04em}
+html[lang=en] .step small{line-height:1.45}
+@media(max-width:540px){.top .crumb,.top .ver{display:none}.globe{margin-left:auto;width:35px;height:34px}}
 </style>
 </head>
 <body>
@@ -72,6 +78,7 @@ textarea:focus-visible,.btn:focus-visible,.tab:focus-visible,.chipbtn:focus-visi
   <a class="logo" id="logo" href="./"><b>Flix_GE</b> dashboard</a>
   <span class="crumb" id="crumb"></span>
   <span class="ver" id="ver"></span>
+<label class="globe"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12h20M4 6.5Q12 10 20 6.5M4 17.5Q12 14 20 17.5"/></svg><select id="language" aria-label="Language"><option value="ja">日本語</option><option value="en">English</option></select></label>
 </header>
 <main id="main">
   <section class="panel hero" id="starter"></section>
@@ -85,6 +92,7 @@ textarea:focus-visible,.btn:focus-visible,.tab:focus-visible,.chipbtn:focus-visi
   </section>
   <p class="foot" id="foot"></p>
 </main>
+<script>/* dashboard-language */</script>
 <script>
 (() => {
   const $ = (s) => document.querySelector(s);
@@ -112,38 +120,38 @@ textarea:focus-visible,.btn:focus-visible,.tab:focus-visible,.chipbtn:focus-visi
       const ta = h('textarea', {style: 'position:fixed;opacity:0'}); ta.value = text; document.body.append(ta); ta.select();
       document.execCommand('copy'); ta.remove();
     }
-    if (toast) toast.textContent = 'コピーしました';
+    if (toast) toast.textContent = tr('コピーしました',"Copied");
   };
-  const when = (s) => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleString('ja-JP', {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'}); };
+  const when = (s) => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleString(locale, {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'}); };
   const enc = (s) => s.split('/').map(encodeURIComponent).join('/');
 
   let state = null, postsList = [], tapes = [], filter = 'all', sigs = {posts: '', tapes: ''};
 
   const renderStarter = () => {
     const toast = h('span', {class: 'toast'});
-    const ta = h('textarea', {id: 'prompt', 'aria-label': 'Claude Code に渡す文', spellcheck: 'false'});
-    ta.value = localStorage.getItem('fge.prompt.' + state.dir) || state.prompt;
-    const open = h('a', {class: 'btn'}, 'Claude Code で開く');
-    const sync = () => { open.href = deepLink(state.dir, ta.value.trim()); localStorage.setItem('fge.prompt.' + state.dir, ta.value); };
+    const ta = h('textarea', {id: 'prompt', 'aria-label': tr('Claude Code に渡す文',"Prompt for Claude Code"), spellcheck: 'false'});
+    ta.value = localStorage.getItem('fge.prompt.' + (english?'en.':'') + state.dir) || tr(state.prompt,'What can I do in this game? Check make status and suggest three next steps.');
+    const open = h('a', {class: 'btn'}, tr('Claude Code で開く',"Open in Claude Code"));
+    const sync = () => { open.href = deepLink(state.dir, ta.value.trim()); localStorage.setItem('fge.prompt.' + (english?'en.':'') + state.dir, ta.value); };
     ta.addEventListener('input', sync);
     sync();
     $('#starter').replaceChildren(
       h('h1', {}, h('span', {}, state.name)),
       h('div', {class: 'dir'}, state.dir),
       state.note ? h('p', {class: 'hint', style: 'color:var(--warm)'}, state.note) : null,
-      h('p', {class: 'lede'}, 'はじめに: 下の文を直して [Claude Code で開く] を押すと、このゲームのフォルダで Claude Code が開き、文が入力欄に入ります。Enter で送ります。'),
+      h('p', {class: 'lede'}, tr('はじめに: 下の文を直して [Claude Code で開く] を押すと、このゲームのフォルダで Claude Code が開き、文が入力欄に入ります。Enter で送ります。',"Edit the prompt below, then choose Open in Claude Code. The chat will open in your game folder with the prompt ready. Press Enter to send.")),
       ta,
       h('div', {class: 'row'}, open,
-        h('button', {class: 'btn ghost', onclick: () => copy(cdLine(state.dir, (q) => 'claude -n ' + q(state.name) + ' ' + q(ta.value.trim())), toast)}, 'コマンドをコピー'),
-        h('button', {class: 'btn ghost', onclick: () => copy(cdLine(state.dir, (q) => 'codex ' + q(ta.value.trim())), toast)}, 'Codex のコマンドをコピー'),
-        h('button', {class: 'btn ghost small', onclick: () => { ta.value = state.prompt; sync(); }}, '元の文に戻す'),
+        h('button', {class: 'btn ghost', onclick: () => copy(cdLine(state.dir, (q) => 'claude -n ' + q(state.name) + ' ' + q(ta.value.trim())), toast)}, tr('コマンドをコピー',"Copy command")),
+        h('button', {class: 'btn ghost', onclick: () => copy(cdLine(state.dir, (q) => 'codex ' + q(ta.value.trim())), toast)}, tr('Codex のコマンドをコピー',"Copy Codex command")),
+        h('button', {class: 'btn ghost small', onclick: () => { ta.value = tr(state.prompt,'What can I do in this game? Check make status and suggest three next steps.'); sync(); }}, tr('元の文に戻す',"Reset prompt")),
         toast),
-      h('p', {class: 'hint'}, '開かない時: 一度 ', h('code', {}, 'claude'), ' を起動して何か送ると、このボタンで開けるようになります。'));
+      h('p', {class: 'hint'}, tr('開かない時: 一度 ',"If it does not open, start "), h('code', {}, 'claude'), tr(' を起動して何か送ると、このボタンで開けるようになります。'," and send a message once to enable this button.")));
   };
 
   const statusOf = (p) => p.resolved ? 'resolved' : p.reply ? 'replied' : 'open';
-  const STATUS = {open: ['未返事', 'hot'], replied: ['返事済み', 'ok'], resolved: ['片付いた', '']};
-  const FILTERS = [['all', 'すべて'], ['open', '未返事'], ['replied', '返事済み'], ['resolved', '片付いた']];
+  const STATUS = {open: [tr('未返事',"Awaiting reply"), 'hot'], replied: [tr('返事済み',"Replied"), 'ok'], resolved: [tr('片付いた',"Resolved"), '']};
+  const FILTERS = [['all', tr('すべて',"All")], ['open', tr('未返事',"Awaiting reply")], ['replied', tr('返事済み',"Replied")], ['resolved', tr('片付いた',"Resolved")]];
 
   const postCard = (p) => {
     const st = statusOf(p);
@@ -151,22 +159,22 @@ textarea:focus-visible,.btn:focus-visible,.tab:focus-visible,.chipbtn:focus-visi
     const picks = p.reply ? Object.entries(p.reply.picks || {}).map(([k, v]) => k + '=' + v).join(' ') : '';
     return h('article', {class: 'card' + (st === 'resolved' ? ' done' : ''), id: 'post-' + p.id},
       imgs.length ? h('div', {class: 'thumbs'}, imgs.map((src) => h('img', {src: 'posts/' + p.id + '/' + enc(src), alt: '', loading: 'lazy'})))
-        : h('div', {class: 'thumbs none'}, p.choose ? '選ぶ post' : '見る post'),
+        : h('div', {class: 'thumbs none'}, p.choose ? tr('選ぶ post',"Choice post") : tr('見る post',"Preview post")),
       h('div', {class: 'body'},
         h('h3', {}, p.title || p.id),
         h('div', {class: 'chips'},
           h('span', {class: 'chip ' + STATUS[st][1]}, STATUS[st][0]),
-          h('span', {class: 'chip warm'}, p.choose ? '選ぶ' : '見る'),
+          h('span', {class: 'chip warm'}, p.choose ? tr('選ぶ',"Choose") : tr('見る',"Preview")),
           p.author ? h('span', {class: 'chip acc'}, p.author) : null,
           p.origin && p.origin.branch ? h('span', {class: 'chip', title: p.origin.worktree}, p.origin.branch) : null),
         p.lead ? h('p', {class: 'lead'}, p.lead) : null,
-        h('div', {class: 'when'}, when(p.created) + ' ・ ' + p.id),
+        h('div', {class: 'when'}, when(p.created) + tr(' ・ '," \u00b7 ") + p.id),
         p.reply ? h('div', {class: 'reply'},
-          h('span', {class: 'when'}, '返事 ' + when(p.reply.at)),
-          picks ? h('span', {}, '選んだ: ', h('b', {}, picks)) : null,
+          h('span', {class: 'when'}, tr('返事 ',"Replied ") + when(p.reply.at)),
+          picks ? h('span', {}, tr('選んだ: ',"Selected: "), h('b', {}, picks)) : null,
           p.reply.comment ? h('span', {}, p.reply.comment) : null) : null,
         h('div', {class: 'row'},
-          h('a', {class: 'btn small', href: 'posts/' + p.id + '/'}, st === 'open' ? (p.choose ? '開いて選ぶ' : '開いて返事') : '開く'))));
+          h('a', {class: 'btn small', href: 'posts/' + p.id + '/'}, st === 'open' ? (p.choose ? tr('開いて選ぶ',"Open and choose") : tr('開いて返事',"Open and reply")) : tr('開く',"Open")))));
   };
 
   const renderInbox = () => {
@@ -176,12 +184,12 @@ textarea:focus-visible,.btn:focus-visible,.tab:focus-visible,.chipbtn:focus-visi
     badge.className = 'badge' + (open ? '' : ' quiet');
     const shown = postsList.filter((p) => filter === 'all' || statusOf(p) === filter);
     $('#inbox').replaceChildren(
-      h('div', {class: 'filters', role: 'group', 'aria-label': '絞る'}, FILTERS.map(([k, label]) =>
+      h('div', {class: 'filters', role: 'group', 'aria-label': tr('絞る',"Filter")}, FILTERS.map(([k, label]) =>
         h('button', {class: 'chipbtn', 'aria-pressed': String(filter === k), onclick: () => { filter = k; renderInbox(); }},
           label + ' ' + (k === 'all' ? postsList.length : postsList.filter((p) => statusOf(p) === k).length)))),
       shown.length ? h('div', {class: 'cards'}, shown.map(postCard))
-        : h('div', {class: 'empty'}, postsList.length ? 'この絞り込みには何もありません。'
-          : ['AI が ', h('code', {}, 'bin/fge dashboard post <post.json>'), ' で絵や案を置くと、ここに並びます。置き場: ', h('code', {}, state.postsDir)]));
+        : h('div', {class: 'empty'}, postsList.length ? tr('この絞り込みには何もありません。',"No posts match this filter.")
+          : [tr('AI が ',"When your AI runs "), h('code', {}, 'bin/fge dashboard post <post.json>'), tr(' で絵や案を置くと、ここに並びます。置き場: ',", its artwork and ideas appear here. Folder: "), h('code', {}, state.postsDir)]));
     focusHash();
   };
 
@@ -191,17 +199,17 @@ textarea:focus-visible,.btn:focus-visible,.tab:focus-visible,.chipbtn:focus-visi
       h('div', {class: 'chips'},
         h('span', {class: 'chip acc'}, t.name),
         t.branch ? h('span', {class: 'chip', title: t.worktree}, t.branch) : null,
-        t.published ? h('span', {class: 'chip ok'}, '公開済み') : null),
-      h('div', {class: 'when'}, '撮った日 ' + when(t.at)),
+        t.published ? h('span', {class: 'chip ok'}, tr('公開済み',"Published")) : null),
+      h('div', {class: 'when'}, tr('撮った日 ',"Recorded ") + when(t.at)),
       h('div', {class: 'row'},
-        t.pageUrl ? h('a', {class: 'btn small', href: t.pageUrl, target: '_blank', rel: 'noopener'}, '頁を開く') : h('span', {class: 'hint'}, 'index.html がまだありません'),
-        t.published ? h('a', {class: 'btn ghost small', href: t.published, target: '_blank', rel: 'noopener noreferrer'}, '公開の URL') : null)));
+        t.pageUrl ? h('a', {class: 'btn small', href: t.pageUrl, target: '_blank', rel: 'noopener'}, tr('頁を開く',"Open page")) : h('span', {class: 'hint'}, tr('index.html がまだありません',"Waiting for index.html")),
+        t.published ? h('a', {class: 'btn ghost small', href: t.published, target: '_blank', rel: 'noopener noreferrer'}, tr('公開の URL',"Public URL")) : null)));
 
   const renderTape = () => {
     const badge = $('#n-tape');
     badge.textContent = tapes.length;
     $('#tape').replaceChildren(tapes.length ? h('div', {class: 'cards'}, tapes.map(tapeCard))
-      : h('div', {class: 'empty'}, 'テープはまだありません。', h('code', {}, 'make tape FLOW=e2e/tape.flow'), ' で撮ると、全部の worktree の物がここに並びます。'));
+      : h('div', {class: 'empty'}, tr('テープはまだありません。',"No tapes yet. Run "), h('code', {}, 'make tape FLOW=e2e/tape.flow'), tr(' で撮ると、全部の worktree の物がここに並びます。'," to record one. Tapes from all worktrees appear here.")));
   };
 
   const selectTab = (name) => {
@@ -239,7 +247,7 @@ textarea:focus-visible,.btn:focus-visible,.tab:focus-visible,.chipbtn:focus-visi
 
   const start = async () => {
     try { state = await getJSON('_api/state'); }
-    catch (_) { $('#main').replaceChildren(h('section', {class: 'panel'}, h('h2', {}, 'サーバーに届きません'), h('p', {class: 'lede'}, 'fge dashboard を打ち直してください。'))); return; }
+    catch (_) { $('#main').replaceChildren(h('section', {class: 'panel'}, h('h2', {}, tr('サーバーに届きません',"Server unavailable")), h('p', {class: 'lede'}, tr('fge dashboard を打ち直してください。',"Restart fge dashboard and reload this page.")))); return; }
     document.title = state.name + ' — Flix_GE dashboard';
     const inWorkspace = state.base !== '/';
     $('#logo').href = inWorkspace ? '/' : './';
