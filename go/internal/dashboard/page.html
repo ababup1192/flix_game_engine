@@ -393,6 +393,7 @@ dialog .symbol,.icon-btn .symbol{width:19px;height:19px;flex:none}
       tr(`ワークスペース「${st.workspaceDir}」に移動し、そこで fge new を使って直下に未使用の名前で新しいディレクトリを作成してください。`,
          `Change to the workspace “${st.workspaceDir}” and run fge new there to create a new direct subdirectory with an unused name.`),
       tr('既存のゲームは変更せず、新しいディレクトリ内で制作し、一覧への追加を確認して起動してください。','Leave existing games untouched. Work inside the new directory, verify it appears in the dashboard, then launch it.'),
+      tr('版の指定がなければ公開版と手元の新しい方を使い、ライブエディタに必要な 0.137.0 以降か確認してください。','Unless a version was requested, use the newer of the latest release and the installed engine. Check for 0.137.0 or newer for live editing.'),
       st.customHome && 'FGE_HOME: '+st.customHome,
       'fge: '+st.fgePath
     ].filter(Boolean).join('\n');

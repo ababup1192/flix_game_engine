@@ -1,5 +1,14 @@
 ## このファイルの読み方
 
+- **新しくゲームを作る**と頼まれたら、作成先の指定がない限り Dashboard の Workspace 直下に作る。
+  エンジンのリポジトリで依頼を受けても同じ。作成先は `http://127.0.0.1:8790/_api/state` の `workspaceDir` を確認する。
+  Dashboard が停止中なら `$FGE_HOME/workspace.json`（通常 `~/.flix_ge/workspace.json`）の `dir` を使う。未設定時の既定は `~/flix-games`。
+  版の指定がないときは公開版と手元の新しい方を使う。ライブエディタには 0.137.0 以降が必要。
+  Workspace に移動し、未使用の名前で `fge new <名前> --template <テンプレート>` を実行する。
+  完了を待って一覧のゲーム名とパスを確認する。登録が漏れた場合はゲーム内で `fge dashboard --no-open` を実行する。
+  ゲームの見た目を変更したら、仕上げにゲーム内で `bin/fge render --all` を実行し、
+  Dashboard のサムネイル（`build/shots/main.png`、なければ `title.png`）が更新されたことを確認する。
+  詳細は `docs/ai-setup.md`。以降は新しいゲームの `AGENTS.md` に従う。
 - **ゲームを作る・直す**なら、ゲームのフォルダの `AGENTS.md`（engine の `agents-pack` から配られる）を読む。
   このファイルと `docs/engine-dev.md` は engine 自体を直す人向けで、ゲームを作る人には要らない
   （リリース・門・worktree・検証・engine の拡張の決まり）。丸読みしない。

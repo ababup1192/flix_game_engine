@@ -129,3 +129,21 @@ func TestCoverFollowsNewerBuildAndGameTitle(t *testing.T) {
 		t.Fatal("render only when the Web build is newer")
 	}
 }
+
+func TestOldLiveBundleExplainsUpgrade(t *testing.T) {
+	t.Setenv("FGE_HOME", t.TempDir())
+	t.Setenv("ENGINE", "")
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "flix.toml"), []byte(`[dependencies]
+"github:ababup1192/flix_game_engine" = { version = "0.130.0", mount = "fge" }
+`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkLiveEngine(dir); err == nil || !strings.Contains(err.Error(), "engine-upgrade") {
+		t.Fatal(err)
+	}
+	t.Setenv("ENGINE", t.TempDir())
+	if err := checkLiveEngine(dir); err != nil {
+		t.Fatal(err)
+	}
+}

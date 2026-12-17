@@ -13,6 +13,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ababup1192/flix_game_engine/go/internal/fgehome"
+	"github.com/ababup1192/flix_game_engine/go/internal/status"
 )
 
 // LiveEditor binds the game and editor assets to a loopback-only handler.
@@ -314,7 +317,25 @@ func (m *liveManager) rebuild(ctx context.Context, dir string, e *liveSession) {
 	}()
 }
 
+// 配布版にはソースがないので make sync-engine-full-web では復旧できない。
+func checkLiveEngine(dir string) error {
+	version := fgehome.ReadGameEngineVersion(dir)
+	engine, _ := status.ResolveEngineDir(dir)
+	if version == "" || engine != fgehome.EngineDir(version) {
+		return nil
+	}
+	for _, file := range []string{"build/engine_full_web/artifact/package.fpkg", "build/engine_full_web/flix.toml", "engine_web/js/fge-web.js", "engine_web/js/index.html", "build/web-jar/fge-web-" + version + ".jar", "build/web-jar/fge-web-tools-" + version + ".jar", "build/web-jar/shader-bake-" + version + ".jar"} {
+		if info, err := os.Stat(filepath.Join(engine, file)); err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+			return fmt.Errorf("engine %s に Web 用の %s がありません。ゲームのフォルダで fge engines install latest を実行し、bin/fge engine-upgrade TO=<インストールした版> で 0.137.0 以降へ更新してください", version, file)
+		}
+	}
+	return nil
+}
+
 func buildLive(ctx context.Context, dir string) error {
+	if err := checkLiveEngine(dir); err != nil {
+		return err
+	}
 	exe, err := fgeFor(runtime.GOOS, dir)
 	if err != nil {
 		return err

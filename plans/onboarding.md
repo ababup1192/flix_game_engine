@@ -192,7 +192,7 @@ ENGINE ?= $(if $(and $(wildcard ../../mk/game.mk),$(wildcard ../../templates)),.
 
 ### 2.8 fge new の中身
 
-1. **engine と JDK を取る**: `fge engines install <版>`（版は既定で手元の最新、無ければ Release の最新）。
+1. **engine と JDK を取る**: `fge engines install <版>`（版は既定で Release と手元の新しい方、オフライン時は手元の最新）。
    - **fetchengine に「単体で入れる」形（`--standalone`）を足す。** 今は Studio 向けで、`bin/flix` を Studio から持ち越す前提
      （stage-engine.json で `@flix-wrapper` が `owner: studio`・fetchengine.go:433-447）と、`bin/flix` に `/jre/` の字がある検査（:483-489）がある。
      standalone はこの 2 つを飛ばし、zip の `bin/flix`（リポの bin/flix と同じ・Makefile:1150）をそのまま使う。fge-go を選び直す所（pickFgeGo）はそのまま。

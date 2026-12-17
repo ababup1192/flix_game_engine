@@ -17,6 +17,7 @@ import (
 
 	"github.com/ababup1192/flix_game_engine/go/internal/agentdocs"
 	"github.com/ababup1192/flix_game_engine/go/internal/cmdhint"
+	"github.com/ababup1192/flix_game_engine/go/internal/fetchengine"
 	"github.com/ababup1192/flix_game_engine/go/internal/fgehome"
 	"github.com/ababup1192/flix_game_engine/go/internal/fgeinstall"
 	"github.com/ababup1192/flix_game_engine/go/internal/gamesteps"
@@ -55,8 +56,8 @@ func DefaultDeps(e *fgeinstall.Env) Deps {
 	return Deps{
 		Install: e.Install,
 		Latest: func() (string, error) {
-			l, ok, err := e.RefreshLatest(false)
-			if !ok {
+			l, ok, err := e.RefreshLatest(true)
+			if !ok || err != nil {
 				return "", err
 			}
 			return l.Version, nil
@@ -104,7 +105,7 @@ func parseArgs(args []string, errOut io.Writer) (options, error) {
 	fs.StringVar(&o.template, "template", "", "写すテンプレート（既定 "+DefaultTemplate+"）")
 	fs.StringVar(&o.name, "name", "", "Flix のパッケージ名（既定はフォルダ名の - を _ に替えた物）")
 	fs.StringVar(&o.title, "title", "", "ウィンドウの題（既定はパッケージ名）")
-	fs.StringVar(&o.engine, "engine", "", "使う engine の版（既定は手元の最新、無ければ Release の最新）")
+	fs.StringVar(&o.engine, "engine", "", "使う engine の版（既定は Release と手元の新しい方、オフライン時は手元の最新）")
 	fs.StringVar(&o.topics, "topics", "", "AGENTS.md に載せる分野（3d,web のように。3d・3d-perf・2d-pixel・2d-smooth・novel・web・web-publish・tools・all。既定はテンプレートの値）")
 	fs.BoolVar(&o.list, "list", false, "テンプレートの一覧")
 	var positional []string
@@ -398,15 +399,19 @@ func removeHalfMade(dir string, progress io.Writer) {
 	}
 }
 
-// pickEngine は --engine・手元の最新・Release の最新の順に版を決める。
+// pickEngine は明示した版を優先し、既定では公開版と手元の新しい方を使う。
 func pickEngine(flagVersion string, d Deps) (string, error) {
 	if flagVersion != "" {
 		return flagVersion, nil
 	}
-	if v := d.Newest(); v != "" {
-		return v, nil
-	}
+	installed := d.Newest()
 	v, err := d.Latest()
+	if installed != "" && (err != nil || v == "" || !fetchengine.IsNewer(installed, v)) {
+		if err != nil || v == "" {
+			d.progressf("[fge new] 公開版を確認できないため手元の %s を使います。ライブエディタには 0.137.0 以降が必要です。\n", installed)
+		}
+		return installed, nil
+	}
 	if err != nil || v == "" {
 		return "", fmt.Errorf("手元に engine が無く、Release の最新も引けません: %v（--engine <版> で名指しできます）", err)
 	}

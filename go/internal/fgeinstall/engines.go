@@ -81,7 +81,7 @@ func (e *Env) ResolveVersion(version string) (string, error) {
 		}
 		return version, nil
 	}
-	l, ok, err := e.RefreshLatest(false)
+	l, ok, err := e.RefreshLatest(true)
 	if !ok {
 		return "", fmt.Errorf("Release の最新の版を引けません: %v", err)
 	}

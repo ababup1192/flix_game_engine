@@ -83,7 +83,7 @@ Start-Process -FilePath $fge -ArgumentList 'dashboard','--setup' -WindowStyle Hi
 ## 3. Make the game
 
 1. Ask the user what kind of game they want, unless they already said. One question is enough.
-2. List the templates: `fge new --list`. Pick the closest one (for example `rpg-starter` for an RPG,
+2. Unless the user pins a version, use the newer of the latest release and the newest installed engine. Live editing requires 0.137.0 or newer. With older CLIs, run `fge engines install latest` first and check the version. List the templates: `fge new --list`. Pick the closest one (for example `rpg-starter` for an RPG,
    `retro3d-horror-starter` for 3D horror, `hd2d-starter` for HD-2D, `game-starter` for a visual novel or when nothing fits).
 3. Use the dashboard state’s `workspaceDir` (default `~/flix-games`). Run `fge new` from that folder with an unused child name. Never overwrite an existing game. Adapt the default path below if needed:
 

@@ -180,14 +180,14 @@ func TestRunUsesTheLatestReleaseWhenNoEngineIsInstalled(t *testing.T) {
 	}
 }
 
-func TestRunPrefersTheNewestInstalledEngine(t *testing.T) {
+func TestRunUpgradesAnOlderInstalledDefault(t *testing.T) {
 	r := &fakeRun{}
 	d := fakeDeps(t, makeEngine(t), r)
 	d.Newest = func() string { return "0.108.0" }
 
 	var out, errOut strings.Builder
 	Run(&out, &errOut, []string{"tidepool"}, false, d)
-	if len(r.installed) != 1 || r.installed[0] != "0.108.0" {
+	if len(r.installed) != 1 || r.installed[0] != "0.109.0" {
 		t.Fatalf("got %v", r.installed)
 	}
 }
@@ -341,5 +341,19 @@ func TestRunTellsNewGameNotToPrintItsNextSteps(t *testing.T) {
 	Run(&out, &errOut, []string{"tidepool"}, false, d)
 	if r.req == nil || r.req.NextSteps {
 		t.Fatalf("got %+v", r.req)
+	}
+}
+
+func TestPickEngineExplicitAndOffline(t *testing.T) {
+	d := Deps{Newest: func() string { return "0.138.0" }, Latest: func() (string, error) { return "0.137.0", nil }}
+	if v, err := pickEngine("", d); err != nil || v != "0.138.0" {
+		t.Fatalf("downgrade: %q %v", v, err)
+	}
+	d.Latest = func() (string, error) { return "", errors.New("offline") }
+	if v, err := pickEngine("", d); err != nil || v != "0.138.0" {
+		t.Fatalf("offline: %q %v", v, err)
+	}
+	if v, err := pickEngine("0.130.0", Deps{}); err != nil || v != "0.130.0" {
+		t.Fatalf("pin: %q %v", v, err)
 	}
 }
