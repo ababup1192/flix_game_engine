@@ -2,7 +2,7 @@
   "//": "生成物: game の欄の宣言（DocSpec.make）から DocSpec.writeSchemas が書く。手で直さない",
   "sections": {
     "controls": {
-      "default": "WASD: move   Mouse: look   Esc: quit",
+      "default": "WASD move   Space jump   Mouse look   Esc quit",
       "kind": "field",
       "label": "遊んでいる間の操作の案内",
       "order": 3,

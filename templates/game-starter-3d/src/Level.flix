@@ -1,9 +1,10 @@
 // WhyNot: 広場だけ動かさない。場所の名前と点は Doc（mygame.places.json）が持つので、ここを動かしたら Doc の点も合わせる（TestLevel が照らす）。
 mod Level {
     use fge::{Color, CollisionShape3d, CollisionWorld3d, Mat4, Mesh3d, Mesh3dShapes, Num, Scene3d, Vec3}
+    use Plugin.Occlusion
     use Shapes.{Rgb, v, color, jitter}
 
-    pub type alias Built = { startY = Float64, layers = List[Scene3d.Scene3dCmd -> Scene3d.Scene3dCmd], instances = List[Scene3d.Instance3d], boxes = List[CollisionShape3d.Box3d], world = CollisionWorld3d.CollisionWorld3d }
+    pub type alias Built = { startY = Float64, layers = List[Scene3d.Scene3dCmd -> Scene3d.Scene3dCmd], objects = List[Occlusion.Object], walls = List[CollisionShape3d.Box3d], boxes = List[CollisionShape3d.Box3d], world = CollisionWorld3d.CollisionWorld3d }
 
     def edge(): Float64 = 14.0
 
@@ -26,13 +27,15 @@ mod Level {
             let e = edge();
             let floor = Shapes.flat(0.0 - e, e, 0.0 - e, e, 0.0, tint);
             let bs = bounds(e);
-            { startY = 0.0, layers = Nil, instances = meshNamed("ground", floor :: Nil) :: Nil,
+            { startY = 0.0, layers = Nil, objects = Occlusion.auto(meshNamed("ground", floor :: Nil)) :: Nil, walls = walls(e),
               boxes = bs, world = CollisionWorld3d.build(2.0, bs) }
     }
 
     def plaza(): Built =
         let bs = boxes();
-        { startY = platformTop(), layers = Nil, instances = meshNamed("ground", ground()) :: meshNamed("paving", paving()) :: meshNamed("terrain", terrain()) :: meshNamed("props", props()) :: Nil,
+        let items = props() |> List.mapWithIndex((i, polys) -> meshNamed("prop-${i}", polys));
+        let parts = meshNamed("ground", ground()) :: meshNamed("paving", paving()) :: meshNamed("terrain", terrain()) :: items;
+        { startY = platformTop(), layers = Nil, objects = List.map(Occlusion.auto, parts), walls = walls(edge()),
           boxes = bs, world = CollisionWorld3d.build(2.0, bs) }
 
     def at(x: Float64, y: Float64, z: Float64, yaw: Float64): Mat4.Mat4 =
@@ -72,8 +75,8 @@ mod Level {
         let wall = (z: Float64, out: Float64) -> Shapes.facing(v(0.0, 0.0, out), v(5.0, platformTop(), z) :: v(8.0, 0.0, z) :: v(5.0, 0.0, z) :: Nil, color(stoneDark(), 0.9));
         List.flatten(Mesh3dShapes.transformed(Mat4.translate(v(0.0, top / 2.0, 0.0)), Mesh3dShapes.box(v(10.0, top, 8.0), shade(stoneDark()))) :: steps :: List.map(strip, List.range(0, 3)) :: (wall(1.0, -1.0) :: wall(4.0, 1.0) :: Nil) :: Nil)
 
-    def props(): List[Mesh3d.Polygon] =
-        List.flatten(
+    def props(): List[List[Mesh3d.Polygon]] =
+        (
             Mesh3dShapes.transformed(at(0.0, 0.6 + 0.7 / 2.0, 0.5, 0.2 - Num.pi() / 2.0), Mesh3dShapes.cylinder(1.35, 1.2, 0.7, 8, shade(stone()))) ::
             Shapes.disc(8, 0.0, 0.5, 1.25, 1.05, 0.2, Color.rgb(0.25, 0.50, 0.70)) ::
             Mesh3dShapes.transformed(at(0.0, 0.6 + 1.5 / 2.0, 0.5, 0.4 - Num.pi() / 2.0), Mesh3dShapes.cylinder(0.22, 0.14, 1.5, 6, shade(stoneDark()))) ::

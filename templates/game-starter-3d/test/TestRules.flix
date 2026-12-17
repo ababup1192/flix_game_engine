@@ -9,7 +9,13 @@ mod TestRules {
     /// 遊びの途中（表紙を抜けた所）。
     pub def w0(): World.World = World.begin(res(), World.initial())
 
-    def input(forward: Float64): World.Input = { forward = forward, strafe = 0.0, turn = 0.0, look = { x = 0.0, y = 0.0 } }
+    def input(forward: Float64): World.Input = { jump = false, forward = forward, strafe = 0.0, turn = 0.0, look = { x = 0.0, y = 0.0 } }
+
+    @Test
+    def testJumpAndLand(): Unit \ Assert =
+        let takeoff = hold({ jump = true | input(0.0) }, 1, w0());
+        let landed = hold(input(0.0), 24, takeoff);
+        Assert.assertEq(expected = (false, true), (World.isOnFloor(takeoff), World.isOnFloor(landed)))
 
     /// 0.05 秒のコマを frames 回だけ入力を押し続ける（1 コマ 0.05 秒は project.json の maxDeltaTime 以下）。
     pub def hold(i: World.Input, frames: Int32, w: World.World): World.World = holdWith(res(), i, frames, w)

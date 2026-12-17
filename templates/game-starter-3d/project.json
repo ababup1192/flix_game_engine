@@ -1,6 +1,7 @@
 {
   "version": 1,
   "agentDocs": { "topics": ["all"] },
+  "plugins": ["third-person"],
   "title": "My Game",
   "designWidth": 480,
   "designHeight": 300,

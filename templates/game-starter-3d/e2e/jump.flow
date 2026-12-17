@@ -1,0 +1,8 @@
+start place at=start
+wait 0.1
+expect grounded=yes
+tap jump
+wait 0.2
+expect grounded=no
+wait 1.0
+expect grounded=yes

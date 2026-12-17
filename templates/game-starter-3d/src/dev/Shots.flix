@@ -14,7 +14,7 @@ mod Shots {
     def renderTime(): Float64 = 2.0
 
     def push(res: Res.Res, forward: Float64, strafe: Float64, dt: Float64, w: World.World): World.World =
-        World.step(res, { forward = forward, strafe = strafe, turn = 0.0, look = { x = 0.0, y = 0.0 } }, dt, w)
+        World.step(res, { jump = false, forward = forward, strafe = strafe, turn = 0.0, look = { x = 0.0, y = 0.0 } }, dt, w)
 
     // WhyNot: 各場面は World を組む関数のまま持つ。SHOT で 1 枚だけ生成するときに、選ばれなかった場面を組まない。
     def table(): List[(String, (Res.Res, World.World) -> World.World)] =

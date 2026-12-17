@@ -1,0 +1,9 @@
+{
+  "name": "third-person",
+  "summary": "三人称の移動・ジャンプ・追従カメラ・遮蔽物の自動フェードと輪郭表示。キャラクターや操作キーは自由。Plugin.ThirdPerson",
+  "code": "copy",
+  "uses": ["core", "3d"],
+  "requires": [],
+  "engine": "",
+  "usage": "use Plugin.ThirdPerson。初期化は ThirdPerson.stateAt(feet, yaw)、更新は ThirdPerson.step(world, settings, input, dt, state)。遮蔽は Plugin.Occlusion.auto で登録し step と draw を使う。カメラだけなら Plugin.FollowCamera.follow(boxes, target, yaw, pitch, distance, fovY)。"
+}

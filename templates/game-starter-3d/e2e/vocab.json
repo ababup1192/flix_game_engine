@@ -2,7 +2,7 @@
   "verbs": ["start", "tap", "hold", "release", "wait", "until", "drive", "expect", "mark", "run", "saveload", "reload", "request", "close", "rewind", "walk", "face"],
   "settings": ["fps", "ready"],
   "options": {},
-  "roles": ["forward", "back", "left", "right", "turnLeft", "turnRight", "confirm", "cancel"],
+  "roles": ["forward", "back", "left", "right", "turnLeft", "turnRight", "jump", "confirm", "cancel"],
   "probes": [
     {"name": "x", "kind": "num", "doc": "足元の x（m。出ていない画面では -1）"},
     {"name": "y", "kind": "num", "doc": "足元の高さ（m。段と坂で変わる）"},

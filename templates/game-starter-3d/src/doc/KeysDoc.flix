@@ -11,7 +11,8 @@ mod KeysDoc {
         left = List[Key],
         right = List[Key],
         turnLeft = List[Key],
-        turnRight = List[Key]
+        turnRight = List[Key],
+        jump = List[Key]
     }
     pub enum Doc(Rec)
     pub def rec(d: Doc): Rec = match d { case Doc.Doc(r) => r }
@@ -24,7 +25,7 @@ mod KeysDoc {
 
     def defaultRec(): Rec =
         { forward = Key.W :: Key.Up :: Nil, back = Key.S :: Key.Down :: Nil, left = Key.A :: Nil, right = Key.D :: Nil,
-          turnLeft = Key.Q :: Key.Left :: Nil, turnRight = Key.E :: Key.Right :: Nil }
+          turnLeft = Key.Q :: Key.Left :: Nil, turnRight = Key.E :: Key.Right :: Nil, jump = Key.Space :: Nil }
 
     def spec(): DocSpec.Spec[Rec] =
         DocSpec.make("keys", List#{
@@ -33,6 +34,7 @@ mod KeysDoc {
             DocField.keyList("left", r -> r#left, (v, r) -> { left = v | r }) |> DocField.label("左へ歩く"),
             DocField.keyList("right", r -> r#right, (v, r) -> { right = v | r }) |> DocField.label("右へ歩く"),
             DocField.keyList("turnLeft", r -> r#turnLeft, (v, r) -> { turnLeft = v | r }) |> DocField.label("カメラを左へ回す"),
-            DocField.keyList("turnRight", r -> r#turnRight, (v, r) -> { turnRight = v | r }) |> DocField.label("カメラを右へ回す")
+            DocField.keyList("turnRight", r -> r#turnRight, (v, r) -> { turnRight = v | r }) |> DocField.label("カメラを右へ回す"),
+            DocField.keyList("jump", r -> r#jump, (v, r) -> { jump = v | r }) |> DocField.label("ジャンプ")
         })
 }

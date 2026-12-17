@@ -54,3 +54,9 @@ keywords: sheet, 並べた 1 枚, contact sheet, engine-upgrade, worktree, renam
 | 系・View の中で平方根・sin・cos・atan2・π | `Num.sin`・`Num.cos`・`Num.asin`・`Num.log`・`Num.sqrt`・`Num.atan2`・`Num.pi`・`Num.tau`・`Float64.pow`・`Float64.exp`（`java.lang.Math` を呼ばない） |
 | 系で IO を測る（bench） | `App.launchForBench`（`App.launch` は純粋な `App[w, {}]` だけ・`unchecked_cast(… as _ \ {})` と `unsafe` は lint-forbid が止める） |
 | 使われない pub・use を消す | `bin/fge refactor usages --unused` → `remove-dead`・`make-private`・`remove-use` |
+
+## AIメモ
+
+- 区間メモの `range` は `startFrame` から `endFrame` まで（`fps` は60）。開始フレームだけで判断せず、範囲内の動きと前後のつながりを確認する。再生には同じ録画履歴が必要。
+- 区間メモでは `recording.presses`（キー・ボタンの開始から終了直前まで）と `recording.pointer`（フレームごとのマウス移動量）を確認する。ゲームのフレームをサンプリングした概算で、`truncated` が true なら一部のみ。
+- AIメモに `snapshot.dataUrl` があれば、先頭の `data:image/jpeg;base64,` を除いてデコードし、黄色い囲みのある画像で対象を確認する。座標は `view.designWidth` と `view.designHeight` 基準。画像データそのものをログに出さない。画像のない旧メモは本文と対象を確認する。

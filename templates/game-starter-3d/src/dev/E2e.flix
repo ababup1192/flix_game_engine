@@ -11,7 +11,7 @@ mod E2e {
     // WhyNot: player.keys.json の既定と別のキーにしない（表の先頭のキーを押す）。
     def roles(): InputMap.Table[String] =
         (Key.W, "forward") :: (Key.S, "back") :: (Key.A, "left") :: (Key.D, "right") ::
-        (Key.Q, "turnLeft") :: (Key.E, "turnRight") :: (Key.Enter, "confirm") :: (Key.Escape, "cancel") :: Nil
+        (Key.Q, "turnLeft") :: (Key.E, "turnRight") :: (Key.Space, "jump") :: (Key.Enter, "confirm") :: (Key.Escape, "cancel") :: Nil
 
     def feetCoord(pick: Vec3.Vec3 -> Float64, w: World.World): Float64 =
         World.feetOf(w) |> Option.map(pick) |> Option.getWithDefault(-1.0)

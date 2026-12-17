@@ -2,7 +2,9 @@
 
 flix_game_engine の 3D スターター。表紙（Enter かクリックで始まる）と、段差と坂のある小さな広場を、
 主人公（flix くん）で歩ける三人称の骨組みです。主人公の後ろのカメラをマウスで回して見回します。
-形はすべてコードの多角形で、glb や絵のファイルは使いません。
+WASD で移動、Space でジャンプ。キーは `assets/player.keys.json` で変更できます。
+移動は `World.walked` の `ThirdPerson.step`、カメラは `SceneView.cameraOf` の `FollowCamera.follow` で設定します。
+主人公の GLB とポーズは `src/Hero.flix`、地形は `src/Level.flix` で別々に変更できます。
 `make new-game` で生成された時点で check / test / render が全部通る状態です（このフォルダのままでも組めます）。
 
 ## 始め方
@@ -31,7 +33,7 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 
 1. まず `make run` で遊ぶ（Enter で始まり、WASD で歩き、マウスで見回す）。
 2. 宣言の一覧は 1 手で見られる:
-   `bin/fge refactor outline src/Game.flix,src/World.flix,src/Res.flix,src/Level.flix,src/Hero.flix,src/OrbitCamera.flix,src/SceneView.flix,src/View.flix,src/Controls.flix,src/Sound.flix`
+   `bin/fge refactor outline src/Game.flix,src/World.flix,src/Res.flix,src/Level.flix,src/Hero.flix,src/Plugin/FollowCamera.flix,src/SceneView.flix,src/View.flix,src/Controls.flix,src/Sound.flix`
    配線（App の組み立て・入力→状態→描画の渡し方）の実例は `bin/fge refactor show Game.app,World.step,View.frame,Controls.update` の 1 手（全部で約 3k 字）。
    直す所の本文は `bin/fge refactor show <Mod.名前>`、呼び手や型も一緒に見るなら `bin/fge refactor context <Mod.名前>`。
    各ファイルの役目（**エントリ→状態→描画** の順）:
@@ -40,7 +42,7 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
    3. `src/Res.flix` … 描く元（Doc・広場 `Level`・主人公の部品 `Hero`・後がけ）。Doc を足すときは World でなくここに欄と `with*` を足す。
    4. `src/Level.flix` … 広場の形（多角形）と当たりの箱（坂は傾けた箱）。形のコードの道具は `src/Shapes.flix`。
    5. `src/Hero.flix` … 主人公を assets/flix_kun.glb（Blockbench のボクセルモデル。元は assets/flix_kun.bbmodel）の部品で組む。歩きの手足の振りと瞬きは部品の行列だけを毎コマ替えて出す。
-   6. `src/OrbitCamera.flix` … 主人公の後ろを回るカメラ。間に当たりの箱があれば手前へ寄る。
+   6. `src/Plugin/FollowCamera.flix` … 主人公の後ろを回るカメラ。間に当たりの箱があれば手前へ寄る。
    7. `src/SceneView.flix`・`src/View.flix` … 場面（空・太陽の影・霞）と HUD。層の表は `src/ZOrder.flix`。
    8. `src/Controls.flix` … キーとマウスの入力・マウスの取り込み・Doc の読み込みと読み直し。
    9. `src/dev/Starts.flix`・`src/dev/E2e.flix` … 始まりの登録簿と、`e2e/*.flow` の語彙（役・問い・場所の名前）。

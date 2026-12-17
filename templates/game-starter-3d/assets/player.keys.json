@@ -7,5 +7,6 @@
   "left": ["A"],
   "right": ["D"],
   "turnLeft": ["Q", "Left"],
-  "turnRight": ["E", "Right"]
+  "turnRight": ["E", "Right"],
+  "jump": ["Space"]
 }

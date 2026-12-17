@@ -1,5 +1,20 @@
 {
-  "materialShapes": [],
+  "materialShapes": [
+    {
+      "blend": true,
+      "cutout": false,
+      "doubleSided": false,
+      "lightmap": false,
+      "metallicRoughness": false,
+      "normalMap": false,
+      "readsTextures": false,
+      "screenReflections": false,
+      "skinned": false,
+      "thinSheet": false,
+      "transmissionFresnel": false,
+      "uv": true
+    }
+  ],
   "variants": [
     ""
   ],

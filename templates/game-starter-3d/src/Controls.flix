@@ -25,7 +25,7 @@ mod Controls {
         let axis = (negDown, posDown) ->
             (if (posDown) 1.0 else 0.0) - (if (negDown) 1.0 else 0.0);
         let k = KeysDoc.rec(keys);
-        { forward = axis(held(k#back), held(k#forward)),
+        { jump = List.exists(key -> App.justPressed(key, frame), k#jump), forward = axis(held(k#back), held(k#forward)),
           strafe = axis(held(k#left), held(k#right)),
           turn = axis(held(k#turnLeft), held(k#turnRight)),
           look = if (captured) frame#mouseDelta else Vec2.zero() }

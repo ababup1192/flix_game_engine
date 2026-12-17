@@ -18,7 +18,7 @@ mod GameDoc {
     pub def defaults(): Doc = Doc.Doc(defaultRec())
 
     def defaultRec(): Rec =
-        { title = "My Game", hint = "Press Enter or click", controls = "WASD: move   Mouse: look   Esc: quit",
+        { title = "My Game", hint = "Press Enter or click", controls = "WASD move   Space jump   Mouse look   Esc quit",
           quitPrompt = "Quit?  Enter: yes  /  Esc: no" }
 
     def spec(): DocSpec.Spec[Rec] =
