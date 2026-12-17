@@ -2,22 +2,22 @@ mod TestSweep {
     use fge::{Color, Mesh3d, Vec3}
     use Plugin.Sweep
 
-    def triangles(faces: List[Mesh3d.Polygon]): Int32 =
-        List.count(p -> List.length(p#points) == 3, faces)
-
-    def outward(p: Mesh3d.Polygon): Bool = match p#points {
-        case a :: b :: c :: _ =>
-            let n = Vec3.cross(Vec3.sub(b,a), Vec3.sub(c,a));
-            Vec3.dot(n, Vec3.sub(a, Vec3.v3(0.0,1.0,0.0))) > 0.0
-        case _ => false
-    }
+    def outward(p: Mesh3d.Polygon): Bool =
+        let vertices = List.toVector(p#points);
+        let a = Vector.get(0,vertices);
+        let b = Vector.get(1,vertices);
+        let c = Vector.get(2,vertices);
+        let n = Vec3.cross(Vec3.sub(b,a), Vec3.sub(c,a));
+        Vec3.dot(n, Vec3.sub(a, Vec3.v3(0.0,1.0,0.0))) > 0.0
 
     @Test
     def testTube(): Unit \ Assert =
         let path = (Vec3.zero(), 0.0) :: (Vec3.v3(0.0, 1.0, 0.0), 0.3) :: (Vec3.v3(0.1, 2.0, 0.1), 0.0) :: Nil;
         let faces = Sweep.tube(path, 3, 8, Color.rgb(1.0, 1.0, 1.0));
         Assert.assertEq(expected = 48, List.length(faces));
-        Assert.assertEq(expected = 16, triangles(faces));
+        Assert.assertTrue(List.forAll(p -> List.length(p#points) == 3, List.take(8,faces)));
+        Assert.assertTrue(List.forAll(p -> List.length(p#points) == 4, List.take(32,List.drop(8,faces))));
+        Assert.assertTrue(List.forAll(p -> List.length(p#points) == 3, List.drop(40,faces)));
         Assert.assertTrue(List.forAll(outward, faces))
 
     @Test
