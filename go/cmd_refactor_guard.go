@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"github.com/ababup1192/flix_game_engine/go/internal/fgehome"
+	"path/filepath"
 	"strings"
 
 	"github.com/ababup1192/flixlint/go/refactor"
@@ -15,6 +17,14 @@ var refactorRun = refactor.Run
 // WhyNot: flixlint v0.10.0 の show は古い索引の行を範囲の検査より先に引いて panic し、作り直す道（declSet.show）に着かない。
 // 上流で直るまでここで受ける。索引の古さ以外の panic は握らずそのまま落とす。
 func runGuarded(out, errOut *strings.Builder, root string, rest []string, opts refactor.Options) (code int) {
+	// 新規作成直後の index と show は同じ spans-*.tsv.tmp を使う。
+	// 読み取りでも古い索引を作り直すため、再試行まで同じ鍵を保持する。
+	unlock, err := fgehome.Lock(filepath.Join(root, "build", "refactor", ".index.lock"), opts.Log)
+	if err != nil {
+		fmt.Fprintf(errOut, "refactor: 索引のロックを取得できません: %v\n", err)
+		return 2
+	}
+	defer unlock()
 	var o, e strings.Builder
 	panicked := func() (p any) {
 		defer func() {
