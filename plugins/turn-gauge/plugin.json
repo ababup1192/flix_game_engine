@@ -1,0 +1,11 @@
+{
+  "name": "turn-gauge",
+  "summary": "行動ゲージで次の手番を決め、行動順を予測する",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [],
+  "engine": "",
+  "usage": "Plugin.TurnGauge.preview(rules, 8, units)"
+}

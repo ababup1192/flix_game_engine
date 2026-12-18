@@ -1,0 +1,11 @@
+{
+  "name": "hit-stop",
+  "summary": "連続するヒットストップの開始フレームと演出の時刻を求める",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [],
+  "engine": "",
+  "usage": "Plugin.HitStop.frame({first=12, spacing=20, hold=3}, 4, elapsed)"
+}
