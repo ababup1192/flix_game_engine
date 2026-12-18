@@ -6,7 +6,7 @@
 #   .layers/<層>/ の src・test・flix.toml の外（lib/ など）は触らない。
 #
 # WhyNot: rm -rf して張り直さない — 毎回 1,200 本を作り直して 6〜7 秒かかる。差だけなら 1 秒未満。
-# WhyNot: link-tree.sh を呼ばない — あれは 1 ファイルごとに dirname・ln を起こす。ここは一覧を作って比べるだけ。
+# WhyNot: link-tree.sh を呼ばない — 層ごとの一覧を比較し、元から消えたファイルのリンクも外す。
 set -eu
 
 root="$1"; layers="$2"; engine="$3"; shift 3

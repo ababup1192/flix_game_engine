@@ -276,6 +276,7 @@ type fakeDeps struct {
 	mu       sync.Mutex
 	opened   []string
 	installs int
+	install  *installState
 	ours     bool
 	served   bool
 	wd       string
@@ -294,6 +295,7 @@ func (f *fakeDeps) deps() Deps {
 		IsOurServer: func(int) bool { return f.ours },
 		Serve: func(ln net.Listener, h http.Handler) error {
 			f.served = true
+			f.install = h.(*Server).install
 			ln.Close()
 			return nil
 		},
@@ -382,18 +384,21 @@ func TestRunWithoutEngineStartsInstall(t *testing.T) {
 	root := setup(t, false)
 	f := &fakeDeps{wd: root}
 	runDashboard(t, f, "--port", strconv.Itoa(freePort(t)), "--dir", filepath.Join(root, "g"), "--no-open")
+	if f.install == nil {
+		t.Fatal("dashboard did not start")
+	}
+	// Install の後にワークスペースへ書き込むので、呼び出し回数だけで終了すると TempDir の削除と競合する。
 	deadline := time.Now().Add(2 * time.Second)
-	for {
-		f.mu.Lock()
-		n := f.installs
-		f.mu.Unlock()
-		if n == 1 {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("installs=%d", n)
-		}
-		time.Sleep(10 * time.Millisecond)
+	for f.install.view().Running && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if v := f.install.view(); !v.Done {
+		t.Fatalf("install did not complete: %+v", v)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.installs != 1 {
+		t.Fatalf("installs=%d", f.installs)
 	}
 }
 

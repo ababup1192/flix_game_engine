@@ -23,7 +23,7 @@ func releaseOrder(t *testing.T, root string) []string {
 	return strings.Fields(strings.ReplaceAll(m[1], "$(RELEASE_TEST)", "test-release"))
 }
 
-// release の並びは、本物の gates.json の writes から組 G1〜G5 になる（組を狙いどおりに保つ照らし）。
+// release の並びは、本物の gates.json の writes から所定の組 になる（組を狙いどおりに保つ照らし）。
 func TestReleaseGatesBatches(t *testing.T) {
 	root := repoRoot(t)
 	f, err := Load(root)
@@ -54,9 +54,9 @@ func TestReleaseGatesBatches(t *testing.T) {
 		i += len(b)
 	}
 	want := []string{"release-guard", "sync", "test-release",
-		"go-test-full,gl-parity,determinism",
-		"physics2d-same,new-game-check",
-		"smoke-devtools-game-starter", "webgpu-v1-check-web-game-starter"}
+		"go-test-full,physics2d-same,smoke-devtools-game-starter",
+		"gl-parity,determinism,new-game-check",
+		"webgpu-v1-check-web-game-starter"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("組 = %v\n狙い = %v", got, want)
 	}

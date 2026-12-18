@@ -31,21 +31,36 @@ fi
 from="$1"
 to="$2"
 
-list() {
-  if [ -n "$name" ]; then (cd "$from" && find . -name "$name"); else (cd "$from" && find . -type f); fi
-}
+# 1 ファイルごとに dirname・mkdir・ln を起動すると、全ソースの同期で数千プロセスになる。
+exec perl - "$from" "$to" "$name" "$relative" "$only_missing" <<'PERL'
+use strict;
+use warnings;
+use File::Path qw(make_path);
+use File::Basename qw(dirname);
 
-list | sed 's|^\./||' | while read -r f; do
-  d=$(dirname "$f")
-  if [ "$d" = "." ]; then dir="$to"; else dir="$to/$d"; fi
-  link="$dir/$(basename "$f")"
-  if [ "$only_missing" = 1 ] && [ -L "$link" ]; then continue; fi
-  mkdir -p "$dir"
-  if [ "$relative" = 1 ]; then
-    depth=$(printf '%s' "$dir" | tr -cd '/' | wc -c | tr -d ' ')
-    up=$(printf '../%.0s' $(seq 0 "$depth"))
-    ln -sfn "$up$from/$f" "$link"
-  else
-    ln -sfn "$from/$f" "$link"
-  fi
-done
+my ($from, $to, $name, $relative, $missing) = @ARGV;
+my @filter = length($name) ? ('-name', $name) : ('-type', 'f');
+open my $files, '-|', 'find', $from, @filter, '-print0' or die "find: $!";
+local $/ = "\0";
+while (my $source = <$files>) {
+    chomp $source;
+    my $file = substr($source, length($from));
+    $file =~ s{^/}{};
+    next unless length $file;
+    my $link = "$to/$file";
+    next if $missing && -l $link;
+    my $dir = dirname($link);
+    make_path($dir) unless -d $dir;
+    my $target = $source;
+    if ($relative) {
+        my $depth = 1 + ($dir =~ tr{/}{/});
+        $target = ('../' x $depth) . $source;
+    }
+    if (-l $link || -e $link) {
+        next if -l $link && readlink($link) eq $target;
+        unlink $link or die "unlink $link: $!";
+    }
+    symlink $target, $link or die "symlink $link: $!";
+}
+close $files or die "find $from failed";
+PERL

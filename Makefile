@@ -156,9 +156,9 @@ BENCH_TEST_DIRS := bench/hd2d_town bench/swarm2d_example
 # engine の上の 3 層は .layers/ の作業場で回す (張り方は sync-layers)。
 TEST_DIRS := $(ENGINE_DIR) $(LAYER_DIRS)
 # 1 つのパッケージ ($$dir) のテストを流す形 (test・test-<名前> が共有する)。
-# engine_tools・engine_world だけテストの JVM を C1 で止める（bin/flix の FGE_TEST_C1。測りは plans/layer-test-c1.notes.md）。
+# 短いテストは JVM を C1 で止める（bin/flix の FGE_TEST_C1。測りは plans/layer-test-c1.notes.md）。
 # WhyNot: render_gl・engine には付けない — C2 頼みの重いテストが遅くなり、render_gl は 1 件落ちた。
-PKG_TEST = (cd "$$dir" && case "$$dir" in */engine_tools|*/engine_world) export FGE_TEST_C1=1;; esac; "$(CURDIR)/bin/with-sample-tests" . "$(FLIX_TEST)" test)
+PKG_TEST = (cd "$$dir" && case "$$dir" in */engine_tools|*/engine_world|templates/game-starter|templates/game-starter-3d|templates/tidepool-starter|bench/hd2d_town|bench/swarm2d_example) export FGE_TEST_C1=1;; esac; "$(CURDIR)/bin/with-sample-tests" . "$(FLIX_TEST)" test)
 # WhyNot: JOBS と ALL をシェルの環境から受けない — 環境に JOBS がある機械で make test が黙って並列になる。コマンド行から来た時だけ効かせる。
 # 既定は 8（12 コア・64 GB の機械で JOBS=6・8・12 を測り、8 で最遅のパッケージ 1 本の時間に届き、12 は JVM が 10 本同時になってメモリだけ 1.5 倍になった）。逐次は JOBS=1。
 TEST_JOBS := $(if $(filter command line,$(origin JOBS)),$(JOBS),8)
@@ -860,14 +860,17 @@ go-test-full: ### | go/ のテスト（リリースの門。go/ の木と外の�
 	else echo "[go-test-full] 鍵: 外れ（前の緑の鍵と違う）"; fi; \
 	if [ -n "$$hit" ]; then CGO_ENABLED=0 go test -timeout 20m ./...; exit $$?; fi; \
 	last=$$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null); \
+	export CGO_ENABLED=0; \
+	fresh="$(GO_CHROME_PKGS)"; flags=-count=1; \
 	if [ -n "$$last" ] && git diff --quiet "$$last" -- . ; then \
 		echo "[go-test-full] $$last から go/ に差が無いので、外の道具を起こす所だけ cache なし"; \
-		CGO_ENABLED=0 go test -timeout 20m ./... && CGO_ENABLED=0 go test -count=1 -p $(GO_TEST_CHROME_P) -timeout 20m $(GO_EXTERNAL_PKGS); \
-	else \
-		mod=$$(go list -m); \
-		CGO_ENABLED=0 go test -count=1 -timeout 20m $$(go list ./... | grep -v -x -e "$$mod" -e "$$mod/internal/cdp" -e "$$mod/internal/tape") \
-		&& CGO_ENABLED=0 go test -count=1 -p $(GO_TEST_CHROME_P) -timeout 20m $(GO_CHROME_PKGS); \
-	fi || exit 1; \
+		fresh="$(GO_EXTERNAL_PKGS)"; flags=; \
+	fi; \
+	limited=$$(go list $$fresh) || exit 1; \
+	all=$$(go list ./...) || exit 1; \
+	rest=$$(printf '%s\n' "$$all" | grep -Fvx -e "$$limited") || exit 1; \
+	go test $$flags -timeout 20m $$rest && \
+	go test -count=1 -p $(GO_TEST_CHROME_P) -timeout 20m $$limited || exit 1; \
 	[ -z "$$cur" ] || { printf '%s\n' "$$cur" > "$$keyfile.new" && mv "$$keyfile.new" "$$keyfile"; }
 	@if [ -s build/gates/recall-warn.txt ]; then cat build/gates/recall-warn.txt; echo "[go-test-full] guide の当たり率が床を割った（止めない。後退なら直す・名前替えなら testdata/recall を直す）"; fi
 
@@ -1353,15 +1356,13 @@ studio-parity: ### [STUDIO=<パス>|none] | Studio の check-agents-parity を�
 # 同時に流す門の数（gates.json の writes を宣言して重ならない門が続く所だけ並ぶ。GATE_JOBS=1 で全部順に）。
 GATE_JOBS ?= 3
 # 並べ方は組ごと（bin/fge gates は並びで隣り合い、gates.json の writes が重ならない門だけを GATE_JOBS 本まで同時に流す。組の全部が終わるまで次へ行かない）。
-#   前半は 1 本ずつ → G1 go-test-full・gl-parity・determinism → G2 physics2d-same・new-game-check → smoke-devtools-game-starter → webgpu-v1-check-web-game-starter
-# 組の切れ目は writes の重なり（game-starter・teavm）が作る。並びを替えたら go/internal/gates の TestReleaseGatesBatches が組を照らす。
-# WhyNot: gl-parity を test-release の前や並びの後ろへ置かない — test-release の後なら出力先（bench/gl_parity/debug）が G1 の 2 本と重ならず、G1 の最長に隠れる。
+# smoke と determinism は開発ツールの登録先を共有するので別の組に置く。
+# new-game-check は bin/fge-go を作り直すので go-test-full と分ける。
 # WhyNot: gl-capture-check・web-telemetry-check（game-starter 版も）・tape-check を毎回の門に入れない — 12 月までの記録で不具合を止めた回が 0 で、
 #   基準の撮り直しと門の側の誤りだけだった（plans/release-gates-value.notes.md）。それぞれを直した時に手で流す。
 # WhyNot: web-load-check（retro3d）・rpg-starter の smoke-devtools と webgpu-v1-check-web を入れない — 門の対象は game-starter に寄せた。
 #   web-load-check は作業中の affected に残る。wasm の大きさ（+3%）は webgpu-v1-check-web-game-starter が見る。
-# WhyNot: new-game-check を G1 に入れない — 中の go-build が bin/fge-go を作り直し、G1 の go-test-full が bin/fge で go-test-key を引く。G2 は go が rename で差し替える（走っている bin/fge は古い物のまま・起こす側は新旧どちらかの完全な物）ことに頼る。
-RELEASE_GATES := release-guard sync $(RELEASE_TEST) go-test-full gl-parity determinism physics2d-same new-game-check smoke-devtools-game-starter webgpu-v1-check-web-game-starter
+RELEASE_GATES := release-guard sync $(RELEASE_TEST) go-test-full physics2d-same smoke-devtools-game-starter gl-parity determinism new-game-check webgpu-v1-check-web-game-starter
 .PHONY: release
 release: release-verify ### [JOBS=1] | release-verify と同じ
 
@@ -1572,7 +1573,7 @@ sync-root-src: ### | コミュニティビルド用のルート src/ の symlink
 .PHONY: sync-root-src-missing
 sync-root-src-missing: ### | ルート src/ の足りない symlink だけを張り、先の無い物だけを消す（make check が呼ぶ）
 	@for pkg in $(ROOT_SRC_PKGS); do $(LINK_FLIX) --relative --only-missing "$$pkg/src" "src/$$pkg" || exit 1; done; \
-	find src -type l ! -exec test -e {} \; -exec rm -f {} +
+	find src -type l -exec perl -e 'for (@ARGV) { next if -e; unlink or die "unlink $$_: $$!" if -l }' {} +
 
 # engine の上に載る 3 層 (render_gl / engine_world / engine_tools) の検査用の作業場を張る。
 # .layers/<層>/ に flix.toml (層のものへの symlink) と、src/engine/ (engine のソース)・
@@ -1852,13 +1853,23 @@ NEW_GAME_CHECK_DIR := $(CURDIR)/build/new-game-check
 NEW_GAME_CHECK_3D_DIR := $(CURDIR)/build/new-game-check-3d
 .PHONY: new-game-check
 new-game-check: ### | game-starter と game-starter-3d を build/new-game-check{,-3d} へ産んで産声の確認を通す（engine 側か game-starter を直した時・bin/fge test-select が選ぶ）
-	@case "$(NEW_GAME_CHECK_DIR)" in */build/new-game-check) rm -r -f "$(NEW_GAME_CHECK_DIR)";; *) exit 2;; esac
-	@$(MAKE) --no-print-directory new-game GAME="$(NEW_GAME_CHECK_DIR)" NAME=newgamecheck TITLE=check
-	@case "$(NEW_GAME_CHECK_3D_DIR)" in */build/new-game-check-3d) rm -r -f "$(NEW_GAME_CHECK_3D_DIR)";; *) exit 2;; esac
-	@$(MAKE) --no-print-directory new-game GAME="$(NEW_GAME_CHECK_3D_DIR)" NAME=newgamecheck3d TITLE=check TEMPLATE=game-starter-3d
-	@# ゲームがビルドできても、索引と宣言の参照が壊れると制作を始められない。
-	@cd "$(NEW_GAME_CHECK_DIR)" && bin/fge refactor show Game.app >/dev/null
-	@cd "$(NEW_GAME_CHECK_3D_DIR)" && bin/fge refactor show Game.app >/dev/null
+	@jobs=2; ram=$${FGE_MAX_RAM_PERCENT:-50}; \
+	if [ "$(GATE_JOBS)" = 1 ] || [ "$(JOBS)" = 1 ]; then jobs=1; fi; \
+	FGE_MAX_RAM_PERCENT=$$(awk -v ram="$$ram" -v jobs="$$jobs" 'BEGIN { print ram/jobs }') $(MAKE) --no-print-directory -j$$jobs check-new-2d check-new-3d
+
+# 2 本が同じ bin/fge-go を組み直さないように、両方の準備を make で共有する。
+.PHONY: check-new-2d check-new-3d
+check-new-2d: override GAME := $(NEW_GAME_CHECK_DIR)
+check-new-2d: override NAME := newgamecheck
+check-new-2d: override TEMPLATE := game-starter
+check-new-3d: override GAME := $(NEW_GAME_CHECK_3D_DIR)
+check-new-3d: override NAME := newgamecheck3d
+check-new-3d: override TEMPLATE := game-starter-3d
+check-new-2d check-new-3d: override TITLE := check
+check-new-2d check-new-3d: new-game-prepare
+	@case "$(GAME)" in "$(CURDIR)/build/new-game-check"|"$(CURDIR)/build/new-game-check-3d") rm -rf "$(GAME)";; *) exit 2;; esac
+	@$(RUN_NEW_GAME)
+	@cd "$(GAME)" && bin/fge refactor show Game.app >/dev/null
 
 # bin/fge gates --check が Makefile の値を受け取る口（1 行 1 つ）。
 .PHONY: gates-facts
@@ -1934,11 +1945,13 @@ engine-full-fresh: ### | engine_full.fpkg が古くないか（古ければ作�
 	why=$$($(ENGINE_FULL_STALE)); \
 	[ -z "$$why" ] || { echo "error: sync-engine-full の後も束が古いままです:"; echo "$$why" | sed 's/^/  /'; exit 1; }
 
-.PHONY: new-game
-new-game: engine-full-fresh ## GAME=/abs/path NAME=<名前> [TITLE=] [W=] [H=] [TEMPLATE=] [TOPICS=3d,web] [PACK_NOTE=0] | 新しいゲームを 1 コマンドで産む（check → test → render-all まで通す）
+.PHONY: new-game new-game-prepare
+new-game-prepare: engine-full-fresh
 	@[ -n "$(IS_BUNDLE)" ] || $(MAKE) --no-print-directory go-build GO_OSARCH="$(GO_HOST)"
-	@bin/fge new-game --game "$(GAME)" --name "$(NAME)" --title "$$NG_TITLE" --w "$(W)" --h "$(H)" --template "$(TEMPLATE)" \
+RUN_NEW_GAME = bin/fge new-game --game "$(GAME)" --name "$(NAME)" --title "$$NG_TITLE" --w "$(W)" --h "$(H)" --template "$(TEMPLATE)" \
 	  $(if $(TOPICS),--topics "$(TOPICS)") $(if $(filter 0,$(PACK_NOTE)),--no-pack-note)
+new-game: new-game-prepare ## GAME=/abs/path NAME=<名前> [TITLE=] [W=] [H=] [TEMPLATE=] [TOPICS=3d,web] [PACK_NOTE=0] | 新しいゲームを 1 コマンドで産む（check → test → render-all まで通す）
+	@$(RUN_NEW_GAME)
 
 # ── ゲームの engine バージョン追随 ────────────────────────────────
 # ゲームの flix.toml が指す flix_game_engine のバージョンをこの engine の $(VERSION) へ上げ、
