@@ -1162,11 +1162,7 @@ sync-engine-full-unlocked: gl-jar ### | sync-engine-full の中身（置き場�
 	@for pkg in $(ROOT_SRC_PKGS); do rm -rf "$(ENGINE_FULL_DIR)/src/$$pkg"; done; \
 	for pkg in $(ROOT_SRC_PKGS); do $(LINK_FLIX) --relative "$$pkg/src" "$(ENGINE_FULL_DIR)/src/$$pkg" || exit 1; done; \
 	find $(ENGINE_FULL_DIR)/src -type l | awk 'END { print "[sync-engine-full] " NR " source symlink(s)" }'
-	# 固める前に型検査する。build-pkg はソースを zip にするだけで、コンパイルが通るかを
-	# 見ない。ここで検査しないと、壊れたエンジンが fpkg → Studio 同梱 → /Applications まで
-	# 全部 exit 0 で運ばれ、誰かが新しいゲームを産んだ時に初めて落ちる。
-	@echo "[sync-engine-full] 固める前に型検査"
-	cd $(ENGINE_FULL_DIR) && "$(FLIX)" check
+	@# Flix 0.81.0 の build-pkg は src と test を型検査する。別に check すると同じ検査を二度実行する。
 	@# WhyNot: symlink の package.fpkg を消してから組む — worktree-seed の古い形で main の build を指していると、build-pkg がその先（main）へ書く。
 	@[ ! -L $(ENGINE_FULL_FPKG_SRC) ] || rm -f $(ENGINE_FULL_FPKG_SRC)
 	cd $(ENGINE_FULL_DIR) && "$(FLIX)" build-pkg
@@ -1264,7 +1260,6 @@ sync-engine-full-web-unlocked: gl-jar web-jar shader-bake-jar ### | sync-engine-
 	@cp -p $(GL_JAR) $(WEB_JAR) $(WEB_FULL_DIR)/lib/external/
 	@rm -f $(WEB_FULL_DIR)/packages.lock
 	@find $(WEB_FULL_DIR)/src -type l | awk 'END { print "[sync-engine-full-web] " NR " source symlink(s)" }'
-	cd $(WEB_FULL_DIR) && "$(FLIX)" check
 	@[ ! -L $(WEB_FULL_DIR)/artifact/package.fpkg ] || rm -f $(WEB_FULL_DIR)/artifact/package.fpkg
 	cd $(WEB_FULL_DIR) && "$(FLIX)" build-pkg
 	@# WhyNot: jar もエントリに入れる — make gl-jar・web-jar が build/ の jar を組み直している間に、別のゲームの書き出しが数分後に tools の jar を読む。
@@ -1377,7 +1372,8 @@ RELEASE_MARKER := release/verified.txt
 .PHONY: release-verify
 release-verify: ## [STUDIO=none] [JOBS=1] [FRESH=1] | リリースの門を手元で通し（同じ木で緑の門はledgerから使う）、通した commit を release/verified.txt に書く（公開は CI の release-publish）
 	@mkdir -p $(dir $(RELEASE_MARKER)) build/gates
-	@$(if $(FRESH),FGE_GATES_FRESH=1 )bin/fge gates --run "$(RELEASE_GATES)" --fail-fast --jobs $(GATE_JOBS) --report build/gates/release-report.txt $(if $(FRESH),--fresh) -- $(foreach v,JOBS STUDIO,$(if $(filter command line,$(origin $(v))),$(v)=$($(v))))
+	@# Web 書き出しだけ worktree の古い bin/flix.jar を拾うと、物理の比較まで版の違いに気づけない。
+	@FLIX_JAR="$(abspath $(BUNDLE_FLIX_JAR))" $(if $(FRESH),FGE_GATES_FRESH=1 )bin/fge gates --run "$(RELEASE_GATES)" --fail-fast --jobs $(GATE_JOBS) --report build/gates/release-report.txt $(if $(FRESH),--fresh) -- $(foreach v,JOBS STUDIO,$(if $(filter command line,$(origin $(v))),$(v)=$($(v))))
 	@printf 'version %s\nsha %s\ngates %s\nused %s\nran %s\nat %s\n' "$(VERSION)" "$(RELEASE_SHA)" "$(RELEASE_GATES)" \
 	  "$$(sed -n 's/^used //p' build/gates/release-report.txt)" "$$(sed -n 's/^ran //p' build/gates/release-report.txt)" "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" > $(RELEASE_MARKER)
 	@echo "[release-verify] v$(VERSION) の門を $(RELEASE_SHA) で通しました（印: ledgerから使った門 / 流した門を分けて書いてあります）。次は:"
@@ -1402,16 +1398,15 @@ release-marker-check: ### | CI が公開の前に見るマーカー（版・comm
 # studio-parity も Studio の clone が要るので手元の門に任せる。
 .PHONY: release-publish
 release-publish: release-marker-check ### | CI が流す公開（マーカーを確かめて組み、gh release）
-	@# WhyNot: go-build を先に置く。release-guard が呼ぶ bin/fge は bin/fge-go を要り、CI の checkout には無い。
-	@$(MAKE) --no-print-directory go-build
+	@# release-guard はホスト用だけで動く。配布先 5 種は bundle-zip でまとめて組む。
+	@$(MAKE) --no-print-directory go-build GO_OSARCH=
 	@$(MAKE) --no-print-directory release-guard
-	@$(MAKE) --no-print-directory sync
+	@# CI はテスト用の .layers とコミュニティビルド用の src を使わない。
+	@$(MAKE) --no-print-directory clean-locks sync-engine-full sync-engine-full-web
 	@# WhyNot: gl-jar.yml に任せきらない — あちらが落ちていても、版を出す時に flix.toml が指す jar の置き場は必ず埋まる。
 	@$(MAKE) --no-print-directory gl-jar-publish
-	@# 後半は配る物を組んで Release に付ける。GL の層の jar は版の Release に添えない（flix.toml は置き場 fge-gl-<ハッシュ> を指す）。
-	cd $(ENGINE_FULL_DIR) && "$(FLIX)" build-pkg
-	@# WhyNot: build-pkg の後に置くのは、zip の中身に engine_full.fpkg が入るため。
-	@# 先に組むと 1 つ前のバージョンの fpkg を配ってしまう。
+	@# sync-engine-full で型検査して作った同じ fpkg を ZIP と Release の両方に使う。
+	@test -s "$(ENGINE_FULL_FPKG_SRC)"
 	$(MAKE) bundle-zip
 	$(MAKE) --no-print-directory release-fge-assets
 	gh release create v$(VERSION) --repo ababup1192/flix_game_engine --target $(RELEASE_SHA) \

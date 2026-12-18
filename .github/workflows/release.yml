@@ -21,12 +21,38 @@ jobs:
       - name: Run on main only
         run: test "${GITHUB_REF_NAME}" = main || { echo "main で起動してください（今は ${GITHUB_REF_NAME}）" >&2; exit 1; }
 
-      # devbox が nix 経由で JDK25 / Flix コンパイラ / Go / make を用意する（ローカルと同じ環境）。
+      # 素材の編集・録画は手元の検証で済む。公開に使うツールの版は開発環境から引き継ぐ。
+      - name: Select release dependencies
+        run: |
+          cp devbox.json devbox.lock "$RUNNER_TEMP/"
+          jq '.packages |= map(select(test("^(blender|blockbench|ffmpeg|libwebp)@") | not))' \
+            "$RUNNER_TEMP/devbox.json" > devbox.json
+
       - name: Install devbox
         uses: jetify-com/devbox-install-action@v0.13.0
 
+      # 公開対象のファイルは checkout 時のままにし、devbox run に全依存を再インストールさせない。
+      - name: Use release toolchain
+        run: |
+          cp "$RUNNER_TEMP/devbox.json" "$RUNNER_TEMP/devbox.lock" .
+          for tool in java javac jar flix go make; do
+            test -x ".devbox/nix/profile/default/bin/$tool"
+          done
+          echo "$PWD/.devbox/nix/profile/default/bin" >> "$GITHUB_PATH"
+          echo "$PWD/bin" >> "$GITHUB_PATH"
+
+      # 版はリンク時に埋める。Go のコンパイル結果だけを共有し、配布バイナリは毎回組む。
+      - name: Cache Go compilation for release targets
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/fge-go-build
+          key: fge-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('devbox.lock', 'go/go.mod', 'go/go.sum') }}-${{ hashFiles('go/**/*.go') }}
+          restore-keys: |
+            fge-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('devbox.lock', 'go/go.mod', 'go/go.sum') }}-
+
       - name: make release-publish
-        run: devbox run -- make release-publish
+        run: make release-publish
         env:
+          GOCACHE: ${{ runner.temp }}/fge-go-build
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

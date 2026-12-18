@@ -51,7 +51,7 @@ allowed-tools: Read, Grep, Glob, Bash
 各門は `bin/fge gates` のledger（`build/gates/passed.tsv`）を引き、作業ツリーがきれいで同じ木・同じ門・同じ引数の緑があれば流さず「済み」にする
 （作業中に `make verify SUITE=affected GUI=1` を同じ木で流してあれば、その分は飛ぶ）。印 `release/verified.txt` の `used` がledgerから使った門、`ran` が流した門。
 `release-guard` と `sync` は毎回流す。流し直したい時は `make release FRESH=1`。CI は、印の版が `VERSION` と同じか・印の commit から HEAD までの差が印だけか・
-タグがまだ無いかを見て（`make release-marker-check`）、`sync` → `gl-jar-publish` → build-pkg → `bundle-zip` → `gh release create` を
+タグがまだ無いかを見て（`make release-marker-check`）、`sync-engine-full` → `sync-engine-full-web` → `gl-jar-publish` → `bundle-zip` → `gh release create` を
 流す。tag は印を載せた commit に付く。2 の後に 1 行でも変えたら止まるので、2 からやり直す。
 Studio は凍結中なので studio-parity は門から外してある（plans/dashboard.md の 7 節）。
 CI ではテストを流し直さない（スナップショットが OS と JRE のフォントの差でずれる）。
