@@ -1,4 +1,5 @@
 {
+  "brief": "夜明け・昼の空、太陽と環境光",
   "name": "daylight",
   "summary": "夜明け・昼の空・太陽と環境光。発光体は Scene3d.emissiveMaterial。Plugin.Daylight",
   "code": "copy",

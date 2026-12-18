@@ -1,4 +1,5 @@
 {
+  "brief": "台詞の1行表示、複数行の蓄積、改ページと文字倍率",
   "name": "message-page",
   "summary": "メッセージウィンドウの頁: ADV の 1 行・NVL の積み重ね・頁に入らなければめくる・行ごとの字の倍率（<<text size=>> を戻しても出た行の大きさを保つ）・行の既読・窓を隠す型（Off）・<<text>> の引数の表・Json 化。描く物も字送りも持たず、他の Plugin に頼らない純粋な関数。Plugin.MessagePage（写して使う）",
   "code": "copy",

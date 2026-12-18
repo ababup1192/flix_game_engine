@@ -1,4 +1,5 @@
 {
+  "brief": "背景の重ね合わせ、切替、時間帯の色調",
   "name": "backdrop",
   "summary": "背景の層（今と前の 2 枚を重ねて切り替える・時間帯の grade・Doc の標準の欄の読み・セーブの Json・<<bg>> の引数の表）。描く物は持たず view で今・前・重ねの進みを返す。conversation には頼らない。Plugin.Backdrop（写して使う）",
   "code": "copy",

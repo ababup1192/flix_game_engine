@@ -19,6 +19,7 @@ import (
 
 	"github.com/ababup1192/flix_game_engine/go/internal/checkfp"
 	"github.com/ababup1192/flix_game_engine/go/internal/explainerror"
+	"github.com/ababup1192/flix_game_engine/go/internal/plugins"
 	"github.com/ababup1192/flix_game_engine/go/internal/shellrun"
 	"github.com/ababup1192/flix_game_engine/go/internal/shotsdir"
 	"github.com/ababup1192/flix_game_engine/go/internal/status"
@@ -284,6 +285,10 @@ func (l *Launcher) ListTasks(w io.Writer) {
 // 流すのは素の bin/flix check（1 回きりの JVM）。vars の QUIET=0 で全文を出す（外の環境変数でも同じ）。
 // 入力（checkfp.Sig）が前の check と同じなら流さず前の結果を返す（FRESH=1 で流し直す）。
 func (l *Launcher) Check(vars map[string]string) int {
+	if e := plugins.VerifySelection(l.Root, l.Engine, ""); e != nil {
+		fmt.Fprintln(l.Stderr, e)
+		return 1
+	}
 	quiet := lookup(vars, "QUIET") != "0"
 	fresh := lookup(vars, "FRESH") == "1"
 	fp := checkfp.Scan(l.Root, nil)

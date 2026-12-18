@@ -1,4 +1,5 @@
 {
+  "brief": "Yarnの会話進行、選択肢、字送り、待機、コマンド",
   "name": "conversation",
   "summary": "会話の流れ。Yarn の台詞・選択肢・コマンドを State に畳み、字送り・送る/飛ばす・待ち 3 種・当て直し（Silent）・行ごとの口（hooks#line・chose）・Live のコマンドの取り出しの規則・戻る先の Json 化・行と選択肢の Tape の注釈への写しを持つ。描く物・矩形は持たず、view で論理の一覧だけ返す。Plugin.Conversation（写して使う）",
   "code": "copy",

@@ -1,4 +1,5 @@
 {
+  "shared": ["カメラ制御"],
   "name": "third-person",
   "summary": "三人称の移動・ジャンプ・追従カメラ・遮蔽物の自動フェードと輪郭表示。キャラクターや操作キーは自由。Plugin.ThirdPerson",
   "code": "copy",

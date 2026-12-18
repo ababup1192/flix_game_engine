@@ -2,9 +2,9 @@
 
 ## ゲームの機能を選ぶ
 
-1. 新規制作は `bin/fge plugin list brief` で Kit → Feature → Core の全概要を一度読む。依頼を責務に分け、各責務に合う候補を分類をまたいで選ぶ。Kit で満たす機能は重ねて入れない。
-2. 追加時は project.json の導入済みを優先。名前を探し直すときは `bin/fge plugin recommend "責務1" "責務2"` も使える。文字列検索の上位だけで候補を限定しない。
-3. ここまでは名前と概要だけで絞る。候補だけ `bin/fge plugin info <名前>` で用途・依存・呼び方を確認。「関連（任意）」の条件が合えば、その候補も info で確認する。関連を再帰的にたどらない。必要なものを `bin/fge plugin add <名前>` で導入する。依存は自動で入る。接続例が必要なら `--example`。導入した部品は実際の処理につなぐ。
+1. 新規制作は `bin/fge plugin list brief` で Kit → Feature → Core の全概要を一度読む。依頼を責務に分け、各責務に合う候補を分類をまたいで選ぶ。Kit と重複する機能や、ジャンルから推測しただけの機能は選定に含めない。
+2. 初回と選定変更時のみ、編集前に一覧末尾のIDで `bin/fge plugin plan <ID> 名前=役割 ...` を実行。追加なしなら `none=理由`。初期装備と自動依存を除き、以前の選定も含める。IDがない旧版では省略。
+3. 設計だけならここまで。実装時は候補だけ `bin/fge plugin info <名前>`。関連は条件に合うものを1段だけ確認。型は `bin/fge plugin api <名前> [語]`。必要なものだけ `bin/fge plugin add <名前>`（依存は自動）。接続後に `bin/fge plugin audit` で参照を確認。
 4. 足りない機能は `bin/fge guide <語>` → `bin/fge module <語>` → `bin/fge api <名前>`。公開情報で挙動が分からない時だけエンジンの該当定義を読む。既存機能と重なる実装を増やさない。
 
 ゲームや選んだ部品の .flix は `bin/fge refactor search <語>` / `outline <ファイル>` で絞り、`show <Mod.名前>` で必要な定義だけ読む。参照元は `usages <Mod.名前>`、record 欄は `usages --label <欄>`。

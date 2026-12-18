@@ -1,4 +1,5 @@
 {
+  "brief": "海や湖の波メッシュとさざ波の法線生成",
   "name": "water-surface",
   "summary": "海・湖・運河の水面。波のメッシュとさざ波の法線を自動生成。Plugin.WaterSurface",
   "code": "copy",

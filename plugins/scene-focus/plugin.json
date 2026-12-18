@@ -1,4 +1,5 @@
 {
+  "shared": ["カメラ制御"],
   "name": "scene-focus",
   "summary": "入力先とカメラを優先順に選び、ゲームの時計を制御する",
   "code": "copy",

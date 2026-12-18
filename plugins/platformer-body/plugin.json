@@ -1,4 +1,5 @@
 {
+  "shared": ["先行入力"],
   "name": "platformer-body",
   "summary": "2Dアクションの移動・重力・接地・ジャンプ・足場衝突。先行入力、コヨーテタイム、角補正に対応。",
   "code": "copy",

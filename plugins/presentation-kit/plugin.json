@@ -1,4 +1,5 @@
 {
+  "shared": ["カメラ制御"],
   "name": "presentation-kit",
   "summary": "カメラの寄りと戻り、ゲージの補間、確認待ちを制御する",
   "code": "copy",

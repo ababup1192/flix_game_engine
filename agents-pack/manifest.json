@@ -7,6 +7,7 @@
     {"src": "bin/githooks/pre-commit", "dst": "bin/githooks/pre-commit"}
   ],
   "copyIfAbsent": [
+    {"src": "agents-pack/GEMINI.md", "dst": "GEMINI.md"},
     {"src": "agents-pack/settings.json", "dst": ".claude/settings.json"},
     {"src": "agents-pack/codex-hooks.json", "dst": ".codex/hooks.json"}
   ],

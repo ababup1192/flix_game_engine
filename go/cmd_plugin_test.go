@@ -164,3 +164,40 @@ func TestRelatedInfoOnly(t *testing.T) {
 		t.Fatalf("%s %v", b, err)
 	}
 }
+
+func TestSelectionLifecycle(t *testing.T) {
+	root, e := filepath.Abs("..")
+	if e != nil {
+		t.Fatal(e)
+	}
+	game := t.TempDir()
+	writeCmdFile(t, filepath.Join(game, "project.json"), "{}")
+	writeCmdFile(t, filepath.Join(game, "flix.toml"), "[package]\n")
+	writeCmdFile(t, filepath.Join(game, "src", "Main.flix"), "mod Main {}\n")
+	run := func(args ...string) string {
+		t.Helper()
+		code, out, errOut := runPluginIn(t, game, append(args, "--engine", root)...)
+		if code != 0 {
+			t.Fatalf("%v %s", args, errOut)
+		}
+		return out
+	}
+	list := run("list", "brief")
+	_, tail, ok := strings.Cut(list, "\nID ")
+	if !ok || strings.Contains(run("list", "brief", "trade"), "\nID ") {
+		t.Fatal("full list must supply the catalog id")
+	}
+	id := strings.Fields(tail)[0]
+	run("plan", id, "none=描画のみ")
+	if out := run("audit", "--record"); !strings.Contains(out, "導入なし") {
+		t.Fatal(out)
+	}
+	if code, _, _ := runPluginIn(t, game, "add", "trade", "--engine", root); code == 0 {
+		t.Fatal("unplanned plugin")
+	}
+	if out := run("api", "action-graph", "enter"); !strings.Contains(out, "enter(") {
+		t.Fatal(out)
+	}
+	run("plan", id, "trade=在庫更新")
+	run("add", "trade")
+}

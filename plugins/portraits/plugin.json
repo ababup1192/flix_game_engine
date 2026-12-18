@@ -1,4 +1,5 @@
 {
+  "brief": "話者の立ち絵や小物の配置、強調、聞き手の暗転",
   "name": "portraits",
   "summary": "立ち絵と小物の層（出す・替える・消す・同じ名前を 2 つ・遅れて消す・話し手を前へ・聞き手を暗く）・Doc の標準の欄の読み・セーブの Json・<<show>> <<hide>> の引数の表。描く物は持たず view で描く元の一覧を返す。conversation には頼らない。Plugin.Portraits（写して使う）",
   "code": "copy",

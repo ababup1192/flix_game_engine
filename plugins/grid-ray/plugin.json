@@ -1,4 +1,5 @@
 {
+  "brief": "上下左右の射線を壁・対象・射程で止める",
   "name": "grid-ray",
   "summary": "上下左右の射線を求める。壁の手前、対象のマス、射程の端で停止。Plugin.GridRay（写して使う）",
   "code": "copy",

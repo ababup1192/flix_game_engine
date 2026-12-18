@@ -64,6 +64,9 @@ func add(decls []Decl, engine, game, name string, force, example bool) (*Result,
 	if !ok {
 		return nil, fmt.Errorf("Plugin %s は plugins/ にありません（一覧は bin/fge plugin list）", name)
 	}
+	if e := VerifySelection(game, engine, name); e != nil {
+		return nil, e
+	}
 	chain, err := chainOf(decls, name)
 	if err != nil {
 		return nil, err

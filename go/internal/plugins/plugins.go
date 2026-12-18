@@ -23,6 +23,8 @@ const (
 
 // Decl は plugin.json の 1 件。scopes が読むのは name・uses・requires だけで、残りはここだけが持つ。
 type Decl struct {
+	Brief    string   `json:"brief,omitempty"`
+	Shared   []string `json:"shared,omitempty"`
 	Name     string   `json:"name"`
 	Summary  string   `json:"summary"`
 	Code     string   `json:"code"`

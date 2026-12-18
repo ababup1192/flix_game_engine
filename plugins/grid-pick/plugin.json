@@ -1,4 +1,5 @@
 {
+  "brief": "マス選択、マウス位置、移動範囲と経路",
   "name": "grid-pick",
   "summary": "升目のカーソル・マウスの下の升・歩ける範囲と経路。Plugin.GridPick（写して使う）",
   "code": "copy",

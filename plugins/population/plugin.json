@@ -1,4 +1,5 @@
 {
+  "brief": "群れの大量配置、直線移動・往復・浮遊と個体差",
   "name": "population",
   "summary": "群れの大量配置・直線移動・往復・浮遊・個体差。位置、回転、縮尺、色、位相を指定できる。Plugin.Population",
   "code": "copy",

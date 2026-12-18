@@ -161,3 +161,17 @@ scene |> light
 1引数に1つの責務を渡す。全宣言の名前と概要を対象に、出現文書数の少ない文字列を重視する。各責務の1位を順に出してから2位以降を補い、重複を除いて引数の数＋2件まで表示。候補には誤一致もある。導入前に info で用途と依存を確認する。新規プラグインの検索用辞書や外部サービスは不要。
 
 [方式の比較と限界](../docs/plugin-selection.md)
+
+### 共通の選定手順
+
+`fge new` はテンプレートの初期構成とソースの指紋を `.plugin-baseline.json` に記録する。初期状態の検証はそのまま通る。ゲームのルートで次の順に実行する。
+
+1. `bin/fge plugin list brief` で全概要を読む。末尾のIDを使う。
+2. `bin/fge plugin plan <ID> rpg2d-kit=探索済み地形 trade=店の在庫更新` で直接使う部品をまとめて選ぶ。初期構成と自動依存は省略可。追加なしの例は `bin/fge plugin plan <ID> none=標準描画だけで完結`。選定変更時は計画を全件置き換える。
+3. 実装に進むときは `bin/fge plugin info trade` と `bin/fge plugin api trade` で必要な説明と公開宣言を確認する。api の名前の後に語を指定すると宣言を絞れる。配布元の宣言を読むのでゲームで改造したコードは refactor outline で確認する。
+4. `bin/fge plugin add trade` で導入し実装に接続する。選定した残りの部品も同様に進める。
+5. `bin/fge plugin audit` でゲームの src からの直接参照を確認する。テストと src/Plugin 配下は集計外。自動依存や間接参照は直接参照ゼロでも正常な場合がある。`--record` を付けると選定理由と参照数を plugin-audit.json に保存する。実行時の利用や動作合格を保証する記録ではない。
+
+選定理由は plugin-plan.json に残る。初期記録と一緒にバージョン管理する。既存ゲームでは初めて plan を実行したときから有効。機能追加や宣言変更で一覧IDが変わったら再選定する。プラグイン作者は必要に応じて plugin.json に短い説明 brief と、管理が重複し得る責務名の配列 shared を指定できる。同じ shared を持つ部品は plan で注意を表示する。
+
+未記録・理由なし・ID不一致・計画外の追加は共通CLIで検出する。判定箇所は add の書き込み前、check のキャッシュ利用前、precommit の開始時。計画前に src の Flix ファイルが変わると check と precommit で停止する。AIの思考、手動編集、直接のコンパイラ起動を拘束するものではない。GEMINI.md は新規配布時に AGENTS.md を参照し、既存の独自ファイルは保持する。

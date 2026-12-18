@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/plugins"
@@ -14,15 +15,15 @@ import (
 
 func init() {
 	register("plugin",
-		"recommend <責務>... | list [brief|kit|feature|core] [検索語]・info <名前>・check（plugins/*/plugin.json の検査）・add <名前>（copy は src/Plugin/・test/ へ写し、engine 種類は宣言だけ。project.json の plugins へ宣言）[--example] [--force] [--engine <dir>]",
+		"plan <ID> 名前=役割...・api <名前> [語]・audit [--record]・recommend <責務>... | list [brief|kit|feature|core] [検索語]・info <名前>・check（plugins/*/plugin.json の検査）・add <名前>（copy は src/Plugin/・test/ へ写し、engine 種類は宣言だけ。project.json の plugins へ宣言）[--example] [--force] [--engine <dir>]",
 		cmdPlugin)
 }
 
 func cmdPlugin(out, errOut *strings.Builder, rest []string, _ bool) int {
 	given, rest := pluginEngineFlag(dropJSONFlag(rest))
 	force, rest := pluginForceFlag(rest)
-	if len(rest) == 0 || (rest[0] != "recommend" && rest[0] != "list" && rest[0] != "info" && rest[0] != "check" && rest[0] != "add") {
-		fmt.Fprintln(errOut, "usage: bin/fge plugin recommend <責務>... | list [brief|kit|feature|core] [検索語]|info <名前>|check|add <名前> [--example] [--force] [--engine <engine の根>]")
+	if len(rest) == 0 || !slices.Contains([]string{"plan", "api", "audit", "recommend", "list", "info", "check", "add"}, rest[0]) {
+		fmt.Fprintln(errOut, "usage: bin/fge plugin plan <ID> 名前=役割 ... | api <名前> [語] | audit [--record] | recommend <責務>... | list [brief|kit|feature|core] [検索語]|info <名前>|check|add <名前> [--example] [--force] [--engine <engine の根>]")
 		return 2
 	}
 	engine, _ := lookupEngine(given)
@@ -45,6 +46,61 @@ func cmdPlugin(out, errOut *strings.Builder, rest []string, _ bool) int {
 		}
 	}
 	switch rest[0] {
+	case "plan":
+		m, e := scopes.LoadEngine(engine)
+		if e != nil {
+			return orAbort(errOut, 0, e)
+		}
+		if problems := plugins.Check(m, decls); len(problems) > 0 {
+			fmt.Fprintln(errOut, problems[0])
+			return 1
+		}
+		msg, e := plugins.Plan(".", decls, rest[1:])
+		if e != nil {
+			return orAbort(errOut, 0, e)
+		}
+		fmt.Fprintln(out, msg)
+		return 0
+	case "api":
+		if len(rest) < 2 || len(rest) > 3 {
+			fmt.Fprintln(errOut, "plugin api <名前> [語]")
+			return 2
+		}
+		d, ok := plugins.Find(decls, rest[1])
+		if !ok {
+			fmt.Fprintln(errOut, "未知のプラグイン", rest[1])
+			return 2
+		}
+		msg, e := plugins.API(engine, d, strings.Join(rest[2:], ""))
+		if e != nil {
+			return orAbort(errOut, 0, e)
+		}
+		out.WriteString(msg)
+		return 0
+	case "audit":
+		record := len(rest) == 2 && rest[1] == "--record"
+		if len(rest) != 1 && !record {
+			return 2
+		}
+		if e := plugins.VerifySelection(".", engine, ""); e != nil {
+			return orAbort(errOut, 0, e)
+		}
+		needsIndex, e := plugins.HasInstalled(".")
+		if e != nil {
+			return orAbort(errOut, 0, e)
+		}
+		if needsIndex {
+			var sink strings.Builder
+			if code := cmdRefactor(&sink, errOut, []string{"search", ".", "--stage", "resolved", "--limit", "1"}, false); code != 0 {
+				return code
+			}
+		}
+		msg, e := plugins.Audit(".", engine, decls, record)
+		if e != nil {
+			return orAbort(errOut, 0, e)
+		}
+		out.WriteString(msg)
+		return 0
 	case "recommend":
 		if len(rest) < 2 || strings.TrimSpace(strings.Join(rest[1:], " ")) == "" {
 			fmt.Fprintln(errOut, "usage: bin/fge plugin recommend <責務> ...")
@@ -52,7 +108,7 @@ func cmdPlugin(out, errOut *strings.Builder, rest []string, _ bool) int {
 		}
 		picks := plugins.Recommend(decls, rest[1:])
 		for _, d := range picks {
-			fmt.Fprintf(out, "%s %s  %s\n", categories[d.Name], d.Name, pluginBrief(d.Summary))
+			fmt.Fprintf(out, "%s %s  %s\n", categories[d.Name], d.Name, pluginOverview(d))
 		}
 		if len(picks) == 0 {
 			fmt.Fprintln(out, "候補なし。bin/fge plugin list brief で概要を確認してください。")
@@ -97,14 +153,19 @@ func cmdPlugin(out, errOut *strings.Builder, rest []string, _ bool) int {
 				}
 				header := category == "brief"
 				for _, d := range decls {
-					if categories[d.Name] != group || !strings.Contains(strings.ToLower(d.Name+" "+d.Summary), query) {
+					if categories[d.Name] != group || !strings.Contains(strings.ToLower(d.Name+" "+d.Summary+" "+d.Brief), query) {
 						continue
 					}
 					if header {
 						fmt.Fprintf(out, "[%s]\n", group)
 						header = false
 					}
-					fmt.Fprintf(out, "%s  %s\n", d.Name, pluginBrief(d.Summary))
+					fmt.Fprintf(out, "%s  %s\n", d.Name, pluginOverview(d))
+				}
+			}
+			if category == "brief" && len(rest) == 2 {
+				if _, e := os.Stat("project.json"); e == nil {
+					fmt.Fprintf(out, "ID %s  plugin plan <ID> 名前=役割 ...\n", plugins.CatalogID(decls))
 				}
 			}
 			return 0
@@ -217,6 +278,13 @@ func pluginEngineFlag(rest []string) (string, []string) {
 		}
 	}
 	return engine, words
+}
+
+func pluginOverview(d plugins.Decl) string {
+	if d.Brief != "" {
+		return d.Brief
+	}
+	return pluginBrief(d.Summary)
 }
 
 // 絞り込みは全文で行い、長い説明は info に残す。

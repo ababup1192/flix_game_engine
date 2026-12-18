@@ -400,6 +400,9 @@ func TestBirthChecksRunInOrder(t *testing.T) {
 	if err := w.create(t, "linux"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := os.Stat(filepath.Join(w.game, ".plugin-baseline.json")); err != nil {
+		t.Fatal(err)
+	}
 	if got := strings.Join(w.steps.calls, ","); got != "check,test,lint-flixlint,render-all" {
 		t.Errorf("順番: %s", got)
 	}

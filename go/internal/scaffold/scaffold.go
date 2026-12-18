@@ -19,6 +19,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/agentdocs"
 	"github.com/ababup1192/flix_game_engine/go/internal/cmdhint"
 	"github.com/ababup1192/flix_game_engine/go/internal/mvncache"
+	"github.com/ababup1192/flix_game_engine/go/internal/plugins"
 	"github.com/ababup1192/flix_game_engine/go/internal/precommit"
 	"github.com/ababup1192/flix_game_engine/go/internal/syncagents"
 )
@@ -383,6 +384,9 @@ func Create(r Request, d Deps) error {
 	}
 	if err := d.SyncAgents(r.Engine, r.Game, version); err != nil {
 		return err
+	}
+	if e := plugins.StartSelection(r.Game); e != nil {
+		return e
 	}
 	line, err := SyncFgeGo(r.Engine, r.Game, r.GOOS, r.GOARCH)
 	if err != nil {

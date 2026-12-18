@@ -20,12 +20,14 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/makefiledup"
 	"github.com/ababup1192/flix_game_engine/go/internal/maxlines"
 	"github.com/ababup1192/flix_game_engine/go/internal/notesrotate"
+	"github.com/ababup1192/flix_game_engine/go/internal/plugins"
 	"github.com/ababup1192/flix_game_engine/go/internal/precommit"
 	"github.com/ababup1192/flix_game_engine/go/internal/quadratic"
 	"github.com/ababup1192/flix_game_engine/go/internal/recordwrap"
 	"github.com/ababup1192/flix_game_engine/go/internal/shape"
 	"github.com/ababup1192/flix_game_engine/go/internal/sprite"
 	"github.com/ababup1192/flix_game_engine/go/internal/stateshape"
+	"github.com/ababup1192/flix_game_engine/go/internal/status"
 	"github.com/ababup1192/flix_game_engine/go/internal/tailcallloop"
 	"github.com/ababup1192/flix_game_engine/go/internal/uioverflow"
 	"github.com/ababup1192/flix_game_engine/go/internal/valuediscard"
@@ -67,6 +69,10 @@ func cmdPrecommit(out, errOut *strings.Builder, rest []string, asJSON bool) int 
 		return orAbort(errOut, 2, err)
 	}
 
+	engineDir, _ := status.ResolveEngineDir(abs)
+	if e := plugins.VerifySelection(abs, engineDir, ""); e != nil {
+		return orAbort(errOut, 0, e)
+	}
 	lints := map[string]precommit.Lint{
 		"flix-reserved": lintOf(flixreserved.Run, abs),
 		"value-discard": lintOf(valuediscard.Run, abs),
