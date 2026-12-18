@@ -28,6 +28,7 @@
   "scene-focus": "Core",
   "spline-sweep": "Core",
   "stat-growth": "Core",
+  "surface-reaction": "Feature",
   "tactical-ai": "Feature",
   "tactical-rpg-kit": "Kit",
   "third-person": "Feature",

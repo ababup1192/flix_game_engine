@@ -1,0 +1,9 @@
+{
+  "name": "surface-reaction",
+  "summary": "地面を加熱・冷却し、隣接する油に火が広がる範囲を求める",
+  "code": "copy",
+  "uses": ["core"],
+  "requires": [],
+  "engine": "",
+  "usage": "Plugin.SurfaceReaction.heat(s) と chill(s) で地面を変化させ、spread(fire, oil) で延焼先を求める"
+}
