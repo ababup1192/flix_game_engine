@@ -204,6 +204,19 @@ mod TestMultiMesh3d {
         Assert.assertEq(expected = Some((1, 1.0)), Option.map(mm ->
             (MultiMesh3d.countOf(mm), MultiMesh3d.colorAt(MultiMesh3d.fieldsOf(mm)#colors, 0)#r), kept))
 
+    @Test
+    def testVisibleBlocksPreserveDisjointRgbAndSource(): Unit \ Assert =
+        let mesh = MultiMesh3d.build(box(), 1026, i -> Mat4.translate(Vec3.v3(Int32.toFloat64(i), 0.0, 0.0)))
+            |> MultiMesh3d.withColors(i -> Color.rgb(Int32.toFloat64(i) / 2048.0, 0.25, 0.75));
+        let kept = MultiMesh3d.Backend.visibleBlocks(b -> b#max#x < 300.0 or
+            (b#min#x > 500.0 and b#max#x < 800.0) or b#min#x > 1000.0, mesh);
+        let rgb = (mm, i) -> {
+            let c = MultiMesh3d.colorAt(MultiMesh3d.Backend.blocksOf(mm)#colors, i);
+            (c#r, c#g, c#b)
+        };
+        Assert.assertEq(expected = (Some((514, rgb(mesh, 0), rgb(mesh, 512), rgb(mesh, 1025))), (0.125, 0.25, 0.75)),
+            (Option.map(mm -> (MultiMesh3d.countOf(mm), rgb(mm, 0), rgb(mm, 256), rgb(mm, 513)), kept), rgb(mesh, 256)))
+
     def glass(): Scene3d.Material3d =
         Scene3d.material({ name = "glass", cycleRate = 0.0, bindings = Nil,
                            out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid({ r = 0.2, g = 0.5, b = 0.9 }), alpha = ShaderDoc.Field.Const(0.5) }) })
