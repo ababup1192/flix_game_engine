@@ -1,0 +1,12 @@
+grid-pick grid-move action-history	マウスで目的のタイルを指定	倉庫の荷物を一歩ずつ押し込む	失敗したら一手戻す
+tactical-ai utility-ai turn-gauge	仲間と攻める場所を分担する	複数の案を重み付けして最善手を決める	誰の番が来るか先読みする
+stat-growth vitals	レベルが上がるたび能力値ごとに抽選	攻撃を受けたら短時間だけ連続ダメージを防ぐ
+rig2d portraits backlog	喋るのに合わせて口を動かす	聞き役を暗くする	過去に選んだ返事を読み返す
+scene-focus presentation-kit	メニュー中はゲーム内の時間を止め操作対象を変える	戦闘後にズームを戻しバーを滑らかに伸ばす
+surface-reaction grid-ray	足元の油から周囲へ延焼	矢の届く直線上で最初の獲物を探す
+auto-skip message-page backdrop	一度読んだ所を飛ばす	何行か文章をためてページを送る	風景を夕方の色に変える
+roguelike-kit rpg2d-kit trade	ダンジョンの部屋を左右逆にして並べる	前に通った場所は暗く残す	お店で購入すると残数も減る
+spline-sweep population	曲がりくねった配管を生成	動きの異なる大群をまとめて配置する
+action-input action-graph hit-stop	早めに押したボタンを覚える	硬直を特定の技で中断	打撃が当たる瞬間に一瞬だけ演出を止める
+netplay-core netplay-server	対戦データの順番を保証	画面なしで接続を受けるサーバを動かす
+third-person daylight water-surface	背後の視点で手前の障害物を透かす	日の出で空を明るくする	海面に細かい波を作る

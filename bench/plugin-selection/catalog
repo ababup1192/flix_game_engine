@@ -1,0 +1,43 @@
+[Kit]
+novel-stage  台詞・選択肢・立ち絵・背景・履歴をまとめるノベル舞台。描く物は持たず ViewModel だけ返す。
+presentation-kit  カメラの寄りと戻り、ゲージの補間、確認待ちを制御する
+roguelike-kit  部屋の形を重複なしで選び、中心、境界、左右上下の反転を指定して配置する
+rpg2d-kit  現在見えるマスと探索済みの地形をマップごとに分けて管理する
+tactical-rpg-kit  行動順と戦闘予測、命中と反撃を組み合わせる
+[Feature]
+auto-skip  会話のオート送りと既読スキップ（選択肢で停止・未読で停止・設定で全スキップ切替・演出待ち中は待機）。
+backdrop  背景の層（今と前の 2 枚を重ねて切り替える・時間帯の grade・Doc の標準の欄の読み・セーブの Json・<<…
+backlog  会話の履歴（出た行・選んだ選択肢・上限つき）・既読の鍵・そこへ戻る・1 つ前の台詞へ戻る。
+conversation  会話の流れ。
+daylight  夜明け・昼の空・太陽と環境光。発光体は Scene3d.emissiveMaterial。Plugin.Daylight
+mesh-motion  3Dメッシュの変形、ボーンの揺れ、薄い布や髪のPBR設定
+netplay-server  GPU ゼロの RFC 6455 バイナリ WebSocket ゲームサーバー（Virtual Threads・非同期…
+platformer-body  2Dアクションの移動・重力・接地・ジャンプ・足場衝突。先行入力、コヨーテタイム、角補正に対応。
+population  群れの大量配置・直線移動・往復・浮遊・個体差。位置、回転、縮尺、色、位相を指定できる。Plugin.Population
+portraits  立ち絵と小物の層（出す・替える・消す・同じ名前を 2 つ・遅れて消す・話し手を前へ・聞き手を暗く）・Doc の標準の欄…
+rig2d  2D立ち絵の変形・揺れ・自動瞬き・リップシンク。
+save-slots  セーブ枠（手動・オート・クイック）・ページ・上書きの確認の要求・オートセーブの口（いつ取るかはゲーム）。
+save  セーブ・ロード・続きから・宿で記録。
+surface-reaction  地面を加熱・冷却し、隣接する油に火が広がる範囲を求める
+tactical-ai  行動順、連携、位置取り、予約を評価する
+third-person  三人称の移動・ジャンプ・追従カメラ・遮蔽物の自動フェードと輪郭表示。キャラクターや操作キーは自由。
+trade  商品を1個ずつ売買し、所持金と所持数と店の在庫を一緒に更新する
+water-surface  海・湖・運河の水面。波のメッシュとさざ波の法線を自動生成。Plugin.WaterSurface
+[Core]
+action-graph  技の状態遷移、キャンセル、継続時間をパイプで定義。敵AIにも使える。
+action-history  確定した操作の直前の状態を保存し、選んだ時点まで戻す
+action-input  先行入力。押した瞬間の方向などを保持し、成立した操作だけ消費。
+grid-move  升目の上の 1 升ずつの移動と、箱を押す規則。Plugin.GridMove（写して使う）
+grid-pick  升目のカーソル・マウスの下の升・歩ける範囲と経路。Plugin.GridPick（写して使う）
+grid-ray  上下左右の射線を求める。壁の手前、対象のマス、射程の端で停止。Plugin.GridRay（写して使う）
+hit-stop  連続するヒットストップの開始フレームと演出の時刻を求める
+influence-map  任意の位置に対する影響を合成する
+message-page  メッセージウィンドウの頁: ADV の 1 行・NVL の積み重ね・頁に入らなければめくる・行ごとの字の倍率（<<te…
+netplay-core  決定論ネットプレイの共通プロトコル・バイナリ Codec・純粋 Relay（セッション/seq検証・順序確定）。
+profile-mesh  回転体・ロフト・曲がる形・先細りの形。断面の中心・太さ・向きを変えて曲がりや先細りを作る。
+scene-focus  入力先とカメラを優先順に選び、ゲームの時計を制御する
+spline-sweep  Catmull-Rom 曲線に沿ったチューブ、角、触手、ケーブルの生成
+stat-growth  ステータスごとに独立した成長判定を行う
+turn-gauge  行動ゲージで次の手番を決め、行動順を予測する
+utility-ai  評価関数と重みから候補を選ぶ
+vitals  体力・無敵時間・被弾の弾き飛ばし。Plugin.Vitals（写して使う）
