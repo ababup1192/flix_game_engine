@@ -90,7 +90,7 @@ func Check(m *scopes.Manifest, decls []Decl) []string {
 	return append(out, cp.CheckPlugins()...)
 }
 
-// checkLayout は Plugin のフォルダの置き方を見る（.flix 以外・隠しファイル・src/ 直下の Plugin.flix 以外は止める）。
+// checkLayout は Plugin のフォルダの置き方を見る（直下の README.md を許可。その他の .flix 以外・隠しファイル・src/ 直下の Plugin.flix 以外は止める）。
 // WhyNot: .DS_Store は止めない — mac が plugins/ に勝手に落とす物で、人が直せる物ではないため。
 func checkLayout(d Decl) []string {
 	var out []string
@@ -101,7 +101,7 @@ func checkLayout(d Decl) []string {
 		rel, _ := filepath.Rel(d.Root, path)
 		rel = filepath.ToSlash(rel)
 		switch {
-		case rel == "plugin.json":
+		case rel == "plugin.json", rel == "README.md":
 		case rel == "example.flix":
 			if _, err := exampleFile(d); err != nil {
 				out = append(out, err.Error())
@@ -157,4 +157,34 @@ func CheckCopies(engine string, decls []Decl) []string {
 		}
 	}
 	return out
+}
+
+// Categories は旧 CLI が未知の plugin.json の欄を拒むため、別ファイルから読む。
+// 分類を持たない旧エンジンも一覧と検査を使える。
+func Categories(engine string, decls []Decl) (map[string]string, error) {
+	path := filepath.Join(engine, "plugins", "categories.json")
+	b, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var categories map[string]string
+	if err := json.Unmarshal(b, &categories); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	for _, d := range decls {
+		switch categories[d.Name] {
+		case "Core", "Feature", "Kit":
+		default:
+			return nil, fmt.Errorf("%s: %s の分類には Core、Feature、Kit のいずれかを指定してください", path, d.Name)
+		}
+	}
+	for name := range categories {
+		if _, ok := Find(decls, name); !ok {
+			return nil, fmt.Errorf("%s: 未登録のプラグイン %s", path, name)
+		}
+	}
+	return categories, nil
 }

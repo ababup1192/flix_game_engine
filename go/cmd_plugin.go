@@ -14,7 +14,7 @@ import (
 
 func init() {
 	register("plugin",
-		"list（Plugin の名前・種類・summary）・check（plugins/*/plugin.json の検査）・add <名前>（copy は src/Plugin/・test/ へ写し、engine 種類は宣言だけ。project.json の plugins へ宣言）[--example] [--force] [--engine <dir>]",
+		"list（Plugin の名前・種類・分類・summary）・check（plugins/*/plugin.json の検査）・add <名前>（copy は src/Plugin/・test/ へ写し、engine 種類は宣言だけ。project.json の plugins へ宣言）[--example] [--force] [--engine <dir>]",
 		cmdPlugin)
 }
 
@@ -30,6 +30,13 @@ func cmdPlugin(out, errOut *strings.Builder, rest []string, _ bool) int {
 	if err != nil {
 		return orAbort(errOut, 0, err)
 	}
+	var categories map[string]string
+	if rest[0] != "add" {
+		categories, err = plugins.Categories(engine, decls)
+		if err != nil {
+			return orAbort(errOut, 0, err)
+		}
+	}
 	switch rest[0] {
 	case "list":
 		for _, d := range decls {
@@ -37,7 +44,11 @@ func cmdPlugin(out, errOut *strings.Builder, rest []string, _ bool) int {
 			if plugins.ExampleName(d) != "" {
 				hint = "  bin/fge plugin add " + d.Name + " --example"
 			}
-			fmt.Fprintf(out, "%-16s %-7s %s%s\n", d.Name, d.Code, d.Summary, hint)
+			label := ""
+			if category := categories[d.Name]; category != "" {
+				label = fmt.Sprintf("%-7s ", category)
+			}
+			fmt.Fprintf(out, "%-16s %-7s %s%s%s\n", d.Name, d.Code, label, d.Summary, hint)
 		}
 		fmt.Fprintln(out, "使い方は各プラグインの頭: bin/fge refactor outline src/Plugin/<Mod>.flix")
 		return 0

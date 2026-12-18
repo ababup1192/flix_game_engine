@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: bash testdata/plugin-composition/check.sh <generated game with resolved lib>
+# Usage: bash testdata/plugin-composition/check.sh <generated game with resolved lib> [--combined]
 # Copy only the dependency configuration. Never install plugins into the supplied game.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -11,13 +11,22 @@ done
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/plugin-composition-test.XXXXXX")
 echo "$work"
-for mode in grid-ray profile-mesh daylight population water-surface third-person mesh-motion spline-sweep all; do
+names=()
+for file in "$root"/plugins/*/plugin.json; do
+  name=${file%/*}
+  names+=("${name##*/}")
+done
+modes=("${names[@]}" all)
+if [ "${2:-}" = --combined ]; then modes=(all); fi
+mkdir "$work/lib"
+cp -RL "$game/lib/github" "$game/lib/external" "$work/lib/"
+for mode in "${modes[@]}"; do
   dir="$work/$mode"
   mkdir -p "$dir/src/Plugin" "$dir/test" "$dir/lib"
   cp "$game/flix.toml" "$dir/"
-  cp -RL "$game/lib/github" "$game/lib/external" "$dir/lib/"
+  ln -s "$work/lib/github" "$work/lib/external" "$dir/lib/"
   echo '{}' > "$dir/project.json"
-  for name in grid-ray profile-mesh daylight population water-surface third-person mesh-motion spline-sweep; do
+  for name in "${names[@]}"; do
     if [ "$mode" = all ] || [ "$mode" = "$name" ]; then
       set -- plugin add "$name" --engine "$root"
       if [ -f "$root/plugins/$name/example.flix" ]; then set -- "$@" --example; fi
