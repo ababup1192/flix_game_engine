@@ -11,6 +11,26 @@ mod TestSweep {
         Vec3.dot(n, Vec3.sub(a, Vec3.v3(0.0,1.0,0.0))) > 0.0
 
     @Test
+    def testCurvePassesThroughMiddleKnotAtHalfLength(): Unit \ Assert =
+        let path = (Vec3.v3(-4.0,0.0,0.0),0.1) :: (Vec3.v3(0.0,2.0,0.0),0.2) :: (Vec3.v3(4.0,0.0,0.0),0.1) :: Nil;
+        Assert.assertEq(expected=Some(true), Option.map(r ->
+            Vec3.length(Vec3.sub(r#at(0.5)#position, Vec3.v3(0.0,2.0,0.0))) < 0.000001, Sweep.route(path,8)))
+
+    @Test
+    def testRouteSkipsZeroLengthSegmentsAndClamps(): Unit \ Assert =
+        let a = (Vec3.zero(), 0.2);
+        let b = (Vec3.v3(0.0,0.0,4.0), 0.2);
+        let route = Sweep.route(a :: a :: b :: Nil,1);
+        Assert.assertEq(expected=Some((4.0,0.0,4.0,1.0)), Option.map(r ->
+            (r#length,r#at(-1.0)#position#z,r#at(2.0)#position#z,r#at(0.5)#direction#z), route))
+
+    @Test
+    def testRouteRejectsEmptyOrStationaryPaths(): Unit \ Assert =
+        let a = (Vec3.zero(), 0.2);
+        Assert.assertEq(expected=(true,true,true), (Option.isEmpty(Sweep.route(Nil,4)),
+            Option.isEmpty(Sweep.route(a :: a :: Nil,4)), Option.isEmpty(Sweep.route(a :: a :: Nil,0))))
+
+    @Test
     def testTube(): Unit \ Assert =
         let path = (Vec3.zero(), 0.0) :: (Vec3.v3(0.0, 1.0, 0.0), 0.3) :: (Vec3.v3(0.1, 2.0, 0.1), 0.0) :: Nil;
         let faces = Sweep.tube(path, 3, 8, Color.rgb(1.0, 1.0, 1.0));

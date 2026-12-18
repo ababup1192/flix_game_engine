@@ -134,16 +134,21 @@ pub mod MultiMesh3d {
         let start = Int32.max(0, range#start);
         let end = Int32.min(n, range#end);
         if (start >= end) mm else {
-            let MultiMeshData.MultiMeshData(r) = resolved(mm, Some("初期化後に行列を上書き"));
-            let blocks = if (start == 0 and end == n) buildBlocks(r#mesh, n, worldOf)
-                else Vector.map(b -> {
-                    let count = Vector.length(b#rows) / 12;
-                    let lo = Int32.max(0, start - b#first);
-                    let hi = Int32.min(count, end - b#first);
-                    if (lo >= hi) b
-                    else buildBlock(r#mesh, b#first, count, worldOf, if (lo == 0 and hi == count) None else Some((b#rows, lo, hi)))
-                }, r#transforms);
-            MultiMeshData.MultiMeshData({ transforms = blocks, bounds = combinedBounds(blocks) | r })
+            let MultiMeshData.MultiMeshData(r) = mm;
+            match Option.flatMap(m -> Scene3d.Internal.Wind.motionOf(Scene3d.materialFieldsOf(m)), r#material) {
+                case Some(frame) =>
+                    bakeMotion(mm, frame, Some("初期化後に行列を上書き"), Some({start=start, end=end, worldOf=worldOf}))
+                case None =>
+                    let blocks = if (start == 0 and end == n) buildBlocks(r#mesh, n, worldOf)
+                        else Vector.map(b -> {
+                            let count = Vector.length(b#rows) / 12;
+                            let lo = Int32.max(0, start - b#first);
+                            let hi = Int32.min(count, end - b#first);
+                            if (lo >= hi) b
+                            else buildBlock(r#mesh, b#first, count, worldOf, if (lo == 0 and hi == count) None else Some((b#rows, lo, hi)))
+                        }, r#transforms);
+                    MultiMeshData.MultiMeshData({ transforms = blocks, bounds = combinedBounds(blocks) | r })
+            }
         }
 
     // WhyNot: 以前の境界に足すだけでは端の体が内側へ移動しても境界が縮まらない。
@@ -306,12 +311,29 @@ pub mod MultiMesh3d {
         let MultiMeshData.MultiMeshData(r) = mm;
         match Option.flatMap(m -> Scene3d.Internal.Wind.motionOf(Scene3d.materialFieldsOf(m)), r#material) {
             case None => mm
-            case Some(frame) =>
-                let rows = Vector.flatten(Vector.map(b -> b#rows,r#transforms));
-                let blocks = buildBlocks(r#mesh,countOf(mm),i -> MultiMesh3d.Internal.Motion.matrixAt(frame,rows,12*i));
-                MultiMeshData.MultiMeshData({transforms=blocks,bounds=combinedBounds(blocks),cpuMotion=reason,
-                    material=Option.map(Scene3d.withoutWorldPositionOffset,r#material) | r})
+            case Some(frame) => bakeMotion(mm, frame, reason, None)
         }
+
+    // WhyNot: 上書きされる行列の評価と、全ブロックを連結する一時コピーを避ける。
+    def bakeMotion(mm: MultiMesh3d, frame: MultiMesh3d.Internal.Motion.Frame, reason: Option[String],
+                   patch: Option[{start=Int32, end=Int32, worldOf=Int32 -> Mat4.Mat4}]): MultiMesh3d =
+        let MultiMeshData.MultiMeshData(r) = mm;
+        let n = countOf(mm);
+        let blocks = match patch {
+            case Some(p) if p#start == 0 and p#end == n => buildBlocks(r#mesh, n, p#worldOf)
+            case _ =>
+                let blockAt = j -> {
+                    let b = Vector.get(j, r#transforms);
+                    let at = i -> match patch {
+                        case Some(p) if i >= p#start and i < p#end => p#worldOf(i)
+                        case _ => MultiMesh3d.Internal.Motion.matrixAt(frame, b#rows, 12 * (i - b#first))
+                    };
+                    buildBlock(r#mesh, b#first, Vector.length(b#rows) / 12, at, None)
+                };
+                mapOrdered(n >= 8192 and MultiMesh3d.Internal.Parallel.enabled(), Vector.length(r#transforms), blockAt)
+        };
+        MultiMeshData.MultiMeshData({transforms=blocks,bounds=combinedBounds(blocks),cpuMotion=reason,
+            material=Option.map(Scene3d.withoutWorldPositionOffset,r#material) | r})
 
     /// 連続した行列を読む（CPU の描き出しと engine_tools 専用）。描画時は Backend.blocksOf を使う。
     pub def fieldsOf(mm: MultiMesh3d): MultiMeshFields =

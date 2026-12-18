@@ -28,12 +28,22 @@ pub mod MultiMesh3d.Backend {
                 // 最後のブロック以外はすべて同じ長さ。元の順序と、短い末尾を保つ。
                 let stride = Vector.length(Vector.get(0, blocks)#rows) / 12;
                 let packed = Vector.mapWithIndex((i, b) -> { first = i * stride | b }, kept);
-                // 色は圧縮前の先頭番号で参照する。短い末尾の後ろは読まない。
-                let colors = Option.map(rgb -> Vector.flatten(Vector.map(b -> {
-                    let start = b#first * 3;
-                    Vector.range(start, start + Vector.length(b#rows) / 4) |> Vector.map(i -> Vector.get(i, rgb))
-                }, kept)), r#colors);
+                let colors = Option.map(rgb -> visibleColors(kept, rgb), r#colors);
                 Some(MultiMeshData.MultiMeshData({ transforms = packed, colors = colors | r }))
             }
         }
+
+    // WhyNot: ブロックごとの添字列・色配列と連結時の再コピーを避ける。
+    // 元の色は読み取り専用。末尾は短いことがあるので、行列の実長から色の数を求める。
+    def visibleColors(kept: Vector[MultiMesh3d.Block], rgb: Vector[Float64]): Vector[Float64] = region rc {
+        let total = Vector.foldLeft((n, b) -> n + Vector.length(b#rows) / 4, 0, kept);
+        let out = Array.empty(rc, total);
+        let src: Array[Float64, rc] = unchecked_cast(rgb as Array[Float64, rc]);
+        discard Vector.foldLeft((at, b) -> {
+            let size = Vector.length(b#rows) / 4;
+            Array.copyInto(srcPos = b#first * 3, dstPos = at, len = size, src = src, out);
+            at + size
+        }, 0, kept);
+        unchecked_cast(out as Vector[Float64])
+    }
 }

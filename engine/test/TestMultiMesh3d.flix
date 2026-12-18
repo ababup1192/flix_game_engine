@@ -47,6 +47,34 @@ mod TestMultiMesh3d {
         verifyInputs(9,5)
     }
 
+    def movingLine(): MultiMesh3d.MultiMesh3d = region rc {
+        let zero = MultiMesh3d.Signal.F(0.0);
+        let one = MultiMesh3d.Signal.F(1.0);
+        let make = MultiMesh3d.animated(rc, {mesh=box(), count=259, material=glass(),
+            color=_ -> Color.rgb(1.0,1.0,1.0), seed=Int32.toFloat64}, (item, frame) -> {
+                let x = item(i -> i);
+                let time = frame(t -> t);
+                _ -> {position=(x+time,zero,zero), rotation=(zero,zero,zero), scale=(one,one,one)}
+            });
+        make(())(4.0)
+    }
+
+    @Test
+    def testAnimatedPatchAcrossBlockBoundary(): Unit \ Assert =
+        let mm = MultiMesh3d.withTransformsIn({start=255,end=257},worldAt,movingLine());
+        let rows = MultiMesh3d.fieldsOf(mm)#transforms;
+        let x = i -> Vector.get(i*12+3,rows);
+        Assert.assertEq(expected=(258.0,505.0,507.0,261.0,262.0), (x(254),x(255),x(256),x(257),x(258)))
+
+    @Test
+    def testAnimatedReplacementKeepsStyleAndNewBounds(): Unit \ Assert =
+        let original = movingLine();
+        let mm = MultiMesh3d.withTransforms(worldAt,original);
+        let actual = MultiMesh3d.fieldsOf(mm);
+        let expectedMesh = MultiMesh3d.fieldsOf(crowd(259));
+        Assert.assertEq(expected=(expectedMesh#transforms,boundsOf(crowd(259)),MultiMesh3d.fieldsOf(original)#colors,false,true),
+            (actual#transforms,boundsOf(mm),actual#colors,actual#castShadows,Option.nonEmpty(MultiMesh3d.Backend.blocksOf(mm)#cpuMotion)))
+
     /// 時刻と操作だけが変わる時は seed のブロックを共有し、CPU からは動いた行列を読める。
     @Test
     def testAnimatedInstancesShareSeeds(): Unit \ {Assert, IO} = region rc {
@@ -175,6 +203,19 @@ mod TestMultiMesh3d {
         let kept = MultiMesh3d.Backend.visibleBlocks(b -> b#min#x > 500.0, mesh);
         Assert.assertEq(expected = Some((1, 1.0)), Option.map(mm ->
             (MultiMesh3d.countOf(mm), MultiMesh3d.colorAt(MultiMesh3d.fieldsOf(mm)#colors, 0)#r), kept))
+
+    @Test
+    def testVisibleBlocksPreserveDisjointRgbAndSource(): Unit \ Assert =
+        let mesh = MultiMesh3d.build(box(), 1026, i -> Mat4.translate(Vec3.v3(Int32.toFloat64(i), 0.0, 0.0)))
+            |> MultiMesh3d.withColors(i -> Color.rgb(Int32.toFloat64(i) / 2048.0, 0.25, 0.75));
+        let kept = MultiMesh3d.Backend.visibleBlocks(b -> b#max#x < 300.0 or
+            (b#min#x > 500.0 and b#max#x < 800.0) or b#min#x > 1000.0, mesh);
+        let rgb = (mm, i) -> {
+            let c = MultiMesh3d.colorAt(MultiMesh3d.Backend.blocksOf(mm)#colors, i);
+            (c#r, c#g, c#b)
+        };
+        Assert.assertEq(expected = (Some((514, rgb(mesh, 0), rgb(mesh, 512), rgb(mesh, 1025))), (0.125, 0.25, 0.75)),
+            (Option.map(mm -> (MultiMesh3d.countOf(mm), rgb(mm, 0), rgb(mm, 256), rgb(mm, 513)), kept), rgb(mesh, 256)))
 
     def glass(): Scene3d.Material3d =
         Scene3d.material({ name = "glass", cycleRate = 0.0, bindings = Nil,
