@@ -4,10 +4,14 @@
 // 個体色をそのまま見せるならメッシュの頂点色と材質は白（Color.rgb(1.0, 1.0, 1.0)）。色が偏る時は開始視点に入る番号も確認。
 // 周期的に配置や色を変えるときの余りは Int32.modulo(i, n)（n は正の個数）。
 // 終点で戻るなら Plugin.Population.Motion.Loop(変位, Hz)、往復は Plugin.Population.Motion.Shuttle(変位, Hz)、等速移動は Plugin.Population.Motion.Drift(速度)。
-// 連続搬送は parts で起点を揃え、place = i -> {phase = Int32.toFloat64(i) / Int32.toFloat64(n) | Population.at(origin)}。位置だけずらすと全員が同時に戻る。
+// 連続搬送は parts で起点を揃え、Population.loopBetween(origin, finish, n, seconds) を渡す。位置だけずらすと全員が同時に戻る。
 mod PopulationExample {
     use Plugin.Population
     use fge::{Color, Mesh3d, Scene3d, Vec3}
+
+    pub def convoy(mesh: Mesh3d.Mesh3d, material: Scene3d.Material3d): Scene3d.Scene3dCmd -> Scene3d.Scene3dCmd =
+        parts({mesh = mesh, material = material, color = _ -> Color.rgb(1.0, 1.0, 1.0)} :: Nil,
+              Population.loopBetween(Vec3.v3(-8.0, 0.0, 0.0), Vec3.v3(8.0, 0.0, 0.0), 8, 12.0))
 
     pub def build(mesh: Mesh3d.Mesh3d, material: Scene3d.Material3d, count: Int32,
                   position: Int32 -> Vec3.Vec3, color: Int32 -> Color, motion: Population.Motion): Scene3d.Scene3dCmd -> Scene3d.Scene3dCmd =

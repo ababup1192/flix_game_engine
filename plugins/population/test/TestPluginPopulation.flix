@@ -9,6 +9,21 @@ mod TestPluginPopulation {
             count = 257, place = _ -> Population.at(Vec3.zero()), color = _ -> white,
             motion = motion, bob = None})
 
+    def convoy(seconds: Float64): MultiMesh3d.Animation[Float64] =
+        let white = Color.rgb(1.0, 1.0, 1.0);
+        let mesh = Mesh3d.fromPolygons(Mesh3dShapes.box(Vec3.v3(1.0, 1.0, 1.0), white));
+        let line = Population.loopBetween(Vec3.v3(10.0, 0.0, 0.0), Vec3.v3(2.0, 0.0, 0.0), 4, seconds);
+        Population.animate({+mesh = mesh, +material = Scene3d.emissiveMaterial(white, 1.2), +color = _ -> white | line})
+
+    @Test
+    def testConvoyWrapsOnlyTheLeadingInstance(): Unit \ Assert =
+        let rows = MultiMesh3d.fieldsOf(convoy(8.0)(2.0))#transforms;
+        Assert.assertEq(expected = (8.0, 6.0, 4.0, 10.0), (Vector.get(3,rows), Vector.get(15,rows), Vector.get(27,rows), Vector.get(39,rows)))
+
+    @Test
+    def testZeroDurationKeepsSpacing(): Unit \ Assert =
+        Assert.assertEq(expected = 4.0, Vector.get(39, MultiMesh3d.fieldsOf(convoy(0.0)(10.0))#transforms))
+
     @Test
     def testShuttleReturnsAlongTheSamePath(): Unit \ Assert =
         let sample = moving(Population.Motion.Shuttle(Vec3.v3(8.0, 0.0, 0.0), 0.5));

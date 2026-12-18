@@ -18,6 +18,14 @@ pub mod Plugin.Population {
     pub def at(position: Vec3.Vec3): Placement =
         {position = position, rotation = Vec3.zero(), scale = 1.0, phase = 0.0, bobPhase = 0.0}
 
+    /// 始点から終点まで等間隔で流す。seconds は片道の秒数。正の有限値以外では初期位置に留まる。
+    pub def loopBetween(start: Vec3.Vec3, finish: Vec3.Vec3, count: Int32, seconds: Float64):
+        {count = Int32, place = Int32 -> Placement, motion = Motion, bob = Option[{amplitude = Float64, frequency = Float64}]} =
+        let n = Int32.max(0, count);
+        let rate = if (seconds > 0.0 and Float64.isFinite(seconds)) 1.0 / seconds else 0.0;
+        let place = i -> {phase = Int32.toFloat64(i) / Int32.toFloat64(Int32.max(1, n)) | at(start)};
+        {count = n, place = place, motion = Motion.Loop(Vec3.sub(finish, start), rate), bob = None}
+
     /// 初期化で一度作り、ゲームの経過秒を渡す。bob は上下動の振幅と周波数（Hz）。
     pub def animate(config: { mesh = Mesh3d.Mesh3d, material = Scene3d.Material3d,
             count = Int32, place = Int32 -> Placement, color = Int32 -> Color,
