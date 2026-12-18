@@ -12,4 +12,7 @@ mod RoguelikeKitExample {
 
     pub def isFloor(room: RoguelikeKit.Room, x: Int32, y: Int32): Bool =
         RoguelikeKit.contains((shape, dx, dy) -> shape == 0 or dx <= 0 or dy >= 0, room, x, y)
+
+    pub def route(): Set[(Int32, Int32)] =
+        Plugin.Corridor.connect((1, 1) :: (4, 3) :: (2, 6) :: Nil, true)
 }

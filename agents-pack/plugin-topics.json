@@ -5,6 +5,7 @@
   "novel-stage": ["novel"],
   "platformer-body": ["2d-pixel", "2d-smooth"],
   "rig2d": ["2d-smooth", "novel"],
+  "rpg2d-kit": ["2d-pixel", "2d-smooth"],
   "save": ["all"],
   "vitals": ["all"]
 }

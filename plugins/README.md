@@ -16,7 +16,7 @@
 
 ### Kit　複数の部品を組み合わせた実装
 
-[novel-stage](novel-stage/README.md)、[presentation-kit](presentation-kit/README.md)、[roguelike-kit](roguelike-kit/README.md)、[tactical-rpg-kit](tactical-rpg-kit/README.md)
+[novel-stage](novel-stage/README.md)、[presentation-kit](presentation-kit/README.md)、[roguelike-kit](roguelike-kit/README.md)、[rpg2d-kit](rpg2d-kit/README.md)、[tactical-rpg-kit](tactical-rpg-kit/README.md)
 
 [Kit を組み合わせる](kits.md) に、入力・時計・カメラの優先順とテスト手順をまとめています。
 

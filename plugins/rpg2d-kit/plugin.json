@@ -1,0 +1,9 @@
+{
+  "name": "rpg2d-kit",
+  "summary": "現在見えるマスと探索済みの地形をマップごとに分けて管理する",
+  "code": "copy",
+  "uses": ["core"],
+  "requires": [],
+  "engine": "",
+  "usage": "Plugin.Rpg2dKit.observe(cells, memory) に現在見えるマスを渡す"
+}
