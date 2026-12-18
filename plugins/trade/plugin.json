@@ -1,0 +1,9 @@
+{
+  "name": "trade",
+  "summary": "商品を1個ずつ売買し、所持金と所持数と店の在庫を一緒に更新する",
+  "code": "copy",
+  "uses": ["core"],
+  "requires": [],
+  "engine": "",
+  "usage": "Plugin.Trade.buy(price, market) または Plugin.Trade.sell(price, market) の戻り値を保存する"
+}

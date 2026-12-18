@@ -7,5 +7,6 @@
   "rig2d": ["2d-smooth", "novel"],
   "rpg2d-kit": ["2d-pixel", "2d-smooth"],
   "save": ["all"],
+  "trade": ["2d-pixel", "2d-smooth", "3d"],
   "vitals": ["all"]
 }
