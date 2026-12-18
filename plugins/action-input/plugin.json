@@ -1,0 +1,11 @@
+{
+  "name": "action-input",
+  "summary": "先行入力。押した瞬間の方向などを保持し、成立した操作だけ消費。",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [],
+  "engine": "",
+  "usage": "押した瞬間に Plugin.ActionInput.push(action, payload, ticks, buffer) を呼ぶ。peek で最古の候補を読み、成立時だけ consume し、シミュレーションの各 tick の末尾で advance する。"
+}

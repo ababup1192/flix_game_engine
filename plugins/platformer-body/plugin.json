@@ -7,5 +7,5 @@
   ],
   "requires": [],
   "engine": "",
-  "usage": "World の step で Plugin.PlatformerBody.step(settings, solid, oneWay, tileSize, input, dt, body)"
+  "usage": "World の step で Plugin.PlatformerBody.step(settings, solid, oneWay, tileSize, input, dt, body)。補正を使う時は stepWith の第1引数に {apexSpeed=80.0, apexGravity=0.5, cornerPixels=4, stepPixels=0} を加える。頂点付近の速度の単位は px/秒、重力は倍率。stepPixels はダッシュ中だけ指定する。"
 }

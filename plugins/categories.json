@@ -1,5 +1,7 @@
 {
+  "action-graph": "Core",
   "action-history": "Core",
+  "action-input": "Core",
   "auto-skip": "Feature",
   "backdrop": "Feature",
   "backlog": "Feature",
@@ -21,8 +23,8 @@
   "presentation-kit": "Kit",
   "profile-mesh": "Core",
   "rig2d": "Feature",
-  "rpg2d-kit": "Kit",
   "roguelike-kit": "Kit",
+  "rpg2d-kit": "Kit",
   "save": "Feature",
   "save-slots": "Feature",
   "scene-focus": "Core",

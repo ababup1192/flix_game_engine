@@ -64,14 +64,22 @@ pub mod Plugin.PlatformerBody {
 
     /// dt 秒進める（長い dt は割る）。solid は止める升・oneWay はすり抜け床（下からは通り、上から落ちると乗る）。
     pub def step(s: Settings, solid: Grid.Cell -> Bool, oneWay: Grid.Cell -> Bool, tileSize: Float64, input: Input, dt: Float64, body: Body): Body =
+        stepWith({ apexSpeed = 0.0, apexGravity = 1.0, cornerPixels = 0, stepPixels = 0 },
+            s, solid, oneWay, tileSize, input, dt, body)
+
+    pub type alias Assist = { apexSpeed = Float64, apexGravity = Float64, cornerPixels = Int32, stepPixels = Int32 }
+
+    /// apexSpeed は px/秒、apexGravity は重力倍率。stepPixels は段差を許すアクション中だけ指定する。
+    pub def stepWith(assist: Assist, s: Settings, solid: Grid.Cell -> Bool, oneWay: Grid.Cell -> Bool,
+                     tileSize: Float64, input: Input, dt: Float64, body: Body): Body =
         let n = Float64.ceil(dt / maxStep());
         let count = Float64.tryToInt32(n) |> Option.getWithDefault(1);
         let h = dt / Int32.toFloat64(Int32.max(1, count));
         let first = { bufferLeft = if (input#jump == Jump.Pressed) s#jumpBufferSeconds else body#bufferLeft | body };
-        List.foldLeft((b, _) -> substep(s, solid, oneWay, tileSize, input, h, b), first, List.range(0, Int32.max(1, count)))
+        List.foldLeft((b, _) -> substep(assist, s, solid, oneWay, tileSize, input, h, b), first, List.range(0, Int32.max(1, count)))
 
     /// h 秒の 1 刻み: 横の速さ → ジャンプ → 重力 → 横に動かす → 縦に動かす。
-    def substep(s: Settings, solid: Grid.Cell -> Bool, oneWay: Grid.Cell -> Bool, ts: Float64, input: Input, h: Float64, b: Body): Body =
+    def substep(assist: Assist, s: Settings, solid: Grid.Cell -> Bool, oneWay: Grid.Cell -> Bool, ts: Float64, input: Input, h: Float64, b: Body): Body =
         let target = input#move * s#runSpeed;
         let vx = approach(b#vel#x, target, s#accel * h);
         let coyote = if (b#onGround) s#coyoteSeconds else Float64.max(0.0, b#coyoteLeft - h);
@@ -79,10 +87,35 @@ pub mod Plugin.PlatformerBody {
         let jumps = buffer > 0.0 and coyote > 0.0;
         let vyJump = if (jumps) 0.0 - s#jumpSpeed else b#vel#y;
         let vyCut = if (input#jump == Jump.Off and vyJump < 0.0) Float64.max(vyJump, 0.0 - s#jumpSpeed * s#cutJumpFactor) else vyJump;
-        let vy = Float64.min(s#maxFall, vyCut + s#gravity * h);
+        let scale = if (input#jump != Jump.Off and not b#onGround and assist#apexSpeed > 0.0 and Float64.abs(vyCut) <= assist#apexSpeed)
+            Float64.max(0.01, Float64.min(1.0, assist#apexGravity)) else 1.0;
+        let vy = Float64.min(s#maxFall, vyCut + s#gravity * scale * h);
         let facing = if (input#move > 0.0) 1.0 else if (input#move < 0.0) -1.0 else b#facing;
-        let moved = moveX(s, solid, ts, vx * h, b#pos, vx);
-        let fallen = moveY(s, solid, oneWay, ts, input#down, vy * h, fst(moved), vy);
+        let direct = moveX(s, solid, ts, vx * h, b#pos, vx);
+        let moved = if (assist#stepPixels <= 0 or vx == 0.0 or snd(direct) != 0.0) direct else {
+            let rise = b#pos#y - Int32.toFloat64(tileY(ts, b#pos#y)) * ts;
+            if (rise <= 0.0 or rise > Int32.toFloat64(assist#stepPixels)) direct else {
+                let lifted = moveY(s, solid, oneWay, ts, true, -rise, b#pos, -1.0);
+                let retry = moveX(s, solid, ts, vx * h, fst(lifted), vx);
+                if (snd(snd(lifted)) == 0.0 or snd(retry) == 0.0) direct else retry
+            }
+        };
+        let vertical = moveY(s, solid, oneWay, ts, input#down, vy * h, fst(moved), vy);
+        let fallen = if (assist#cornerPixels <= 0 or vy >= 0.0 or snd(snd(vertical)) != 0.0) vertical else {
+            let pos = fst(moved);
+            let left = pos#x - s#size#x / 2.0;
+            let right = pos#x + s#size#x / 2.0;
+            let dxL = Int32.toFloat64(tileX(ts, right - eps())) * ts - right;
+            let dxR = Int32.toFloat64(tileX(ts, left) + 1) * ts - left;
+            let offsets = if (dxR < Float64.abs(dxL)) List#{dxR, dxL} else List#{dxL, dxR};
+            // 終点だけの検査では途中にある壁をすり抜ける。
+            List.foldLeft((result, dx) ->
+                if (snd(snd(result)) != 0.0 or Float64.abs(dx) > Int32.toFloat64(assist#cornerPixels)) result else {
+                    let shifted = moveX(s, solid, ts, dx, pos, dx);
+                    let retry = moveY(s, solid, oneWay, ts, input#down, vy * h, fst(shifted), vy);
+                    if (snd(shifted) == 0.0 or snd(snd(retry)) == 0.0) result else retry
+                }, vertical, offsets)
+        };
         { pos = fst(fallen), vel = { x = snd(moved), y = snd(snd(fallen)) }, onGround = fst(snd(fallen)),
           coyoteLeft = if (jumps) 0.0 else coyote, bufferLeft = if (jumps) 0.0 else buffer, facing = facing }
 

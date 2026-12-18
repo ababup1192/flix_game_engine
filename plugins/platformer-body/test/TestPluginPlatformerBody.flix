@@ -113,4 +113,33 @@ mod TestPluginPlatformerBody {
     @Test
     def testALongStepDoesNotFallThroughTheFloor(): Unit \ Assert =
         Assert.assertEq(expected = 160.0, PlatformerBody.step(settings(), floor(), nothing(), ts(), idle(), 0.5, at(80.0, 100.0))#pos#y)
+
+    def assist(): PlatformerBody.Assist =
+        { apexSpeed = 50.0, apexGravity = 0.5, cornerPixels = 3, stepPixels = 3 }
+
+    @Test
+    def testJumpPeakOnlyHeld(): Unit \ Assert =
+        let b = { onGround = false | at(40.0, 32.0) };
+        let speed = jump -> PlatformerBody.stepWith(assist(), settings(), nothing(), nothing(), ts(),
+            { jump = jump | idle() }, 0.01, b)#vel#y;
+        Assert.assertEq(expected = (7.5, 15.0), (speed(PlatformerBody.Jump.Held), speed(PlatformerBody.Jump.Off)))
+
+    @Test
+    def testCornerLimitAndWall(): Unit \ Assert =
+        let probe = (x, wall) -> {
+            let b = { vel = { x = 0.0, y = -180.0 }, onGround = false | at(x, 47.0) };
+            PlatformerBody.stepWith(assist(), { size = { x = 17.0, y = 14.0 } | settings() }, c -> (c#y == 1 and c#x == 2) or (wall and c#x == 0),
+                nothing(), ts(), idle(), 0.01, b)#pos#x
+        };
+        Assert.assertEq(expected = (23.5, 27.5, 56.5, 26.5), (probe(26.5, false), probe(27.5, false), probe(53.5, false), probe(26.5, true)))
+
+    @Test
+    def testStepLimitAndCeiling(): Unit \ Assert =
+        let probe = (y, ceiling) -> {
+            let b = { vel = { x = 120.0, y = 0.0 } | at(25.0, y) };
+            PlatformerBody.stepWith(assist(), { size = { x = 12.0, y = 18.0 } | settings() },
+                c -> (c#y == 2 and c#x == 2) or (ceiling and c#y == 0),
+                nothing(), ts(), { move = 1.0 | idle() }, 0.01, b)#vel#x
+        };
+        Assert.assertEq(expected = (120.0, 0.0, 0.0), (probe(35.0, false), probe(36.0, false), probe(35.0, true)))
 }
