@@ -39,6 +39,12 @@
 
 `bin/fge plugin list kit` → `bin/fge plugin list feature` → `bin/fge plugin list core` の順で不足分だけ調べます。末尾に検索語を付けると名前と概要を部分一致で検索します。候補の使い方と依存は `bin/fge plugin info <名前>` で確認できます。
 
+### 関連する部品
+
+`bin/fge plugin info <名前>` の「関連（任意）」は、追加の要件があるときだけ組み合わせる候補です。例えば、移動と衝突だけなら platformer-body で足ります。技が競合し、中断の優先順位を制御するなら action-graph を検討します。
+
+`plugins/related.json` で導入元ごとに `name` と利用条件 `when` を最大3件指定します。自動導入する依存は従来通り `requires` にだけ指定します。循環する関連は許容し、一覧表示や導入時にはたどりません。`bin/fge plugin check` で未知の名前、自己参照、重複、必須依存との混同、空の条件を検査します。
+
 ## 接続例を設計・検証する
 
 `plugins/<名前>/example.flix` にゲーム側の mod を1つ置く。例として `grid-move` なら `GridMoveExample`。先頭の `// ` 行は導入時に表示する。接続先、初期化のタイミング、必要な値の作り方を書く。形や色、配置、速度、背景など作品を決める値は呼び手に渡す。3Dスターターの Scenery.build ではレイヤーを一度作り、各フレームにリストの順で適用する。別の部品が作った配置や背景を維持する。

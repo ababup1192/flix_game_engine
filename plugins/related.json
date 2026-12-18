@@ -1,0 +1,37 @@
+{
+  "platformer-body": [
+    {"name":"action-graph","when":"壁蹴り・ダッシュなどが競合する、技の持続時間や中断条件がある"},
+    {"name":"action-input","when":"着地や能力回復の直前に押した操作と方向を受け付ける"}
+  ],
+  "action-graph": [
+    {"name":"action-input","when":"遷移に成功した入力だけ消費し、受け付け前の入力を残す"},
+    {"name":"utility-ai","when":"敵が複数の行動の価値を比べて技を選ぶ"}
+  ],
+  "action-input": [
+    {"name":"action-graph","when":"同時押しの優先順位やキャンセルの受付期間を決める"}
+  ],
+  "third-person": [
+    {"name":"action-graph","when":"移動と攻撃の切り替えや硬直を管理する"}
+  ],
+  "roguelike-kit": [
+    {"name":"rpg2d-kit","when":"部屋の探索で現在見える範囲と既に見た範囲を分ける"},
+    {"name":"tactical-rpg-kit","when":"探索中に行動順や戦闘予測を表示する"}
+  ],
+  "tactical-rpg-kit": [
+    {"name":"tactical-ai","when":"敵の移動先と攻撃対象を評価する"},
+    {"name":"action-history","when":"味方の手番を巻き戻す"}
+  ],
+  "grid-move": [
+    {"name":"grid-ray","when":"壁や対象に遮られる射線を調べる"}
+  ],
+  "conversation": [
+    {"name":"backlog","when":"過去の台詞や選択を読み返す"},
+    {"name":"scene-focus","when":"会話中に背後のゲームへの入力を止める"}
+  ],
+  "save": [
+    {"name":"save-slots","when":"複数のセーブ枠を選ぶ画面が必要"}
+  ],
+  "stat-growth": [
+    {"name":"presentation-kit","when":"経験値ゲージを動かし成長結果の確認を待つ"}
+  ]
+}

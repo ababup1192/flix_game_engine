@@ -37,6 +37,13 @@ func cmdPlugin(out, errOut *strings.Builder, rest []string, _ bool) int {
 			return orAbort(errOut, 0, err)
 		}
 	}
+	var related map[string][]plugins.Related
+	if rest[0] == "info" || rest[0] == "check" {
+		related, err = plugins.Suggestions(engine, decls)
+		if err != nil {
+			return orAbort(errOut, 0, err)
+		}
+	}
 	switch rest[0] {
 	case "info":
 		if len(rest) != 2 {
@@ -49,6 +56,9 @@ func cmdPlugin(out, errOut *strings.Builder, rest []string, _ bool) int {
 			return 1
 		}
 		fmt.Fprintf(out, "%s %s %s\n%s\nrequires: %v\nusage: %s\n", d.Name, categories[d.Name], d.Code, d.Summary, d.Requires, d.Usage)
+		for _, r := range related[d.Name] {
+			fmt.Fprintf(out, "関連（任意） %s  %s場合\n", r.Name, r.When)
+		}
 		if plugins.ExampleName(d) != "" {
 			fmt.Fprintf(out, "example: %s\n", filepath.Join(d.Root, "example.flix"))
 		}

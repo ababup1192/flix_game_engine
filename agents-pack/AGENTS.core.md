@@ -4,10 +4,14 @@
 
 1. 新規制作ではまず `bin/fge plugin list brief` を1回実行する。コードはまだ開かず、Kit（組み合わせ）→ Feature（個別機能）→ Core（計算・状態管理）の順で概要を見て、必要な機能ごとに候補を選ぶ。大きい部品で満たせた機能は重ねて入れない。
 2. 一部の機能だけを追加するときは `project.json` の導入済み部品を優先し、不足分を `bin/fge plugin list kit` → `bin/fge plugin list feature` → `bin/fge plugin list core` の順で探す。末尾に検索語を1つ付けられる。該当ゼロなら語を外す。
-3. ここまでは名前と概要だけで絞る。候補だけ `bin/fge plugin info <名前>` で用途・依存・呼び方を確認。必要なものを `bin/fge plugin add <名前>` で導入する。依存は自動で入る。接続例が必要なら `--example`。導入した部品は実際の処理につなぐ。
+3. ここまでは名前と概要だけで絞る。候補だけ `bin/fge plugin info <名前>` で用途・依存・呼び方を確認。「関連（任意）」の条件が合えば、その候補も info で確認する。関連を再帰的にたどらない。必要なものを `bin/fge plugin add <名前>` で導入する。依存は自動で入る。接続例が必要なら `--example`。導入した部品は実際の処理につなぐ。
 4. 足りない機能は `bin/fge guide <語>` → `bin/fge module <語>` → `bin/fge api <名前>`。公開情報で挙動が分からない時だけエンジンの該当定義を読む。既存機能と重なる実装を増やさない。
 
 ゲームや選んだ部品の .flix は `bin/fge refactor search <語>` / `outline <ファイル>` で絞り、`show <Mod.名前>` で必要な定義だけ読む。参照元は `usages <Mod.名前>`、record 欄は `usages --label <欄>`。
+
+## 遊びの検証
+
+ステージを作るときは、プレイヤーが何を見てどう判断するかを区間ごとに変える。クリア入力を flow に残し、主役の操作を抜いた場合、同じ手順の反復、失敗からの再挑戦を比較する。測り方は `/quality-assurance` の「遊びの検証」。
 
 ## 実装と確認
 

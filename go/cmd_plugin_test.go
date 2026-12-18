@@ -139,3 +139,28 @@ func TestPluginBrief(t *testing.T) {
 		}
 	}
 }
+
+func TestRelatedInfoOnly(t *testing.T) {
+	engine, game := t.TempDir(), t.TempDir()
+	writeCmdFile(t, filepath.Join(engine, "mk", "common.mk"), "")
+	root := filepath.Join(engine, "plugins")
+	writeCmdFile(t, filepath.Join(root, "categories.json"), `{"first":"Feature","second":"Core"}`)
+	writeCmdFile(t, filepath.Join(root, "related.json"), `{"first":[{"name":"second","when":"追加条件"}]}`)
+	for _, name := range []string{"first", "second"} {
+		writeCmdFile(t, filepath.Join(root, name, "plugin.json"), `{"name":"`+name+`","summary":"用途","code":"copy","uses":["core"]}`)
+		writeCmdFile(t, filepath.Join(root, name, "src", "Plugin", name+".flix"), "mod Sample {}")
+	}
+	writeCmdFile(t, filepath.Join(game, "project.json"), `{"plugins":[]}`)
+	writeCmdFile(t, filepath.Join(game, "flix.toml"), "")
+	writeCmdFile(t, filepath.Join(game, "src", "Main.flix"), "mod Main {}\n")
+	for _, args := range []string{"list brief", "info first", "add first"} {
+		code, out, msg := runPluginIn(t, game, append(strings.Fields(args), "--engine", engine)...)
+		if code != 0 || strings.Contains(out, "追加条件") != (args == "info first") {
+			t.Fatalf("%s: %d %s %s", args, code, out, msg)
+		}
+	}
+	b, err := os.ReadFile(filepath.Join(game, "project.json"))
+	if err != nil || !strings.Contains(string(b), "first") || strings.Contains(string(b), "second") {
+		t.Fatalf("%s %v", b, err)
+	}
+}
