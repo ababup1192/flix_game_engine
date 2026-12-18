@@ -1,0 +1,11 @@
+{
+  "name": "tactical-ai",
+  "summary": "行動順、連携、位置取り、予約を評価する",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [],
+  "engine": "",
+  "usage": "Plugin.TacticalAi.urgency(matches, upcoming)"
+}

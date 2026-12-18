@@ -1,0 +1,11 @@
+{
+  "name": "action-history",
+  "summary": "確定した操作の直前の状態を保存し、選んだ時点まで戻す",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [],
+  "engine": "",
+  "usage": "Plugin.ActionHistory.undo(index, history)"
+}

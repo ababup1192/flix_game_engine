@@ -1,10 +1,12 @@
 ### 部品（Plugin）を足す
 summary: 使い回せる部品（体力・升の移動・横スクロールの体・セーブ）をゲームへ足す手順
-keywords: 三人称, ジャンプ, 追従カメラ, third-person, ネットワーク, ネットワークゲーム, マルチプレイ, netplay, multiplayer, plugin, profile-mesh, 回転体, loft, ロフト, 断面, daylight, 夜明け, 環境光, population, 群衆, 浮遊, 部品, vitals, grid-move, grid-pick, grid-ray, 射線, 射程, platformer-body, save, セーブ, ロード, 続きから, 記録, 写す
+keywords: Kit, 行動順, 戦闘予測, ダンジョン, 成長率, 巻き戻し, scene-focus, tactical-rpg-kit, roguelike-kit, presentation-kit, 三人称, ジャンプ, 追従カメラ, third-person, ネットワーク, ネットワークゲーム, マルチプレイ, netplay, multiplayer, plugin, profile-mesh, 回転体, loft, ロフト, 断面, daylight, 夜明け, 環境光, population, 群衆, 浮遊, 部品, vitals, grid-move, grid-pick, grid-ray, 射線, 射程, platformer-body, save, セーブ, ロード, 続きから, 記録, 写す
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
 |---|---|
+| ダンジョンとターン制戦闘を併用する | `bin/fge plugin add roguelike-kit --example` と `bin/fge plugin add tactical-rpg-kit --example`。部屋の抽選と行動順・戦闘予測をゲーム側で接続。成長率は stat-growth、巻き戻しは action-history。 |
+| 会話・戦闘・メニューが重なる | `bin/fge plugin add scene-focus --example` で入力先とカメラを個別に選ぶ。ズームとゲージは presentation-kit。Kit の併用例は engine の `plugins/kits.md`。 |
 | ネットワークゲーム・ネットワーク・マルチプレイ・オンライン対戦・netplay・multiplayer | 低帯域の入力同期は engine の `examples/netplay-demo/README.md` から。client・server・shared を一緒にコピー。shared/GameProtocol.flix に操作、shared/GameWorld.flix に固定 tick の判定を書き、サーバー確定入力を FrameBatch で配る。起動は `fge server run`。 |
 | 三人称で走る・ジャンプ・追従カメラ | `bin/fge plugin add third-person --example`。開始時に `ThirdPerson.stateAt(feet, yaw)`、毎フレーム `ThirdPerson.step(world, settings, input, dt, state)`。移動は視点基準、jump は押した瞬間。カメラだけでも `FollowCamera.follow(boxes, target, yaw, pitch, distance, fovY)`。角度は rad。 |
 | マス目の射線・射程を壁や対象で止める | `bin/fge plugin add grid-ray`。上下左右の `Plugin.GridRay.trace(origin, dir, limit, classify)` で、マスごとに Plugin.GridRay.Step.Pass（通過）、Plugin.GridRay.Step.Block（手前で止まる）、Plugin.GridRay.Step.Stop（含めて止まる）を選ぶ。結果の cells を範囲表示、last を終点判定に使う。進めないときは cells が空、last は始点 |

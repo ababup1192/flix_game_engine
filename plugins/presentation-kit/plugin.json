@@ -1,0 +1,11 @@
+{
+  "name": "presentation-kit",
+  "summary": "カメラの寄りと戻り、ゲージの補間、確認待ちを制御する",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": ["hit-stop"],
+  "engine": "",
+  "usage": "Plugin.PresentationKit.zoom(ease, timing)"
+}

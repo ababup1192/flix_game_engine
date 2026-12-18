@@ -1,0 +1,11 @@
+{
+  "name": "influence-map",
+  "summary": "任意の位置に対する影響を合成する",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [],
+  "engine": "",
+  "usage": "Plugin.InfluenceMap.sample(sources, influence, position)"
+}

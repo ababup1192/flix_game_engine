@@ -1,0 +1,11 @@
+{
+  "name": "utility-ai",
+  "summary": "評価関数と重みから候補を選ぶ",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [],
+  "engine": "",
+  "usage": "Plugin.UtilityAi.chooseFrom(UtilityAi.Mode.Best, 0.0, factors, candidates)"
+}

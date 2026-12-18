@@ -8,15 +8,17 @@
 
 ### Core　計算や状態の更新に使う小さな部品
 
-[grid-move](grid-move/README.md)、[grid-pick](grid-pick/README.md)、[grid-ray](grid-ray/README.md)、[hit-stop](hit-stop/README.md)、[message-page](message-page/README.md)、[netplay-core](netplay-core/README.md)、[profile-mesh](profile-mesh/README.md)、[spline-sweep](spline-sweep/README.md)、[turn-gauge](turn-gauge/README.md)、[vitals](vitals/README.md)
+[action-history](action-history/README.md)、[grid-move](grid-move/README.md)、[grid-pick](grid-pick/README.md)、[grid-ray](grid-ray/README.md)、[hit-stop](hit-stop/README.md)、[influence-map](influence-map/README.md)、[message-page](message-page/README.md)、[netplay-core](netplay-core/README.md)、[profile-mesh](profile-mesh/README.md)、[scene-focus](scene-focus/README.md)、[spline-sweep](spline-sweep/README.md)、[stat-growth](stat-growth/README.md)、[turn-gauge](turn-gauge/README.md)、[utility-ai](utility-ai/README.md)、[vitals](vitals/README.md)
 
 ### Feature　ゲームの機能をまとめた部品
 
-[auto-skip](auto-skip/README.md)、[backdrop](backdrop/README.md)、[backlog](backlog/README.md)、[conversation](conversation/README.md)、[daylight](daylight/README.md)、[mesh-motion](mesh-motion/README.md)、[netplay-server](netplay-server/README.md)、[platformer-body](platformer-body/README.md)、[population](population/README.md)、[portraits](portraits/README.md)、[rig2d](rig2d/README.md)、[save](save/README.md)、[save-slots](save-slots/README.md)、[third-person](third-person/README.md)、[water-surface](water-surface/README.md)
+[auto-skip](auto-skip/README.md)、[backdrop](backdrop/README.md)、[backlog](backlog/README.md)、[conversation](conversation/README.md)、[daylight](daylight/README.md)、[mesh-motion](mesh-motion/README.md)、[netplay-server](netplay-server/README.md)、[platformer-body](platformer-body/README.md)、[population](population/README.md)、[portraits](portraits/README.md)、[rig2d](rig2d/README.md)、[save](save/README.md)、[save-slots](save-slots/README.md)、[tactical-ai](tactical-ai/README.md)、[third-person](third-person/README.md)、[water-surface](water-surface/README.md)
 
 ### Kit　複数の部品を組み合わせた実装
 
-[novel-stage](novel-stage/README.md)
+[novel-stage](novel-stage/README.md)、[presentation-kit](presentation-kit/README.md)、[roguelike-kit](roguelike-kit/README.md)、[tactical-rpg-kit](tactical-rpg-kit/README.md)
+
+[Kit を組み合わせる](kits.md) に、入力・時計・カメラの優先順とテスト手順をまとめています。
 
 たとえば、戦闘の行動順を表示するなら `bin/fge plugin add turn-gauge --example` で導入し、`src/TurnGaugeExample.flix` の `previewIds` にゲージのコスト、表示人数、ユニット一覧を渡します。攻撃演出には `hit-stop` を追加できます。会話シーンをまとめて導入するなら `novel-stage` で必要な6個も一緒に入ります。
 
