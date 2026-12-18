@@ -1,0 +1,8 @@
+action-input action-graph platformer-body	押しっぱなしにせず少し前の方向を覚える	硬直が解けたら別の技へ移る	崖から離れた直後も跳べる
+auto-skip backlog portraits	読了箇所だけ早送り	昔の発言を読み返す	発言中の人物を手前へ
+grid-pick turn-gauge stat-growth	目的地までの道筋を表示	次に動けるキャラを並べる	レベルアップ時に各能力を抽選
+water-surface daylight third-person	池に波紋を浮かべる	朝日が差す空	主人公の後ろを視点が追う
+save trade	前回のデータから再開	道具屋で買い物
+grid-ray surface-reaction	矢が障害物にぶつかるまで進む	床の油に引火
+vitals hit-stop	被ダメージ直後は攻撃を受けない	打撃の瞬間に動きを止める
+utility-ai influence-map	点数が高い行動を選ぶ	周囲の脅威を位置ごとに合算

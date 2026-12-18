@@ -14,15 +14,15 @@ import (
 
 func init() {
 	register("plugin",
-		"list [brief|kit|feature|core] [検索語]・info <名前>・check（plugins/*/plugin.json の検査）・add <名前>（copy は src/Plugin/・test/ へ写し、engine 種類は宣言だけ。project.json の plugins へ宣言）[--example] [--force] [--engine <dir>]",
+		"recommend <責務>... | list [brief|kit|feature|core] [検索語]・info <名前>・check（plugins/*/plugin.json の検査）・add <名前>（copy は src/Plugin/・test/ へ写し、engine 種類は宣言だけ。project.json の plugins へ宣言）[--example] [--force] [--engine <dir>]",
 		cmdPlugin)
 }
 
 func cmdPlugin(out, errOut *strings.Builder, rest []string, _ bool) int {
 	given, rest := pluginEngineFlag(dropJSONFlag(rest))
 	force, rest := pluginForceFlag(rest)
-	if len(rest) == 0 || (rest[0] != "list" && rest[0] != "info" && rest[0] != "check" && rest[0] != "add") {
-		fmt.Fprintln(errOut, "usage: bin/fge plugin list [brief|kit|feature|core] [検索語]|info <名前>|check|add <名前> [--example] [--force] [--engine <engine の根>]")
+	if len(rest) == 0 || (rest[0] != "recommend" && rest[0] != "list" && rest[0] != "info" && rest[0] != "check" && rest[0] != "add") {
+		fmt.Fprintln(errOut, "usage: bin/fge plugin recommend <責務>... | list [brief|kit|feature|core] [検索語]|info <名前>|check|add <名前> [--example] [--force] [--engine <engine の根>]")
 		return 2
 	}
 	engine, _ := lookupEngine(given)
@@ -45,6 +45,19 @@ func cmdPlugin(out, errOut *strings.Builder, rest []string, _ bool) int {
 		}
 	}
 	switch rest[0] {
+	case "recommend":
+		if len(rest) < 2 || strings.TrimSpace(strings.Join(rest[1:], " ")) == "" {
+			fmt.Fprintln(errOut, "usage: bin/fge plugin recommend <責務> ...")
+			return 2
+		}
+		picks := plugins.Recommend(decls, rest[1:])
+		for _, d := range picks {
+			fmt.Fprintf(out, "%s %s  %s\n", categories[d.Name], d.Name, pluginBrief(d.Summary))
+		}
+		if len(picks) == 0 {
+			fmt.Fprintln(out, "候補なし。bin/fge plugin list brief で概要を確認してください。")
+		}
+		return 0
 	case "info":
 		if len(rest) != 2 {
 			fmt.Fprintln(errOut, "usage: bin/fge plugin info <名前>")
@@ -67,7 +80,7 @@ func cmdPlugin(out, errOut *strings.Builder, rest []string, _ bool) int {
 		if len(rest) > 1 {
 			category := strings.ToLower(rest[1])
 			if len(rest) > 3 || (category != "brief" && category != "kit" && category != "feature" && category != "core") {
-				fmt.Fprintln(errOut, "usage: bin/fge plugin list [brief|kit|feature|core] [検索語]")
+				fmt.Fprintln(errOut, "usage: bin/fge plugin recommend <責務>... | list [brief|kit|feature|core] [検索語]")
 				return 2
 			}
 			if categories == nil {

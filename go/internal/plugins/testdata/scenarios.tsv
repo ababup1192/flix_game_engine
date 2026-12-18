@@ -1,0 +1,8 @@
+platformer-body action-input action-graph	足場から飛び移る	着地前のボタンを先行受付	技同士の中断許可を制御
+trade save-slots grid-move	商人から品物を売買	記録先をページで選択	荷物の箱を押す
+tactical-rpg-kit tactical-ai grid-ray action-history	戦闘前に命中を予測	味方同士の連携を予約	弓の射程を壁までに制限	直前の操作を取り消す
+third-person water-surface daylight population	背後から主人公を追うカメラ	海に波を立てる	夜明けの空	魚の群れを泳がせる
+conversation auto-skip rig2d save	会話を管理	読んだ台詞を自動で送る	キャラのリップシンク	宿で記録
+roguelike-kit rpg2d-kit influence-map	部屋を被らず選ぶ	探索した地形を覚える	位置ごとに危険の影響を重ねる
+netplay-core netplay-server vitals	通信順序の確定	WebSocketの中継サーバー	ダメージ後の無敵時間
+profile-mesh spline-sweep mesh-motion	断面から先細りの胴体を造形	触手を曲げて生成	布を変形させる

@@ -2,8 +2,8 @@
 
 ## ゲームの機能を選ぶ
 
-1. 新規制作ではまず `bin/fge plugin list brief` を1回実行する。コードはまだ開かず、Kit（組み合わせ）→ Feature（個別機能）→ Core（計算・状態管理）の順で概要を見て、必要な機能ごとに候補を選ぶ。大きい部品で満たせた機能は重ねて入れない。
-2. 一部の機能だけを追加するときは `project.json` の導入済み部品を優先し、不足分を `bin/fge plugin list kit` → `bin/fge plugin list feature` → `bin/fge plugin list core` の順で探す。末尾に検索語を1つ付けられる。該当ゼロなら語を外す。
+1. 新規制作は `bin/fge plugin list brief` で Kit → Feature → Core の概要を確認。依頼を実装上の責務に分け、Kit で満たす機能は重ねて入れない。
+2. 複数の候補を絞るには `bin/fge plugin recommend "責務1" "責務2"`。概要に近い用語で1責務ずつ渡す。文字の一致だけで順位が決まるので、漏れは `plugin list brief` で補う。追加時は project.json の導入済みを優先。
 3. ここまでは名前と概要だけで絞る。候補だけ `bin/fge plugin info <名前>` で用途・依存・呼び方を確認。「関連（任意）」の条件が合えば、その候補も info で確認する。関連を再帰的にたどらない。必要なものを `bin/fge plugin add <名前>` で導入する。依存は自動で入る。接続例が必要なら `--example`。導入した部品は実際の処理につなぐ。
 4. 足りない機能は `bin/fge guide <語>` → `bin/fge module <語>` → `bin/fge api <名前>`。公開情報で挙動が分からない時だけエンジンの該当定義を読む。既存機能と重なる実装を増やさない。
 
