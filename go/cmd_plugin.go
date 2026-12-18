@@ -14,15 +14,15 @@ import (
 
 func init() {
 	register("plugin",
-		"list（Plugin の名前・種類・分類・summary）・check（plugins/*/plugin.json の検査）・add <名前>（copy は src/Plugin/・test/ へ写し、engine 種類は宣言だけ。project.json の plugins へ宣言）[--example] [--force] [--engine <dir>]",
+		"list [brief|kit|feature|core] [検索語]・info <名前>・check（plugins/*/plugin.json の検査）・add <名前>（copy は src/Plugin/・test/ へ写し、engine 種類は宣言だけ。project.json の plugins へ宣言）[--example] [--force] [--engine <dir>]",
 		cmdPlugin)
 }
 
 func cmdPlugin(out, errOut *strings.Builder, rest []string, _ bool) int {
 	given, rest := pluginEngineFlag(dropJSONFlag(rest))
 	force, rest := pluginForceFlag(rest)
-	if len(rest) == 0 || (rest[0] != "list" && rest[0] != "check" && rest[0] != "add") {
-		fmt.Fprintln(errOut, "usage: bin/fge plugin list|check|add <名前> [--example] [--force] [--engine <engine の根>]")
+	if len(rest) == 0 || (rest[0] != "list" && rest[0] != "info" && rest[0] != "check" && rest[0] != "add") {
+		fmt.Fprintln(errOut, "usage: bin/fge plugin list [brief|kit|feature|core] [検索語]|info <名前>|check|add <名前> [--example] [--force] [--engine <engine の根>]")
 		return 2
 	}
 	engine, _ := lookupEngine(given)
@@ -38,7 +38,54 @@ func cmdPlugin(out, errOut *strings.Builder, rest []string, _ bool) int {
 		}
 	}
 	switch rest[0] {
+	case "info":
+		if len(rest) != 2 {
+			fmt.Fprintln(errOut, "usage: bin/fge plugin info <名前>")
+			return 2
+		}
+		d, ok := plugins.Find(decls, rest[1])
+		if !ok {
+			fmt.Fprintf(errOut, "[plugin] %s が見つかりません\n", rest[1])
+			return 1
+		}
+		fmt.Fprintf(out, "%s %s %s\n%s\nrequires: %v\nusage: %s\n", d.Name, categories[d.Name], d.Code, d.Summary, d.Requires, d.Usage)
+		if plugins.ExampleName(d) != "" {
+			fmt.Fprintf(out, "example: %s\n", filepath.Join(d.Root, "example.flix"))
+		}
+		return 0
 	case "list":
+		if len(rest) > 1 {
+			category := strings.ToLower(rest[1])
+			if len(rest) > 3 || (category != "brief" && category != "kit" && category != "feature" && category != "core") {
+				fmt.Fprintln(errOut, "usage: bin/fge plugin list [brief|kit|feature|core] [検索語]")
+				return 2
+			}
+			if categories == nil {
+				fmt.Fprintln(errOut, "[plugin] 分類がありません。bin/fge plugin list で一覧を確認してください")
+				return 1
+			}
+			query := ""
+			if len(rest) == 3 {
+				query = strings.ToLower(rest[2])
+			}
+			for _, group := range []string{"Kit", "Feature", "Core"} {
+				if category != "brief" && !strings.EqualFold(category, group) {
+					continue
+				}
+				header := category == "brief"
+				for _, d := range decls {
+					if categories[d.Name] != group || !strings.Contains(strings.ToLower(d.Name+" "+d.Summary), query) {
+						continue
+					}
+					if header {
+						fmt.Fprintf(out, "[%s]\n", group)
+						header = false
+					}
+					fmt.Fprintf(out, "%s  %s\n", d.Name, pluginBrief(d.Summary))
+				}
+			}
+			return 0
+		}
 		for _, d := range decls {
 			hint := ""
 			if plugins.ExampleName(d) != "" {
@@ -50,7 +97,7 @@ func cmdPlugin(out, errOut *strings.Builder, rest []string, _ bool) int {
 			}
 			fmt.Fprintf(out, "%-16s %-7s %s%s%s\n", d.Name, d.Code, label, d.Summary, hint)
 		}
-		fmt.Fprintln(out, "使い方は各プラグインの頭: bin/fge refactor outline src/Plugin/<Mod>.flix")
+		fmt.Fprintln(out, "使い方と依存は bin/fge plugin info <名前>")
 		return 0
 	case "check":
 		m, err := scopes.LoadEngine(engine)
@@ -147,4 +194,17 @@ func pluginEngineFlag(rest []string) (string, []string) {
 		}
 	}
 	return engine, words
+}
+
+// 絞り込みは全文で行い、長い説明は info に残す。
+func pluginBrief(summary string) string {
+	line := strings.Join(strings.Fields(summary), " ")
+	if r := []rune(line); len(r) > 60 {
+		head := string(r[:59])
+		if end := strings.LastIndex(head, "。"); end >= 0 {
+			return head[:end] + "。"
+		}
+		return head + "…"
+	}
+	return line
 }

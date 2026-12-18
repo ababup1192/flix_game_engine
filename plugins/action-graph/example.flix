@@ -1,3 +1,4 @@
+// ActionGraphExample.dash(ready) は開始と1 tick の例。ゲームでは Active を保存し、同じ状態から次の tick を進めます。
 mod ActionGraphExample {
     use Plugin.ActionGraph
 

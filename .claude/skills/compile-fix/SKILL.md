@@ -9,18 +9,12 @@ sync: 2026-10-26
 
 ## 手順
 
-0. **型・引数・名前のエラー (Undefined name / Unexpected type / Unable to unify 等) は、
-   まず engine の `docs/api-digest.md`（全 pub 宣言のダイジェスト。`bin/fge api <名前>` で
-   1 行でも引ける）で正しいシグネチャを確かめる** — ソースの grep や unzip より先。
-1. エラーメッセージを確認する（ユーザー提示 or `bin/fge check`（型検査だけ・一番速い）/ `bin/fge test` を実行。macOS と Linux では `make check` / `make test` でもよい）
-2. 下記の「既知の落とし穴リスト」と照合する
-3. 該当する場合は修正方法を提示する
-4. 該当しない場合は、エラー箇所と関連する型定義を読んで診断する（ゲームの宣言は
-   `bin/fge refactor show <Mod.T>` で本文だけ引く。ファイルを丸ごと読まない）
-
-補足: `bin/fge check` の失敗出力は `bin/fge explain-error` が 2,500 字までに絞る（ファイルごとの根・use 漏れの Mod 畳み・
-予約語・近い名前・処方箋を 1 行ずつ）。全文は `.test-logs/check.log`。1 件だけ全文で読むなら
-`bin/fge explain-error --at <file:行>`（ファイルごとは `--at <file>`）。連鎖の疑いと言われた件は、根を直してから見直す。
+1. `bin/fge check` または `bin/fge test` の最初の原因を確認する。
+   詳細は `bin/fge explain-error --at <file:行>`。連鎖エラーは原因を直してから再確認する。
+2. 名前・型・引数の不一致は、導入済みプラグインやゲームなら `bin/fge refactor show <Mod.f>`、
+   エンジンの既知の宣言なら `bin/fge api <名前>` で該当シグネチャを確認する。
+   代替機能を探すときは AGENTS.md の選定手順を使う。
+3. 下の該当症状を参照して修正し、失敗した検査を再実行する。
 
 ## 既知の落とし穴リスト
 

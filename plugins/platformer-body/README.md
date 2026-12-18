@@ -18,6 +18,8 @@ bin/fge plugin add platformer-body --example
 
 更新時に `Plugin.PlatformerBody.step(settings, solid, oneWay, tileSize, input, dt, body)` を呼びます。
 
+頂点付近の重力や角補正を使う場合は `stepWith(assist, settings, solid, oneWay, tileSize, input, dt, body)` を使います。
+
 ## 注意点
 
 通常の床と下から通り抜けられる床を別々に判定します。マップのマスの大きさを `tileSize` に合わせます。

@@ -1,6 +1,6 @@
 {
   "name": "platformer-body",
-  "summary": "横スクロール系の体: 重力・接地・ジャンプ（コヨーテ・先行入力・長押し）・すり抜け床。Plugin.PlatformerBody（写して使う）",
+  "summary": "2Dアクションの移動・重力・接地・ジャンプ・足場衝突。先行入力、コヨーテタイム、角補正に対応。",
   "code": "copy",
   "uses": [
     "core"

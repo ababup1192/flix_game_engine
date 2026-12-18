@@ -96,3 +96,46 @@ func TestStarterLintRulesExemptCopiedPlugins(t *testing.T) {
 		}
 	}
 }
+
+func TestPluginBrowse(t *testing.T) {
+	e := t.TempDir()
+	writeCmdFile(t, filepath.Join(e, "mk", "common.mk"), "")
+	root := filepath.Join(e, "plugins")
+	writeCmdFile(t, filepath.Join(root, "categories.json"), `{"dash":"Core","jump":"Core","run":"Feature","sky":"Kit"}`)
+	for _, name := range []string{"dash", "jump", "run", "sky"} {
+		writeCmdFile(t, filepath.Join(root, name, "plugin.json"), `{"name":"`+name+`","summary":"移動 `+name+`","code":"copy","requires":["base"],"usage":"use it"}`)
+	}
+	writeCmdFile(t, filepath.Join(root, "dash", "example.flix"), "")
+	game := t.TempDir()
+	for _, tc := range []struct {
+		args string
+		want string
+		code int
+	}{
+		{"list brief", "[Kit]\nsky  移動 sky\n[Feature]\nrun  移動 run\n[Core]\ndash  移動 dash\njump  移動 jump\n", 0},
+		{"list brief sky", "[Kit]\nsky  移動 sky\n", 0},
+		{"list kit", "sky  移動 sky\n", 0}, {"list Feature 移動", "run  移動 run\n", 0}, {"list core DASH", "dash  移動 dash\n", 0}, {"list core run", "", 0}, {"list unknown", "", 2}, {"info", "", 2}, {"info missing", "", 1},
+	} {
+		code, out, msg := runPluginIn(t, game, append(strings.Fields(tc.args), "--engine", e)...)
+		if code != tc.code || out != tc.want {
+			t.Errorf("%s: %d %q %s", tc.args, code, out, msg)
+		}
+	}
+	code, out, msg := runPluginIn(t, game, "info", "dash", "--engine", e)
+	if code != 0 || !strings.Contains(out, "requires: [base]") || !strings.Contains(out, "usage: use it") || !strings.Contains(out, filepath.Join("dash", "example.flix")) {
+		t.Fatalf("%d %q %s", code, out, msg)
+	}
+}
+
+func TestPluginBrief(t *testing.T) {
+	long := strings.Repeat("技", 61)
+	for input, want := range map[string]string{
+		"回転。" + long: "回転。",
+		long:         strings.Repeat("技", 59) + "…",
+		"移動\n 入力":    "移動 入力",
+	} {
+		if got := pluginBrief(input); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}

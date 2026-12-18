@@ -35,10 +35,9 @@
 
 ## 制作開始時の候補
 
-ゲーム作成時と `make sync-agents` で AGENTS.md の先頭部に最大6件を載せる。導入済み、分野の合う接続例付き、分野の合う他の部品、共通の順。各グループ内は名前順。説明は `summary` の最初の文（最大44文字）。残りも `bin/fge plugin list` で選べる。
+新規制作は `bin/fge plugin list brief` で全分類の概要をまとめて確認できます。
 
-- `agents-pack/plugin-topics.json` で名前ごとに `["2d-pixel","2d-smooth"]` のようにゲームの分野を指定する。共通は `["all"]`。未指定で `uses` に `3d` があれば3D候補。分野は利用可否を制限しない。
-- ゲームの `agentDocs.topics` が `["all"]` でも、候補は素材とコードで判定する。判定できない場合も共通と導入済みを載せる。
+`bin/fge plugin list kit` → `bin/fge plugin list feature` → `bin/fge plugin list core` の順で不足分だけ調べます。末尾に検索語を付けると名前と概要を部分一致で検索します。候補の使い方と依存は `bin/fge plugin info <名前>` で確認できます。
 
 ## 接続例を設計・検証する
 

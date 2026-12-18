@@ -1,29 +1,18 @@
 # エージェント共通指針（エンジン公式・全ゲーム共有）
 
-エンジンの agents-pack から配られる共通部。ゲーム固有の方針は同じフォルダの `AGENTS.local.md` に書く。
-共通部（skills・rules・AGENTS.md）は版上げで上書きされる。ゲーム用の変更は AGENTS.local.md か別の名前のスキルへ書く。
-lint・フック・make の口で止まる決まりはここに書かない（止まった所で hint が代わりの道具を示す）。
+## ゲームの機能を選ぶ
 
-## .flix を開く前に（読む・探す・直す所を数える、全部を道具で）
+1. 新規制作ではまず `bin/fge plugin list brief` を1回実行する。コードはまだ開かず、Kit（組み合わせ）→ Feature（個別機能）→ Core（計算・状態管理）の順で概要を見て、必要な機能ごとに候補を選ぶ。大きい部品で満たせた機能は重ねて入れない。
+2. 一部の機能だけを追加するときは `project.json` の導入済み部品を優先し、不足分を `bin/fge plugin list kit` → `bin/fge plugin list feature` → `bin/fge plugin list core` の順で探す。末尾に検索語を1つ付けられる。該当ゼロなら語を外す。
+3. ここまでは名前と概要だけで絞る。候補だけ `bin/fge plugin info <名前>` で用途・依存・呼び方を確認。必要なものを `bin/fge plugin add <名前>` で導入する。依存は自動で入る。接続例が必要なら `--example`。導入した部品は実際の処理につなぐ。
+4. 足りない機能は `bin/fge guide <語>` → `bin/fge module <語>` → `bin/fge api <名前>`。公開情報で挙動が分からない時だけエンジンの該当定義を読む。既存機能と重なる実装を増やさない。
 
-| したいこと | 打ちそうになる形 | 代わりに打つ |
-|---|---|---|
-| 関数・型の本文だけを読む | `cat X.flix`・Read（範囲なし）・`sed -n 120,180p X.flix`・`head -n 200 X.flix` | `bin/fge refactor show <Mod.名前>` |
-| ファイルの宣言の一覧（目次）を見る | `cat X.flix`・`grep -n "def " X.flix` | `bin/fge refactor outline <ファイル>` |
-| record の欄を読む・書く所 | `grep -rn "press ="`・`grep -rn "#press"` | `bin/fge refactor usages --label <欄> [--receiver <型>] [--read\|--write]` |
+ゲームや選んだ部品の .flix は `bin/fge refactor search <語>` / `outline <ファイル>` で絞り、`show <Mod.名前>` で必要な定義だけ読む。参照元は `usages <Mod.名前>`、record 欄は `usages --label <欄>`。
 
-## 文書の引き方（開く前に）
+## 実装と確認
 
-- **文書を丸ごと読まない**。早見表は語で引く: `bin/fge guide <語>`（全部の節から語を含む行・語は空白で区切れる）・節ごとは `bin/fge guide <節>`（節の一覧は `bin/fge guide`）。
-- モジュールは `bin/fge module <語>`・型と引数は `bin/fge api <名前>`・ゲームの定義は `bin/fge src <名前>`。
-- 大きな文書（AGENTS.md・engine の docs/）は `grep -n '^#' <ファイル>` で見出しの行を見て、Read の offset/limit で必要な節だけ読む。
+作業に関係するスキルだけ `.claude/skills/<名前>/SKILL.md` から読む。
 
-## 判断の向き（機械では止められない物）
-
-- **エンジンにある物（メニュー・スクロール・文字折り・当たり判定・地形・音のバス・長押し…）を自前で書かない**。
-  ゲームに自前の物があってもエンジンの物を選ぶ。早見表で道具が決まればそのまま使い、表に無い時だけ `bin/fge module` / `bin/fge api` で引く。
-  使い方はモジュール冒頭の doc と `templates/` が正。「一番高い API で書けたか」を疑う。
-  Plugin はお題に合うものだけ使う。全候補は `bin/fge plugin list`。
 - **言葉は業界の語**（カタカナか英語）で、説明は平易に。造語・比喩・このリポだけの意味を作らない。
   名前は業界の語 → 他のエンジン（迷ったら Bevy）の順に探す。動詞は `load`/`fetch` 外から取る（失敗しうる）・
   `build`/`compute` 計算して作る・`with` 新しい値を返す・`to` 作り直す / `as` 見方だけ変える（`is`/`get` は lint が見る）。
@@ -31,18 +20,9 @@ lint・フック・make の口で止まる決まりはここに書かない（�
   `Sfx[Shot]` / `Loop[Hum]`（`/flix-docs`）。新しく作る型と、直すついでの所から使う（一度に全部は替えない）。
 - **データは Doc・振る舞いはコード**。調整する数値・rows・色・**プレイヤーの目に入る文言**は Doc（コードには既定値だけ）。
   描き方・演出の形・ルールはコード。ロジックを JSON に書き始めたら設計の匂い。
-- **テストはルール・進行・収支と、JSON とコードの橋渡しだけ**。期待値は Doc の既定値から導く（`/quality-assurance`）。
-- 生成したコードは初学者が読める形に（読む順の README・毎フレームの流れの doc は `templates/` にある形を保つ）。
-- 区切りごとに `NOTES.md` の先頭へ「今どこまで・次やること」を 3 行書く。広い探索はサブエージェントに任せ、結論だけ返させる。
-- 絵を描く前に `.claude/rules/drawing.md` を読む。入口はドット絵 `/pixel-art`・格子に乗らない 2D の絵 `/smooth-render`・3D の場面 `/scene3d-look`。
-  絵を委ねる親は prompt に「N 周まで」と文で書かず、drawing.md の「絵の周回」を指す（周を任せる時は snap の `--max N`）。
-  **敵を図形と乱数で作らない・commit 前に別の担当が批評**（`/pixel-art`）。
-- 作業に入る前に当たるスキル（一覧は下の「配られているスキル」）を読む。サブエージェントには rules とスキルの自動読みが効かないので、
-  委ねる親は読ませる rules とスキルを prompt で名指しする。
-- フックの無いエージェントは手で: 最初に `bin/fge status`・`.flix` を直すたび `bin/fge check`・clone ごとに `make hooks`（Windows は `git config core.hooksPath bin/githooks`）。
-- flix は make か `bin/fge` から流す（`java -jar flix.jar` を直に叩くと Maven Central が 429 を返す）。
-  `bin/fge status` に mvn の行が出たら `make mvn-cache-share`。スキルの実体は `.claude/skills/<名前>/SKILL.md`（Codex は `.agents/skills/`・`.codex/hooks.json` は project trust の後に効く）。
-- 「engine の `docs/…`」はゲームの `Makefile` の `ENGINE` が指す所にある。
+- ルール、操作の受付時間、衝突、データとの接続は `/quality-assurance` を参照。変更単位で `bin/fge check` と関連テストを実行する。
+- 絵を描くときは `.claude/rules/drawing.md` と該当するスキル（`/pixel-art`、`/smooth-render`、`/scene3d-look`）を使う。見た目を変えたら `bin/fge render --all` で確認する。
+- ゲーム固有の方針は `AGENTS.local.md` に書く。共通部は同期で更新される。
 
 ## ライブエディタ連携（起動・AIメモ・flow）
 
@@ -52,9 +32,7 @@ lint・フック・make の口で止まる決まりはここに書かない（�
 - **「AIメモを見て」**：`debug/ai-memos/inbox.json` を読み、読込時に `activity.json` 先頭へ `kind:"read"` を記録 → 修正＆テスト通過 → 済んだメモを `archive.json` 先頭へ（`archivedAt` / `summary` 付き）移し、`activity.json` 先頭へ `kind:"applied"` を追記する。
 - **flow 作成**：指示されたら `flows/<id>.flow.json`（`id`, `name`, `description`, `seekFrame`, `expect.events`, `steps`）へ保存する。
 
-## やりたいこと → 道具（早見表。まずここを引く）
-
-表に無ければ `bin/fge module <やりたいことの語>`、型と引数は `bin/fge api <名前>`。ゲーム固有は `AGENTS.local.md`。
+## やりたいこと → 道具
 
 ### 共通
 

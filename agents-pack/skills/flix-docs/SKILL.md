@@ -23,26 +23,14 @@ sync: 2026-10-26
 
 ## 書く前に読む・探す（`bin/fge refactor`）
 
-字で探して丸ごと読むと、要らない所まで文脈に入り、肝心の宣言を読み違える。コンパイラの索引で引く。
+機能の選定は AGENTS.md に従う。導入済みのコードは必要な宣言だけを索引で引く。
 
-| したいこと | 口 | 字で探すと困ること |
-|---|---|---|
-| 関数・型の doc コメントと本文だけを読む | `show <Mod.f>` | 2000 行のファイルを丸ごと読むと長く、本文の終わりも字では分からない |
-| 名前の一部から宣言を探す | `search <名前の一部>` | `grep def` は使う所・コメントも拾い、`use` 越しの素の名前を落とす |
-| ファイルの形をつかむ | `outline <ファイル>` | 頭から読んでいくと、要る宣言に着くまでに文脈を使い切る |
-| 直す前に本文・呼び手・呼ぶ先・型を見る | `context <Mod.f>`（呼ぶ先の木は `trace`） | 呼び手と型を 1 つずつ探し直すたびに往復が増え、直し漏れが出る |
-| 名前の使われ所を探す | `usages <名前>` | 同じ名前の別物を拾う |
-| record の欄を読む・書く所を探す | `usages --label <欄> [--receiver <型>] [--read\|--write]` | `grep "press ="`・`grep "#press"` は別の型の同じ名前の欄・局所の名前まで拾い、読みと書きも分けない |
-| 型を record のパターン（`let { a = … \| _ } = s`）で分解している所を欄を問わず全部 | `usages --receiver <型> --what pattern` | `grep "\| _ } = state"` は変数の名前が違う所・改行した所を落とし、同じ欄の組の別の型も拾う |
-| 本文の中の直す行の番号 | `show <Mod.f> --numbered`（`--head`・`--lines N` と組める） | `grep -n` で行を探し直すと、同じ字の別の行に当たる |
-| 別の担当が書き換え中で索引を作れない・待てない時に宣言を引く | `search`・`show`・`outline` に `--cached` | 古い索引のまま答えるので、頭の 1 行の「直したファイル N」と答えの「直した」の目印を見る。usages などは断る |
-
-名前の書き方: def・型 alias は `Mod.名前`、record の欄は `<Alias>#<欄>`（`Camera3d.Camera3d#lensShift`）。
-enum と同じ名前の mod（companion）の case は `Enum.Case`（`Duration.Of`）で、mod の名前を前にもう 1 つ足さない（mod `Duration` の enum `Duration` の case でも `Duration.Duration.Of` とは書かない）。
-当たらない時は、名前の末尾（最後の . の後）が同じ宣言が答えに並ぶ。
-
-engine を上げて lib の束が替わった後も、そのまま引いてよい: check・索引・lint は毎回 1 回きりの JVM で、
-今の lib の束を読む。
+- 宣言は `search <語>` → `show <Mod.f>`。行番号は `--numbered`、範囲は `--head`・`--lines N`。
+- 構成は `outline <ファイル>`、呼び手・呼ぶ先・型は `context <Mod.f>`、呼び出しの木は `trace`。
+- 参照は `usages <Mod.f>`。record の欄は `usages --label <欄> [--receiver <型>] [--read|--write]`、
+  分解箇所は `usages --receiver <型> --what pattern`。
+- `search`・`show`・`outline` の `--cached` は更新待ちを避けたい時だけ使い、索引の更新状況を確認する。
+- 型 alias の欄は `Alias#欄`。companion の case は `Enum.Case`（例 `Duration.Of`）。
 
 ## 名前と引数
 

@@ -1,3 +1,4 @@
+// ActionInputExample.dash() は方向を保存して読み出す例。成立時だけ consume し、各 tick の末尾で advance します。
 mod ActionInputExample {
     use Plugin.ActionInput
 

@@ -9,6 +9,8 @@
   ゲームの見た目を変更したら、仕上げにゲーム内で `bin/fge render --all` を実行し、
   Dashboard のサムネイル（`build/shots/main.png`、なければ `title.png`）が更新されたことを確認する。
   詳細は `docs/ai-setup.md`。以降は新しいゲームの `AGENTS.md` に従う。
+  機能を選ぶときは `bin/fge plugin list brief`（Kit → Feature → Core）の概要で絞り、候補だけ `bin/fge plugin info <名前>` で確認する。
+  旧版で使えなければ `bin/fge plugin list`。不足分は guide、API、最後に該当定義を調べる。
 - **ゲームを作る・直す**なら、ゲームのフォルダの `AGENTS.md`（engine の `agents-pack` から配られる）を読む。
   このファイルと `docs/engine-dev.md` は engine 自体を直す人向けで、ゲームを作る人には要らない
   （リリース・門・worktree・検証・engine の拡張の決まり）。丸読みしない。
