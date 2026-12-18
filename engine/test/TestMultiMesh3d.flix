@@ -47,6 +47,34 @@ mod TestMultiMesh3d {
         verifyInputs(9,5)
     }
 
+    def movingLine(): MultiMesh3d.MultiMesh3d = region rc {
+        let zero = MultiMesh3d.Signal.F(0.0);
+        let one = MultiMesh3d.Signal.F(1.0);
+        let make = MultiMesh3d.animated(rc, {mesh=box(), count=259, material=glass(),
+            color=_ -> Color.rgb(1.0,1.0,1.0), seed=Int32.toFloat64}, (item, frame) -> {
+                let x = item(i -> i);
+                let time = frame(t -> t);
+                _ -> {position=(x+time,zero,zero), rotation=(zero,zero,zero), scale=(one,one,one)}
+            });
+        make(())(4.0)
+    }
+
+    @Test
+    def testAnimatedPatchAcrossBlockBoundary(): Unit \ Assert =
+        let mm = MultiMesh3d.withTransformsIn({start=255,end=257},worldAt,movingLine());
+        let rows = MultiMesh3d.fieldsOf(mm)#transforms;
+        let x = i -> Vector.get(i*12+3,rows);
+        Assert.assertEq(expected=(258.0,505.0,507.0,261.0,262.0), (x(254),x(255),x(256),x(257),x(258)))
+
+    @Test
+    def testAnimatedReplacementKeepsStyleAndNewBounds(): Unit \ Assert =
+        let original = movingLine();
+        let mm = MultiMesh3d.withTransforms(worldAt,original);
+        let actual = MultiMesh3d.fieldsOf(mm);
+        let expectedMesh = MultiMesh3d.fieldsOf(crowd(259));
+        Assert.assertEq(expected=(expectedMesh#transforms,boundsOf(crowd(259)),MultiMesh3d.fieldsOf(original)#colors,false,true),
+            (actual#transforms,boundsOf(mm),actual#colors,actual#castShadows,Option.nonEmpty(MultiMesh3d.Backend.blocksOf(mm)#cpuMotion)))
+
     /// 時刻と操作だけが変わる時は seed のブロックを共有し、CPU からは動いた行列を読める。
     @Test
     def testAnimatedInstancesShareSeeds(): Unit \ {Assert, IO} = region rc {
