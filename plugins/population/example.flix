@@ -7,7 +7,17 @@
 // 連続搬送は parts で起点を揃え、Population.loopBetween(origin, finish, n, seconds) を渡す。位置だけずらすと全員が同時に戻る。
 mod PopulationExample {
     use Plugin.Population
-    use fge::{Color, Mesh3d, Scene3d, Vec3}
+    use fge::{MultiMesh3d, Mat4, Num, Color, Mesh3d, Scene3d, Vec3}
+
+    /// +Z が前の車両。地面の上を走るので向きは Y 軸の周りだけ変える。
+    pub def vehicles(mesh: Mesh3d.Mesh3d, material: Scene3d.Material3d,
+                     at: Float64 -> {position = Vec3.Vec3, direction = Vec3.Vec3}): Float64 -> MultiMesh3d.MultiMesh3d =
+        Population.loopAlong({mesh=mesh, material=material, count=20, seconds=30.0,
+            color=_ -> Color.rgb(1.0,1.0,1.0), pose=u -> {
+                let p = at(u);
+                let yaw = Num.atan2(p#direction#x,p#direction#z);
+                Mat4.trs(p#position, Vec3.v3(0.0,yaw,0.0), Vec3.v3(1.0,1.0,1.0))
+            }})
 
     pub def convoy(mesh: Mesh3d.Mesh3d, material: Scene3d.Material3d): Scene3d.Scene3dCmd -> Scene3d.Scene3dCmd =
         parts({mesh = mesh, material = material, color = _ -> Color.rgb(1.0, 1.0, 1.0)} :: Nil,

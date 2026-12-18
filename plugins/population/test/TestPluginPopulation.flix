@@ -1,6 +1,6 @@
 mod TestPluginPopulation {
     use Plugin.Population
-    use fge::{Color, Mesh3d, Mesh3dShapes, MultiMesh3d, Scene3d, Vec3}
+    use fge::{Mat4, Color, Mesh3d, Mesh3dShapes, MultiMesh3d, Scene3d, Vec3}
 
     def moving(motion: Population.Motion): MultiMesh3d.Animation[Float64] =
         let white = Color.rgb(1.0, 1.0, 1.0);
@@ -14,6 +14,17 @@ mod TestPluginPopulation {
         let mesh = Mesh3d.fromPolygons(Mesh3dShapes.box(Vec3.v3(1.0, 1.0, 1.0), white));
         let line = Population.loopBetween(Vec3.v3(10.0, 0.0, 0.0), Vec3.v3(2.0, 0.0, 0.0), 4, seconds);
         Population.animate({+mesh = mesh, +material = Scene3d.emissiveMaterial(white, 1.2), +color = _ -> white | line})
+
+    @Test
+    def testLoopAlongWrapsNegativeTimeAndPreservesColors(): Unit \ Assert =
+        let white = Color.rgb(1.0,1.0,1.0);
+        let mesh = Mesh3d.fromPolygons(Mesh3dShapes.box(Vec3.v3(1.0,1.0,1.0), white));
+        let sample = Population.loopAlong({mesh=mesh, material=Scene3d.emissiveMaterial(white,1.0),
+            count=2, seconds=4.0, color=i -> Color.rgb(Int32.toFloat64(i),0.0,0.0),
+            pose=u -> Mat4.translate(Vec3.v3(u,0.0,0.0))});
+        let mm = MultiMesh3d.fieldsOf(sample(-1.0));
+        Assert.assertEq(expected=(0.75,0.25,1.0), (Vector.get(3,mm#transforms),Vector.get(15,mm#transforms),
+            MultiMesh3d.colorAt(mm#colors,1)#r))
 
     @Test
     def testConvoyWrapsOnlyTheLeadingInstance(): Unit \ Assert =

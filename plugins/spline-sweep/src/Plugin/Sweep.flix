@@ -40,17 +40,56 @@ pub mod Plugin.Sweep {
             })
         }
 
-    /// 各区間を steps 分割。半径は線形補間し、断面は接線に沿って平行移動する。
-    pub def tube(path: List[(Vec3.Vec3, Float64)], steps: Int32, sides: Int32, c: Color): List[Mesh3d.Polygon] =
+    def samples(path: List[Knot], steps: Int32): Vector[Knot] =
         let last = List.length(path)-1;
-        if (last < 1 or steps < 1 or sides < 3) Nil else {
+        if (last < 1 or steps < 1) Vector#{} else {
             let knots = List.toVector(path);
             let at = i -> Vector.get(Num.clampInt(0, last, i), knots);
             let endIndex = last*steps;
-            let seq = List.range(0,endIndex+1) |> List.map(j -> {
+            List.range(0,endIndex+1) |> List.map(j -> {
                 let i = j / steps;
                 sample(at(i-1),at(i),at(i+1),at(i+2), Int32.toFloat64(Int32.modulo(j,steps))/Int32.toFloat64(steps))
-            }) |> List.toVector;
+            }) |> List.toVector
+        }
+
+    pub type alias Route = {length = Float64, at = Float64 -> {position = Vec3.Vec3, direction = Vec3.Vec3}}
+
+    /// tube と同じ分割点を通る折れ線。at は全長に対する割合を受け取る。
+    pub def route(path: List[(Vec3.Vec3, Float64)], steps: Int32): Option[Route] =
+        let points = samples(path, steps);
+        let (total, rev) = List.foldLeft((acc, i) -> {
+            let (start, parts) = acc;
+            let a = fst(Vector.get(i-1, points));
+            let b = fst(Vector.get(i, points));
+            let delta = Vec3.sub(b, a);
+            let size = Vec3.length(delta);
+            let finish = start + size;
+            if (size == 0.0) acc else
+                (finish, {a=a, b=b, direction=Vec3.mul(delta, 1.0/size), start=start, finish=finish} :: parts)
+        }, (0.0, Nil), List.range(1, Vector.length(points)));
+        if (total <= 0.0 or not Float64.isFinite(total)) None else {
+            let parts = List.toVector(List.reverse(rev));
+            let at = progress -> {
+                let distance = Num.clamp(0.0, 1.0, progress) * total;
+                def find(lo, hi) = {
+                    let mid = lo + (hi-lo)/2;
+                    if (lo == hi) Vector.get(lo, parts)
+                    else if (Vector.get(mid, parts)#finish <= distance) find(mid+1, hi)
+                    else find(lo, mid)
+                };
+                let seg = find(0, Vector.length(parts)-1);
+                let pos = if (distance >= total) seg#b
+                    else Vec3.add(seg#a, Vec3.mul(seg#direction, distance-seg#start));
+                {position=pos, direction=seg#direction}
+            };
+            Some({length=total, at=at})
+        }
+
+    /// 各区間を steps 分割。半径は線形補間し、断面は接線に沿って平行移動する。
+    pub def tube(path: List[(Vec3.Vec3, Float64)], steps: Int32, sides: Int32, c: Color): List[Mesh3d.Polygon] =
+        if (sides < 3) Nil else {
+            let seq = samples(path, steps);
+            let endIndex = Vector.length(seq)-1;
             let pt = i -> fst(Vector.get(Num.clampInt(0,endIndex,i), seq));
             let rings = List.range(0,endIndex+1) |> List.foldLeft((acc, i) -> {
                 let axis = Vec3.normalized(Vec3.sub(pt(i+1),pt(i-1)));

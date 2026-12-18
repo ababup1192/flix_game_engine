@@ -1,6 +1,6 @@
 // 当たり判定と影の投影を必要としない装飾用。位置と色の関数は初期化時にだけ呼ぶ。
 pub mod Plugin.Population {
-    use fge::{Color, Mesh3d, MultiMesh3d, Scene3d, Vec3}
+    use fge::{Mat4, Color, Mesh3d, MultiMesh3d, Scene3d, Vec3}
 
     /// Drift は毎秒の速度。Loop は始点から終点までの変位と毎秒の周回数。
     /// Shuttle は同じ区間を往復する。折り返しで向きは変えない。Loop は終点で始点へ戻る。
@@ -25,6 +25,27 @@ pub mod Plugin.Population {
         let rate = if (seconds > 0.0 and Float64.isFinite(seconds)) 1.0 / seconds else 0.0;
         let place = i -> {phase = Int32.toFloat64(i) / Int32.toFloat64(Int32.max(1, n)) | at(start)};
         {count = n, place = place, motion = Motion.Loop(Vec3.sub(finish, start), rate), bob = None}
+
+    /// 任意の経路を等間隔で周回。pose は 0 以上 1 未満の進捗から姿勢を計算する。
+    /// CPU で姿勢を更新する。直線には loopBetween と animate を使う。
+    pub def loopAlong(config: {mesh = Mesh3d.Mesh3d, material = Scene3d.Material3d, count = Int32,
+                               color = Int32 -> Color, pose = Float64 -> Mat4.Mat4, seconds = Float64}):
+            Float64 -> MultiMesh3d.MultiMesh3d =
+        let n = Int32.max(0, config#count);
+        let spacing = 1.0 / Int32.toFloat64(Int32.max(1, n));
+        let pose = (offset, i) -> {
+            let phase = offset + Int32.toFloat64(i) * spacing;
+            config#pose(phase - Float64.floor(phase))
+        };
+        let base = MultiMesh3d.build(config#mesh, n, i -> pose(0.0, i))
+            |> MultiMesh3d.withColors(config#color)
+            |> MultiMesh3d.withMaterial(config#material)
+            |> MultiMesh3d.withCastShadows(false);
+        t -> {
+            let turns = if (config#seconds > 0.0 and Float64.isFinite(config#seconds)) t / config#seconds else 0.0;
+            let offset = if (Float64.isFinite(turns)) turns - Float64.floor(turns) else 0.0;
+            if (offset == 0.0) base else MultiMesh3d.withTransforms(i -> pose(offset, i), base)
+        }
 
     /// 初期化で一度作り、ゲームの経過秒を渡す。bob は上下動の振幅と周波数（Hz）。
     pub def animate(config: { mesh = Mesh3d.Mesh3d, material = Scene3d.Material3d,
