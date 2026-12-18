@@ -2,9 +2,31 @@
 
 ゲームへ足して使う部品の置き場。engine の一部ではなく、`bin/fge plugin add <名前>` でゲームへ写す。
 
+## 目的から選ぶ
+
+ゲームのフォルダで `bin/fge plugin list` を実行すると、分類と導入コマンドを確認できます。各リンク先に API、依存関係、制約、サンプルとテストがあります。
+
+### Core　計算や状態の更新に使う小さな部品
+
+[action-history](action-history/README.md)、[grid-move](grid-move/README.md)、[grid-pick](grid-pick/README.md)、[grid-ray](grid-ray/README.md)、[hit-stop](hit-stop/README.md)、[influence-map](influence-map/README.md)、[message-page](message-page/README.md)、[netplay-core](netplay-core/README.md)、[profile-mesh](profile-mesh/README.md)、[scene-focus](scene-focus/README.md)、[spline-sweep](spline-sweep/README.md)、[stat-growth](stat-growth/README.md)、[turn-gauge](turn-gauge/README.md)、[utility-ai](utility-ai/README.md)、[vitals](vitals/README.md)
+
+### Feature　ゲームの機能をまとめた部品
+
+[auto-skip](auto-skip/README.md)、[backdrop](backdrop/README.md)、[backlog](backlog/README.md)、[conversation](conversation/README.md)、[daylight](daylight/README.md)、[mesh-motion](mesh-motion/README.md)、[netplay-server](netplay-server/README.md)、[platformer-body](platformer-body/README.md)、[population](population/README.md)、[portraits](portraits/README.md)、[rig2d](rig2d/README.md)、[save](save/README.md)、[save-slots](save-slots/README.md)、[tactical-ai](tactical-ai/README.md)、[third-person](third-person/README.md)、[water-surface](water-surface/README.md)
+
+### Kit　複数の部品を組み合わせた実装
+
+[novel-stage](novel-stage/README.md)、[presentation-kit](presentation-kit/README.md)、[roguelike-kit](roguelike-kit/README.md)、[tactical-rpg-kit](tactical-rpg-kit/README.md)
+
+[Kit を組み合わせる](kits.md) に、入力・時計・カメラの優先順とテスト手順をまとめています。
+
+たとえば、戦闘の行動順を表示するなら `bin/fge plugin add turn-gauge --example` で導入し、`src/TurnGaugeExample.flix` の `previewIds` にゲージのコスト、表示人数、ユニット一覧を渡します。攻撃演出には `hit-stop` を追加できます。会話シーンをまとめて導入するなら `novel-stage` で必要な6個も一緒に入ります。
+
+分類は [categories.json](categories.json) で管理します。分類によって依存関係やコピーの方式は変わりません。
+
 ## 道具
 
-- `bin/fge plugin list` — 名前・種類（`engine` / `copy`）・summary
+- `bin/fge plugin list` — 名前・種類（`engine` / `copy`）・分類・summary
 - `bin/fge plugin check` — 全部の `plugin.json` を検査（知らない scope 名・requires の循環と未宣言・`code` の値・フォルダ名・置き方）
 - `bin/fge plugin add <名前> [--example] [--force]` — ゲームのフォルダで流す。`requires` の親も同じ流れで足し、`project.json` の `plugins` へ宣言する
   - `code: copy` — `src/Plugin.flix`（無ければ）・`src/Plugin/**`・`test/**` を元のバイトのまま写す。先に在って元と違う物があれば、何も書かずに止まる（`--force` で元へ戻す）
@@ -24,7 +46,7 @@
 
 部品が2〜3個増えたら次を1周する。
 
-1. 単体と併用を確認。形状・動き・照明は `bash testdata/plugin-composition/check.sh templates/game-starter-3d` で実際の導入、順序、時刻の変化を検査。新しい組み合わせにもテストを足す。
+1. 単体と併用を確認。各プラグインの単独導入と全件の併用は `bash testdata/plugin-composition/check.sh templates/game-starter-3d` で検査します。依存ファイルを解決済みのゲームを指定してください。併用だけを試すには末尾に `--combined` を付けます。通信テストにはローカルソケットが必要です。新しい組み合わせにもテストを足す。
 2. まず上位モデルの低推論に、配布部品と最小限のモデリングで手本を作らせる。手本のコードや画像を渡さずに、同じお題・時間枠で下位モデルにも作らせる。下位モデルの改善前後は同じモデル・推論設定・時間枠で、独立した新規ゲームを2本以上作る。用途と画風を変え、API名や手法を指示しない。例えば自然物の往復と工業製品の循環。次の周では未使用のお題も入れる。
 3. 発見、導入、呼び出し、実画面で要件が成立したかを別々に記録。他の手段で達成しても成功。開始直後と数秒後の画面で輪郭、動き、配色、背景、視点を比べ、スターター由来の共通点と例由来の共通点を分ける。性能は同条件で測れた値だけ記録する。
 4. 最初につまずいた箇所を1つ選び、型、部品、案内のどこを直すか決める。完成済みの絵を例に足さず、初回の成果物を保存し、同じお題を新しい会話で再試行する。少数の試行で効果を断定しない。
@@ -124,15 +146,5 @@ scene |> light
 
 ## プロシージャルメッシュと変形
 
-- [spline-sweep](#spline-sweep) は曲線に沿ったチューブ、制御格子の細分化、変形、軸に沿ったボーンウェイトを生成します。
+- [spline-sweep](spline-sweep/README.md) は曲線に沿ったチューブ、制御格子の細分化、変形、軸に沿ったボーンウェイトを生成します。
 - [mesh-motion](../docs/mesh-motion.md) は名前付きモーフの合成と補間、まばたき、ボーンの揺れ、薄い面のマテリアル設定を提供します。
-
-## spline-sweep
-
-`Plugin.Sweep` は初期化時に形状を生成します。結果を `Mesh3d.fromPolygons` に渡し、フレームごとの移動にはインスタンスの行列を使います。
-
-- `tube(path, steps, sides, color)` は中心と半径の組を Catmull–Rom 曲線でつなぎます。各区間を steps 分割し、半径は線形補間します。両端を閉じるときは半径 0 の端点を隣の点と異なる位置に置きます。
-- `patch(grid, depth, color)` は長方形の制御格子を縦横に Chaikin 法で細分化します。深さは 0 から 6。縦横とも各段で 2 倍になるため、まず 1 か 2 で形を確認します。列方向と行方向の外積が表側です。
-- `deform(f, faces)` は位置だけを変えます。反転する変形には面の向きの調整が必要です。
-- `onTriangle(a, b, c, u, v)` は重心座標で表面の位置を求めます。三角形内では u と v を非負、和を 1 以下にします。
-- `axialSkin(points, a, b, joints)` は直線上に等間隔に並ぶ 2〜64 個の関節に対して、最寄りの区間の両端にウェイトを割り当てます。結果を `Mesh3d.fromArrays` の skin に渡します。関節の行列とアニメーションは利用側で設定します。

@@ -1,8 +1,9 @@
 package plugins
 
-// 何を守るか: Plugin のフォルダの置き方（.DS_Store だけ許す）と usage 欄、本物の plugins/ が空のゲームへ足せること。
+// 何を守るか: Plugin のフォルダの置き方（直下の README.md と .DS_Store を許す）と usage 欄、本物の plugins/ が空のゲームへ足せること。
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -80,5 +81,63 @@ func TestRealPluginsCopyIntoFreshGame(t *testing.T) {
 	}
 	if n < 4 {
 		t.Errorf("copy 4 本: %d", n)
+	}
+}
+
+func TestCatalogExamples(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	decls, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	categories, err := Categories(root, decls)
+	if err != nil || len(categories) == 0 {
+		t.Fatalf("分類: %v", err)
+	}
+	combined := newGame(t)
+	for _, d := range decls {
+		if d.Code != CodeCopy {
+			continue
+		}
+		t.Run(d.Name, func(t *testing.T) {
+			docs, err := os.ReadFile(filepath.Join(d.Root, "README.md"))
+			if err != nil || !strings.Contains(string(docs), "plugin add "+d.Name+" --example") {
+				t.Fatalf("README に導入例が必要です: %v", err)
+			}
+			tests, err := filepath.Glob(filepath.Join(d.Root, "test", "*.flix"))
+			if err != nil || len(tests) == 0 {
+				t.Fatalf("テストが必要です: %v", err)
+			}
+			for _, game := range []string{newGame(t), combined} {
+				res, err := AddWithExample(decls, root, game, d.Name, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if res.ExampleUsage == "" {
+					t.Error("接続方法が空です")
+				}
+				again, err := AddWithExample(decls, root, game, d.Name, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(again.Written) != 0 {
+					t.Errorf("再導入で書き換えたファイル %v", again.Written)
+				}
+			}
+		})
+	}
+}
+
+func TestCategoriesAcceptLegacyButRejectInvalidCatalog(t *testing.T) {
+	root := t.TempDir()
+	decls := []Decl{{Name: "a"}}
+	if _, err := Categories(root, decls); err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{`{}`, `{"a":"other"}`, `{"a":"Core","b":"Kit"}`} {
+		write(t, filepath.Join(root, "plugins", "categories.json"), raw)
+		if _, err := Categories(root, decls); err == nil {
+			t.Errorf("分類の誤りを見落としました %s", raw)
+		}
 	}
 }

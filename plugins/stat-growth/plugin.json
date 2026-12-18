@@ -1,0 +1,11 @@
+{
+  "name": "stat-growth",
+  "summary": "ステータスごとに独立した成長判定を行う",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [],
+  "engine": "",
+  "usage": "Plugin.StatGrowth.roll(rates, draw)"
+}

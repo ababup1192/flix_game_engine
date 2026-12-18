@@ -1,0 +1,9 @@
+{
+  "name": "tactical-rpg-kit",
+  "summary": "行動順と戦闘予測、命中と反撃を組み合わせる",
+  "code": "copy",
+  "uses": ["core"],
+  "requires": ["turn-gauge"],
+  "engine": "",
+  "usage": "Plugin.TacticalRpgKit.forecast(hp, damage, accuracy, counter) で命中時と回避時の反撃を予測します。"
+}

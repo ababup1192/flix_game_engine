@@ -1,0 +1,9 @@
+{
+  "name": "roguelike-kit",
+  "summary": "部屋の形を重複なしで選び、中心、境界、左右上下の反転を指定して配置する",
+  "code": "copy",
+  "uses": ["core"],
+  "requires": [],
+  "engine": "",
+  "usage": "Plugin.RoguelikeKit.draw(count, poolSize, pick) で部屋の形を選び、Plugin.RoguelikeKit.contains(outline, room, x, y) でマスを判定する"
+}
