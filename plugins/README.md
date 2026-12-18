@@ -12,11 +12,11 @@
 
 ### Feature　ゲームの機能をまとめた部品
 
-[auto-skip](auto-skip/README.md)、[backdrop](backdrop/README.md)、[backlog](backlog/README.md)、[conversation](conversation/README.md)、[daylight](daylight/README.md)、[mesh-motion](mesh-motion/README.md)、[netplay-server](netplay-server/README.md)、[platformer-body](platformer-body/README.md)、[population](population/README.md)、[portraits](portraits/README.md)、[rig2d](rig2d/README.md)、[save](save/README.md)、[save-slots](save-slots/README.md)、[tactical-ai](tactical-ai/README.md)、[third-person](third-person/README.md)、[water-surface](water-surface/README.md)
+[auto-skip](auto-skip/README.md)、[backdrop](backdrop/README.md)、[backlog](backlog/README.md)、[conversation](conversation/README.md)、[daylight](daylight/README.md)、[mesh-motion](mesh-motion/README.md)、[netplay-server](netplay-server/README.md)、[platformer-body](platformer-body/README.md)、[population](population/README.md)、[portraits](portraits/README.md)、[rig2d](rig2d/README.md)、[save](save/README.md)、[save-slots](save-slots/README.md)、[surface-reaction](surface-reaction/README.md)、[tactical-ai](tactical-ai/README.md)、[third-person](third-person/README.md)、[trade](trade/README.md)、[water-surface](water-surface/README.md)
 
 ### Kit　複数の部品を組み合わせた実装
 
-[novel-stage](novel-stage/README.md)、[presentation-kit](presentation-kit/README.md)、[roguelike-kit](roguelike-kit/README.md)、[tactical-rpg-kit](tactical-rpg-kit/README.md)
+[novel-stage](novel-stage/README.md)、[presentation-kit](presentation-kit/README.md)、[roguelike-kit](roguelike-kit/README.md)、[rpg2d-kit](rpg2d-kit/README.md)、[tactical-rpg-kit](tactical-rpg-kit/README.md)
 
 [Kit を組み合わせる](kits.md) に、入力・時計・カメラの優先順とテスト手順をまとめています。
 

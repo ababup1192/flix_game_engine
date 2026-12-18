@@ -6,7 +6,8 @@
 
 | ゲームが決めること | 使える機能 |
 |---|---|
-| 部屋の種類、形状、乱数、通路、配置禁止マス | [Roguelike Kit](roguelike-kit/README.md) で重複なしの抽選とマス判定 |
+| 部屋の種類、形状、乱数、通路、配置禁止マス | [Roguelike Kit](roguelike-kit/README.md) で重複なしの抽選、マス判定、部屋の中心をつなぐ通路の生成 |
+| 視界の計算、地形と敵の表示 | [2D RPG Kit](rpg2d-kit/README.md) で現在の視界と探索済みのマスを管理 |
 | 手番コスト、戦闘式、武器と射程 | [Tactical RPG Kit](tactical-rpg-kit/README.md) で行動順、命中、反撃の予測 |
 | 会話を開く条件と描画 | [Novel Stage](novel-stage/README.md) で Yarn の進行と表示用データ |
 | 寄りの強さ、停止時間、演出の終了条件 | [Presentation Kit](presentation-kit/README.md) でズーム、整数ゲージ、確認待ち |
