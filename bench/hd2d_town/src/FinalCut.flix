@@ -5,6 +5,7 @@ mod FinalCut {
     use Util.Json.Json
     use BuildVideo.{Grouping, Setup, Source}
 
+    import java.util.Objects
     import java.io.File
     import java.lang.System
 
@@ -95,7 +96,7 @@ mod FinalCut {
     /// 台本の Doc（環境変数 FINAL・既定 assets/final.json）。
     pub def cutPath(): String \ IO =
         let v = System.getenv("FINAL");
-        if (Object.isNull(v) or v == "") "assets/final.json" else v
+        if (Objects.isNull(v) or v == "") "assets/final.json" else v
 
     /// 場面ごとの通しのコマの区間を 1 行ずつ出す（"shot <名前> <頭のコマ 1 から> <終わりのコマ> <秒の頭> <秒の終わり>"）。
     pub def describe(cut: Cut): List[String] =
@@ -125,7 +126,7 @@ mod FinalCut {
         }
 
     def framesOf(cut: Cut): Unit \ IO =
-        let outDir = { let v = System.getenv("FRAMES_DIR"); if (Object.isNull(v) or v == "") "debug/final_frames" else v };
+        let outDir = { let v = System.getenv("FRAMES_DIR"); if (Objects.isNull(v) or v == "") "debug/final_frames" else v };
         let total = totalFrames(cut);
         let scale = BuildVideo.envInt("SCALE", 4);
         let first = BuildVideo.envInt("FRAME_FROM", 1);
@@ -147,7 +148,7 @@ mod FinalCut {
                 }
         }
 
-    def drawOne(cfg: HeadlessRender.RenderConfig, cut: Cut, carry: Ref[Carry, r], f: Int32, p: (Int32, Int32, Setup)): Unit \ {r, IO} =
+    def drawOne(cfg: HeadlessRender.RenderConfig, cut: Cut, carry: Ref[Carry, r], f: Int32, p: (Int32, Int32, Setup)): Unit \ { Read[r], Write[r], IO } =
         let (i, local, st) = p;
         let c = Ref.get(carry);
         let g0 = if (c#shot == i) c#grouping |> Option.getWithDefault(BuildVideo.startGrouping(st)) else BuildVideo.startGrouping(st);

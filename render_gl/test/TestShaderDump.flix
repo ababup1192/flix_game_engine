@@ -2,10 +2,13 @@
 // 環境変数 FLIX_GE_SHADER_DUMP にフォルダの絶対パスがあれば、版ごとに 1 ファイルずつ書き出し、組んだ時間（ms）を 1 行出す
 // （直す前と後の書き出しを diff -r で比べる。make shader-dump）。
 mod TestShaderDump {
+    import java.util.Objects
     import java.io.File
     import java.lang.System
     import java.io.FileOutputStream
     use ShaderDoc.{Field, Shade, TexChan, BinOp}
+
+    def nullableToOption(x: a): Option[a] = if (Objects.isNull(x)) None else Some(x)
 
     def flags(): List[Bool] = false :: true :: Nil
 
@@ -151,7 +154,7 @@ mod TestShaderDump {
     def testEverySourceIsBuiltAndCounted(): Unit \ {Assert, IO} =
         let (sources, elapsed) = sharedSources();
         let total = sources |> List.foldLeft((acc, s) -> acc + String.length(snd(s)), 0);
-        match Object.toOption(System.getenv("FLIX_GE_SHADER_DUMP")) {
+        match nullableToOption(System.getenv("FLIX_GE_SHADER_DUMP")) {
             case Some(dir) =>
                 sources |> List.forEach(s -> write(dir, fst(s), snd(s)));
                 println("[shader-dump] ${List.length(sources)} 本・${total} 字・組んだ時間 ${elapsed} ms → ${dir}")
@@ -189,7 +192,7 @@ mod TestShaderDump {
     @Test
     def testScreenPassSourcesAreBuilt(): Unit \ {Assert, IO} =
         let sources = screenPassSources();
-        match Object.toOption(System.getenv("FLIX_GE_SHADER_DUMP")) {
+        match nullableToOption(System.getenv("FLIX_GE_SHADER_DUMP")) {
             case Some(dir) =>
                 sources |> List.forEach(s -> write(dir, fst(s), snd(s)));
                 println("[shader-dump] screen pass ${List.length(sources)} 本 → ${dir}")

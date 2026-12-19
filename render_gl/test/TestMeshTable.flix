@@ -14,12 +14,12 @@ mod Render3d.TestMeshTable {
                               color = { r = 1.0, g = 1.0, b = 1.0 } } :: Nil)
 
     /// 呼ばれた順を控える MeshAllocator（頂点の数は形のまま）。
-    def recordingAllocator(log: Ref[List[String], Static]): MeshTable.MeshAllocator =
+    def recordingAllocator(log: Ref[List[String], Global]): MeshTable.MeshAllocator =
         { create = (h, mesh) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put("create ${h}" :: Ref.get(log), log); Mesh3d.vertexCount(mesh) },
           destroy = h -> unsafe { Read[Global], Write[Global] } as IO { Ref.put("destroy ${h}" :: Ref.get(log), log) },
           ensureTangents = (_, _) -> () }
 
-    def destroyRecorder(log: Ref[List[String], Static]): Int32 -> Unit \ IO =
+    def destroyRecorder(log: Ref[List[String], Global]): Int32 -> Unit \ IO =
         h -> unsafe { Read[Global], Write[Global] } as IO { Ref.put("destroy ${h}" :: Ref.get(log), log) }
 
     def noDestroy(): Int32 -> Unit \ IO = _ -> checked_ecast(())
@@ -40,7 +40,7 @@ mod Render3d.TestMeshTable {
     /// ensure は振った番号のまま 1 回だけ作り、頂点の合計を足す。
     @Test
     def testEnsureCreatesOnceWithTheNumberedHandle(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let log = Ref.fresh(Static, Nil);
+        let log = Ref.fresh(Global, Nil);
         let table = MeshTable.fresh();
         let numbered = MeshTable.numberOf(table, 1i64, triangle(1.0));
         let first = MeshTable.ensure(table, recordingAllocator(log), 1i64, triangle(1.0));
@@ -51,7 +51,7 @@ mod Render3d.TestMeshTable {
     /// 上限を超えたら古い形を捨て、捨てた番号を次の新しい形に使い回す。
     @Test
     def testTrimDropsOldAndReusesHandle(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let log = Ref.fresh(Static, Nil);
+        let log = Ref.fresh(Global, Nil);
         let table = MeshTable.fresh();
         let allocator = recordingAllocator(log);
         discard MeshTable.ensure(table, allocator, 1i64, triangle(1.0));
@@ -64,7 +64,7 @@ mod Render3d.TestMeshTable {
     /// 上限の内なら何も捨てない。
     @Test
     def testTrimUnderLimitKeepsAll(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let log = Ref.fresh(Static, Nil);
+        let log = Ref.fresh(Global, Nil);
         let table = MeshTable.fresh();
         discard MeshTable.ensure(table, recordingAllocator(log), 1i64, triangle(1.0));
         Assert.assertEq(expected = Nil, MeshTable.trim(table, recordingAllocator(log), 100i64, 3, Set.empty()))
@@ -75,7 +75,7 @@ mod Render3d.TestMeshTable {
     /// 同じ stamp の間は作り直さず、stamp が変われば前の物を捨ててから同じ番号で作る。
     @Test
     def testTextureStampChangeRecreates(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let log = Ref.fresh(Static, Nil);
+        let log = Ref.fresh(Global, Nil);
         let table = TextureTable3d.fresh();
         let slot = TextureSlot.Copy("wall:box");
         let make = (h: Int32) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put("make ${h}" :: Ref.get(log), log); Some({ levels = 3, bytes = 16i64 }) };
@@ -88,7 +88,7 @@ mod Render3d.TestMeshTable {
     /// 作れなかった絵は控えず、retryFrames の間は作り直しを試さない。
     @Test
     def testTextureFailureWaitsBeforeRetry(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let tries = Ref.fresh(Static, 0);
+        let tries = Ref.fresh(Global, 0);
         let table = TextureTable3d.fresh();
         let slot = TextureSlot.Scene("k");
         let failing = (_: Int32) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(tries) + 1, tries); (None: Option[{ levels = Int32, bytes = Int64 }]) };
@@ -111,7 +111,7 @@ mod Render3d.TestMeshTable {
     /// 枚数の上限を超えたら、前のコマより古い場面の絵を捨てる。
     @Test
     def testTextureSweepDropsOldOverCount(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let log = Ref.fresh(Static, Nil);
+        let log = Ref.fresh(Global, Nil);
         let table = TextureTable3d.fresh();
         discard TextureTable3d.ensure(table, destroyRecorder(log), 1i64, TextureSlot.Scene("old"), "", made(1));
         discard TextureTable3d.ensure(table, destroyRecorder(log), 10i64, TextureSlot.Scene("new"), "", made(1));
@@ -122,7 +122,7 @@ mod Render3d.TestMeshTable {
     /// 上限の内で、作っていない古い番号も無ければ、何も捨てず番号も残す。
     @Test
     def testTextureSweepUnderBudgetKeepsAll(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let log = Ref.fresh(Static, Nil);
+        let log = Ref.fresh(Global, Nil);
         let table = TextureTable3d.fresh();
         discard TextureTable3d.ensure(table, destroyRecorder(log), 1i64, TextureSlot.Scene("old"), "", made(1));
         let result = TextureTable3d.sweep(table, destroyRecorder(log), 10i64, { count = 4, size = 1000i64 }, Set.empty());
@@ -183,7 +183,7 @@ mod Render3d.TestMeshTable {
     /// 鍵を同じにした頂点の違う形は、GPU にも別々に作る。
     @Test
     def testSameKeyOtherVerticesIsCreatedTwice(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let log = Ref.fresh(Static, Nil);
+        let log = Ref.fresh(Global, Nil);
         let table = MeshTable.fresh();
         discard MeshTable.ensure(table, recordingAllocator(log), 1i64, Mesh3d.withContentKey("same", triangle(1.0)));
         discard MeshTable.ensure(table, recordingAllocator(log), 1i64, Mesh3d.withContentKey("same", triangle(2.0)));

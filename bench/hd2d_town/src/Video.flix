@@ -7,6 +7,7 @@ mod Video {
     use TownMap.{TownMap}
     use TownScene.{Look, Res}
 
+    import java.util.Objects
     import java.io.File
     import java.lang.System
 
@@ -17,7 +18,7 @@ mod Video {
     /// 見た目のつまみの Doc（環境変数 LOOK で替える: assets/town_night.json など）。
     pub def lookPath(): String \ IO =
         let v = System.getenv("LOOK");
-        if (Object.isNull(v) or v == "") "assets/town.json" else v
+        if (Objects.isNull(v) or v == "") "assets/town.json" else v
 
     /// 使う地図の差分（草を 0.25 m 上げて縁石と笠石を立てる版）。
     def variant(): String = "step"
@@ -29,7 +30,7 @@ mod Video {
 
     def envInt(name: String, fallback: Int32): Int32 \ IO =
         let v = System.getenv(name);
-        if (Object.isNull(v)) fallback else Int32.fromString(v) |> Option.getWithDefault(fallback)
+        if (Objects.isNull(v)) fallback else Int32.fromString(v) |> Option.getWithDefault(fallback)
 
     def configOf(scale: Int32, outDir: String): HeadlessRender.RenderConfig \ IO =
         let atlas = HeadlessFont.buildUiAtlas(ttf(), ttf());
@@ -77,7 +78,7 @@ mod Video {
         let camera = TownCamera.cameraAt(lens, look#far, eye);
         let focus = focusOf(eye, Int32.toFloat64(m#height) - m#frame#targetRow, m#frame#targetZ);
         let scale = envInt("SCALE", 6);
-        let name = { let v = System.getenv("SHOT"); if (Object.isNull(v) or v == "") "compare_engine" else v };
+        let name = { let v = System.getenv("SHOT"); if (Objects.isNull(v) or v == "") "compare_engine" else v };
         let decor = TownScene.decorBoards(res, 4.0, _ -> Some((0.0, 1.0, 1.0)));
         HeadlessRender.renderPngFull(configOf(scale, "debug"), fullSceneOf(look, focus, { time = 4.0 | TownScene.sceneOf(res, camera, design(), List.map(fst, decor), List.filterMap(snd, decor)) }), name);
         println("[hd2d_town] debug/${name}.png（${Int32.toString(320 * scale)}×${Int32.toString(180 * scale)}・目の高さ ${Float64.toString(eye#height)} m・lensShift ${Float64.toString(lens#shiftY)}）")

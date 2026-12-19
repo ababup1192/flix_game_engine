@@ -29,7 +29,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Lifecycle {
                        textureBudget: Render3d.Internal.CacheBudget.Budget, simulations: Option[Render3d.Internal.SimulationHooks.SimulationHooks]): Renderer \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let bindings = createBindings(gpu, pasteLayout);
         let r = RendererData.RendererData({
-            gpu = gpu, textureBudget = textureBudget, planner = freshPlanner(Render3d.DrawMode.Instanced), counts = Render3d.Counts.freshHolders(), gen = Array#{1i64} @ Static,
+            gpu = gpu, textureBudget = textureBudget, planner = freshPlanner(Render3d.DrawMode.Instanced), counts = Render3d.Counts.freshHolders(), gen = Array#{1i64} @ Global,
             materials = WebGpuMaterials.create(gpu, binding, shaders), shaders = shaders,
             simulations = Render3d.WebGpuRenderer.Simulations.freshSlots(simulations),
             programs = ProgramsOf.ProgramsOf(createPrograms(gpu, shaders)), bindings = BindingsOf.BindingsOf(bindings),
@@ -45,10 +45,10 @@ pub mod Render3d.WebGpuRenderer.Internal.Lifecycle {
         let wgsl = Render3d.ShaderLibrary.wgslOrBug(shaders);
         { vertexModule = gpu.createShaderModule("fge scene3d lit vs", wgsl(Render3d.ShaderSourceKey.LitVertex(false, false))),
           skinnedModule = gpu.createShaderModule("fge scene3d skinned vs", wgsl(Render3d.ShaderSourceKey.LitVertex(true, false))),
-          psxVertexModules = Ref.fresh(Static, Map.empty()),
+          psxVertexModules = Ref.fresh(Global, Map.empty()),
           fragmentModule = gpu.createShaderModule("fge scene3d lit fs", wgsl(Render3d.ShaderSourceKey.LitFragment(defaultShaderVariant()))),
           depthModule = gpu.createShaderModule("fge scene3d depth fs", wgsl(Render3d.ShaderSourceKey.DepthFragment)),
-          variantFragments = Ref.fresh(Static, Map.empty()), pipelines = Ref.fresh(Static, Map.empty()) }
+          variantFragments = Ref.fresh(Global, Map.empty()), pipelines = Ref.fresh(Global, Map.empty()) }
     }
 
     pub def createBindings(gpu: WebGpu, pasteLayout: BindGroupLayout): BindingFields \ IO = unsafe { Read[Global], Write[Global] } as IO {
@@ -59,7 +59,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Lifecycle {
                                            Int32.bitwiseOr(TextureUsage.TEXTURE_BINDING, TextureUsage.COPY_DST), 1, 1);
         gpu.writeTexture(blankImage, 0, 0, 0, 1, 1, ByteBuffer.allocateDirect(4), 0, 4);
         { sceneLayout = gpu.createBindGroupLayout(Render3d.WebGpuRenderer.Group0.sceneLayoutDesc("fge scene3d", Set.empty())),
-          variantLayouts = Ref.fresh(Static, Map.empty()), pasteLayout = pasteLayout,
+          variantLayouts = Ref.fresh(Global, Map.empty()), pasteLayout = pasteLayout,
           floatPasteLayout = gpu.createBindGroupLayout(WebGpuPipelines.sceneLayoutDescOf(true)),
           poseLayout = gpu.createBindGroupLayout(poseDesc), emptyLayout = emptyLayout,
           emptyGroup = gpu.createBindGroup(new BindGroupDesc("fge scene3d empty", emptyLayout)),
@@ -71,22 +71,22 @@ pub mod Render3d.WebGpuRenderer.Internal.Lifecycle {
     }
 
     pub def createFrameState(gpu: WebGpu): FrameStateFields \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { written = Ref.fresh(Static, Set.empty()),
+        { written = Ref.fresh(Global, Set.empty()),
           visibility = Render3d.WebGpuRenderer.Internal.Visibility.create(gpu),
-          instances = Array#{createInstanceBuffer(gpu, initialInstances() * Render3dWgsl.instanceBytes())} @ Static, instanceUsed = Array#{0} @ Static,
-          poses = Array#{createPoseBuffer(gpu, initialPoseBytes())} @ Static, posesUsed = Array#{0} @ Static,
-          poseGroups = Ref.fresh(Static, Nil), epoch = Array#{0i64} @ Static, sceneGroups = Ref.fresh(Static, Nil) }
+          instances = Array#{createInstanceBuffer(gpu, initialInstances() * Render3dWgsl.instanceBytes())} @ Global, instanceUsed = Array#{0} @ Global,
+          poses = Array#{createPoseBuffer(gpu, initialPoseBytes())} @ Global, posesUsed = Array#{0} @ Global,
+          poseGroups = Ref.fresh(Global, Nil), epoch = Array#{0i64} @ Global, sceneGroups = Ref.fresh(Global, Nil) }
     }
 
     pub def createStaging(): StagingFields \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { cpuLight = directBytes(Render3dWgsl.lightValueBytes()), sceneOffsets = Render3d.UniformLayout.sceneOffsets(),
           lightOffsets = Render3d.UniformLayout.lightOffsets(), sceneBytes = WebGpuSceneValues.sceneValueBytes(), lightBytes = Render3dWgsl.lightValueBytes(),
           cpuScene = directBytes(WebGpuSceneValues.sceneValueBytes()), cpuCamera = directBytes(Render3dWgsl.cameraBytes()), cpuPaste = directBytes(16),
-          stream = Render3d.InstanceValues.freshStream(), synced = Array#{0i64} @ Static,
-          cpuInstances = Array#{directBytes(initialInstances() * Render3dWgsl.instanceBytes())} @ Static,
-          multiSpare = Array#{directBytes(4)} @ Static, multiBytes = Array#{0} @ Static,
-          cpuPoses = Array#{directBytes(initialPoseBytes())} @ Static,
-          scratch = Array.repeat(Static, Render3dWgsl.instanceBytes() / 4, 0.0f32),
+          stream = Render3d.InstanceValues.freshStream(), synced = Array#{0i64} @ Global,
+          cpuInstances = Array#{directBytes(initialInstances() * Render3dWgsl.instanceBytes())} @ Global,
+          multiSpare = Array#{directBytes(4)} @ Global, multiBytes = Array#{0} @ Global,
+          cpuPoses = Array#{directBytes(initialPoseBytes())} @ Global,
+          scratch = Array.repeat(Global, Render3dWgsl.instanceBytes() / 4, 0.0f32),
           multiCarry = Render3d.InstanceValues.freshMultiCarry() }
     }
 
@@ -95,7 +95,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Lifecycle {
           targets = Render3d.SceneTargets.fresh(), screen = Render3d.WebGpuScreenPasses.create(gpu, shaders), shadows = WebGpuShadows.create(gpu),
           sky = WebGpuSky.create(gpu, sceneLayout, shaders),
           billboards = WebGpuBillboards.create(gpu, sceneLayout, imageLayout, shaders),
-          preloaded = Ref.fresh(Static, emptyPreloaded()), statics = WebGpuStatic.fresh() }
+          preloaded = Ref.fresh(Global, emptyPreloaded()), statics = WebGpuStatic.fresh() }
     }
 
     pub def releaseStores(r: Renderer): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {

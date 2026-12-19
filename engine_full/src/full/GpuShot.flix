@@ -52,7 +52,7 @@ pub mod GpuShot {
         // AWT（SoftRaster の撮り方・常駐の /run）より先に窓サーバへ繋いでおく（GlOffscreen.connect の doc）。
         // WhyNot: WebGPU で塗る時も繋ぐのを省かない — WebGPU を開けない機械では GL で塗り、GL は AWT の後では文脈を作れない。
         if (mode == Mode.Off) () else GlOffscreen.connect();
-        let state = unsafe { Read[Global], Write[Global] } as IO { Ref.fresh(Static, (State.NotYet: State)) };
+        let state = unsafe { Read[Global], Write[Global] } as IO { Ref.fresh(Global, (State.NotYet: State)) };
         let scale = 2;
         world -> {
             if (mode == Mode.Off) soft(world)

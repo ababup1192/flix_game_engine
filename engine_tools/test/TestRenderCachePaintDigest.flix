@@ -3,9 +3,9 @@ mod TestRenderCachePaintDigest {
     use RenderCache.Internal.PaintDigest
 
 
-    def bytesOf(text: String): Array[Int8, Static] \ IO = text.getBytes("UTF-8")
+    def bytesOf(text: String): Array[Int8, Global] \ IO = text.getBytes("UTF-8")
 
-    def bundle(world: String, raster: String): List[(String, Array[Int8, Static])] \ IO =
+    def bundle(world: String, raster: String): List[(String, Array[Int8, Global])] \ IO =
         ("src/engine/core/Color.flix", bytesOf("color"))
             :: ("src/engine_tools/SoftRaster.flix", bytesOf(raster))
             :: ("src/engine_world/Scene.flix", bytesOf(world))
@@ -36,7 +36,7 @@ mod TestRenderCachePaintDigest {
     def tomlOf(version: String, gl: String, stb: String): String =
         "[package]\nversion = \"${version}\"\n\n[mvn-dependencies]\n\"org.lwjgl:lwjgl-stb\" = \"${stb}\"\n\n[jar-dependencies]\n\"${gl}\" = \"url:x\"\n"
 
-    def withToml(toml: String): List[(String, Array[Int8, Static])] \ IO =
+    def withToml(toml: String): List[(String, Array[Int8, Global])] \ IO =
         ("flix.toml", bytesOf(toml)) :: bundle("a", "r")
 
     /// 版の字と GL の jar の鍵だけが違う flix.toml では指紋が変わらない。

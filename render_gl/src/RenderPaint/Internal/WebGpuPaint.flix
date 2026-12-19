@@ -99,11 +99,11 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         uniform = Buffer,
         frameGroup = BindGroup,
         // history へ写す pipeline（形式の番号 → pipeline。present と同じ WGSL で、1 画素ずつ写す）。
-        copyPipelines = Ref[Map[Int32, RenderPipeline], Static],
+        copyPipelines = Ref[Map[Int32, RenderPipeline], Global],
         // 画面の形式と、中間の texture を写す pipeline。
-        presentPipeline = Ref[Option[(TextureFormat, RenderPipeline)], Static],
+        presentPipeline = Ref[Option[(TextureFormat, RenderPipeline)], Global],
         // 中間の texture を読む bind group（中間の texture を作り直したら作り直す）。
-        presentGroup = Ref[Option[BindGroup], Static],
+        presentGroup = Ref[Option[BindGroup], Global],
         nearestRepeat = Sampler,
         linearRepeat = Sampler,
         nearestClamp = Sampler,
@@ -116,18 +116,18 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     type alias TextureFields = {
         // 1 × 1 の透明な黒（pass の頭で group 1 に付けておく）。
         blank = TextureSlot,
-        slots = Ref[Map[Int32, TextureSlot], Static],
-        nextSlot = Array[Int32, Static],
-        registryRef = Ref[RenderAsset.TextureRegistry, Static],
-        textureKeyRef = Ref[Map[String, String], Static],
+        slots = Ref[Map[Int32, TextureSlot], Global],
+        nextSlot = Array[Int32, Global],
+        registryRef = Ref[RenderAsset.TextureRegistry, Global],
+        textureKeyRef = Ref[Map[String, String], Global],
         // レンダーターゲットと開いているターゲットの表（ターゲットの texture は slots の番号で引く）。
         targets = TargetTable.Table,
         // 標本を持つターゲットの描き先（slots の番号 → 標本つきの texture と標本の数。pass の終わりに slots の texture へ resolve する）。
-        msaaTargets = Ref[Map[Int32, (Texture, Int32)], Static],
+        msaaTargets = Ref[Map[Int32, (Texture, Int32)], Global],
         // history へ写す元の bind group（写す元の描き先の slots の番号 → bind group。描き先を捨てる時に手放す）。
-        copyGroups = Ref[Map[Int32, BindGroup], Static],
+        copyGroups = Ref[Map[Int32, BindGroup], Global],
         // 窓いっぱいに広げて貼る絵（App.withLetterboxView の Pass）を、2 つの画素の間をなめらかにつないで読む bind group（slots の番号 → bind group。dropSlot が手放す）。
-        linearGroups = Ref[Map[Int32, BindGroup], Static]
+        linearGroups = Ref[Map[Int32, BindGroup], Global]
     }
 
     enum TexturesOf(TextureFields)
@@ -142,10 +142,10 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         values = Stream,
         // 頂点の buffer の表: タイルの層の instance（番号 → buffer と、入る枚数）・static layer の頂点（番号 → buffer と、頂点の数）。番号は nextBuffer から振る。
         tiles = TileTable.Table,
-        tileBuffers = Ref[Map[Int32, (Buffer, Int32)], Static],
-        staticBuffers = Ref[Map[Int32, (Buffer, Int32)], Static],
+        tileBuffers = Ref[Map[Int32, (Buffer, Int32)], Global],
+        staticBuffers = Ref[Map[Int32, (Buffer, Int32)], Global],
         staticCache = RenderStatic.Cache,
-        nextBuffer = Array[Int32, Static]
+        nextBuffer = Array[Int32, Global]
     }
 
     enum BuffersOf(BufferFields)
@@ -153,29 +153,29 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     /// 中間の texture とコマの間の控え。
     type alias FrameStateFields = {
         // 中間の texture と、その画素の大きさ（幅・高さ）。
-        frameTexture = Array[Texture, Static],
-        frameSize = Array[Int32, Static],
-        encoder = Array[Option[CommandEncoder], Static],
+        frameTexture = Array[Texture, Global],
+        frameSize = Array[Int32, Global],
+        encoder = Array[Option[CommandEncoder], Global],
         // 0 = 今の encoder に積んだ pass の数・1 = このコマの submit の数・2 = 前のコマの submit の数・
         // 3〜5 = takeSubmitCounts の後のコマの数・そのうち submit が 2 回以上のコマの数・1 コマの submit の一番多い回数。
-        frameCounters = Array[Int32, Static],
-        lastFrame = Array[RenderPaint.Frame, Static],
+        frameCounters = Array[Int32, Global],
+        lastFrame = Array[RenderPaint.Frame, Global],
         // このコマ（か Pass）に溜まった 3D の場面と面（drawScene3d と drawSurface が積み、submitFrame が取り出す。新しい順）。
-        pendingScenes = Array[List[Scene3d.RenderCmd], Static],
-        pendingSurfaces = Array[List[DrawCmd.SurfaceRenderCmd], Static],
+        pendingScenes = Array[List[Scene3d.RenderCmd], Global],
+        pendingSurfaces = Array[List[DrawCmd.SurfaceRenderCmd], Global],
         // このコマ（か Pass）に溜まった MultiMesh2d の群れ（drawMultiMesh2d が積み、submitFrame が取り出す。新しい順）。
-        pendingMultiMeshes = Array[List[DrawCmd.MultiMesh2dRenderCmd], Static],
+        pendingMultiMeshes = Array[List[DrawCmd.MultiMesh2dRenderCmd], Global],
         // 次の画面のコマで design の外へ広げる絵の名前（fillLetterbox が置き、submitFrame が取り出す）。
-        pendingLetterbox = Array[Option[String], Static]
+        pendingLetterbox = Array[Option[String], Global]
     }
 
     enum FrameStateOf(FrameStateFields)
 
     /// 知らせた名前と、診断の数。
     type alias DiagnosticFields = {
-        texWarnLog = Ref[Set[String], Static],
+        texWarnLog = Ref[Set[String], Global],
         // 標本の数を丸めたと知らせ終えた描き先の名前（"MSAA " + 名前）。
-        msaaWarned = Ref[Set[String], Static],
+        msaaWarned = Ref[Set[String], Global],
         // まだ描けずに飛ばした物の種類ごとの回数。
         skips = SkippedDraws.Counts,
         diagnosticsRef = DiagnosticsCollector.Collector,
@@ -248,7 +248,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
           floatImageLayout = gpu.createBindGroupLayout(floatImageLayoutDesc),
           presentLayout = gpu.createBindGroupLayout(new BindGroupLayoutDesc("fge present").texture(0, ShaderStage.FRAGMENT, TextureSampleType.FLOAT)),
           uniform = uniform, frameGroup = gpu.createBindGroup(new BindGroupDesc("fge frame", frameLayout).buffer(0, uniform, 0i64, 64i64)),
-          copyPipelines = Ref.fresh(Static, Map.empty()), presentPipeline = Ref.fresh(Static, None), presentGroup = Ref.fresh(Static, None),
+          copyPipelines = Ref.fresh(Global, Map.empty()), presentPipeline = Ref.fresh(Global, None), presentGroup = Ref.fresh(Global, None),
           nearestRepeat = gpu.createSampler("fge nearest repeat", FilterMode.NEAREST, FilterMode.NEAREST, AddressMode.REPEAT),
           linearRepeat = gpu.createSampler("fge linear repeat", FilterMode.LINEAR, FilterMode.NEAREST, AddressMode.REPEAT),
           nearestClamp = gpu.createSampler("fge nearest clamp", FilterMode.NEAREST, FilterMode.NEAREST, AddressMode.CLAMP_TO_EDGE),
@@ -262,10 +262,10 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         let blankDesc = new BindGroupDesc("fge blank", bindings#imageLayout);
         discard blankDesc.textureView(0, blankTexture.defaultView()).sampler(1, bindings#nearestRepeat);
         { blank = { texture = blankTexture, width = 1, height = 1, group = gpu.createBindGroup(blankDesc) },
-          slots = Ref.fresh(Static, Map.empty()), nextSlot = Array#{1} @ Static,
-          registryRef = Ref.fresh(Static, Map.empty()), textureKeyRef = Ref.fresh(Static, Map.empty()),
-          targets = TargetTable.fresh(), msaaTargets = Ref.fresh(Static, Map.empty()), copyGroups = Ref.fresh(Static, Map.empty()),
-          linearGroups = Ref.fresh(Static, Map.empty()) }
+          slots = Ref.fresh(Global, Map.empty()), nextSlot = Array#{1} @ Global,
+          registryRef = Ref.fresh(Global, Map.empty()), textureKeyRef = Ref.fresh(Global, Map.empty()),
+          targets = TargetTable.fresh(), msaaTargets = Ref.fresh(Global, Map.empty()), copyGroups = Ref.fresh(Global, Map.empty()),
+          linearGroups = Ref.fresh(Global, Map.empty()) }
     }
 
     def createBuffers(gpu: WebGpu, bindings: BindingFields): BufferFields \ IO = unsafe { Read[Global], Write[Global] } as IO {
@@ -274,24 +274,24 @@ pub mod RenderPaint.Internal.WebGpuPaint {
           vertices = freshStream(gpu, "fge vertices", vertexUsage(), 4096 * 4 * RenderList.vertexFloats()),
           // 面の値も読むので uniform の buffer としても bind する。
           values = freshStream(gpu, "fge values", Int32.bitwiseOr(vertexUsage(), BufferUsage.UNIFORM), 4096 * 4),
-          tiles = TileTable.fresh(), tileBuffers = Ref.fresh(Static, Map.empty()), staticBuffers = Ref.fresh(Static, Map.empty()),
-          staticCache = RenderStatic.freshCache(), nextBuffer = Array#{1} @ Static }
+          tiles = TileTable.fresh(), tileBuffers = Ref.fresh(Global, Map.empty()), staticBuffers = Ref.fresh(Global, Map.empty()),
+          staticCache = RenderStatic.freshCache(), nextBuffer = Array#{1} @ Global }
     }
 
     def createFrameState(gpu: WebGpu, width: Int32, height: Int32): FrameStateFields \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { frameTexture = Array#{createFrameTexture(gpu, width, height)} @ Static,
-          frameSize = Array#{width, height} @ Static,
-          encoder = Array#{(None: Option[CommandEncoder])} @ Static,
-          frameCounters = Array#{0, 0, 0, 0, 0, 0} @ Static,
-          lastFrame = Array#{RenderPaint.emptyFrame()} @ Static,
-          pendingScenes = Array#{(Nil: List[Scene3d.RenderCmd])} @ Static,
-          pendingSurfaces = Array#{(Nil: List[DrawCmd.SurfaceRenderCmd])} @ Static,
-          pendingMultiMeshes = Array#{(Nil: List[DrawCmd.MultiMesh2dRenderCmd])} @ Static,
-          pendingLetterbox = Array#{(None: Option[String])} @ Static }
+        { frameTexture = Array#{createFrameTexture(gpu, width, height)} @ Global,
+          frameSize = Array#{width, height} @ Global,
+          encoder = Array#{(None: Option[CommandEncoder])} @ Global,
+          frameCounters = Array#{0, 0, 0, 0, 0, 0} @ Global,
+          lastFrame = Array#{RenderPaint.emptyFrame()} @ Global,
+          pendingScenes = Array#{(Nil: List[Scene3d.RenderCmd])} @ Global,
+          pendingSurfaces = Array#{(Nil: List[DrawCmd.SurfaceRenderCmd])} @ Global,
+          pendingMultiMeshes = Array#{(Nil: List[DrawCmd.MultiMesh2dRenderCmd])} @ Global,
+          pendingLetterbox = Array#{(None: Option[String])} @ Global }
     }
 
     def createDiagnostics(): DiagnosticFields \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { texWarnLog = Ref.fresh(Static, Set.empty()), msaaWarned = Ref.fresh(Static, Set.empty()), skips = SkippedDraws.fresh(),
+        { texWarnLog = Ref.fresh(Global, Set.empty()), msaaWarned = Ref.fresh(Global, Set.empty()), skips = SkippedDraws.fresh(),
           diagnosticsRef = DiagnosticsCollector.fresh(), drawCounts = RenderDrawCounts.fresh() }
     }
 
@@ -587,7 +587,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     /// 送り方は planUpload が決める（伸ばす時はいつも submit の後になる — 伸ばす本は頭からでも入らないので、空きにも入らない）。
     /// values は面の値を uniform として読む位置（RenderList.surfaceValueAlign の 4 倍のバイト）が buffer の中でもその倍数になるよう、送る位置をそろえる。
     /// 頂点は送る位置を絵つきの多角形の 1 頂点（RenderList.texVertexSlots 枠）の倍数にそろえる（WebGpuRows.drawTexPolyRow が 2 枠を 1 頂点と数える）。
-    def upload(paint: Paint, instanceCount: Int32, vertexCount: Int32, values: Array[Float32, Static], valueCount: Int32): WebGpuRows.UploadBases \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def upload(paint: Paint, instanceCount: Int32, vertexCount: Int32, values: Array[Float32, Global], valueCount: Int32): WebGpuRows.UploadBases \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let PaintData.PaintData({gpu = gpu | _}) = paint;
         let {instances = instances, values = valueStream, vertices = vertices | _} = buffersOf(paint);
         let instanceSize = instanceCount * instanceBytes();
@@ -874,7 +874,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         d -> { gpuNs = Some(gpuNs), gpuPasses = passes | d }
 
     /// 1 コマの submit の回数 submits を、counters（frameCounters の並び）の 3〜5 へ足す。
-    def noteFrameSubmits(submits: Int32, counters: Array[Int32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def noteFrameSubmits(submits: Int32, counters: Array[Int32, Global]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.put(Array.get(3, counters) + 1, 3, counters);
         if (submits >= 2) Array.put(Array.get(4, counters) + 1, 4, counters) else ();
         Array.put(Int32.max(submits, Array.get(5, counters)), 5, counters)
@@ -898,7 +898,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         takeSubmitCountsOf(frameCounters)
 
     /// counters（frameCounters の並び）の 3〜5 を読んで 0 に戻す。
-    def takeSubmitCountsOf(counters: Array[Int32, Static]): { frames = Int32, twoOrMore = Int32, most = Int32 } \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def takeSubmitCountsOf(counters: Array[Int32, Global]): { frames = Int32, twoOrMore = Int32, most = Int32 } \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let counts = { frames = Array.get(3, counters), twoOrMore = Array.get(4, counters), most = Array.get(5, counters) };
         Array.put(0, 3, counters);
         Array.put(0, 4, counters);

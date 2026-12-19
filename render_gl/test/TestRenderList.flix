@@ -39,9 +39,9 @@ mod RenderFrame.TestRenderList {
 
     /// 描き物を順に積んで run を閉じた RenderList（倍率 1・Pass の絵は無し・"missing" は知らせ済み）。
     def listOf(drawables: List[DrawCmd.Drawable]): RenderList \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let st: Array[Int32, Static] = Array.empty(Static, stateSize());
+        let st: Array[Int32, Global] = Array.empty(Global, stateSize());
         let list = newRenderList(FloatBuffer.allocate(instanceFloats() * Int32.max(1, List.length(drawables))), FloatBuffer.allocate(0));
-        let warnLog = Ref.fresh(Static, Set#{"missing"});
+        let warnLog = Ref.fresh(Global, Set#{"missing"});
         List.forEach(d -> emitSprite(st, list, 1.0, 1.0, registry(), Set.empty(), warnLog, d), drawables);
         closeSpriteRun(st, list);
         list
@@ -51,7 +51,7 @@ mod RenderFrame.TestRenderList {
     def cell(list: RenderList, row: Int32, col: Int32): Int32 \ IO = cellAt(rowsOf(list), row, col)
 
     /// 行 row の欄 col を RenderList の読み出し口で読む（欄の番号は RenderList の頭のコメント・種類は kindCodeOf の番号。2D の行のテストが共に使う）。
-    pub def cellAt(rows: Array[Int32, Static], row: Int32, col: Int32): Int32 \ IO = match col {
+    pub def cellAt(rows: Array[Int32, Global], row: Int32, col: Int32): Int32 \ IO = match col {
         case 0  => RenderFrame.Internal.RenderList.kindCodeOf(RenderFrame.Internal.RenderList.kindAt(rows, row))
         case 1  => RenderFrame.Internal.RenderList.firstAt(rows, row)
         case 2  => RenderFrame.Internal.RenderList.countAt(rows, row)
@@ -165,7 +165,7 @@ mod RenderFrame.TestRenderList {
     /// 切り抜きが無いどうしは、run の鍵に残った矩形の数が違っても 1 行のまま。
     @Test
     def testNoClipIgnoresLeftoverRect(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let st: Array[Int32, Static] = Array.empty(Static, stateSize());
+        let st: Array[Int32, Global] = Array.empty(Global, stateSize());
         let list = newRenderList(FloatBuffer.allocate(2 * instanceFloats()), FloatBuffer.allocate(0));
         let d = sprite("a", 0.0);
         pushSpriteKeyed(st, list, 5, 0, 1, 2, 30, 40, 0, 0.0, 0.0, 8.0, 8.0, d, true, false);

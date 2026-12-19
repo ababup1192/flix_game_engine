@@ -45,9 +45,9 @@ mod RenderFrame.TestShapeRows {
 
     /// 並べた物を順に積んで run を閉じた RenderList（"missing" は知らせ済み）。
     def listOf(items: List[Merged]): RenderList \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let st: Array[Int32, Static] = Array.empty(Static, stateSize());
+        let st: Array[Int32, Global] = Array.empty(Global, stateSize());
         let list = newRenderList(FloatBuffer.allocate(instanceFloats() * 8), FloatBuffer.allocate(vertexFloats() * 64));
-        let warnLog = Ref.fresh(Static, Set#{"missing"});
+        let warnLog = Ref.fresh(Global, Set#{"missing"});
         List.forEach(item -> emitRowItem(st, list, 1.0, 1.0, registry(), Set.empty(), warnLog, item), items);
         closeRuns(st, list);
         list
@@ -207,7 +207,7 @@ mod RenderFrame.TestShapeRows {
         Assert.assertEq(expected = (viewValueFloats(), 0), (valueCountOf(list), nextVertexOf(list)))
 
     /// 3D の場面と面を描く口（場面は番号を drawn へ積み・面は何もしない）。
-    def drawersInto(drawn: Ref[List[Int32], Static]): GlRows.RowDrawers =
+    def drawersInto(drawn: Ref[List[Int32], Global]): GlRows.RowDrawers =
         { scene = i -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(i :: Ref.get(drawn), drawn) }, surface = (_, _, _, _, _) -> checked_ecast(()) }
 
     // ── 3D の場面を貼る行 ──
@@ -237,9 +237,9 @@ mod RenderFrame.TestShapeRows {
     @Test
     def testGlDrawsScenesInRowOrder(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let list = listOf(Merged.MScene3d(1) :: box() :: Merged.MScene3d(0) :: Nil);
-        let drawn = Ref.fresh(Static, (Nil: List[Int32]));
-        let st: Array[Int32, Static] = Array.empty(Static, stateSize());
-        GlRows.drawRenderList(FakeGl.silent(), Array.empty(Static, 32), st, list, drawersInto(drawn));
+        let drawn = Ref.fresh(Global, (Nil: List[Int32]));
+        let st: Array[Int32, Global] = Array.empty(Global, stateSize());
+        GlRows.drawRenderList(FakeGl.silent(), Array.empty(Global, 32), st, list, drawersInto(drawn));
         Assert.assertEq(expected = 1 :: 0 :: Nil, List.reverse(Ref.get(drawn)))
     }
 
@@ -248,8 +248,8 @@ mod RenderFrame.TestShapeRows {
     def testGlCountsSceneBetweenBoxes(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let list = listOf(box() :: Merged.MScene3d(0) :: box() :: Nil);
         let st = newRunState(RenderDrawCounts.fresh());
-        let drawsAtScene = Ref.fresh(Static, -1);
-        GlRows.drawRenderList(FakeGl.silent(), Array.empty(Static, 32), st, list,
+        let drawsAtScene = Ref.fresh(Global, -1);
+        GlRows.drawRenderList(FakeGl.silent(), Array.empty(Global, 32), st, list,
                               { scene = _ -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Array.get(countBase() + RenderDrawCounts.drawCallsSlot(), st), drawsAtScene) },
                                 surface = (_, _, _, _, _) -> checked_ecast(()) });
         Assert.assertEq(expected = (1, 2, 1),
@@ -301,10 +301,10 @@ mod RenderFrame.TestShapeRows {
     /// 読む絵は名前から番号へ引く（"tiles" = 9・Linear・上下逆の描き先）。無い名前は 0・Nearest。
     @Test
     def testSurfaceReadsResolveNames(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let st: Array[Int32, Static] = Array.empty(Static, stateSize());
+        let st: Array[Int32, Global] = Array.empty(Global, stateSize());
         let list = newRenderList(FloatBuffer.allocate(instanceFloats()), FloatBuffer.allocate(vertexFloats()));
         let item = surfaceWith(("tiles", ShaderDoc.FilterMode.Linear) :: ("missing", ShaderDoc.FilterMode.Nearest) :: Nil, Nil);
-        emitRowItem(st, list, 1.0, 1.0, registry(), Set#{"tiles"}, Ref.fresh(Static, Set#{"shader tex missing"}), item);
+        emitRowItem(st, list, 1.0, 1.0, registry(), Set#{"tiles"}, Ref.fresh(Global, Set#{"shader tex missing"}), item);
         Assert.assertEq(expected = (2, (9, 1, 1), (0, 0, 0)), (cell(list, 0, 7), readAt(list, 0, 0), readAt(list, 0, 1)))
     }
 
@@ -320,8 +320,8 @@ mod RenderFrame.TestShapeRows {
     def testGlDrawsSurfaceInRowOrder(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let list = listOf(box() :: plainSurface() :: box() :: Nil);
         let st = newRunState(RenderDrawCounts.fresh());
-        let drawsAtSurface = Ref.fresh(Static, -1);
-        GlRows.drawRenderList(FakeGl.silent(), Array.empty(Static, 32), st, list,
+        let drawsAtSurface = Ref.fresh(Global, -1);
+        GlRows.drawRenderList(FakeGl.silent(), Array.empty(Global, 32), st, list,
                               { scene = _ -> checked_ecast(()),
                                 surface = (_, _, _, _, _) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Array.get(countBase() + RenderDrawCounts.drawCallsSlot(), st), drawsAtSurface) } });
         Assert.assertEq(expected = (1, 3, 2),

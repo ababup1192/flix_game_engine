@@ -15,6 +15,7 @@
 // -XstartOnFirstThread も最初の糸の取り合いも要らない）。ほかの OS は GLFW の隠し窓（FLIX_GE_HIDDEN と同じ作り）。
 // どちらも作れなければ Err（呼ぶ側は SoftRaster で塗る）。
 pub mod GlOffscreen {
+    import java.util.Objects
     import org.lwjgl.glfw.GLFW
     import org.lwjgl.opengl.CGL
     import org.lwjgl.opengl.GL
@@ -62,7 +63,7 @@ pub mod GlOffscreen {
             paint = RenderPaint.GlPaint.Paint,
             fonts = RenderPaint.Fonts,
             design = Vec2.Vec2,
-            stamps = Ref[Map[String, (String, Int64, Int64)], Static]
+            stamps = Ref[Map[String, (String, Int64, Int64)], Global]
         })
     }
 
@@ -174,7 +175,7 @@ pub mod GlOffscreen {
             context = context, glLog = glLog, fbo = fbo, colorTex = colorTex, depthStencil = depthStencil,
             width = width, height = height, paint = offscreenPaintOf(paint0, fbo, background), fonts = fonts,
             design = { x = Int32.toFloat64(config#designWidth), y = Int32.toFloat64(config#designHeight) },
-            stamps = Ref.fresh(Static, stamps)
+            stamps = Ref.fresh(Global, stamps)
         })
     }
 
@@ -187,7 +188,7 @@ pub mod GlOffscreen {
 
     /// 別の糸で用意している途中の物（prepareInBackground が作る）。
     enum PendingData {
-        case PendingData(Ref[Option[Result[String, Prepared]], Static], CountDownLatch, Ref[Bool, Static])
+        case PendingData(Ref[Option[Result[String, Prepared]], Global], CountDownLatch, Ref[Bool, Global])
     }
 
     pub type alias Pending = PendingData
@@ -195,7 +196,7 @@ pub mod GlOffscreen {
     /// prepare を別の糸で始める（シミュレーションなど GL と無関係な仕事と重ねる）。用意し終えたら文脈をその糸から離す。
     /// 受け取るのは await（受け取った糸で finish する）。
     pub def prepareInBackground(config: GameEngine.EngineConfig): Pending \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let cell: Ref[Option[Result[String, Prepared]], Static] = Ref.fresh(Static, None);
+        let cell: Ref[Option[Result[String, Prepared]], Global] = Ref.fresh(Global, None);
         let done = new CountDownLatch(1);
         // WhyNot: Runnable を匿名クラスで書かない — 手続き名の run が Flix の予約語。FutureTask は Callable から
         // Runnable を作る（App.Headless の糸と同じ回り道）。
@@ -211,7 +212,7 @@ pub mod GlOffscreen {
         let thread = new Thread(job, "gl-prepare");
         thread.setDaemon(true);
         thread.start();
-        PendingData.PendingData(cell, done, Ref.fresh(Static, false))
+        PendingData.PendingData(cell, done, Ref.fresh(Global, false))
     }
 
     /// 別の糸の用意を待ち、今の糸で FBO を作って塗れる形にする。受け取れるのは 1 回だけ（2 回目からは None —— 文脈は
@@ -225,7 +226,7 @@ pub mod GlOffscreen {
         }
     }
 
-    def awaitOnce(cell: Ref[Option[Result[String, Prepared]], Static], done: CountDownLatch,
+    def awaitOnce(cell: Ref[Option[Result[String, Prepared]], Global], done: CountDownLatch,
                   cfg: { scale = Int32, background = Color }): Result[String, Session] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         done.await();
         match Ref.get(cell) {
@@ -253,7 +254,7 @@ pub mod GlOffscreen {
     /// 入口の頭で設定を読む所（VideoOut.settingsOf・GpuShot.shotOf）が呼ぶ。失敗しても何もしない（open が理由を返す）。
     pub def connect(): Unit \ IO =
         let os = System.getProperty("os.name");
-        if (Object.isNull(os) or not String.startsWith(prefix = "Mac", os)) ()
+        if (Objects.isNull(os) or not String.startsWith(prefix = "Mac", os)) ()
         else try {
             region rc {
                 let attribs: Array[Int32, rc] = Array#{
@@ -272,7 +273,7 @@ pub mod GlOffscreen {
     /// macOS なら CGL、ほかは GLFW の隠し窓。
     def openContext(): Result[String, Context] \ IO =
         let os = System.getProperty("os.name");
-        let mac = not Object.isNull(os) and String.startsWith(prefix = "Mac", os);
+        let mac = not Objects.isNull(os) and String.startsWith(prefix = "Mac", os);
         try {
             if (mac) openCgl() else openGlfw()
         } catch {
@@ -653,8 +654,8 @@ pub mod GlOffscreen {
         case RowUniform.Matrix(m)           => GL20.glUniformMatrix4fv(loc, false, floatArrayOf(Mat4.toColumns(m)))
     }
 
-    def floatArrayOf(values: Vector[Float64]): Array[Float32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let out = Array.repeat(Static, Int32.max(1, Vector.length(values)), 0.0f32);
+    def floatArrayOf(values: Vector[Float64]): Array[Float32, Global] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        let out = Array.repeat(Global, Int32.max(1, Vector.length(values)), 0.0f32);
         Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), i, out), values);
         out
     }

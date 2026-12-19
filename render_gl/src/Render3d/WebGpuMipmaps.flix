@@ -29,8 +29,8 @@ mod Render3d.WebGpuMipmaps {
     /// views と groups = 今の encoder で使ったレベルの view と group（submit の後に手放す）。
     pub type alias Mipmaps = {
         gpu = WebGpu, layout = BindGroupLayout, vertexModule = ShaderModule, fragmentModule = ShaderModule,
-        pipelines = Ref[Map[String, RenderPipeline], Static],
-        views = Ref[List[TextureView], Static], groups = Ref[List[BindGroup], Static]
+        pipelines = Ref[Map[String, RenderPipeline], Global],
+        views = Ref[List[TextureView], Global], groups = Ref[List[BindGroup], Global]
     }
 
     /// 写しを描き込む encoder と、pass を 1 つ積んだと知らせる口（3D の描き手の Host の物）。
@@ -58,7 +58,7 @@ mod Render3d.WebGpuMipmaps {
         { gpu = gpu, layout = gpu.createBindGroupLayout(layoutDesc),
           vertexModule = gpu.createShaderModule("fge mip copy vs", Render3d.ShaderLibrary.wgslOrBug(shaders, Render3d.ShaderSourceKey.SkyVertex)),
           fragmentModule = gpu.createShaderModule("fge mip copy fs", fragmentSource()),
-          pipelines = Ref.fresh(Static, Map.empty()), views = Ref.fresh(Static, Nil), groups = Ref.fresh(Static, Nil) }
+          pipelines = Ref.fresh(Global, Map.empty()), views = Ref.fresh(Global, Nil), groups = Ref.fresh(Global, Nil) }
     }
 
     /// device の上に作った物を全部手放す。この後 mm は使えない。

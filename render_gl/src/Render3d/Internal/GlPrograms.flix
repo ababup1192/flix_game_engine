@@ -19,7 +19,7 @@ pub mod Render3d.Internal.GlPrograms {
         }
     }
 
-    pub def buildProgramsOnce(gl: GlContext, state: State, programsRef: Ref[Option[Programs], Static]): Programs \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def buildProgramsOnce(gl: GlContext, state: State, programsRef: Ref[Option[Programs], Global]): Programs \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { shaders = shaders | _ } = state;
         let made = buildPrograms(gl, shaders);
         gl.activeTexture(GlConst.TEXTURE0 + blankTextureUnit());
@@ -115,7 +115,7 @@ pub mod Render3d.Internal.GlPrograms {
         let corners = Array#{
             0.0f32, 0.0f32,  1.0f32, 0.0f32,  1.0f32, 1.0f32,
             0.0f32, 0.0f32,  1.0f32, 1.0f32,  0.0f32, 1.0f32
-        } @ Static;
+        } @ Global;
         gl.bindVertexArray(vao);
         gl.bindBuffer(GlConst.ARRAY_BUFFER, vbo);
         gl.bufferData(GlConst.ARRAY_BUFFER, corners, GlConst.STATIC_DRAW);

@@ -22,7 +22,7 @@ log="$work/.smoke"
 rm -rf "$work"
 mkdir -p "$work/lib" "$log"
 cp -R "$engine/testdata/refactor-smoke/." "$work/"
-printf '[package]\nversion = "0.1.0"\nflix = "0.80.0"\n\n[dependencies]\n"github:ababup1192/flix_game_engine" = { version = "%s", mount = "fge", security = "unrestricted" }\n' "$version" > "$work/flix.toml"
+printf '[package]\nversion = "0.1.0"\nflix = "0.82.2"\n\n[dependencies]\n"github:ababup1192/flix_game_engine" = { version = "%s", mount = "fge", security = "unrestricted" }\n' "$version" > "$work/flix.toml"
 [ ! -d "$engine/lib/external" ] || cp -R "$engine/lib/external" "$work/lib/external"
 link() { (cd "$engine" && bin/fpkg-store.sh link build/refactor-smoke "$subpath" "$fpkg_name" "$toml_name" >/dev/null); }
 link || { echo "[refactor-smoke] 束を張れない"; exit 2; }

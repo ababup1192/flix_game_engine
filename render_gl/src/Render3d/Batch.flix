@@ -90,30 +90,30 @@ mod Render3d.Batch {
     pub def groupInOrder(bucketOf: a -> String, keyOf: a -> Option[k], xs: List[a]): List[List[a]] \ IO with Order[k] = unsafe { Read[Global], Write[Global] } as IO {
         let buckets: HashMap[String, Object] = new HashMap();
         let cells = xs |> List.foldLeft((order, x) -> match keyOf(x) {
-            case None      => Ref.fresh(Static, x :: Nil) :: order
+            case None      => Ref.fresh(Global, x :: Nil) :: order
             case Some(key) => addToCell(bucketIn(buckets, bucketOf(x)), key, x, order)
         }, Nil);
         cells |> List.foldLeft((groups, cell) -> List.reverse(Ref.get(cell)) :: groups, Nil)
     }
 
     /// 字 name の鍵の表（無ければ空の表を置いて返す）。
-    def bucketIn(buckets: HashMap[String, Object], name: String): Ref[Map[k, Ref[List[a], Static]], Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def bucketIn(buckets: HashMap[String, Object], name: String): Ref[Map[k, Ref[List[a], Global]], Global] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let found = buckets.get(name);
         if (Objects.isNull(found)) {
-            let made: Ref[Map[k, Ref[List[a], Static]], Static] = Ref.fresh(Static, Map.empty());
+            let made: Ref[Map[k, Ref[List[a], Global]], Global] = Ref.fresh(Global, Map.empty());
             discard buckets.put(name, unchecked_cast(made as Object));
             made
-        } else unchecked_cast(found as Ref[Map[k, Ref[List[a], Static]], Static])
+        } else unchecked_cast(found as Ref[Map[k, Ref[List[a], Global]], Global])
     }
 
     /// x を held の key の batch へ足す。新しい batch なら order の頭へ足した並びを返す。
-    def addToCell(held: Ref[Map[k, Ref[List[a], Static]], Static], key: k, x: a, order: List[Ref[List[a], Static]]): List[Ref[List[a], Static]] \ IO with Order[k] = unsafe { Read[Global], Write[Global] } as IO {
+    def addToCell(held: Ref[Map[k, Ref[List[a], Global]], Global], key: k, x: a, order: List[Ref[List[a], Global]]): List[Ref[List[a], Global]] \ IO with Order[k] = unsafe { Read[Global], Write[Global] } as IO {
         match Map.get(key, Ref.get(held)) {
             case Some(cell) =>
                 Ref.put(x :: Ref.get(cell), cell);
                 order
             case None =>
-                let cell = Ref.fresh(Static, x :: Nil);
+                let cell = Ref.fresh(Global, x :: Nil);
                 Ref.put(Map.insert(key, cell, Ref.get(held)), held);
                 cell :: order
         }

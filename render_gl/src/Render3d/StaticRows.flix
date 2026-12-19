@@ -80,11 +80,11 @@ mod Render3d.StaticRows {
         let key = unchecked_cast(g as Object);
         match IdentityCache.lookup(cache, key) {
             case Some(found) =>
-                let counts = unchecked_cast(found as Array[Int32, Static]);
+                let counts = unchecked_cast(found as Array[Int32, Global]);
                 (Array.get(0, counts), Array.get(1, counts))
             case None =>
                 let (n, m) = split(g);
-                IdentityCache.put(cache, key, unchecked_cast((Array#{n, m} @ Static) as Object));
+                IdentityCache.put(cache, key, unchecked_cast((Array#{n, m} @ Global) as Object));
                 (n, m)
         }
     }
@@ -125,8 +125,8 @@ mod Render3d.StaticRows {
     /// tint = instances の色の列に今書いてある集まりの tint（sRGB の rgb・要素 3 つ）。
     pub type alias CarriedRows = {
         list = SceneList, shadowList = SceneList, instances = ByteBuffer, instanceCount = Int32, requests = Vector[MaterialRequest],
-        timeAt = Vector[Int32], time = Array[Float64, Static], placed = Int32, combinedAway = Int32, meshSlots = Vector[MeshTable.Slot], perFrame = List[Scene3d.Instance3d],
-        litAt = Array[Int32, Static], baseTint = Array[Float64, Static], tint = Array[Float64, Static]
+        timeAt = Vector[Int32], time = Array[Float64, Global], placed = Int32, combinedAway = Int32, meshSlots = Vector[MeshTable.Slot], perFrame = List[Scene3d.Instance3d],
+        litAt = Array[Int32, Global], baseTint = Array[Float64, Global], tint = Array[Float64, Global]
     }
 
     /// 集まり g の tint を白にした集まり（行の骨組みと 1 体ごとの値は白で作り、tint は setTint で掛ける）。
@@ -151,16 +151,16 @@ mod Render3d.StaticRows {
     /// 候補に分けた答え grouped（groupCarried の形）と材質の答え orders から行を作る。counts = 持ち越す物の数（placed）と、つないだ後の描く物の数（drawn）。
     /// 行は集まりの tint を掛けずに作り、tint は最後に色の列へ書く（perFrame は掛けない物のまま）。
     def rowsOf(planner: Planner, tables: Tables, orders: Vector[Int32], scene: Scene3d.Scene3dCmd, counts: { placed = Int32, drawn = Int32 }, perFrame: List[Scene3d.Instance3d],
-               tint: Color, grouped: (List[Render3d.ScenePlan.Group], List[Render3d.Batch.SpanBatch], Vector[MaterialRequest], MutList[Render3d.MeshDraw, Static])): CarriedRows \ IO = unsafe { Read[Global], Write[Global] } as IO {
+               tint: Color, grouped: (List[Render3d.ScenePlan.Group], List[Render3d.Batch.SpanBatch], Vector[MaterialRequest], MutList[Render3d.MeshDraw, Global])): CarriedRows \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (lit, shadow, requests, members) = grouped;
         let (plain, materials) = splitGroups(lit, orders);
         let opaque = inBindingOrder(planner, materialsInOrder(planner, materials));
         let total = List.sumWith(b -> b#count, plain) + List.sumWith(d -> Render3d.Batch.batchOfMaterialBatch(d)#count, opaque) + List.sumWith(b -> b#count, shadow);
         let raw = ByteBuffer.allocateDirect(Int32.max(4, 4 * floatsPerInstance() * total)).order(ByteOrder.LITTLE_ENDIAN);
         let out = raw.asFloatBuffer();
-        let scratch = Array.repeat(Static, floatsPerInstance(), 0.0f32);
-        let next = Array#{0} @ Static;
-        let litSpans: MutList[LitSpan, Static] = MutList.empty(Static);
+        let scratch = Array.repeat(Global, floatsPerInstance(), 0.0f32);
+        let next = Array#{0} @ Global;
+        let litSpans: MutList[LitSpan, Global] = MutList.empty(Global);
         let numberLitSpan = numberSpan(out, scratch, Int32.maxValue(), next, members, PackMode.Lit);
         let numberLit = (b: Render3d.Batch.SpanBatch) -> {
             let numbered = numberLitSpan(b);
@@ -175,8 +175,8 @@ mod Render3d.StaticRows {
         let shadowList = buildShadowList(ctx, numberedShadow, Nil, Nil);
         let (litAt, baseTint) = litTintsOf(members, MutList.toList(litSpans));
         let rows = { list = list, shadowList = shadowList, instances = raw, instanceCount = Array.get(0, next), requests = requests, timeAt = shareSameValues(list),
-                     time = Array#{scene#time} @ Static, placed = counts#placed, combinedAway = counts#placed - counts#drawn, meshSlots = slotsOf(tables, list, shadowList), perFrame = perFrame,
-                     litAt = litAt, baseTint = baseTint, tint = Array#{1.0, 1.0, 1.0} @ Static };
+                     time = Array#{scene#time} @ Global, placed = counts#placed, combinedAway = counts#placed - counts#drawn, meshSlots = slotsOf(tables, list, shadowList), perFrame = perFrame,
+                     litAt = litAt, baseTint = baseTint, tint = Array#{1.0, 1.0, 1.0} @ Global };
         discard setTint(rows, tint);
         rows
     }
@@ -225,17 +225,17 @@ mod Render3d.StaticRows {
     type alias LitSpan = { first = Int32, start = Int32, count = Int32 }
 
     /// spans の物の instances の中の番号と、その物の tint（members の draw の tint・sRGB の rgb を 3 つずつ）。
-    def litTintsOf(members: MutList[Render3d.MeshDraw, Static], spans: List[LitSpan]): (Array[Int32, Static], Array[Float64, Static]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def litTintsOf(members: MutList[Render3d.MeshDraw, Global], spans: List[LitSpan]): (Array[Int32, Global], Array[Float64, Global]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = List.sumWith(s -> s#count, spans);
-        let litAt = Array.repeat(Static, n, 0);
-        let base = Array.repeat(Static, 3 * n, 1.0);
-        let at = Array#{0} @ Static;
+        let litAt = Array.repeat(Global, n, 0);
+        let base = Array.repeat(Global, 3 * n, 1.0);
+        let at = Array#{0} @ Global;
         spans |> List.forEach(s -> fillLitFrom(members, litAt, base, at, s, 0));
         (litAt, base)
     }
 
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る fillLitFrom のループが JIT から外れる（docs/performance.md の 13 節）。
-    def fillLitFrom(members: MutList[Render3d.MeshDraw, Static], litAt: Array[Int32, Static], base: Array[Float64, Static], at: Array[Int32, Static], s: LitSpan, k: Int32): Unit \ IO =
+    def fillLitFrom(members: MutList[Render3d.MeshDraw, Global], litAt: Array[Int32, Global], base: Array[Float64, Global], at: Array[Int32, Global], s: LitSpan, k: Int32): Unit \ IO =
         if (k >= s#count) ()
         else {
             fillLitOne(members, litAt, base, at, s, k);
@@ -243,7 +243,7 @@ mod Render3d.StaticRows {
         }
 
     @DontInline
-    def fillLitOne(members: MutList[Render3d.MeshDraw, Static], litAt: Array[Int32, Static], base: Array[Float64, Static], at: Array[Int32, Static], s: LitSpan, k: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def fillLitOne(members: MutList[Render3d.MeshDraw, Global], litAt: Array[Int32, Global], base: Array[Float64, Global], at: Array[Int32, Global], s: LitSpan, k: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let j = Array.get(0, at);
         let tint = MutList.get(s#start + k, members)#fields#tint;
         Array.put(s#first + k, j, litAt);
@@ -292,13 +292,13 @@ mod Render3d.StaticRows {
     /// 前の材質の行と同じ付け方（flagSameBinding）の行の値の位置を前の行の値へ向け、残った値の区画の uTime の位置を返す。
     // WhyNot: 同じ付け方の行の値を別々に残さない — 1 棟ずつの都市では行が物の数だけあり、毎コマ時刻を書き直す区画が物の数だけになる。値は前の行と同じ中身。
     def shareSameValues(list: SceneList): Vector[Int32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let times = MutList.empty(Static);
-        let previous = Array#{-1} @ Static;
+        let times = MutList.empty(Global);
+        let previous = Array#{-1} @ Global;
         shareFrom(list, times, previous, 0, rowCountOf(list));
-        MutList.toArray(Static, times) |> Array.toVector
+        MutList.toArray(Global, times) |> Array.toVector
     }
 
-    def shareFrom(list: SceneList, times: MutList[Int32, Static], previous: Array[Int32, Static], row: Int32, n: Int32): Unit \ IO =
+    def shareFrom(list: SceneList, times: MutList[Int32, Global], previous: Array[Int32, Global], row: Int32, n: Int32): Unit \ IO =
         if (row >= n) ()
         else {
             shareOne(list, times, previous, row);
@@ -306,7 +306,7 @@ mod Render3d.StaticRows {
         }
 
     // WhyNot: 末尾を呼び出しで終えない — 行が物の数だけある集まりで shareFrom のループが JIT から外れる（docs/performance.md の 13 節）。
-    def shareOne(list: SceneList, times: MutList[Int32, Static], previous: Array[Int32, Static], row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def shareOne(list: SceneList, times: MutList[Int32, Global], previous: Array[Int32, Global], row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let at = valuesAt(list, row);
         let before = Array.get(0, previous);
         if (at < 0) ()
@@ -362,26 +362,26 @@ mod Render3d.StaticRows {
     // WhyNot: Build・BuildSteps・場面を record の型のまま a に多相な def の間で渡さない — Scene3dCmd・CarriedRows・Work の欄が
     //   式ごとに型の木へ展開され、a ごとの Monomorph が重い。包んだ enum を渡し、開くのは欄を読む所だけ。
     // WhyNot: a に依らない欄を made と 1 つの record に置かない — 段を進める大きな def が a に多相になり、a ごとに Monomorph で作り直される。
-    pub enum Build[a](Job, Ref[Option[a], Static])
+    pub enum Build[a](Job, Ref[Option[a], Global])
 
     /// 作りかけの集まりの、置いた物（a）に依らない部分。中身は JobRec。
     enum Job(JobRec)
 
     type alias JobRec = {
-        source = Vector[Scene3d.Instance3d], keys = MutList[Scene3d.StaticBatch.ItemKeys, Static], plan = Ref[Vector[Scene3d.StaticBatch.PlanEntry], Static],
-        combined = MutList[Scene3d.Instance3d, Static], coverage = Bool,
-        items = Ref[Vector[Scene3d.Instance3d], Static], meshes = Ref[Vector[Mesh3d.Mesh3d], Static], perFrame = List[Scene3d.Instance3d], scene = SceneOf,
-        grouping = Ref[CarriedGrouping, Static], requests = Ref[Vector[MaterialRequest], Static], phase = Ref[BuildPhase, Static], next = Array[Int32, Static],
+        source = Vector[Scene3d.Instance3d], keys = MutList[Scene3d.StaticBatch.ItemKeys, Global], plan = Ref[Vector[Scene3d.StaticBatch.PlanEntry], Global],
+        combined = MutList[Scene3d.Instance3d, Global], coverage = Bool,
+        items = Ref[Vector[Scene3d.Instance3d], Global], meshes = Ref[Vector[Mesh3d.Mesh3d], Global], perFrame = List[Scene3d.Instance3d], scene = SceneOf,
+        grouping = Ref[CarriedGrouping, Global], requests = Ref[Vector[MaterialRequest], Global], phase = Ref[BuildPhase, Global], next = Array[Int32, Global],
         tint = Color
     }
 
     def jobOf(b: Build[a]): Job = match b { case Build.Build(job, _) => job }
 
-    def jobPhaseOf(job: Job): Ref[BuildPhase, Static] = match job { case Job.Job(r) => r#phase }
+    def jobPhaseOf(job: Job): Ref[BuildPhase, Global] = match job { case Job.Job(r) => r#phase }
 
-    def phaseOf(b: Build[a]): Ref[BuildPhase, Static] = jobPhaseOf(jobOf(b))
+    def phaseOf(b: Build[a]): Ref[BuildPhase, Global] = jobPhaseOf(jobOf(b))
 
-    def madeOf(b: Build[a]): Ref[Option[a], Static] = match b { case Build.Build(_, made) => made }
+    def madeOf(b: Build[a]): Ref[Option[a], Global] = match b { case Build.Build(_, made) => made }
 
     /// b の今の段。
     pub def buildPhaseOf(b: Build[a]): BuildPhase \ IO = unsafe { Read[Global], Write[Global] } as IO {
@@ -418,7 +418,7 @@ mod Render3d.StaticRows {
         startBuildOf(planner, coverage, SceneOf.SceneOf(scene), g)
 
     def startBuildOf(planner: Planner, coverage: Bool, boxed: SceneOf, g: Scene3d.StaticGroup): Build[a] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Build.Build(startJobOf(planner, coverage, boxed, g), Ref.fresh(Static, None))
+        Build.Build(startJobOf(planner, coverage, boxed, g), Ref.fresh(Global, None))
     }
 
     def isAutoGroup(name: String): Bool = String.startsWith({ prefix = "fge.auto." }, name)
@@ -428,10 +428,10 @@ mod Render3d.StaticRows {
         // WhyNot: 自動切り替え時に頂点へ変換を焼き込むと丸めと初回の負荷が変わる。
         let combining = isCombining(planner) and not isAutoGroup(Scene3d.staticGroupFieldsOf(g)#name);
         let drawn = if (combining) Nil else items;
-        Job.Job({ source = List.toVector(items), keys = MutList.empty(Static), plan = Ref.fresh(Static, Vector.empty()), combined = MutList.empty(Static), coverage = coverage,
-          items = Ref.fresh(Static, List.toVector(drawn)), meshes = Ref.fresh(Static, distinctMeshesOf(drawn)), perFrame = perFrame, scene = boxed,
-          grouping = Ref.fresh(Static, startCarried(planner, coverage, sceneRec(boxed), drawn)), requests = Ref.fresh(Static, Vector.empty()),
-          phase = Ref.fresh(Static, if (combining) BuildPhase.Keys else BuildPhase.Meshes), next = Array#{0} @ Static,
+        Job.Job({ source = List.toVector(items), keys = MutList.empty(Global), plan = Ref.fresh(Global, Vector.empty()), combined = MutList.empty(Global), coverage = coverage,
+          items = Ref.fresh(Global, List.toVector(drawn)), meshes = Ref.fresh(Global, distinctMeshesOf(drawn)), perFrame = perFrame, scene = boxed,
+          grouping = Ref.fresh(Global, startCarried(planner, coverage, sceneRec(boxed), drawn)), requests = Ref.fresh(Global, Vector.empty()),
+          phase = Ref.fresh(Global, if (combining) BuildPhase.Keys else BuildPhase.Meshes), next = Array#{0} @ Global,
           tint = tintOf(g) })
     }
 
@@ -439,13 +439,13 @@ mod Render3d.StaticRows {
     // WhyNot: 中身の鍵で重なりを除かない — 鍵を取るのは Keys と Meshes の段の仕事（SHA-256 を 1 つずつ）で、ここで取ると 1 コマにまとめて払う。
     def distinctMeshesOf(items: List[Scene3d.Instance3d]): Vector[Mesh3d.Mesh3d] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let seen: IdentityHashMap[Object, Object] = new IdentityHashMap();
-        let out = MutList.empty(Static);
+        let out = MutList.empty(Global);
         items |> List.forEach(i -> {
             let mesh = Scene3d.instanceFieldsOf(i)#mesh;
             let key = unchecked_cast(mesh as Object);
             if (seen.containsKey(key)) () else { discard seen.put(key, key); MutList.push(mesh, out) }
         });
-        MutList.toArray(Static, out) |> Array.toVector
+        MutList.toArray(Global, out) |> Array.toVector
     }
 
     /// b を、次の仕事に deadline（時計 clock の時刻）までの時間が残っている間（hasRoomFor）進める（残っていなくても 1 つは進める）。
@@ -600,7 +600,7 @@ mod Render3d.StaticRows {
         else stepTo(job, i, () -> uploadAtOf(steps, made, i))
     }
 
-    def nextOf(job: Job): Array[Int32, Static] = match job { case Job.Job(r) => r#next }
+    def nextOf(job: Job): Array[Int32, Global] = match job { case Job.Job(r) => r#next }
 
     def stepTo(job: Job, i: Int32, work: Unit -> Unit \ IO): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         work();
@@ -619,13 +619,13 @@ mod Render3d.StaticRows {
     /// payload = backend が置いた物・lastUsed = 最後に描いたコマの世代（要素 1 つ）・provisional = 仮の控え（quickPlannerOf の繋ぎ方で作った。描きながら本当の繋ぎ方で作り直す）。
     // WhyNot: items を Eq で比べない — 中身の比べは物の数だけ形と材質を辿り、持ち越しで省きたい仕事と同じ重さになる。
     /// variant = 作った時の行の決め方の鍵（carriedKeyOf。材質のプログラムの版と、材質を組む物が場面で違う）。
-    type alias Entry[a] = { items = IdentityHashMap[Object, Object], removed = Set[String], variant = String, payload = a, lastUsed = Array[Int64, Static],
+    type alias Entry[a] = { items = IdentityHashMap[Object, Object], removed = Set[String], variant = String, payload = a, lastUsed = Array[Int64, Global],
                             provisional = Bool }
 
     /// 作りかけの集まり 1 つ（作り直しの間は前の控えを描く）。items・removed・variant = 作っている集まり（Entry と同じ）・
     /// lastStep = 最後に進めたコマの世代（要素 1 つ）・planner = build を進める計画の状態（仮の作りかけは quickPlannerOf の物）・provisional = 仮の作りかけか。
     type alias Work[a] = { items = IdentityHashMap[Object, Object], removed = Set[String], variant = String, build = Build[a],
-                           lastStep = Array[Int64, Static], planner = Planner, provisional = Bool }
+                           lastStep = Array[Int64, Global], planner = Planner, provisional = Bool }
 
     /// 持ち越しの控え（a = backend が GPU に置いた物）。entries = 集まりの名前 → 控えの列（同じ名前でも中身の違う集まりを 1 コマに何場面かで描くと 2 つ以上）・
     /// rebuilds = 名前 → 作り直した世代（新しい物が頭・Render3d.rebuildStreakLimit() 個まで）・
@@ -633,15 +633,15 @@ mod Render3d.StaticRows {
     /// remakes = (名前, 行の決め方の鍵) → 作り終える前に別の値へ替わった回数（控えに当たるか作り終えたら 0 に戻す）・
     /// budget = (予算を決めたコマの世代, そのコマに少しずつ作るのを止める時刻（clock の時刻）, 予算切れの後の最低の時間を渡したコマの世代)・
     /// clock = 予算を測る時計。
-    pub type alias Cache[a] = { entries = Ref[Map[String, List[Entry[a]]], Static], rebuilds = Ref[Map[String, List[Int64]], Static],
-                                sameItemsRebuilds = Ref[Map[String, List[Int64]], Static],
-                                works = Ref[Map[String, List[Work[a]]], Static], remakes = Ref[Map[(String, String), Int32], Static], budget = Array[Int64, Static],
+    pub type alias Cache[a] = { entries = Ref[Map[String, List[Entry[a]]], Global], rebuilds = Ref[Map[String, List[Int64]], Global],
+                                sameItemsRebuilds = Ref[Map[String, List[Int64]], Global],
+                                works = Ref[Map[String, List[Work[a]]], Global], remakes = Ref[Map[(String, String), Int32], Global], budget = Array[Int64, Global],
                                 clock = Clock }
 
     pub def freshCache(): Cache[a] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { entries = Ref.fresh(Static, Map.empty()), rebuilds = Ref.fresh(Static, Map.empty()), sameItemsRebuilds = Ref.fresh(Static, Map.empty()),
-          works = Ref.fresh(Static, Map.empty()),
-          remakes = Ref.fresh(Static, Map.empty()), budget = Array#{-1i64, 0i64, -1i64} @ Static, clock = Render3d.Counts.systemClock() }
+        { entries = Ref.fresh(Global, Map.empty()), rebuilds = Ref.fresh(Global, Map.empty()), sameItemsRebuilds = Ref.fresh(Global, Map.empty()),
+          works = Ref.fresh(Global, Map.empty()),
+          remakes = Ref.fresh(Global, Map.empty()), budget = Array#{-1i64, 0i64, -1i64} @ Global, clock = Render3d.Counts.systemClock() }
     }
 
     /// 1 コマに少しずつ作る仕事へ使う時間（ns）。コマの初めて集まりを引いた時から数える。
@@ -718,7 +718,7 @@ mod Render3d.StaticRows {
     }
 
     /// 集まり g を variant で作った控えの lastUsed の入れ物（先に作った集まりを、控えを引き直さずに今のコマで使った物にするため）。
-    pub def lastUsedCellOf(cache: Cache[a], g: Scene3d.StaticGroup, variant: String): Option[Array[Int64, Static]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def lastUsedCellOf(cache: Cache[a], g: Scene3d.StaticGroup, variant: String): Option[Array[Int64, Global]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let f = Scene3d.staticGroupFieldsOf(g);
         let items = unchecked_cast(f#items as Object);
         let held = Map.getWithDefault(f#name, Nil, Ref.get(cache#entries));
@@ -878,7 +878,7 @@ mod Render3d.StaticRows {
         dropWork(cache, f#name, variant, retire);
         let key: IdentityHashMap[Object, Object] = new IdentityHashMap();
         discard key.put(items, items);
-        let w = { items = key, removed = f#removed, variant = variant, build = startBuildOf(planner, coverage, scene, g), lastStep = Array#{gen} @ Static,
+        let w = { items = key, removed = f#removed, variant = variant, build = startBuildOf(planner, coverage, scene, g), lastStep = Array#{gen} @ Global,
                   planner = planner, provisional = provisional };
         Ref.put(Map.insert(f#name, w :: Map.getWithDefault(f#name, Nil, Ref.get(cache#works)), Ref.get(cache#works)), cache#works);
         w
@@ -960,7 +960,7 @@ mod Render3d.StaticRows {
         if (upgraded) () else if (removedOnly) noteSameItemsRebuild(planner, cache, gen, f#name) else noteRebuild(planner, cache, gen, f#name);
         let key: IdentityHashMap[Object, Object] = new IdentityHashMap();
         discard key.put(items, items);
-        let entry = { items = key, removed = f#removed, variant = variant, payload = made, lastUsed = Array#{gen} @ Static, provisional = provisional };
+        let entry = { items = key, removed = f#removed, variant = variant, payload = made, lastUsed = Array#{gen} @ Global, provisional = provisional };
         Ref.put(Map.insert(f#name, entry :: usedNow, Ref.get(cache#entries)), cache#entries);
         made
     }
@@ -1011,7 +1011,7 @@ mod Render3d.StaticRows {
 
     // WhyNot: sweep の本文に 2 つの foldを並べない — Map と List の fold と retire の閉包が 1 つの本文へ展開され、Simplifier が重い（下の @DontInline も同じ）。
     @DontInline
-    def sweepEntries(entries: Ref[Map[String, List[Entry[a]]], Static], gen: Int64, idle: Int64, retire: a -> Unit \ ef): Unit \ ef + IO =
+    def sweepEntries(entries: Ref[Map[String, List[Entry[a]]], Global], gen: Int64, idle: Int64, retire: a -> Unit \ ef): Unit \ ef + IO =
         let all = unsafe { Read[Global], Write[Global] } as IO { Ref.get(entries) };
         Map.forEach((_, es) -> retireStaleEntries(gen, idle, retire, es), all);
         let kept = keepFreshEntries(gen, idle, all);
@@ -1026,7 +1026,7 @@ mod Render3d.StaticRows {
         all |> Map.map(List.filter((e: Entry[a]) -> not isStaleEntry(gen, idle, e))) |> Map.filter(es -> not List.isEmpty(es))
 
     @DontInline
-    def sweepWorks(works: Ref[Map[String, List[Work[a]]], Static], gen: Int64, idle: Int64, retire: a -> Unit \ ef): Unit \ ef + IO =
+    def sweepWorks(works: Ref[Map[String, List[Work[a]]], Global], gen: Int64, idle: Int64, retire: a -> Unit \ ef): Unit \ ef + IO =
         let all = unsafe { Read[Global], Write[Global] } as IO { Ref.get(works) };
         Map.forEach((_, ws) -> retireStaleWorks(gen, idle, retire, ws), all);
         let kept = keepFreshWorks(gen, idle, all);
@@ -1081,12 +1081,12 @@ mod Render3d.StaticRows {
         clearEntriesWhere(cache#entries, isBroken, retire);
         clearWorksWhere(cache#works, isBroken, retire)
 
-    def clearEntriesWhere(entries: Ref[Map[String, List[Entry[a]]], Static], isBroken: a -> Bool \ ef, retire: a -> Unit \ ef): Unit \ ef + IO =
+    def clearEntriesWhere(entries: Ref[Map[String, List[Entry[a]]], Global], isBroken: a -> Bool \ ef, retire: a -> Unit \ ef): Unit \ ef + IO =
         let split = partitionEntries(isBroken, unsafe { Read[Global], Write[Global] } as IO { Ref.get(entries) });
         Map.forEach((_, parts) -> retireEntries(retire, fst(parts)), split);
         unsafe { Read[Global], Write[Global] } as IO { Ref.put(keptOf(split), entries) }
 
-    def clearWorksWhere(works: Ref[Map[String, List[Work[a]]], Static], isBroken: a -> Bool \ ef, retire: a -> Unit \ ef): Unit \ ef + IO =
+    def clearWorksWhere(works: Ref[Map[String, List[Work[a]]], Global], isBroken: a -> Bool \ ef, retire: a -> Unit \ ef): Unit \ ef + IO =
         let split = partitionWorks(isBroken, unsafe { Read[Global], Write[Global] } as IO { Ref.get(works) });
         Map.forEach((_, parts) -> retireWorks(retire, fst(parts)), split);
         unsafe { Read[Global], Write[Global] } as IO { Ref.put(keptOf(split), works) }

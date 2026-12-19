@@ -7,6 +7,7 @@ mod BuildVideo {
     use TownMap.{TownMap}
     use TownScene.{Res}
 
+    import java.util.Objects
     import java.io.File
     import java.lang.System
 
@@ -16,7 +17,7 @@ mod BuildVideo {
 
     pub def envInt(name: String, fallback: Int32): Int32 \ IO =
         let v = System.getenv(name);
-        if (Object.isNull(v)) fallback else Int32.fromString(v) |> Option.getWithDefault(fallback)
+        if (Objects.isNull(v)) fallback else Int32.fromString(v) |> Option.getWithDefault(fallback)
 
     /// 毎コマの決まり（台本から 1 回だけ作る）。leaderX・leaderY = 先頭の位置・cameraX・cameraY = ならしたカメラの追う点・
     /// clock = 歩いている間だけ進む時計（歩きのコマを替える）・feetDepth = 足元が画面の高さ feetV に来る水平の奥行き・
@@ -146,7 +147,7 @@ mod BuildVideo {
     /// 出来た物の集まりの作り置きと、作り直しにかかった時間（ns）。
     type alias GroupCache = { grouping = Grouping, totalNs = Int64, maxNs = Int64, listed = Int32 }
 
-    def cachedGroup(cache: Ref[GroupCache, r], f: Int32, settled: List[(String, Scene3d.Instance3d)]): (Scene3d.StaticGroup, List[Scene3d.Instance3d]) \ {r, IO} =
+    def cachedGroup(cache: Ref[GroupCache, r], f: Int32, settled: List[(String, Scene3d.Instance3d)]): (Scene3d.StaticGroup, List[Scene3d.Instance3d]) \ { Read[r], Write[r], IO } =
         let c = Ref.get(cache);
         let t0 = System.nanoTime();
         let (next, loose) = regroup(f, settled, c#grouping);
@@ -192,8 +193,8 @@ mod BuildVideo {
     pub def sourceFromEnv(): Source \ IO =
         let walkMap = System.getenv("WALK_MAP");
         let planPath = System.getenv("BUILDUP");
-        if (not (Object.isNull(walkMap) or walkMap == "")) Source.MapWalk(walkMap)
-        else if (Object.isNull(planPath) or planPath == "") Source.Plan("assets/buildup.json")
+        if (not (Objects.isNull(walkMap) or walkMap == "")) Source.MapWalk(walkMap)
+        else if (Objects.isNull(planPath) or planPath == "") Source.Plan("assets/buildup.json")
         else Source.Plan(planPath)
 
     /// setup の、場面の元を渡す形。
@@ -381,7 +382,7 @@ mod BuildVideo {
     /// 町が出来ていく動画のコマを書く（LOOK = 見た目のつまみ・既定 assets/town.json・FRAMES_DIR = 書く所・既定 debug/build_frames・FRAME_STEP = FRAME_FROM から何コマおきに描くか）。
     pub def frames(): Unit \ IO =
         let look = run { TownLook.loadOr(Video.lookPath()) } with Fs.FileRead.runWithIO;
-        let outDir = { let v = System.getenv("FRAMES_DIR"); if (Object.isNull(v) or v == "") "debug/build_frames" else v };
+        let outDir = { let v = System.getenv("FRAMES_DIR"); if (Objects.isNull(v) or v == "") "debug/build_frames" else v };
         match setup(look, identity) {
             case Err(why) => bug!("[hd2d_town] 町を組めない: ${why}")
             case Ok(st)   =>

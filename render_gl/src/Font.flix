@@ -10,6 +10,7 @@
 //   - LINEAR フィルタ (距離場を滑らかに補間 → SDF のエッジが綺麗に出る)
 
 mod RenderFont {
+    import java.util.Objects
     import fge.gl.GlContext
     import org.lwjgl.stb.STBTruetype
     import org.lwjgl.stb.STBTTFontinfo
@@ -51,7 +52,7 @@ mod RenderFont {
     /// project.json の `glyphs` の字を GlyphMode にする。環境変数 FLIX_GE_GLYPHS があればそちらが勝つ（作り替えずに試せるように）。
     pub def glyphModeOf(mode: String): GlyphMode \ IO =
         let env = System.getenv("FLIX_GE_GLYPHS");
-        let chosen = if (Object.isNull(env)) mode else env;
+        let chosen = if (Objects.isNull(env)) mode else env;
         match chosen {
             case "all"  => GlyphMode.All
             case "auto" => GlyphMode.Auto
@@ -85,7 +86,7 @@ mod RenderFont {
     /// 用意し直しが遅いだけで、字が消えることはない。
     pub def loadUsedGlyphs(rootDir: String): Option[Set[Int32]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         try {
-            let found = Ref.fresh(Static, Set.empty());
+            let found = Ref.fresh(Global, Set.empty());
             walkText(new File(rootDir), 0, found);
             let ascii = List.range(0x20, 0x7F) |> List.toSet;
             let cps = Set.union(ascii, Ref.get(found));
@@ -115,11 +116,11 @@ mod RenderFont {
     /// 深追いしすぎないための上限。ゲームの木はこれより浅い。
     def maxDepth(): Int32 = 8
 
-    def walkText(dir: File, depth: Int32, found: Ref[Set[Int32], Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def walkText(dir: File, depth: Int32, found: Ref[Set[Int32], Global]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (depth > maxDepth()) ()
         else {
             let entries = dir.listFiles();
-            if (Object.isNull(entries)) ()
+            if (Objects.isNull(entries)) ()
             else Array.forEach(f -> {
                 let name = f.getName();
                 if (f.isDirectory())
@@ -134,7 +135,7 @@ mod RenderFont {
         }
     }
 
-    def collectFrom(file: File, found: Ref[Set[Int32], Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def collectFrom(file: File, found: Ref[Set[Int32], Global]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         try {
             let raw = Files.readString(file.toPath());
             // まるごと注釈の行は読まない。画面に出す文が「// で始まる行そのもの」に
@@ -402,13 +403,13 @@ mod RenderFont {
 
     /// 全グリフを SDF にして 1 枚へ敷き詰める（GL には一切触らない）。
     /// fontBytes は TTF の中身 — 呼び手が既に読んでいる物を渡す（見分けの印を作るのに要るので二度読みしない）。
-    pub def bakeFontCpu(entry: RenderAsset.FontEntry, fontBytes: Array[Int8, Static],
+    pub def bakeFontCpu(entry: RenderAsset.FontEntry, fontBytes: Array[Int8, Global],
                         wanted: Option[Set[Int32]],
                         onGlyph: (Int32, Int32) -> Unit \ IO): BakedFont \ IO =
         bakeFontCpuSized(AtlasSizing.Growable, entry, fontBytes, wanted, onGlyph)
 
     /// bakeFontCpu の辺の選び方を名指しする版。
-    pub def bakeFontCpuSized(sizing: AtlasSizing, entry: RenderAsset.FontEntry, fontBytes: Array[Int8, Static],
+    pub def bakeFontCpuSized(sizing: AtlasSizing, entry: RenderAsset.FontEntry, fontBytes: Array[Int8, Global],
                             wanted: Option[Set[Int32]],
                             onGlyph: (Int32, Int32) -> Unit \ IO): BakedFont \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let f32 = RenderUtil.f32;
@@ -488,7 +489,7 @@ mod RenderFont {
                 let sdf = STBTruetype.stbtt_GetCodepointSDF(fontInfo, scale, cp, padding, onedge,
                                                              pixDist, wBuf, hBuf, xoffBuf, yoffBuf);
                 let next =
-                    if (Object.isNull(sdf))
+                    if (Objects.isNull(sdf))
                         // グリフ無し（スペース等）。advance だけ記録し矩形は 0。
                         { glyphs = Map.insert(cp, advanceOnlyGlyph(advance), st#glyphs) | st }
                     else {
@@ -528,7 +529,7 @@ mod RenderFont {
         let initSt: PackState = { glyphs = Map.empty(), shelf = emptyShelf(), overflow = 0 };
         // 焼けた字数の数え上げは PackState に載せず、報告のためだけの数として外に置く
         // （詰め方の状態と、進み具合の見せ方を混ぜない）。
-        let bakedCount = Array#{0} @ Static;
+        let bakedCount = Array#{0} @ Global;
         let finalSt = List.foldLeft((st, cp) -> {
             let next = bakeGlyph(st, cp);
             let done = Array.get(0, bakedCount) + 1;

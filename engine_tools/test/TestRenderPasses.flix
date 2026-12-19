@@ -4,6 +4,7 @@
 // フォントは描かないが RasterReq の配管上 TTF の実パスが要るため、リポジトリ内の
 // 資産を相対参照する（テストの cwd = engine_tools/ 前提）。
 mod TestRenderPasses {
+    import java.util.Objects
     import java.awt.image.BufferedImage
     import java.io.File
     import javax.imageio.ImageIO
@@ -156,7 +157,7 @@ mod TestRenderPasses {
     /// PNG を読み戻した 1 画素。読めなければ (−1, −1, −1, −1)。
     def readPixel(path: String, x: Int32, y: Int32): (Int32, Int32, Int32, Int32) \ IO =
         let img = ImageIO.read(new File(path));
-        if (Object.isNull(img)) (-1, -1, -1, -1) else channels(img.getRGB(x, y))
+        if (Objects.isNull(img)) (-1, -1, -1, -1) else channels(img.getRGB(x, y))
 
     // renderGifWithPasses: コマ番号で色が変わる pass を本編がスプライトとして貼ると、
     // コマ別 PNG に「そのコマの pass の色」が出る — pass がコマごとに描き直されている証拠。

@@ -213,7 +213,7 @@ pub mod MultiMesh3d {
 
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る putFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
-    def putOne(a: Array[Float64, r], world: Mat4.Mat4, i: Int32): Unit \ Read[r] + Write[r] =
+    def putOne(a: Array[Float64, r], world: Mat4.Mat4, i: Int32): Unit \ Write[r] =
         let m = Mat4.asRows(world);
         let o = i * 12;
         Array.put(Vector.get(0, m), o + 0, a);

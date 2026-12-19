@@ -3,10 +3,13 @@
 package flixlintentry
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"slices"
 	"syscall"
 
 	"github.com/ababup1192/flixlint/go/launch"
@@ -20,6 +23,15 @@ func Main(args []string) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fge-go flixlint: %v\n", err)
 		return 4
+	}
+	if launch.Version == "0.10.0" && slices.Contains(rest, "--rules") && slices.Contains(rest, "--shim") && slices.Contains(rest, "--flix-jar") {
+		var cleanup func()
+		home, cleanup, err = lintSources(home)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "fge-go flixlint: %v\n", err)
+			return 4
+		}
+		defer cleanup()
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -71,4 +83,32 @@ done:
 		return "", "", nil, fmt.Errorf("--home DIR が要ります（flixlint の本体の置き場。呼ぶのは fge-go 自身だけです）")
 	}
 	return home, java, rest, nil
+}
+
+// flixlint 0.10.0 の Rel は region を effect として使う。旧版の engine と共有するキャッシュは書き換えない。
+func lintSources(home string) (string, func(), error) {
+	dir, err := os.MkdirTemp("", "fge-flixlint-*")
+	if err != nil {
+		return "", nil, err
+	}
+	cleanup := func() { os.RemoveAll(dir) }
+	if err := os.CopyFS(filepath.Join(dir, "src"), os.DirFS(filepath.Join(home, "src"))); err != nil {
+		cleanup()
+		return "", nil, err
+	}
+	for _, name := range []string{"flix.toml", "src/Flixlint/Rel.flix"} {
+		data, err := os.ReadFile(filepath.Join(home, name))
+		if err == nil {
+			if name != "flix.toml" {
+				data = bytes.ReplaceAll(data, []byte(`\ r) \ r =`), []byte(`\ { Read[r], Write[r] }) \ Write[r] =`))
+				data = bytes.ReplaceAll(data, []byte(`Unit \ r =`), []byte(`Unit \ { Read[r], Write[r] } =`))
+			}
+			err = os.WriteFile(filepath.Join(dir, name), data, 0644)
+		}
+		if err != nil {
+			cleanup()
+			return "", nil, err
+		}
+	}
+	return dir, cleanup, nil
 }

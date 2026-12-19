@@ -146,7 +146,7 @@ mod TestMultiMeshPartition {
     // WhyNot: 呼ぶ所へインライン展開させない — 4 つの handler の閉包がテストごとに書き写されてコード生成が重くなる。
     @DontInline
     def trace(body: Unit -> Unit \ (IO + Platform.Draw2d + Platform.Draw3d + Platform.GpuResources + RenderTarget.Target)): List[String] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let log = Ref.fresh(Static, Nil);
+        let log = Ref.fresh(Global, Nil);
         let note = line -> Ref.put(line :: Ref.get(log), log);
         run {
             body()
@@ -197,7 +197,7 @@ mod TestMultiMeshPartition {
     /// 今の道に落ちた群れの知らせは、同じコマを 2 回通しても同じ字（呼ぶ側の warnOnce が 1 回にまとめる鍵）。
     @Test
     def testFallenGroupWarnsWithTheSameKeyEachFrame(): Unit \ Assert + IO = unsafe { Read[Global], Write[Global] } as IO {
-        let buffer = Ref.fresh(Static, Nil);
+        let buffer = Ref.fresh(Global, Nil);
         let warn = WarnSink.collecting(buffer);
         let items = single("fish", 1) :: spriteAt("hero", 1) :: Nil;
         discard submit(warn, items);
@@ -208,7 +208,7 @@ mod TestMultiMeshPartition {
     /// 同じ文を 1 回にする出し先を渡しても、落ちた群れの知らせが 1 件出る。
     @Test
     def testFallenGroupWarnsOnce(): Unit \ Assert + IO = unsafe { Read[Global], Write[Global] } as IO {
-        let buffer = Ref.fresh(Static, Nil);
+        let buffer = Ref.fresh(Global, Nil);
         let warn = WarnSink.deduplicating(WarnSink.collecting(buffer));
         discard trace(() -> App.Internal.Paint.submitGpuItems(warn, single("fish", 1) :: spriteAt("hero", 1) :: Nil, Nil, Nil));
         Assert.assertEq(expected = 1, List.length(WarnSink.collected(buffer)))
@@ -223,7 +223,7 @@ mod TestMultiMeshPartition {
                     a = ShaderDoc.Field.Param({ name = "p" }), b = ShaderDoc.Field.World({ axis = ShaderDoc.Axis3.X }) }) }) };
         let surface = Render.shaderFill(spec, { position = Vec2.zero(), size = { x = 8.0, y = 8.0 } }, 0.0, 5);
         let box = RawDraw.boxAt(Vec2.zero(), { x = 4.0, y = 4.0 }, { r = 1.0, g = 0.0, b = 0.0 }, 5);
-        let buffer = Ref.fresh(Static, Nil);
+        let buffer = Ref.fresh(Global, Nil);
         let warn = WarnSink.deduplicating(WarnSink.collecting(buffer));
         discard trace(() -> App.Internal.Paint.submitGpuItems(warn, surface :: box :: Nil, Nil, Nil));
         Assert.assertEq(expected = 3, List.length(WarnSink.collected(buffer)))
@@ -238,7 +238,7 @@ mod TestMultiMeshPartition {
                     a = ShaderDoc.Field.Param({ name = "p" }), b = ShaderDoc.Field.World({ axis = ShaderDoc.Axis3.X }) }) }) };
         let surface = Render.shaderFill(spec, { position = Vec2.zero(), size = { x = 8.0, y = 8.0 } }, 0.0, 5);
         let box = RawDraw.boxAt(Vec2.zero(), { x = 4.0, y = 4.0 }, { r = 1.0, g = 0.0, b = 0.0 }, 5);
-        let buffer = Ref.fresh(Static, Nil);
+        let buffer = Ref.fresh(Global, Nil);
         let warn = WarnSink.deduplicating(WarnSink.collecting(buffer));
         discard trace(() -> App.Internal.Paint.submitGpuItems(warn, surface :: box :: Nil, Nil, Nil));
         let texts = WarnSink.collected(buffer);
@@ -249,7 +249,7 @@ mod TestMultiMeshPartition {
     /// 速い道に乗った群れは何も知らせない。
     @Test
     def testFastGroupWarnsNothing(): Unit \ Assert + IO = unsafe { Read[Global], Write[Global] } as IO {
-        let buffer = Ref.fresh(Static, Nil);
+        let buffer = Ref.fresh(Global, Nil);
         discard submit(WarnSink.collecting(buffer), single("fish", 5) :: spriteAt("hero", 1) :: Nil);
         Assert.assertEq(expected = 0, List.length(WarnSink.collected(buffer)))
     }

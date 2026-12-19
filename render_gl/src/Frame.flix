@@ -267,7 +267,7 @@ mod RenderFrame {
     /// 文面は headless 経路（engine_tools の SoftRaster.flix）と 1 字も変えない — 同じ壊れ方が
     /// 別の字で出ると、実機と描き出しのどちらで起きたのかを grep で束ねられなくなる。
     /// 見つかったときは Set も文字列も触らない（毎フレーム数千体を通る経路）。
-    def warnMissingTexture(warnLog: Ref[Set[String], Static], name: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def warnMissingTexture(warnLog: Ref[Set[String], Global], name: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let warned = Ref.get(warnLog);
         if (Set.memberOf(name, warned)) ()
         else {
@@ -403,7 +403,7 @@ mod RenderFrame {
     def stencilUsedSlot(): Int32 = 42
 
     /// この pass の行に stencil を使う mask があるか（WebGPU が stencil つきの pass を開くかを決める）。
-    def usesStencil(st: Array[Int32, Static]): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def usesStencil(st: Array[Int32, Global]): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.get(stencilUsedSlot(), st) == 1
     }
 
@@ -412,8 +412,8 @@ mod RenderFrame {
     def polyFirstSlot(): Int32 = 40
 
     /// 描き先 1 つぶんの run の状態。drawCounts = このコマの数（もう draw call が出ていれば、次の draw call を描き先の切れ目と数える）。
-    def newRunState(drawCounts: RenderDrawCounts.Holder): Array[Int32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let st: Array[Int32, Static] = Array.empty(Static, stateSize());
+    def newRunState(drawCounts: RenderDrawCounts.Holder): Array[Int32, Global] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        let st: Array[Int32, Global] = Array.empty(Global, stateSize());
         Array.put(1, 16, st);
         Array.put(if (Array.get(RenderDrawCounts.drawCallsSlot(), drawCounts) > 0) 1 else 0, 18, st);
         st
@@ -422,14 +422,14 @@ mod RenderFrame {
     def countBase(): Int32 = 32
 
     /// この描き先の数 slot を n 足す。
-    def bump(st: Array[Int32, Static], slot: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def bump(st: Array[Int32, Global], slot: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let i = countBase() + slot;
         Array.put(Array.get(i, st) + n, i, st)
     }
 
     /// draw call を 1 つ出したと数え、前の draw call に続けられなかった理由を 1 つ数える。
     /// kind = 今の draw call の種類・sameKindReason = 前も同じ種類だった時の理由の slot。コマの最初の draw call は理由を数えない。
-    def countDraw(st: Array[Int32, Static], kind: Int32, sameKindReason: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def countDraw(st: Array[Int32, Global], kind: Int32, sameKindReason: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         bump(st, RenderDrawCounts.drawCallsSlot(), 1);
         if (Array.get(16, st) == 1) {
             Array.put(0, 16, st);
@@ -441,7 +441,7 @@ mod RenderFrame {
 
     /// スプライトの draw call が、前に出したスプライトの draw call に続けられなかった理由の slot。
     /// masked = 今の draw call が mask つき。鍵が全部同じで mask も絡まないのは、間に描かない物（別の種類）が挟まった時。
-    def spriteBreakOf(st: Array[Int32, Static], texId: Int32, clipFlag: Int32,
+    def spriteBreakOf(st: Array[Int32, Global], texId: Int32, clipFlag: Int32,
                       x0: Int32, y0: Int32, x1: Int32, y1: Int32, blendC: Int32, masked: Bool): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Array.get(19, st) != texId) RenderDrawCounts.textureSlot()
         else if (Array.get(25, st) != blendC) RenderDrawCounts.blendSlot()
@@ -453,7 +453,7 @@ mod RenderFrame {
     }
 
     /// スプライトの draw call を数え、その鍵を「前に出したスプライトの鍵」に控える。draws = 出した draw call の数（mask つきは 2）。
-    def countSpriteDraw(st: Array[Int32, Static], texId: Int32, clipFlag: Int32,
+    def countSpriteDraw(st: Array[Int32, Global], texId: Int32, clipFlag: Int32,
                         x0: Int32, y0: Int32, x1: Int32, y1: Int32, blendC: Int32, masked: Bool, draws: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         countDraw(st, drawCountCodeOf(ListRowKind.Sprite), spriteBreakOf(st, texId, clipFlag, x0, y0, x1, y1, blendC, masked));
         if (draws > 1) {
@@ -471,7 +471,7 @@ mod RenderFrame {
     }
 
     /// 多角形の行の draw call を数え、その鍵（clip有無・clip矩形・blend）を「前に出した多角形の鍵」に控える。
-    def countPolyDraw(st: Array[Int32, Static], clipFlag: Int32, x0: Int32, y0: Int32, x1: Int32, y1: Int32, blendC: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def countPolyDraw(st: Array[Int32, Global], clipFlag: Int32, x0: Int32, y0: Int32, x1: Int32, y1: Int32, blendC: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let reason =
             if (Array.get(31, st) != blendC) RenderDrawCounts.blendSlot()
             else if (Array.get(26, st) != clipFlag
@@ -489,7 +489,7 @@ mod RenderFrame {
     }
 
     /// 1 つで 1 draw call の種類（タイル層・static の範囲・Shader の面）を数える。draws = 出した draw call の数（0 なら数えない・mask つきの面は 2）。
-    def countSingleDraw(st: Array[Int32, Static], kind: Int32, draws: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def countSingleDraw(st: Array[Int32, Global], kind: Int32, draws: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (draws <= 0) ()
         else {
             countDraw(st, kind, RenderDrawCounts.kindSlot());
@@ -502,9 +502,9 @@ mod RenderFrame {
     }
 
     /// この描き先で数えた数を、今のコマの数へ足し込む。
-    def addCountsTo(holder: RenderDrawCounts.Holder, st: Array[Int32, Static]): Unit \ IO = addCountsFrom(0, holder, st)
+    def addCountsTo(holder: RenderDrawCounts.Holder, st: Array[Int32, Global]): Unit \ IO = addCountsFrom(0, holder, st)
 
-    def addCountsFrom(i: Int32, holder: RenderDrawCounts.Holder, st: Array[Int32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def addCountsFrom(i: Int32, holder: RenderDrawCounts.Holder, st: Array[Int32, Global]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= RenderDrawCounts.slots()) ()
         else {
             Array.put(Array.get(i, holder) + Array.get(countBase() + i, st), i, holder);
@@ -526,7 +526,7 @@ mod RenderFrame {
         else DrawCmd.BlendMode.Normal
 
     /// 溜めているスプライトの run を 1 行にして閉じる（空 run は行にしない）。
-    def closeSpriteRun(st: Array[Int32, Static], list: RenderList): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def closeSpriteRun(st: Array[Int32, Global], list: RenderList): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let count = Array.get(7, st);
         if (count == 0) () else {
             appendSpriteRow(list, Array.get(runFirstSlot(), st), count, Array.get(0, st), Array.get(6, st),
@@ -536,7 +536,7 @@ mod RenderFrame {
     }
 
     /// 溜めている多角形の run を 1 行にして閉じる（空 run は行にしない）。
-    def closePolyRun(st: Array[Int32, Static], list: RenderList): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def closePolyRun(st: Array[Int32, Global], list: RenderList): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let count = Array.get(14, st);
         if (count == 0) () else {
             appendPolyRow(list, Array.get(polyFirstSlot(), st), count, Array.get(13, st),
@@ -546,13 +546,13 @@ mod RenderFrame {
     }
 
     /// 溜めているスプライトと多角形の run を行にして閉じる（同時に両方が非空になることはない）。
-    def closeRuns(st: Array[Int32, Static], list: RenderList): Unit \ IO =
+    def closeRuns(st: Array[Int32, Global], list: RenderList): Unit \ IO =
         closeSpriteRun(st, list);
         closePolyRun(st, list)
 
     /// 3D の場面を貼る行を描いた事を数えに残す（GL と WebGPU で同じ数え方にする）。
     // WhyNot: 場面を 2D の draw call に数えない — 中の draw call は 3D の数（Scene3dCounts）に入る。次の 2D の draw call は kind で切れる。
-    def countSceneRow(st: Array[Int32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def countSceneRow(st: Array[Int32, Global]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.put(drawCountCodeOf(ListRowKind.Scene3d), 15, st)
     }
 
@@ -561,7 +561,7 @@ mod RenderFrame {
     /// 書いてから閉じると新しい 1 体が前の行に混ざる。
     /// clip の一致は clip有無 + 矩形 4 値の Int32 比較で見る（clip 矩形なしどうしは矩形を見ない —
     /// 前の run の古い矩形が残っていても None == None と同じ判定になるように）。
-    def pushSpriteKeyed(st: Array[Int32, Static], list: RenderList,
+    def pushSpriteKeyed(st: Array[Int32, Global], list: RenderList,
                         texId: Int32, clipFlag: Int32,
                         x0: Int32, y0: Int32, x1: Int32, y1: Int32, blendC: Int32,
                         posX: Float64, posY: Float64, sizeX: Float64, sizeY: Float64,
@@ -598,7 +598,7 @@ mod RenderFrame {
 
     /// 1 多角形を三角形化して RenderList の vertices へ直に書く（clip 矩形か重ね方が変わるところでは先に run を行にして閉じる）。
     /// 頂点数が 3 未満（退化）なら何も積まない（run の鍵も進めない — 空 run のまま）。
-    def pushPolyKeyed(st: Array[Int32, Static], list: RenderList, clipFlag: Int32,
+    def pushPolyKeyed(st: Array[Int32, Global], list: RenderList, clipFlag: Int32,
                       x0: Int32, y0: Int32, x1: Int32, y1: Int32, blendC: Int32,
                       pc: RenderType.PolygonCmd): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let count = Array.get(14, st);
@@ -631,7 +631,7 @@ mod RenderFrame {
     /// 作って等価比較する形にしないのは、その作り直しと多相比較が詰め込みループの
     /// 大きな取り分だったため（プロファイル実測）。矩形の量子化は DrawCmd.clipPixels の
     /// 1 本にまとめたまま（GL と SoftRaster が同じ画素集合を見る保証を崩さない）。
-    def pushSpriteItem(st: Array[Int32, Static], list: RenderList,
+    def pushSpriteItem(st: Array[Int32, Global], list: RenderList,
                        scaleX: Float64, scaleY: Float64, texId: Int32,
                        posX: Float64, posY: Float64, sizeX: Float64, sizeY: Float64,
                        drawable: RenderType.Drawable, useTex: Bool, sdf: Bool): Unit \ IO =
@@ -669,11 +669,11 @@ mod RenderFrame {
 
     /// スプライト 1 体を run へ積む（テクスチャ解決と centered の平行移動込み）。
     /// upsideDownTargets = 上下逆に格納された描き先の名前（upsideDownTargetsOf で backend に聞いた物）。
-    def emitSprite(st: Array[Int32, Static], list: RenderList,
+    def emitSprite(st: Array[Int32, Global], list: RenderList,
                    scaleX: Float64, scaleY: Float64,
                    registry: RenderAsset.TextureRegistry,
                    upsideDownTargets: Set[String],
-                   warnLog: Ref[Set[String], Static],
+                   warnLog: Ref[Set[String], Global],
                    drawable: RenderType.Drawable): Unit \ IO =
         let DrawCmd.Drawable.Drawable(tex, px, py, sx, sy, _rot,
                                       _cr, _cg, _cb, _a, cen,
@@ -702,11 +702,11 @@ mod RenderFrame {
 
     /// mask つきスプライト 1 体を行にする（テクスチャ解決と centered の平行移動は emitSprite と同じ式）。
     /// run に混ぜないのは、stencil へ mask を書く draw と、それで比べる draw を 1 体ごとに挟むため。
-    def emitSpriteMasked(st: Array[Int32, Static], list: RenderList,
+    def emitSpriteMasked(st: Array[Int32, Global], list: RenderList,
                          scaleX: Float64, scaleY: Float64,
                          registry: RenderAsset.TextureRegistry,
                          upsideDownTargets: Set[String],
-                         warnLog: Ref[Set[String], Static],
+                         warnLog: Ref[Set[String], Global],
                          drawable: RenderType.Drawable): Unit \ IO =
         let DrawCmd.Drawable.Drawable(tex, px, py, sx, sy, _rot,
                                       _cr, _cg, _cb, _a, cen,
@@ -732,7 +732,7 @@ mod RenderFrame {
 
     /// mask つき 1 体を書いて行にする: 溜めている run を閉じ（列順を守る）、instance を 1 体書き、mask を画面の座標へ写して三角形の頂点を vertices へ書き、
     /// stencil の値（RenderList.nextMaskRef）を進めて行を足す。mask が 3 頂点未満なら値を進めず 0 にする（backend は stencil を使わずに描く）。
-    def pushMaskedItem(st: Array[Int32, Static], list: RenderList,
+    def pushMaskedItem(st: Array[Int32, Global], list: RenderList,
                        scaleX: Float64, scaleY: Float64, texId: Int32,
                        posX: Float64, posY: Float64, sizeX: Float64, sizeY: Float64,
                        drawable: RenderType.Drawable, useTex: Bool, sdf: Bool): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
@@ -796,9 +796,9 @@ mod RenderFrame {
 
     /// 多角形 1 個を積む。絵つき（pc#texture が Some）は 1 行（emitTexPoly）、色だけの物は run へ（emitPlainPoly）。
     /// 溜まっているスプライトの run は呼び側で閉じ終えている前提。
-    def emitPoly(st: Array[Int32, Static], list: RenderList, scaleX: Float64, scaleY: Float64,
+    def emitPoly(st: Array[Int32, Global], list: RenderList, scaleX: Float64, scaleY: Float64,
                  registry: RenderAsset.TextureRegistry, upsideDownTargets: Set[String],
-                 warnLog: Ref[Set[String], Static], pc: RenderType.PolygonCmd): Unit \ IO =
+                 warnLog: Ref[Set[String], Global], pc: RenderType.PolygonCmd): Unit \ IO =
         match pc#texture {
             case None      => emitPlainPoly(st, list, scaleX, scaleY, pc)
             case Some(tex) => emitTexPoly(st, list, scaleX, scaleY, registry, upsideDownTargets, warnLog, tex#name, pc)
@@ -806,9 +806,9 @@ mod RenderFrame {
 
     /// 絵つきの多角形 1 個を行にする: 溜めている run を閉じ（列順を守る）、頂点を texVertexSlots() の倍数の枠から書いて 1 行足す。
     /// 絵の引き方と、絵が無い時に描かずに知らせるのは emitSprite と同じ。三角形が 1 つも無ければ行を足さない。
-    def emitTexPoly(st: Array[Int32, Static], list: RenderList, scaleX: Float64, scaleY: Float64,
+    def emitTexPoly(st: Array[Int32, Global], list: RenderList, scaleX: Float64, scaleY: Float64,
                     registry: RenderAsset.TextureRegistry, upsideDownTargets: Set[String],
-                    warnLog: Ref[Set[String], Static], name: String, pc: RenderType.PolygonCmd): Unit \ IO =
+                    warnLog: Ref[Set[String], Global], name: String, pc: RenderType.PolygonCmd): Unit \ IO =
         closeRuns(st, list);
         match Map.get(name, registry) {
             case Some(texInfo) =>
@@ -862,7 +862,7 @@ mod RenderFrame {
         }
 
     /// 色だけの多角形 1 個を run へ積む（clip 矩形を Int32 鍵へほどく）。
-    def emitPlainPoly(st: Array[Int32, Static], list: RenderList,
+    def emitPlainPoly(st: Array[Int32, Global], list: RenderList,
                       scaleX: Float64, scaleY: Float64, pc: RenderType.PolygonCmd): Unit \ IO =
         match pc#clip {
             case None    => pushPolyKeyed(st, list, 0, 0, 0, 0, 0, blendCode(pc#blend), pc)
@@ -872,8 +872,8 @@ mod RenderFrame {
         }
 
     /// タイルの層 1 つを行にする（両 run を閉じてから — 列順を守る）。texture 未登録は描かない（穴も開けない）。
-    def emitTile(st: Array[Int32, Static], list: RenderList, registry: RenderAsset.TextureRegistry,
-                 warnLog: Ref[Set[String], Static], tm: RenderType.TileMapRenderCmd): Unit \ IO =
+    def emitTile(st: Array[Int32, Global], list: RenderList, registry: RenderAsset.TextureRegistry,
+                 warnLog: Ref[Set[String], Global], tm: RenderType.TileMapRenderCmd): Unit \ IO =
         closeRuns(st, list);
         match Map.get(tm#textureName, registry) {
             case Some(texInfo) =>
@@ -888,7 +888,7 @@ mod RenderFrame {
         }
 
     /// static layer の範囲 1 本を行にする（両 run を閉じてから — 列順を守る。頂点は既に backend の buffer にある）。
-    def emitStatic(st: Array[Int32, Static], list: RenderList, scaleX: Float64, scaleY: Float64, r: RenderStatic.Range): Unit \ IO =
+    def emitStatic(st: Array[Int32, Global], list: RenderList, scaleX: Float64, scaleY: Float64, r: RenderStatic.Range): Unit \ IO =
         closeRuns(st, list);
         let f32 = RenderUtil.f32;
         let view = { offsetX = f32(r#viewOffset#x), offsetY = f32(r#viewOffset#y), scaleX = f32(r#viewScale#x), scaleY = f32(r#viewScale#y),
@@ -904,8 +904,8 @@ mod RenderFrame {
     /// stencil の値（RenderList.nextMaskRef。mask つきスプライトと同じ数え方）を進めて行を足す。mask が 3 頂点未満なら値を進めず 0 にする。
     // WhyNot: mask つきの面だけ stencil を自分で 0 に戻して 1 を書く形にしない — WebGPU は pass の途中で stencil を 0 に戻すたびに design の全面の
     //   draw が 1 本増え、前半の値の数えも面の後で 0 に戻す枝が要る。
-    def emitSurface(st: Array[Int32, Static], list: RenderList, registry: RenderAsset.TextureRegistry, upsideDownTargets: Set[String],
-                    warnLog: Ref[Set[String], Static], s: DrawCmd.SurfaceRenderCmd): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def emitSurface(st: Array[Int32, Global], list: RenderList, registry: RenderAsset.TextureRegistry, upsideDownTargets: Set[String],
+                    warnLog: Ref[Set[String], Global], s: DrawCmd.SurfaceRenderCmd): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         closeRuns(st, list);
         let reads = s#texReads |> List.map(read -> {
             let (name, filter) = read;
@@ -930,7 +930,7 @@ mod RenderFrame {
 
     /// 面が読む絵 name の backend の表の番号。無い名前は 0（GL は黒・WebGPU は不透明な黒）を読ませ、名前ごとに 1 回だけ知らせる
     /// （Pass の名前をこのコマで宣言せずに読むと、ずっと 0 のまま）。
-    def surfaceTextureOf(registry: RenderAsset.TextureRegistry, warnLog: Ref[Set[String], Static], name: String): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def surfaceTextureOf(registry: RenderAsset.TextureRegistry, warnLog: Ref[Set[String], Global], name: String): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match Map.get(name, registry) {
             case Some(info) => GpuHandle.textureIdInt(info#id)
             case None =>
@@ -951,9 +951,9 @@ mod RenderFrame {
     /// 並べた 1 個を行へ積む（スプライトと多角形は run へ溜め、ほかは溜めた run を閉じてから 1 行にする）。
     // WhyNot: 末尾を呼び出しで終えない — 呼ぶ側のループ（emitMerged）が JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
-    def emitRowItem(st: Array[Int32, Static], list: RenderList, scaleX: Float64, scaleY: Float64,
+    def emitRowItem(st: Array[Int32, Global], list: RenderList, scaleX: Float64, scaleY: Float64,
                     registry: RenderAsset.TextureRegistry, upsideDownTargets: Set[String],
-                    warnLog: Ref[Set[String], Static], item: Merged): Unit \ IO =
+                    warnLog: Ref[Set[String], Global], item: Merged): Unit \ IO =
         match item {
             case Merged.MSprite(drawable) =>
                 if (List.isEmpty(DrawCmd.maskOf(drawable))) {
@@ -988,11 +988,11 @@ mod RenderFrame {
     /// GL と WebGPU の backend が同じ物を呼ぶ（行は backend の入れ物 list へ積むだけで、GL も WebGPU も呼ばない）。
     // WhyNot: ループの中の 1 個の処理（emitRowItem）を書き下さない — ループの中の呼び出しが末尾呼び出しの続き（Thunk）を返すと、
     //   JVM はループを途中から JIT（OSR）できず、1 コマに 1 回しか呼ばれないループがインタプリタのまま回る（docs/performance.md の 13 節）。
-    def emitMerged(st: Array[Int32, Static], list: RenderList,
+    def emitMerged(st: Array[Int32, Global], list: RenderList,
                    scaleX: Float64, scaleY: Float64,
                    registry: RenderAsset.TextureRegistry,
                    upsideDownTargets: Set[String],
-                   warnLog: Ref[Set[String], Static],
+                   warnLog: Ref[Set[String], Global],
                    items: List[Merged]): Unit \ IO =
         match items {
             case Nil => ()

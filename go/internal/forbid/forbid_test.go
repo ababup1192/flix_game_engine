@@ -274,10 +274,10 @@ func TestGameBlenderPythonRuleStopsGameButNotEngine(t *testing.T) {
 	}
 	src := "import bpy\nfrom bpy import context\n# import bpy は書かない\nimport bmesh\n"
 	got := map[string]int{}
-	for _, p := range []string{"tools/make_house.py", "templates/retro3d-horror-starter/tools/x.py", "go/internal/shape/build.py", "engine/test/data/gen.py", "engine_world/test/gen/a.py", "build/x.py"} {
+	for _, p := range []string{"tools/make_house.py", "templates/game-starter-3d/tools/x.py", "go/internal/shape/build.py", "engine/test/data/gen.py", "engine_world/test/gen/a.py", "build/x.py"} {
 		got[p] = len(only.TextHits(p, src))
 	}
-	want := map[string]int{"tools/make_house.py": 2, "templates/retro3d-horror-starter/tools/x.py": 2, "go/internal/shape/build.py": 0, "engine/test/data/gen.py": 0, "engine_world/test/gen/a.py": 0, "build/x.py": 0}
+	want := map[string]int{"tools/make_house.py": 2, "templates/game-starter-3d/tools/x.py": 2, "go/internal/shape/build.py": 0, "engine/test/data/gen.py": 0, "engine_world/test/gen/a.py": 0, "build/x.py": 0}
 	for p, n := range want {
 		if got[p] != n {
 			t.Errorf("%s: %d 行, want %d", p, got[p], n)
@@ -323,6 +323,34 @@ func TestWarnSinkRulesStopDiscardingFormsButNotValueForms(t *testing.T) {
 		hits := only.TextHits("src/Sample.flix", "    "+c.line+"\n")
 		if (len(hits) > 0) != c.stop {
 			t.Errorf("%q: 止まる=%v のはず（当たり %d）", c.line, c.stop, len(hits))
+		}
+	}
+}
+
+func TestEngineImportExceptionRequiresBothPathAndLine(t *testing.T) {
+	rules, err := LoadRules(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const lock = "    import java.util.concurrent.locks.ReentrantLock"
+	for _, tc := range []struct {
+		file, line string
+		blocked    bool
+	}{
+		{"ContentCache", lock, false},
+		{"ContentCache", "import java.util.concurrent.Semaphore", true},
+		{"HashCollisionTest", "import java.util.Objects", false},
+		{"HashCollisionTest", lock, true},
+		{"Noise", lock, true},
+	} {
+		blocked := false
+		for _, hit := range rules.TextHits("engine/src/core/"+tc.file+".flix", tc.line) {
+			if hit.Rule.ID == "engine-contract-import" {
+				blocked = true
+			}
+		}
+		if blocked != tc.blocked {
+			t.Errorf("%s %s: blocked=%t", tc.file, tc.line, blocked)
 		}
 	}
 }

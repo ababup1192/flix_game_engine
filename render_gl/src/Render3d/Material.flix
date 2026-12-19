@@ -22,10 +22,10 @@ mod Render3d.Material {
     //   場面 1 つの中では版が替わらず、絵を捨てるのはコマの終わりの sweepTextures3d だけなので、控えた番号は古くならない。
     // WhyNot: 影の地図と SSAO の mask の絵をこれで引かない — 場面の行を上げる前に描くので、控えはまだ無い（今の resolveTextureAs で引く）。
     // WhyNot: 鍵を (名前, TextureUse) の Flix の値にしない — java.util.HashMap は Java の equals と hashCode で比べ、Flix の値の等しさと合う保証が無い。
-    pub type alias HeldTextures = Array[HashMap[String, Object], Static]
+    pub type alias HeldTextures = Array[HashMap[String, Object], Global]
 
     pub def freshHeldTextures(): HeldTextures \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Array#{ new HashMap(), new HashMap(), new HashMap(), new HashMap() } @ Static
+        Array#{ new HashMap(), new HashMap(), new HashMap(), new HashMap() } @ Global
     }
 
     /// 使い方の HeldTextures の並びの番号。

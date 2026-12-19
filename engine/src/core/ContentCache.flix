@@ -4,8 +4,7 @@
 // 次の呼び出しでは同じ問いを同じ順にもう一度行う。答えが全部同じなら前の値を返し、違えば作り直す。
 // キャッシュのキーは中身の SHA-256 と答えだけで、更新時刻は見ない。
 pub mod ContentCache {
-    use Concurrent.ReentrantLock
-    use Concurrent.ReentrantLock.ReentrantLock
+    import java.util.concurrent.locks.ReentrantLock
     import java.lang.Throwable
 
     /// params の種類をいくつまで持つか。
@@ -50,9 +49,9 @@ pub mod ContentCache {
 
     enum CacheData[a] {
         case CacheData({
-            entries = Ref[List[Entry[a]], Static],                  // 新しく使った順。長さは capacity() まで
+            entries = Ref[List[Entry[a]], Global],                  // 新しく使った順。長さは capacity() まで
             tableLock = ReentrantLock,                              // entries と buildLocks を触る間だけ持つ
-            buildLocks = Ref[Map[String, ReentrantLock], Static]    // params ごとの、build の間だけ持つロック
+            buildLocks = Ref[Map[String, ReentrantLock], Global]    // params ごとの、build の間だけ持つロック
         })
     }
 
@@ -62,9 +61,9 @@ pub mod ContentCache {
     /// 空の置き場を作る。
     pub def fresh(): Cache[a] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         CacheData.CacheData({
-            entries = Ref.fresh(Static, Nil),
-            tableLock = ReentrantLock.newLock(false),
-            buildLocks = Ref.fresh(Static, Map.empty())
+            entries = Ref.fresh(Global, Nil),
+            tableLock = new ReentrantLock(false),
+            buildLocks = Ref.fresh(Global, Map.empty())
         })
     }
 
@@ -111,22 +110,22 @@ pub mod ContentCache {
 
     /// lock を持っている間だけ f を走らせる。f が例外で抜けても lock は外してから投げ直す。
     def holding(lock: ReentrantLock, f: Unit -> b \ ef): b \ ef + IO =
-        ReentrantLock.lock(lock);
+        lock.lock();
         let result = try { f() } catch {
             case e: Throwable =>
-                discard ReentrantLock.unlock(lock);
+                lock.unlock();
                 throw e
         };
-        discard ReentrantLock.unlock(lock);
+        lock.unlock();
         result
 
     // WhyNot: 追い出した params のロックを表から消さない — 消した直後に別のスレッドがまだそのロックで待っていると、
     // 次の呼び出しが新しいロックを作り、同じ params を 2 本が同時に作る。ロックは params の種類の数しか増えない。
-    def buildLockOf(params: String, locks: Ref[Map[String, ReentrantLock], Static]): ReentrantLock \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def buildLockOf(params: String, locks: Ref[Map[String, ReentrantLock], Global]): ReentrantLock \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match Map.get(params, Ref.get(locks)) {
             case Some(lock) => lock
             case None =>
-                let lock = ReentrantLock.newLock(false);
+                let lock = new ReentrantLock(false);
                 Ref.put(Map.insert(params, lock, Ref.get(locks)), locks);
                 lock
         }

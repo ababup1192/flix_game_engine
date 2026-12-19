@@ -38,7 +38,7 @@ mod Render3d.TestUniformRetain {
         let d = lights();
         putLights(gl, locs, d);
         let before = uniformCalls(log);
-        putLights(gl, locs, { ambient = Array#{ 0.25f32, 0.5f32, 0.75f32 } @ Static | d });
+        putLights(gl, locs, { ambient = Array#{ 0.25f32, 0.5f32, 0.75f32 } @ Global | d });
         Assert.assertEq(expected = (1, 2), (uniformCalls(log) - before, timesCalled("uniform3fv", log)))
     }
 

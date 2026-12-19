@@ -135,7 +135,7 @@ pub mod ShaderAst.Wgsl {
         case Node.Select(c, a, b, _)   => "select(" + exprAt(0, b) + ", " + exprAt(0, a) + ", " + exprAt(0, c) + ")"
         case Node.Paren(a)             => "(" + exprAt(0, a) + ")"
         case Node.Intrinsic(k, _)      => intrinsic(k)
-        case Node.Global(d, _)         => ShaderAst.nameOf(d)
+        case Node.GlobalRef(d, _)         => ShaderAst.nameOf(d)
         case Node.Raw(_, text, _, _, _) => ShaderAst.rawTextOrBug(Lang.Wgsl, text)
         case Node.CallIn(_, _, name, xs, _, _, _) => name + "(" + args(xs) + ")"
         case Node.Varying(name, _, _)  => "i." + name

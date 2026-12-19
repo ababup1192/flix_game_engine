@@ -40,14 +40,14 @@ pub mod RenderPaint.Internal.WebGpuSurfaces {
         nearestClamp = Sampler,
         linearClamp = Sampler,
         black = Texture,
-        byName = Ref[Map[String, (ShaderDoc.Spec, Int32)], Static],
-        programs = Ref[Map[Int32, Program], Static],
-        layouts = Ref[Map[Int32, BindGroupLayout], Static],
-        pipelines = Ref[Map[Int32, RenderPipeline], Static],
-        nextId = Array[Int32, Static],
-        retired = Ref[List[Int32], Static],
-        drawGroups = Ref[List[BindGroup], Static],
-        warned = Ref[Set[String], Static]
+        byName = Ref[Map[String, (ShaderDoc.Spec, Int32)], Global],
+        programs = Ref[Map[Int32, Program], Global],
+        layouts = Ref[Map[Int32, BindGroupLayout], Global],
+        pipelines = Ref[Map[Int32, RenderPipeline], Global],
+        nextId = Array[Int32, Global],
+        retired = Ref[List[Int32], Global],
+        drawGroups = Ref[List[BindGroup], Global],
+        warned = Ref[Set[String], Global]
     }
 
     /// 単色の代わりの program の番号（表を作る時に組んである）。
@@ -62,10 +62,10 @@ pub mod RenderPaint.Internal.WebGpuSurfaces {
         gpu.writeTexture(black, 0, 0, 0, 1, 1, opaque, 0, 4);
         let module = gpu.createShaderModule("fge surface fallback", WebGpuShader.surfaceFallbackWgsl());
         { gpu = gpu, frameLayout = frame#layout, frameGroup = frame#group, nearestClamp = samplers#nearest, linearClamp = samplers#linear,
-          black = black, byName = Ref.fresh(Static, Map.empty()),
-          programs = Ref.fresh(Static, Map#{fallbackProgram() => { module = module, slots = 6, reads = 0 }}),
-          layouts = Ref.fresh(Static, Map.empty()), pipelines = Ref.fresh(Static, Map.empty()), nextId = Array#{fallbackProgram() + 1} @ Static,
-          retired = Ref.fresh(Static, Nil), drawGroups = Ref.fresh(Static, Nil), warned = Ref.fresh(Static, Set.empty()) }
+          black = black, byName = Ref.fresh(Global, Map.empty()),
+          programs = Ref.fresh(Global, Map#{fallbackProgram() => { module = module, slots = 6, reads = 0 }}),
+          layouts = Ref.fresh(Global, Map.empty()), pipelines = Ref.fresh(Global, Map.empty()), nextId = Array#{fallbackProgram() + 1} @ Global,
+          retired = Ref.fresh(Global, Nil), drawGroups = Ref.fresh(Global, Nil), warned = Ref.fresh(Global, Set.empty()) }
     }
 
     // ── program ──
@@ -145,7 +145,7 @@ pub mod RenderPaint.Internal.WebGpuSurfaces {
     def isFloatRead(floatMask: Int32, k: Int32): Bool = Int32.bitwiseAnd(floatMask, Int32.leftShift(1, k)) != 0
 
     /// reads の [first, first + count) の絵のうち R32Float の物の番号の bit。
-    def floatMaskOf(textureOf: Int32 -> Option[Texture] \ IO, reads: Array[Int32, Static], first: Int32, count: Int32): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def floatMaskOf(textureOf: Int32 -> Option[Texture] \ IO, reads: Array[Int32, Global], first: Int32, count: Int32): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         List.range(0, Int32.min(count, 8)) |> List.foldLeft((acc, k) -> {
             let isFloat = textureOf(Array.get((first + k) * RenderList.readFields(), reads)) |> Option.exists(WebGpuPipelines.isR32Float);
             if (isFloat) Int32.bitwiseOr(acc, Int32.leftShift(1, k)) else acc
@@ -179,7 +179,7 @@ pub mod RenderPaint.Internal.WebGpuSurfaces {
     //   （比べた結果は plans/engine-webgpu.md の 12.22）。
     pub def draw(surfaces: Surfaces, pass: RenderPass, target: (RenderTarget.Format, Int32), stencil: Int32, values: Buffer, bytes: Int32,
                  textureOf: Int32 -> Option[Texture] \ IO, skip: String -> Unit \ IO,
-                 rows: Array[Int32, Static], row: Int32, reads: Array[Int32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+                 rows: Array[Int32, Global], row: Int32, reads: Array[Int32, Global]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let id = RenderList.surfaceProgramAt(rows, row);
         match Map.get(id, Ref.get(surfaces#programs)) {
             case None => skip("面（組んでいない program）")
@@ -210,7 +210,7 @@ pub mod RenderPaint.Internal.WebGpuSurfaces {
     /// 面の値（values の bytes から size バイト）と、reads の [first, first + count) の絵を読む group 0。絵の数が program#reads に足りなければ、残りは不透明な黒
     /// （GL が絵の無い unit で読む値）。今の encoder の draw の物として控え、submit の後に手放す。
     def buildDrawGroup(surfaces: Surfaces, program: Program, values: Buffer, bytes: Int32, size: Int32, textureOf: Int32 -> Option[Texture] \ IO,
-                reads: Array[Int32, Static], first: Int32, count: Int32, floatMask: Int32): BindGroup \ IO = unsafe { Read[Global], Write[Global] } as IO {
+                reads: Array[Int32, Global], first: Int32, count: Int32, floatMask: Int32): BindGroup \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let desc = new BindGroupDesc("fge surface", layoutOf(surfaces, program#reads, floatMask)).buffer(0, values, Int32.toInt64(bytes), Int32.toInt64(size));
         List.forEach(k -> {
             let base = (first + k) * RenderList.readFields();

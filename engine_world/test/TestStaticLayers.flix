@@ -14,7 +14,7 @@ mod TestStaticLayers {
 
     /// world の 1 コマを流し、描き手が受けた静的層の依頼（id・key）と、知らせの並びを返す。
     def layersOf(app: App[Int32, {}], world: Int32): (List[(String, String)], List[String]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let buffer = Ref.fresh(Static, Nil);
+        let buffer = Ref.fresh(Global, Nil);
         let ops = snd(RenderStub.frame(app, Display.desktop(design()), world, App.Internal.Paint.freshTileCache(), Scene3d.noPreload(),
                                        WarnSink.collecting(buffer)));
         let got = ops

@@ -19,11 +19,11 @@ mod Render3d.SceneTargets {
 
     /// 寿命の表（鍵 → 行）。
     pub enum Table[k: Type, v: Type] {
-        case Table(Ref[Map[k, Entry[v]], Static])
+        case Table(Ref[Map[k, Entry[v]], Global])
     }
 
     pub def fresh(): Table[k, v] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Table.Table(Ref.fresh(Static, Map.empty()))
+        Table.Table(Ref.fresh(Global, Map.empty()))
     }
 
     /// 作ってある描き先の鍵 → 最後に使った世代。

@@ -14,7 +14,7 @@ pub mod Render.Internal.SpecFacts {
     /// 1 コマの表。now = このコマに引いた物・before = 前のコマに引いた物（引いたら now へ写す）・used = now に入れた順の列（carry の答え）。
     /// WhyNot: Spec の中身を鍵にしない — 中身の比べ・ハッシュがそれだけで木を辿り、省きたい走査と同じだけ掛かる。鍵は不変の値の参照なので、同じ参照の答えは変わらない。
     /// WhyNot: before を前のコマの now のまま持ち越さない — 使わなくなった Spec を持ち続ける。今のコマに引いた物だけを渡すので、持つのは多くても 2 コマぶん。
-    pub type alias Table = { now = IdentityHashMap[JObject, JObject], before = IdentityHashMap[JObject, JObject], used = Ref[Carried, Static] }
+    pub type alias Table = { now = IdentityHashMap[JObject, JObject], before = IdentityHashMap[JObject, JObject], used = Ref[Carried, Global] }
 
     /// 前のコマの覚えの無い表（値として持つ所・テスト）。1 回きりの呼び出しの中で引くなら freshIO を unsafe IO の塊の中で使う。
     pub def fresh(): Table = tableFrom(Nil)
@@ -30,7 +30,7 @@ pub mod Render.Internal.SpecFacts {
     def tableFromIO(carried: Carried): Table \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let before: IdentityHashMap[JObject, JObject] = new IdentityHashMap();
         List.forEach(e -> { let (spec, facts) = e; discard before.put(unchecked_cast(spec as JObject), unchecked_cast(facts as JObject)) }, carried);
-        { now = new IdentityHashMap(), before = before, used = Ref.fresh(Static, Nil) }
+        { now = new IdentityHashMap(), before = before, used = Ref.fresh(Global, Nil) }
     }
 
     /// このコマに引いた物（次のコマの tableFrom に渡す）。コマの最後の submitGpuItems の後で呼ぶ。

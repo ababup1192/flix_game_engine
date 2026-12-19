@@ -4,6 +4,7 @@
 mod Still {
     use fge::{Clock, Color, CpuTiming, HeadlessFont, HeadlessRender, PostStack, Render}
 
+    import java.util.Objects
     import java.lang.System
 
     // WhyNot: 字を描かない場面でも字の表を空にしない — SoftRaster は塗る前に必ずフォントの表を組む。
@@ -83,7 +84,7 @@ mod Still {
         let (summary, image) = CpuTiming.measure(plan, () -> HeadlessRender.renderImageSoft(cfg, soft));
         // SoftRaster が 1 スレッドで回すのは FGE_SOFT_SERIAL=1 の時だけ（ほかの値は並列のまま）。
         let serialValue = System.getenv("FGE_SOFT_SERIAL");
-        let serial = if (not Object.isNull(serialValue) and serialValue == "1") "FGE_SOFT_SERIAL=1（1 スレッド）" else "行を並列";
+        let serial = if (not Objects.isNull(serialValue) and serialValue == "1") "FGE_SOFT_SERIAL=1（1 スレッド）" else "行を並列";
         println("[scene3d] CPU 1 枚（${Int32.toString(cfg#frameW)}×${Int32.toString(cfg#frameH)}・${serial}）: " +
                 "中央値 ${fmt1(summary#median)} ms（最小 ${fmt1(summary#min)}・最大 ${fmt1(summary#max)}・" +
                 "${Int32.toString(plan#runs)} 回・温め ${Int32.toString(plan#warmup)} 回・最後の絵 ${Int32.toString(image.getWidth())}×${Int32.toString(image.getHeight())}）")

@@ -169,8 +169,8 @@ mod Render3d.Internal.SimulationRunner.TestSimulationKernelsDawn {
         let mm = MultiMesh3d.build(mesh, n, worldOf) |> MultiMesh3d.withColors(i -> Color.rgb(Vector.get(i * 3, out#colors), Vector.get(i * 3 + 1, out#colors), Vector.get(i * 3 + 2, out#colors)));
         let floats = n * Render3d.InstanceValues.floatsPerInstance();
         let buf = FloatBuffer.allocate(floats);
-        let scratch = Array.repeat(Static, Render3d.InstanceValues.floatsPerInstance(), 0.0f32);
-        discard Render3d.InstanceValues.numberMultiMesh(buf, scratch, n, Array#{0} @ Static, Render3d.InstanceValues.freshMultiCarry(), 0i64, mm);
+        let scratch = Array.repeat(Global, Render3d.InstanceValues.floatsPerInstance(), 0.0f32);
+        discard Render3d.InstanceValues.numberMultiMesh(buf, scratch, n, Array#{0} @ Global, Render3d.InstanceValues.freshMultiCarry(), 0i64, mm);
         // compute は形を共有しないので個別カリングを無効にする。27 番も 0 と比較し、未初期化を検出する。
         Vector.range(0, floats) |> Vector.map(i -> if (Int32.remainder(i, 32) == 27) 0.0f32 else buf.get(i))
     }

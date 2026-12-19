@@ -34,7 +34,7 @@ pub mod Render3d.WebGpuRenderer.Targets {
         discard pasteDesc.textureView(0, color.defaultView()).buffer(1, paste, 0i64, 16i64);
         { width = shape#width, height = shape#height, format = shape#format, samples = shape#samples, color = color, msaa = msaa, depth = depth,
           sceneValues = sceneValues, camera = camera, sceneGroup = gpu.createBindGroup(sceneDesc),
-          paste = paste, pasteGroup = gpu.createBindGroup(pasteDesc), lightValues = lightValues, aoValues = aoValues, copy = Ref.fresh(Static, None) }
+          paste = paste, pasteGroup = gpu.createBindGroup(pasteDesc), lightValues = lightValues, aoValues = aoValues, copy = Ref.fresh(Global, None) }
     }
 
     pub def destroyTarget(t: SceneTarget): Unit \ IO =

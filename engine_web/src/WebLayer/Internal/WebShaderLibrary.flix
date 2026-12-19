@@ -7,7 +7,7 @@ pub mod WebLayer.Internal.WebShaderLibrary {
     pub def provider(): Render3d.ShaderSourceProvider \ IO = Render3d.ShaderLibrary.providerOfTable(tableOf(ShaderLibraryData.table()))
 
     /// 表 table（[鍵, 切れ端の数, 切れ端…] の繰り返し）の 鍵 → 字。
-    def tableOf(table: Array[String, Static]): Map[String, String] \ IO =
+    def tableOf(table: Array[String, Global]): Map[String, String] \ IO = unsafe Read[Global] as IO {
         let n = Array.length(table);
         def go(i, acc) =
             if (i + 1 >= n) acc
@@ -17,6 +17,7 @@ pub mod WebLayer.Internal.WebShaderLibrary {
                 go(i + 2 + count, Map.insert(Array.get(i, table), text, acc))
             };
         go(0, Map.empty())
+    }
 
     /// 表の切れ端の数の字（書き出しの道具 ShaderEmbed が書く。数でないのは道具と読み手の約束が破れた所なので止める）。
     def countOrBug(text: String): Int32 = match Int32.fromString(text) {

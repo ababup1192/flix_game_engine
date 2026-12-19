@@ -30,8 +30,8 @@ mod RenderStub {
     /// steps = preload3dWithin が 1 回ごとに返す進み具合（尽きたら最後の値を返し続ける）。
     pub def preloadBeforeLoop(cmd: Option[Scene3d.PreloadCmd], steps: List[Scene3d.PreloadProgress], report: (Int32, Int32) -> Unit \ IO):
             ((Option[GameEngine.StaticKey], Scene3d.PreloadProgress), List[RenderOp]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let log = Ref.fresh(Static, Nil);
-        let left = Ref.fresh(Static, steps);
+        let log = Ref.fresh(Global, Nil);
+        let left = Ref.fresh(Global, steps);
         let next = () -> match Ref.get(left) {
             case p :: Nil  => p
             case p :: rest => { Ref.put(rest, left); p }
@@ -66,7 +66,7 @@ mod RenderStub {
     @DontInline
     pub def frame(app: App[Int32, {}], display: Display.Display, world: Int32, cache: App.Internal.Paint.TileCache,
                   preload: Scene3d.PreloadProgress, warn: WarnSink.WarnSink): (App.Internal.Paint.TileCache, List[RenderOp]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let log = Ref.fresh(Static, Nil);
+        let log = Ref.fresh(Global, Nil);
         let note = op -> Ref.put(op :: Ref.get(log), log);
         let (next, _, _) = run {
             paint(app, warn, display, world, cache)

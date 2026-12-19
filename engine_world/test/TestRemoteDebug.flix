@@ -323,7 +323,7 @@ mod TestRemoteDebug {
 
     /// 要求 raw を handleRemote の /duck の道へ渡し、(下げているバス, 答えの字) を返す。held は要求の前から下げているバス。
     def duckAsk(app: App.App[Int32, {}], raw: String, held: Set[String]): (Set[String], String) \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let replies = Ref.fresh(Static, Nil);
+        let replies = Ref.fresh(Global, Nil);
         let ctx = { world = 0, anno = Annotate.initial(), history = Nil, rewind = App.Internal.RewindHistory.empty(), hold = false, ducked = held,
                     stepState = App.freshStepState(), record = Nil };
         let next = App.RemoteDebug.remoteDuck(app, text -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(text :: Ref.get(replies), replies) }, App.RemoteDebug.parseRequest(raw), ctx);
@@ -519,7 +519,7 @@ mod TestRemoteDebug {
         let app = App.game({ init = "a", update = (_, w) -> w, view = (_, _) -> Nil, reloads = Nil })
             |> App.watchFile("docs/test.json", _ -> match Fs.FileRead.read("docs/test.json") { case Ok(s) => s case Err(_) => "b" })
             |> App.withStatusLine(w -> "v=${w}");
-        let replies = Ref.fresh(Static, Nil);
+        let replies = Ref.fresh(Global, Nil);
         let reply = s -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(s :: Ref.get(replies), replies) };
         let ctx0 = { world = "a", anno = Annotate.initial(), history = Nil, rewind = App.Internal.RewindHistory.empty(),
                      hold = false, ducked = Set#{}, stepState = App.freshStepState(), record = Nil };

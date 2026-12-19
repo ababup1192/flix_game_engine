@@ -259,8 +259,8 @@ pub mod SoftRaster.Internal.Sprite {
         let sh = Num.clampInt(1i32, img.getHeight() - sy, ri(d#uvScale#y * texH));
         let sub = img.getSubimage(sx, sy, sw, sh);
         // color tint と alpha を各バンドに乗算（白グリフ×tint=文字色、スプライトは概ね白×1）。
-        let scales = Array#{f32(d#color#r), f32(d#color#g), f32(d#color#b), f32(d#alpha)} @ Static;
-        let offsets = Array#{0.0f32, 0.0f32, 0.0f32, 0.0f32} @ Static;
+        let scales = Array#{f32(d#color#r), f32(d#color#g), f32(d#color#b), f32(d#alpha)} @ Global;
+        let offsets = Array#{0.0f32, 0.0f32, 0.0f32, 0.0f32} @ Global;
         let op = new RescaleOp(scales, offsets, unchecked_cast(null as RenderingHints));
         let tinted = op.filter(sub, unchecked_cast(null as BufferedImage));
         let dx1 = ri(posX * sf);

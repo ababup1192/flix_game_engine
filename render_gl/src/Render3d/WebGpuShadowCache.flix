@@ -42,25 +42,25 @@ mod Render3d.WebGpuShadowCache {
     /// boards = ずらす控えを全部描き直した時の動かない板の集まりの鍵（Render3d.WebGpuShadowBoards.keyOf・板を控えに入れていなければ空の字）。
     pub type alias Entry = {
         depth = Texture, size = Int32, origin = Buffer, group = BindGroup, cameras = Vector[(Buffer, BindGroup)],
-        placed = Ref[Option[(Float32, Float32, Float32)], Static], offset = Ref[(Int32, Int32), Static], boards = Ref[String, Static]
+        placed = Ref[Option[(Float32, Float32, Float32)], Global], offset = Ref[(Int32, Int32), Global], boards = Ref[String, Global]
     }
 
     /// 状態。table = 鍵 → 控えの表と描き直しの数え（Render3d.ShadowCacheTable）・retired = コマを締めた後に手放す控え・
     /// layout・pipeline = 写す三角形の物・far = 帯を 1 で塗る三角形の物（どちらも初めて使う時に作る）・cpuOrigin = ずれを詰める入れ物・
     /// touched = 今の encoder（submit まで）で使ったずらす控えの鍵 → 使った平行移動。
     pub type alias Cache = {
-        gpu = WebGpu, table = ShadowCacheTable.Table[Entry], retired = Ref[List[Entry], Static],
-        layout = BindGroupLayout, module = ShaderModule, pipeline = Ref[Option[RenderPipeline], Static], far = Ref[Option[RenderPipeline], Static],
-        cpuOrigin = ByteBuffer, touched = Ref[Map[String, (Float32, Float32, Float32)], Static]
+        gpu = WebGpu, table = ShadowCacheTable.Table[Entry], retired = Ref[List[Entry], Global],
+        layout = BindGroupLayout, module = ShaderModule, pipeline = Ref[Option[RenderPipeline], Global], far = Ref[Option[RenderPipeline], Global],
+        cpuOrigin = ByteBuffer, touched = Ref[Map[String, (Float32, Float32, Float32)], Global]
     }
 
     pub def create(gpu: WebGpu): Cache \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let layoutDesc = new BindGroupLayoutDesc("fge scene3d shadow cache");
         discard layoutDesc.texture(0, ShaderStage.FRAGMENT, TextureSampleType.DEPTH).buffer(1, ShaderStage.FRAGMENT, BufferBindingType.UNIFORM);
-        { gpu = gpu, table = ShadowCacheTable.fresh(), retired = Ref.fresh(Static, Nil),
+        { gpu = gpu, table = ShadowCacheTable.fresh(), retired = Ref.fresh(Global, Nil),
           layout = gpu.createBindGroupLayout(layoutDesc), module = gpu.createShaderModule("fge scene3d shadow cache", copyWgsl()),
-          pipeline = Ref.fresh(Static, None), far = Ref.fresh(Static, None), cpuOrigin = ByteBuffer.allocateDirect(16).order(ByteOrder.LITTLE_ENDIAN),
-          touched = Ref.fresh(Static, Map.empty()) }
+          pipeline = Ref.fresh(Global, None), far = Ref.fresh(Global, None), cpuOrigin = ByteBuffer.allocateDirect(16).order(ByteOrder.LITTLE_ENDIAN),
+          touched = Ref.fresh(Global, Map.empty()) }
     }
 
     /// 写す三角形と、帯を 1 で塗る三角形（vs_far・frag 無し）の WGSL。写す側は描き先の画素の位置にずれ（origin.at.xy・0 以上一辺未満）を足して一辺を超えたら引いた所の控えの深度に
@@ -154,7 +154,7 @@ mod Render3d.WebGpuShadowCache {
         let desc = new BindGroupDesc("fge scene3d shadow cache", c#layout);
         discard desc.textureView(0, depth.defaultView()).buffer(1, origin, 0i64, 16i64);
         { depth = depth, size = size, origin = origin, group = c#gpu.createBindGroup(desc), cameras = cameras,
-          placed = Ref.fresh(Static, None), offset = Ref.fresh(Static, (0, 0)), boards = Ref.fresh(Static, "") }
+          placed = Ref.fresh(Global, None), offset = Ref.fresh(Global, (0, 0)), boards = Ref.fresh(Global, "") }
     }
 
     /// 開いている影の地図の pass rp（viewport は控えと同じ一辺）へ控え e を、ずれを足して読み、奥行きに z を足して写す。pass の group 0 と pipeline は付け直す事。

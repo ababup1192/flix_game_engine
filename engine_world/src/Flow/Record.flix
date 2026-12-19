@@ -19,6 +19,7 @@
 pub mod Flow.Record {
     use GameEngine.Key
 
+    import java.util.Objects
     import java.io.FileWriter
     import java.io.File
     import java.nio.file.Files
@@ -34,7 +35,7 @@ pub mod Flow.Record {
     }
 
     /// 書いている途中の記録。同じ入力が続くフレームは pending に貯めて 1 行にまとめる。
-    pub type alias Recorder = { path = String, out = FileWriter, state = Ref[Writing, Static] }
+    pub type alias Recorder = { path = String, out = FileWriter, state = Ref[Writing, Global] }
 
     /// まとめている行（head = ns= の前まで・ns は新しい順・single = hold の 1 フレームだけか）と、
     /// 前に書いたフレームの手の様子（再生の Flow.play が差分から押した瞬間を出すのと同じ物。button = 左・otherButtons = 右と中・
@@ -55,7 +56,7 @@ pub mod Flow.Record {
         try {
             let file = new File(path);
             let parent = file.getParentFile();
-            if (Object.isNull(parent)) () else discard parent.mkdirs();
+            if (Objects.isNull(parent)) () else discard parent.mkdirs();
             if (file.exists() and String.endsWith(suffix = "latest.flow", path))
                 discard Files.move(file.toPath(), new File(String.replace(src = "latest.flow", dst = "previous.flow", path)).toPath(),
                                    StandardCopyOption.REPLACE_EXISTING)
@@ -63,7 +64,7 @@ pub mod Flow.Record {
             let out = new FileWriter(path);
             out.write("# recorded ${Instant.now().toString()}（App の記録・起動から全部のフレーム）\nready off\n");
             out.flush();
-            Some({ path = path, out = out, state = Ref.fresh(Static, fresh()) })
+            Some({ path = path, out = out, state = Ref.fresh(Global, fresh()) })
         } catch {
             case _: IOException => None
         }

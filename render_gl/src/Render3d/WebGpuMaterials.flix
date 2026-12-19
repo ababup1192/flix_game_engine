@@ -73,7 +73,7 @@ pub mod Render3d.WebGpuMaterials {
 
     /// 控えた group 1 と、最後に使った画面のコマの番号。
     // WhyNot: 控えを Flix の MutMap（木）に置かない — 鍵の字の比べが木の深さぶん要り、K3 の 1,700 行で group を作るより重くなった。
-    type alias CachedGroup = { group = BindGroup, lastUsed = Array[Int64, Static] }
+    type alias CachedGroup = { group = BindGroup, lastUsed = Array[Int64, Global] }
 
     /// 全体の登録の絵の読み方。textureById = 登録の絵の番号 → 2D の描き手の texture・encoding = mip つきの写しを作る pass を積む encoder・
     /// noteCopy = 写しを 1 枚作ったと数える（診断の mipCopies）。
@@ -94,31 +94,31 @@ pub mod Render3d.WebGpuMaterials {
         case MaterialsData({
             gpu = WebGpu,
             binding = ValuesBinding,
-            programs = Ref[Map[String, ProgramSlot], Static],
-            nextId = Array[Int32, Static],
-            current = Ref[Vector[Option[Program]], Static],
-            vertexModules = Ref[Map[String, ShaderModule], Static],
-            pipelines = Ref[Map[MaterialPipelineSlot, RenderPipeline], Static],
+            programs = Ref[Map[String, ProgramSlot], Global],
+            nextId = Array[Int32, Global],
+            current = Ref[Vector[Option[Program]], Global],
+            vertexModules = Ref[Map[String, ShaderModule], Global],
+            pipelines = Ref[Map[MaterialPipelineSlot, RenderPipeline], Global],
             textures = TextureTable3d.Table,
-            store = Ref[Map[Int32, GpuTexture], Static],
-            samplers = Array[Sampler, Static],
+            store = Ref[Map[Int32, GpuTexture], Global],
+            samplers = Array[Sampler, Global],
             blank = Texture,
             emptyCopy = Texture,
             emptyFrame = Buffer, emptyHistory = Buffer,
-            values = Array[Buffer, Static],
-            valuesUsed = Array[Int32, Static],
-            groups = Ref[List[BindGroup], Static],
-            warned = Ref[Set[String], Static],
-            textureEpoch = Array[Int64, Static],
+            values = Array[Buffer, Global],
+            valuesUsed = Array[Int32, Global],
+            groups = Ref[List[BindGroup], Global],
+            warned = Ref[Set[String], Global],
+            textureEpoch = Array[Int64, Global],
             mipmaps = Render3d.WebGpuMipmaps.Mipmaps,
-            platformImages = Ref[Option[PlatformImages], Static],
+            platformImages = Ref[Option[PlatformImages], Global],
             shaders = Render3d.ShaderLibrary.ShaderSources,
-            textureSerial = Array[Int64, Static],
+            textureSerial = Array[Int64, Global],
             groupCache = HashMap[String, Object],
-            valuesSerial = Array[Int64, Static],
-            frame = Array[Int64, Static],
-            groupStats = Array[Int64, Static],
-            remade = Array[Int32, Static]
+            valuesSerial = Array[Int64, Global],
+            frame = Array[Int64, Global],
+            groupStats = Array[Int64, Global],
+            remade = Array[Int32, Global]
         })
     }
 
@@ -144,21 +144,21 @@ pub mod Render3d.WebGpuMaterials {
         gpu.writeTexture(emptyCopy, 0, 0, 0, 1, 1, emptyCopyBytes(), 0, 8);
         let sampler = (label, filter, address) -> gpu.createSampler(label, filter, FilterMode.LINEAR, address);
         MaterialsData.MaterialsData({
-            gpu = gpu, binding = binding, programs = Ref.fresh(Static, Map.empty()), nextId = Array#{1} @ Static,
-            current = Ref.fresh(Static, Vector.empty()), vertexModules = Ref.fresh(Static, Map.empty()), pipelines = Ref.fresh(Static, Map.empty()),
-            textures = TextureTable3d.fresh(), store = Ref.fresh(Static, Map.empty()),
+            gpu = gpu, binding = binding, programs = Ref.fresh(Global, Map.empty()), nextId = Array#{1} @ Global,
+            current = Ref.fresh(Global, Vector.empty()), vertexModules = Ref.fresh(Global, Map.empty()), pipelines = Ref.fresh(Global, Map.empty()),
+            textures = TextureTable3d.fresh(), store = Ref.fresh(Global, Map.empty()),
             samplers = Array#{sampler("fge material repeat nearest", FilterMode.NEAREST, AddressMode.REPEAT),
                               sampler("fge material repeat linear", FilterMode.LINEAR, AddressMode.REPEAT),
                               sampler("fge material clamp nearest", FilterMode.NEAREST, AddressMode.CLAMP_TO_EDGE),
-                              sampler("fge material clamp linear", FilterMode.LINEAR, AddressMode.CLAMP_TO_EDGE)} @ Static,
+                              sampler("fge material clamp linear", FilterMode.LINEAR, AddressMode.CLAMP_TO_EDGE)} @ Global,
             blank = blank, emptyCopy = emptyCopy, emptyHistory = gpu.createBuffer("empty SSR history",96i64,BufferUsage.STORAGE), emptyFrame = gpu.createBuffer("fge material empty copy frame", 16i64, Int32.bitwiseOr(BufferUsage.UNIFORM, BufferUsage.COPY_DST)),
-            values = Array#{createValueBuffer(gpu, initialValueBytes())} @ Static, valuesUsed = Array#{0} @ Static,
-            groups = Ref.fresh(Static, Nil), warned = Ref.fresh(Static, Set.empty()), textureEpoch = Array#{0i64} @ Static,
+            values = Array#{createValueBuffer(gpu, initialValueBytes())} @ Global, valuesUsed = Array#{0} @ Global,
+            groups = Ref.fresh(Global, Nil), warned = Ref.fresh(Global, Set.empty()), textureEpoch = Array#{0i64} @ Global,
             mipmaps = Render3d.WebGpuMipmaps.create(gpu, shaders),
-            platformImages = Ref.fresh(Static, None),
+            platformImages = Ref.fresh(Global, None),
             shaders = shaders,
-            textureSerial = Array#{0i64} @ Static, groupCache = new HashMap(), valuesSerial = Array#{0i64} @ Static,
-            frame = Array#{0i64} @ Static, groupStats = Array#{0i64, 0i64} @ Static, remade = Array#{0} @ Static
+            textureSerial = Array#{0i64} @ Global, groupCache = new HashMap(), valuesSerial = Array#{0i64} @ Global,
+            frame = Array#{0i64} @ Global, groupStats = Array#{0i64, 0i64} @ Global, remade = Array#{0} @ Global
         })
     }
 
@@ -180,7 +180,7 @@ pub mod Render3d.WebGpuMaterials {
         gpu.createBuffer("fge material values", Int32.toInt64(bytes), Int32.bitwiseOr(Int32.bitwiseOr(BufferUsage.UNIFORM, BufferUsage.STORAGE), Int32.bitwiseOr(BufferUsage.VERTEX, BufferUsage.COPY_DST)))
 
     /// values を頭から書いた、値の buffer と同じ使い方の buffer（持ち越した行の値・Render3d.WebGpuStatic。手放すのは呼ぶ側）。
-    pub def createValuesOf(m: Materials, label: String, values: Array[Float32, Static]): Buffer \ IO =
+    pub def createValuesOf(m: Materials, label: String, values: Array[Float32, Global]): Buffer \ IO =
         let MaterialsData.MaterialsData(s) = m;
         let bytes = 4 * Array.length(values);
         let buffer = s#gpu.createBuffer(label, Int32.toInt64(Int32.max(valueAlignBytes(), bytes)),
@@ -270,7 +270,7 @@ pub mod Render3d.WebGpuMaterials {
         retireFrom(s#groupCache.values().iterator(), s#groups);
         s#groupCache.clear()
 
-    def retireFrom(it: Iterator[Object], groups: Ref[List[BindGroup], Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def retireFrom(it: Iterator[Object], groups: Ref[List[BindGroup], Global]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (not it.hasNext()) ()
         else {
             Ref.put(cachedOf(it.next())#group :: Ref.get(groups), groups);
@@ -542,7 +542,7 @@ pub mod Render3d.WebGpuMaterials {
     }
 
     /// 今の encoder の group 1 の置き場（submit の後に手放す）。
-    pub def frameGroupsOf(m: Materials): Ref[List[BindGroup], Static] =
+    pub def frameGroupsOf(m: Materials): Ref[List[BindGroup], Global] =
         let MaterialsData.MaterialsData(s) = m;
         s#groups
 
@@ -600,7 +600,7 @@ pub mod Render3d.WebGpuMaterials {
 
     /// half の bit の列を little-endian のバイトにする（rgba16float の 1 画素 8 バイト）。
     def halfBytes(bits: Vector[Int16]): ByteBuffer \ IO =
-        let arr = unchecked_cast(bits as Array[Int16, Static]);
+        let arr = unchecked_cast(bits as Array[Int16, Global]);
         let bytes = ByteBuffer.allocateDirect(Int32.max(8, Vector.length(bits) * 2)).order(ByteOrder.LITTLE_ENDIAN);
         discard bytes.asShortBuffer().put(arr);
         bytes
@@ -643,7 +643,7 @@ pub mod Render3d.WebGpuMaterials {
     def warnPlatformImageOnce(m: Materials, key: String, reason: String): Unit \ IO =
         warnOnce(m, "@platform:${key}", () -> Log.fellBack("scene3d", "機種の側の絵 ${key}", "絵なし（黒）", reason))
 
-    def destroyTexture(store: Ref[Map[Int32, GpuTexture], Static]): Int32 -> Unit \ IO =
+    def destroyTexture(store: Ref[Map[Int32, GpuTexture], Global]): Int32 -> Unit \ IO =
         handle -> unsafe { Read[Global], Write[Global] } as IO {
             Map.get(handle, Ref.get(store)) |> Option.forEach(g -> g#texture.destroy());
             Ref.put(Map.remove(handle, Ref.get(store)), store)
@@ -718,7 +718,7 @@ pub mod Render3d.WebGpuMaterials {
     /// copy = 写しを読む材質が束ねる写し（None は何も無い写し）。
     pub type alias MaterialPass = {
         base = Int32, values = Buffer, programs = Vector[Option[Program]], format = RenderTarget.Format, samples = Int32, sceneLayout = BindGroupLayout, sceneLayoutCode = Int32,
-        poseLayout = BindGroupLayout, hasPoses = Bool, bound = Ref[BoundPipeline, Static], groupRow = Array[Int32, Static], groups = Ref[List[BindGroup], Static],
+        poseLayout = BindGroupLayout, hasPoses = Bool, bound = Ref[BoundPipeline, Global], groupRow = Array[Int32, Global], groups = Ref[List[BindGroup], Global],
         cacheable = Bool, copy = Option[CopyBinding]
     }
 
@@ -745,7 +745,7 @@ pub mod Render3d.WebGpuMaterials {
                 if (reuse) () else {
                     // WhyNot: sg の offset を at + valueAlignBytes() にしない — sg の区画の頭のずれは makeGroup が group の binding の offset に入れてあり、2 つとも行の頭の at を足す。
                     let at = mp#base + 4 * valuesAt(list, row);
-                    pass.setBindGroup(1, buildGroup(m, mp, p, list, row), Array#{at, at} @ Static);
+                    pass.setBindGroup(1, buildGroup(m, mp, p, list, row), Array#{at, at} @ Global);
                     Array.put(row, 0, mp#groupRow)
                 };
                 true
@@ -774,7 +774,7 @@ pub mod Render3d.WebGpuMaterials {
             } else {
                 if (s#groupCache.size() >= groupCacheLimit()) retireCachedGroups(m) else ();
                 let group = makeGroup(m, mp, p, list, row);
-                let made: CachedGroup = { group = group, lastUsed = Array#{Array.get(0, s#frame)} @ Static };
+                let made: CachedGroup = { group = group, lastUsed = Array#{Array.get(0, s#frame)} @ Global };
                 discard s#groupCache.put(key, unchecked_cast(made as Object));
                 group
             }

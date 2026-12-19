@@ -7,6 +7,7 @@
 // 命令だけを畳むと「画像を描き直したのに同じ」と言う。命令の外の入力は `Inputs`（ファイルの中身・
 // pass の画像の画素・エンジンの fpkg・JVM と OS の指紋）として RenderCache が読んで渡す。
 pub mod DrawHash {
+    import java.util.Objects
     import java.io.BufferedOutputStream
     import java.io.ByteArrayOutputStream
     import java.io.DataOutputStream
@@ -93,7 +94,7 @@ pub mod DrawHash {
     /// コマごとに同じアトラスを畳み直さない。中身は外から作らせない（freshAtlasCache だけ）。
     // WhyNot: アトラスの中身（グリフの表）で引かない — 引くための比較が畳むのと同じだけかかる。値は変わらない
     // （Flix の record と Map）ので、同じ参照なら同じバイト列になる。参照が違えば畳み直すだけで鍵は変わらない。
-    enum AtlasMemo(JMap[JObject, Array[Int8, Static]])
+    enum AtlasMemo(JMap[JObject, Array[Int8, Global]])
 
     /// 字のアトラスを畳んだバイト列の覚え。RenderCache の Session が 1 つ持つ。
     pub type alias AtlasCache = AtlasMemo
@@ -697,8 +698,8 @@ pub mod DrawHash {
         case None                         => putAtlas(out, atlas)
         case Some(AtlasMemo.AtlasMemo(m)) =>
             let ref: JObject = unchecked_cast(atlas as JObject);
-            let hit: Array[Int8, Static] = m.get(ref);
-            let bytes = if (not Object.isNull(hit)) hit else {
+            let hit: Array[Int8, Global] = m.get(ref);
+            let bytes = if (not Objects.isNull(hit)) hit else {
                 let buf = new ByteArrayOutputStream();
                 let tmp = new DataOutputStream(buf);
                 putAtlas(tmp, atlas);

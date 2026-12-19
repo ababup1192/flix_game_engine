@@ -21,7 +21,7 @@ mod TestAutoPreload3d {
 
     /// app のコマを frames（World・描き手が返す進み具合・Doc を読み直したか）の順に流した記録と、知らせの数。
     def runFrames(app: App[Int32, {}], frames: List[(Int32, Scene3d.PreloadProgress, Bool)]): (List[Shot], Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let buffer = Ref.fresh(Static, Nil);
+        let buffer = Ref.fresh(Global, Nil);
         let warn = WarnSink.collecting(buffer);
         let (_, shots) = List.foldLeft((acc, f) -> {
             let (cache, done) = acc;

@@ -81,9 +81,9 @@ mod RenderFrame.Internal.WebGpuRows.TestWebGpuRows {
     def testDrawArgsAddBaseToFirstInstance(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let registry = Map#{"a" => { id = GpuHandle.wrapTextureId(5), width = 8.0, height = 8.0 },
                             "b" => { id = GpuHandle.wrapTextureId(6), width = 8.0, height = 8.0 }};
-        let st: Array[Int32, Static] = Array.empty(Static, stateSize());
+        let st: Array[Int32, Global] = Array.empty(Global, stateSize());
         let list = newRenderList(FloatBuffer.allocate(instanceFloats() * 2), FloatBuffer.allocate(0));
-        let warnLog = Ref.fresh(Static, Set.empty());
+        let warnLog = Ref.fresh(Global, Set.empty());
         emitSprite(st, list, 1.0, 1.0, registry, Set.empty(), warnLog, spriteOf("a"));
         emitSprite(st, list, 1.0, 1.0, registry, Set.empty(), warnLog, spriteOf("b"));
         closeSpriteRun(st, list);
@@ -96,7 +96,7 @@ mod RenderFrame.Internal.WebGpuRows.TestWebGpuRows {
     /// 場面の行は、行の 1 番の場面の番号と mask でない行の stencil の使い方で貼る口を 1 回呼び、pipeline・絵・scissor の控えを捨てる（次の行が積み直す）。
     @Test
     def testSceneRowPastesByNumberAndForgetsBindings(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let st: Array[Int32, Static] = Array.empty(Static, stateSize());
+        let st: Array[Int32, Global] = Array.empty(Global, stateSize());
         let list = newRenderList(FloatBuffer.allocate(0), FloatBuffer.allocate(0));
         appendSceneRow(list, 2);
         let geom = geometryOf(320, 200, vp(), zeroBases(), -1, stencilKeep());
@@ -104,7 +104,7 @@ mod RenderFrame.Internal.WebGpuRows.TestWebGpuRows {
         Array.put(5, 9, geom);
         putScissor(geom, 0, 0, 320, 200);
         noteScissor(geom);
-        let calls = Ref.fresh(Static, (Nil: List[(Int32, Int32)]));
+        let calls = Ref.fresh(Global, (Nil: List[(Int32, Int32)]));
         let pass: RenderPass = unchecked_cast(null as RenderPass);
         drawSceneRow(pass, st, rowsOf(list), geom, (_, scene, stencil) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put((scene, stencil) :: Ref.get(calls), calls) }, 0);
         Assert.assertEq(expected = ((2, stencilKeep()) :: Nil, -1, -1, false),

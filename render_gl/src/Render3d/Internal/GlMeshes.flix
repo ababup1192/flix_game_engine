@@ -23,9 +23,9 @@ pub mod Render3d.Internal.GlMeshes {
         meshEntryIn(meshEntriesRef, handle)
     }
 
-    pub def meshEntryIn(meshEntriesRef: Ref[Map[Int32, MeshEntry], Static], handle: Int32): MeshEntry \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def meshEntryIn(meshEntriesRef: Ref[Map[Int32, MeshEntry], Global], handle: Int32): MeshEntry \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Map.get(handle, Ref.get(meshEntriesRef)) |> Option.getWithDefault(
-            { vao = 0, vbo = 0, ibo = 0, skin = None, surface = None, tangents = Array#{0} @ Static, uv2 = None, tint = None, indexCount = 0, vertexCount = 0 })
+            { vao = 0, vbo = 0, ibo = 0, skin = None, surface = None, tangents = Array#{0} @ Global, uv2 = None, tint = None, indexCount = 0, vertexCount = 0 })
     }
 
     /// 形の表（Render3d.MeshTable）へ渡す、GL のメッシュを作る・捨てる関数の組。
@@ -49,7 +49,7 @@ pub mod Render3d.Internal.GlMeshes {
         let n = Mesh3d.vertexCount(mesh);
         let vertices = interleave(mesh, n);
         let indices = Mesh3d.indices(mesh);
-        let indexArray = Array.repeat(Static, Int32.max(1, Vector.length(indices)), 0);
+        let indexArray = Array.repeat(Global, Int32.max(1, Vector.length(indices)), 0);
         indices |> Vector.forEachWithIndex((i, v) -> Array.put(v, i, indexArray));
         let vao = gl.createVertexArray();
         let vbo = gl.createBuffer();
@@ -72,7 +72,7 @@ pub mod Render3d.Internal.GlMeshes {
         gl.bindVertexArray(0);
         gl.bindBuffer(GlConst.ARRAY_BUFFER, 0);
         gl.bindBuffer(GlConst.ELEMENT_ARRAY_BUFFER, 0);
-        { vao = vao, vbo = vbo, ibo = ibo, skin = skin, surface = surface, tangents = Array#{0} @ Static, uv2 = uv2, tint = tint, indexCount = Vector.length(indices),
+        { vao = vao, vbo = vbo, ibo = ibo, skin = skin, surface = surface, tangents = Array#{0} @ Global, uv2 = uv2, tint = tint, indexCount = Vector.length(indices),
           vertexCount = n }
     }
 
@@ -83,9 +83,9 @@ pub mod Render3d.Internal.GlMeshes {
             Mesh3d.skinWeights(mesh) |> Option.map(weights -> uploadSkinArrays(gl, joints, weights)))
 
     pub def uploadSkinArrays(gl: GlContext, joints: Vector[Int32], weights: Vector[Float64]): SkinBuffers \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let jointArray = Array.repeat(Static, Int32.max(1, Vector.length(joints)), 0);
+        let jointArray = Array.repeat(Global, Int32.max(1, Vector.length(joints)), 0);
         joints |> Vector.forEachWithIndex((i, j) -> Array.put(j, i, jointArray));
-        let weightArray = Array.repeat(Static, Int32.max(1, Vector.length(weights)), 0.0f32);
+        let weightArray = Array.repeat(Global, Int32.max(1, Vector.length(weights)), 0.0f32);
         weights |> Vector.forEachWithIndex((i, w) -> Array.put(RenderUtil.f32(w), i, weightArray));
         let jointVbo = gl.createBuffer();
         gl.bindBuffer(GlConst.ARRAY_BUFFER, jointVbo);
@@ -105,7 +105,7 @@ pub mod Render3d.Internal.GlMeshes {
     // WhyNot: 位置・法線・色や uv とタンジェントの vbo に混ぜない — 2 本目の uv の無い形の頂点バッファの中身を変えない。
     pub def uploadUv2(gl: GlContext, mesh: Mesh3d.Mesh3d): Option[Int32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Mesh3d.uvs2(mesh) |> Option.map(uvs -> {
-            let data = Array.repeat(Static, Int32.max(1, Vector.length(uvs)), 0.0f32);
+            let data = Array.repeat(Global, Int32.max(1, Vector.length(uvs)), 0.0f32);
             uvs |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), i, data));
             let vbo = gl.createBuffer();
             gl.bindBuffer(GlConst.ARRAY_BUFFER, vbo);
@@ -121,7 +121,7 @@ pub mod Render3d.Internal.GlMeshes {
     // WhyNot: 位置・法線・色の vbo に混ぜない — tint の無い形の stride と頂点バッファの中身を変えない（uploadUv2 と同じ）。
     pub def uploadVertexTints(gl: GlContext, mesh: Mesh3d.Mesh3d): Option[Int32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Mesh3d.Internal.vertexTintsOf(mesh) |> Option.map(tints -> {
-            let data = Array.repeat(Static, Int32.max(1, Vector.length(tints)), 0.0f32);
+            let data = Array.repeat(Global, Int32.max(1, Vector.length(tints)), 0.0f32);
             tints |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), i, data));
             let vbo = gl.createBuffer();
             gl.bindBuffer(GlConst.ARRAY_BUFFER, vbo);
@@ -136,7 +136,7 @@ pub mod Render3d.Internal.GlMeshes {
     /// 頂点の色と骨の無い版のプログラムは uv とタンジェントを宣言しないので、同じ VAO のまま描ける。
     pub def uploadSurface(gl: GlContext, mesh: Mesh3d.Mesh3d): Option[Int32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Mesh3d.uvs(mesh) |> Option.map(uvs -> {
-            let data = Array.repeat(Static, Int32.max(1, Vector.length(uvs)), 0.0f32);
+            let data = Array.repeat(Global, Int32.max(1, Vector.length(uvs)), 0.0f32);
             uvs |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), i, data));
             let vbo = gl.createBuffer();
             gl.bindBuffer(GlConst.ARRAY_BUFFER, vbo);
@@ -153,7 +153,7 @@ pub mod Render3d.Internal.GlMeshes {
         let entry = meshEntry(gl, state, gen, mesh);
         if (Array.get(0, entry#tangents) != 0) ()
         else Mesh3d.tangents(mesh) |> Option.forEach(tangents -> {
-            let data = Array.repeat(Static, Int32.max(1, Vector.length(tangents)), 0.0f32);
+            let data = Array.repeat(Global, Int32.max(1, Vector.length(tangents)), 0.0f32);
             tangents |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), i, data));
             let vbo = gl.createBuffer();
             gl.bindVertexArray(entry#vao);
@@ -167,8 +167,8 @@ pub mod Render3d.Internal.GlMeshes {
         })
     }
 
-    pub def interleave(mesh: Mesh3d.Mesh3d, n: Int32): Array[Float32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let out = Array.repeat(Static, Int32.max(1, n * 9), 0.0f32);
+    pub def interleave(mesh: Mesh3d.Mesh3d, n: Int32): Array[Float32, Global] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        let out = Array.repeat(Global, Int32.max(1, n * 9), 0.0f32);
         let put = (offset: Int32, values: Vector[Float64]) ->
             values |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), (i / 3) * 9 + offset + Int32.remainder(i, 3), out));
         put(0, Mesh3d.positions(mesh));

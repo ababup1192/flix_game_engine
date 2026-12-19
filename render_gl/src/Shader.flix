@@ -412,7 +412,7 @@ mod RenderShader {
             RenderUtil.f32(-1.0 * (right + left) / (right - left)),
             RenderUtil.f32(-1.0 * (top + bottom) / (top - bottom)),
             0.0f32, 1.0f32
-        } @ Static;
+        } @ Global;
         let loc = gl.getUniformLocation(shader, "projection");
         gl.uniformMatrix4fv(loc, false, proj)
     }

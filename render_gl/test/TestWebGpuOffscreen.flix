@@ -61,20 +61,20 @@ mod WebGpuOffscreen.TestWebGpuOffscreen {
 
     @Test
     def testOpenTooLargeIsErrAndDestroysTheDevice(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let destroyed = Ref.fresh(Static, 0);
+        let destroyed = Ref.fresh(Global, 0);
         let got = openOn(Ok(fakeGpu(16, destroyed)), 32, 8);
         Assert.assertEq(expected = (Err("描き先の大きさ 32x8 は 1〜16 の外"), 1), (got, Ref.get(destroyed)))
     }
 
     @Test
     def testOpenZeroWidthIsErrAndDestroysTheDevice(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let destroyed = Ref.fresh(Static, 0);
+        let destroyed = Ref.fresh(Global, 0);
         let got = openOn(Ok(fakeGpu(16, destroyed)), 0, 8);
         Assert.assertEq(expected = (Err("描き先の大きさ 0x8 は 1〜16 の外"), 1), (got, Ref.get(destroyed)))
     }
 
     /// 2D の上限が largest で、destroy を数えるだけの device（ほかの関数は呼ばれない前提）。
-    def fakeGpu(largest: Int32, destroyed: Ref[Int32, Static]): WebGpu \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def fakeGpu(largest: Int32, destroyed: Ref[Int32, Global]): WebGpu \ IO = unsafe { Read[Global], Write[Global] } as IO {
         new WebGpu {
             def adapterInfo(_this: WebGpu): String = "fake"
             def limits(_this: WebGpu): Limits \ IO = new Limits(largest, 1, 1, 1, 1, 1, 1, 1, 1, 256, 256, 1i64, 1i64, 1i64)

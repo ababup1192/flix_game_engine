@@ -5,6 +5,7 @@
 // （jWebGPU 0.3.4 の Dawn には Null の backend が無く、GPU の無い機械では Tint に届かない）。ほかの理由で開けなければ落とす。
 // GPU に頼らない検査（GLSL にしか無い字が無いか）は同じファイルの CPU のテストが見る。
 mod TestWgslDawn {
+    import java.util.Objects
     import fge.webgpu.BindGroupLayoutDesc
     import fge.webgpu.BufferBindingType
     import fge.webgpu.RenderPipelineDesc
@@ -159,7 +160,7 @@ mod TestWgslDawn {
 
     def filesOf(dir: File): List[File] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let entries = dir.listFiles();
-        if (Object.isNull(entries)) Nil else Array.toList(entries)
+        if (Objects.isNull(entries)) Nil else Array.toList(entries)
     }
 
     /// 3D の材質の変種（spec・emission・metallicRoughness）。

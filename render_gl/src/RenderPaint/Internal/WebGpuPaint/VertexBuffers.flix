@@ -18,7 +18,7 @@ pub mod RenderPaint.Internal.WebGpuPaint.VertexBuffers {
     }
 
     /// floats の頭 count 個を入れた、頂点の buffer として読む GPU の buffer（積んだ pass があれば先に submit する）。
-    def createFilledBuffer(paint: Paint, label: String, floats: Array[Float32, Static], count: Int32): (Buffer, Int32) \ IO =
+    def createFilledBuffer(paint: Paint, label: String, floats: Array[Float32, Global], count: Int32): (Buffer, Int32) \ IO =
         let PaintData.PaintData({gpu = gpu | _}) = paint;
         flushPending(paint);
         let bytes = Int32.max(4, 4 * count);
@@ -26,7 +26,7 @@ pub mod RenderPaint.Internal.WebGpuPaint.VertexBuffers {
         writeFloats(paint, buffer, floats, count);
         (buffer, bytes)
 
-    def writeFloats(paint: Paint, buffer: Buffer, floats: Array[Float32, Static], count: Int32): Unit \ IO =
+    def writeFloats(paint: Paint, buffer: Buffer, floats: Array[Float32, Global], count: Int32): Unit \ IO =
         let PaintData.PaintData({gpu = gpu | _}) = paint;
         if (count <= 0) ()
         else {

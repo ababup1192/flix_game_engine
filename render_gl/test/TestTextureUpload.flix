@@ -12,7 +12,7 @@ mod TestTextureUpload {
 
     /// 画素を送る所と同じ写し方。
     def copyThrough(px: Vector[Int32]): List[Int32] \ IO =
-        let arr = unchecked_cast(px as Array[Int32, Static]);
+        let arr = unchecked_cast(px as Array[Int32, Global]);
         let buf = MemoryUtil.memAllocInt(Int32.max(1, Vector.length(px)));
         discard buf.put(arr);
         discard buf.flip();

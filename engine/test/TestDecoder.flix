@@ -1,5 +1,6 @@
 // TestDecoder — engine のテストが PNG / JPEG を解くためのデコーダーと、解いた絵の画素を読む口（engine の src は javax.imageio を持たない）。
 mod TestDecoder {
+    import java.util.Objects
     import java.awt.image.BufferedImage
     import java.io.ByteArrayInputStream
     import javax.imageio.ImageIO
@@ -14,8 +15,8 @@ mod TestDecoder {
     }
 
     def decode(bytes: Vector[Int8]): Result[String, ImageData.ImageData] \ IO =
-        let image = ImageIO.read(new ByteArrayInputStream(unchecked_cast(bytes as Array[Int8, Static])));
-        if (Object.isNull(image)) Err("PNG / JPEG として読めない")
+        let image = ImageIO.read(new ByteArrayInputStream(unchecked_cast(bytes as Array[Int8, Global])));
+        if (Objects.isNull(image)) Err("PNG / JPEG として読めない")
         else Ok({ width = image.getWidth(), height = image.getHeight(), argb = argbOf(image) })
 
     def argbOf(image: BufferedImage): Vector[Int32] \ IO = region rc {

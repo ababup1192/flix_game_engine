@@ -3,6 +3,7 @@
 // ハンドラのスコープ終了時に生成済み全ハンドルの Arena を一括 close する。
 
 pub mod Live2dDesktop {
+    import java.util.Objects
     import fge.live2d.Live2dNativeBridge
     import fge.live2d.Live2dNativeBridge$LoadResult
     import fge.live2d.Live2dEvaluatorHandle
@@ -28,7 +29,7 @@ pub mod Live2dDesktop {
         let byteArr = Vector.toArray(rc, mocBytes);
         let lr = Live2dNativeBridge.loadDesktop(libPath, byteArr);
         let err = lr.error;
-        if (not Object.isNull(err)) {
+        if (not Objects.isNull(err)) {
             Err("${err}\n  次: Cubism SDK for Native (https://www.live2d.com/sdk/download/native/) を取得し、plugins/live2d/setup-sdk.sh <ゲームフォルダ> で ${libPath} を配置してください。")
         } else {
             let h = lr.handle;

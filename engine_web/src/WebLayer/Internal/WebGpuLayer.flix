@@ -6,6 +6,7 @@
 // フォントは書き出しが事前生成したアトラス（RenderFontCache の形式）を R8 で上げる。起動の後に出た字は足さない（WebGpuPaint が欠けの表に「起動の後に足せなかった字」と数える）。
 // 頁の旗 capture:<n> は n コマ目の中間の texture を読んで Browser.publishCapture に置く（renderer は "webgpu: <adapter>"）。
 pub mod WebLayer.Internal.WebGpuLayer {
+    import java.util.Objects
     import fge.web.AnimationFrame
     import fge.web.AssetTable
     import fge.web.Browser
@@ -28,7 +29,7 @@ pub mod WebLayer.Internal.WebGpuLayer {
     /// 画面へ出す所の状態。size = 今の描き先（canvas）の画素の大きさ・drawn = 画面へ出したコマの数（頁の旗 capture の数え）。
     type alias Screen = {
         gpu = BrowserWebGpu, paint = WebGpuPaint.Paint, surface = Surface, format = TextureFormat,
-        size = Ref[(Int32, Int32), Static], drawn = Ref[Int32, Static], captureFrame = Int32
+        size = Ref[(Int32, Int32), Global], drawn = Ref[Int32, Global], captureFrame = Int32
     }
 
     /// WebGPU で描く頁を起動して f を回す。canvas の webgpu の文脈を取る前に落ちたら Err(理由)（f はまだ呼んでいない）。
@@ -71,20 +72,22 @@ pub mod WebLayer.Internal.WebGpuLayer {
                 gpu.destroy();
                 Err(why)
             case Ok((paint, fonts, surface, format)) =>
-                Ref.put(config#textureManifest |> List.filter(e -> Deferred.isDeferred(e#path) and Deferred.state(e#path) != "loaded"), state#pendingTextures);
-                Ref.put(WebAssets.pendingFontsOf(config#fontManifest), state#pendingFonts);
-                let screen = { gpu = gpu, paint = paint, surface = surface, format = format, size = Ref.fresh(Static, size),
-                               drawn = Ref.fresh(Static, 0),
-                               captureFrame = Browser.captureFrame() };
+                let screen = unsafe Write[Global] as IO {
+                    Ref.put(config#textureManifest |> List.filter(e -> Deferred.isDeferred(e#path) and Deferred.state(e#path) != "loaded"), state#pendingTextures);
+                    Ref.put(WebAssets.pendingFontsOf(config#fontManifest), state#pendingFonts);
+                    { gpu = gpu, paint = paint, surface = surface, format = format, size = Ref.fresh(Global, size),
+                      drawn = Ref.fresh(Global, 0),
+                      captureFrame = Browser.captureFrame() }
+                };
                 Ok(runPage(state, screen, fonts, f))
         }
 
     /// 塗りのコア（pipeline）を作り、絵とフォントを上げ、誤りの数を見る（全部 canvas の webgpu の文脈を取る前）。落ちたら塗りのコアを手放して Err。
     def prepareAssets(makeScenes: (WebGpu, BindGroupLayout, BindGroupLayout) -> Render3d.WebGpuRenderer.Scenes \ IO,
                       config: GameEngine.EngineConfig, gpu: BrowserWebGpu, size: (Int32, Int32),
-                      progress: (String, Int32, Int32) -> Unit \ IO, failMode: String): Result[String, (WebGpuPaint.Paint, RenderPaint.Fonts)] \ IO =
+                      progress: (String, Int32, Int32) -> Unit \ IO, failMode: String): Result[String, (WebGpuPaint.Paint, RenderPaint.Fonts)] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let webGpu: WebGpu = checked_cast(gpu);
-        let made: Ref[Option[WebGpuPaint.Paint], Static] = Ref.fresh(Static, None);
+        let made: Ref[Option[WebGpuPaint.Paint], Global] = Ref.fresh(Global, None);
         let outcome = try {
             let paint = WebGpuPaint.create(webGpu, { designWidth = config#designWidth, designHeight = config#designHeight,
                                                      clearColor = config#clearColor, width = fst(size), height = snd(size),
@@ -102,6 +105,7 @@ pub mod WebLayer.Internal.WebGpuLayer {
         };
         if (Result.isErr(outcome)) Option.forEach(WebGpuPaint.release, Ref.get(made)) else ();
         outcome
+    }
 
     /// canvas に描き先を作る。作れなければ塗りのコアを手放して Err。
     def attachOrRelease(gpu: BrowserWebGpu, assets: (WebGpuPaint.Paint, RenderPaint.Fonts), size: (Int32, Int32), failMode: String):
@@ -197,14 +201,14 @@ pub mod WebLayer.Internal.WebGpuLayer {
         }, (Map#{BootFont.name() => BootFont.atlas()}, Map.empty()));
         WebAssets.placeholderTextures(manifest, pending, atlases, name -> Map.get(name, infos))
             |> List.forEach(pair -> { let (name, info) = pair; WebGpuPaint.putTexture(name, info, paint) });
-        { atlases = Ref.fresh(Static, WebAssets.withPlaceholderFonts(manifest, pending, atlases)), grow = (atlas, _) -> checked_ecast(atlas),
-          missing = Ref.fresh(Static, Set.empty()) }
+        { atlases = unsafe Write[Global] as IO { Ref.fresh(Global, WebAssets.withPlaceholderFonts(manifest, pending, atlases)) }, grow = (atlas, _) -> checked_ecast(atlas),
+          missing = unsafe Write[Global] as IO { Ref.fresh(Global, Set.empty()) } }
 
     /// 素材の表のアトラスを読んで R8 で上げる。束に無いか壊れていれば 1 行言って None（組み込みフォントか仮の当てで出す）。
     def uploadAtlas(paint: WebGpuPaint.Paint, entry: RenderAsset.FontEntry): Option[(FontAtlas, RenderAsset.TextureInfo)] \ IO =
         let path = WebAssets.atlasPathOf(entry);
         let bytes = AssetTable.bytes(path);
-        let baked = if (Object.isNull(bytes)) None else RenderFontCache.decode(bytes, WebAssets.fontTextureNameOf(entry));
+        let baked = if (Objects.isNull(bytes)) None else RenderFontCache.decode(bytes, WebAssets.fontTextureNameOf(entry));
         match baked {
             case Some(font) =>
                 println("  Font '${entry#name}' read from ${path} (${font#side}x${font#side})");
@@ -216,7 +220,7 @@ pub mod WebLayer.Internal.WebGpuLayer {
         }
 
     /// 届いた後回しの絵を、予算の内で道ごとに上げる（WebLayer.registerArrivedTextures と同じ予算の決まり）。
-    def registerArrivedTextures(gpu: BrowserWebGpu, paint: WebGpuPaint.Paint, st: State): Unit \ IO =
+    def registerArrivedTextures(gpu: BrowserWebGpu, paint: WebGpuPaint.Paint, st: State): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.put(0.0, st#spentMs);
         let pending = Ref.get(st#pendingTextures);
         // WhyNot: 撮る頁（旗 capture）で予算に従わない — 1 本ずつだと最初の数コマが絵を待ち、撮るコマの番号がデスクトップとずれる。
@@ -234,6 +238,7 @@ pub mod WebLayer.Internal.WebGpuLayer {
                 Ref.put(List.append(left, waiting), st#pendingTextures)
             case _ => ()
         }
+    }
 
     def registerWithin(gpu: BrowserWebGpu, paint: WebGpuPaint.Paint, began: Float64, ms: Float64, first: Bool,
                        ready: List[(String, List[RenderAsset.TextureEntry])]): List[RenderAsset.TextureEntry] \ IO = match ready {
@@ -250,7 +255,7 @@ pub mod WebLayer.Internal.WebGpuLayer {
     // ── 画面 ──
 
     /// canvas の大きさが変わっていれば、描き先を configure し直して中間の texture を作り直す（コマの頭で）。
-    def followCanvasSize(screen: Screen): Unit \ IO =
+    def followCanvasSize(screen: Screen): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let now = (Int32.max(1, Browser.canvasWidth()), Int32.max(1, Browser.canvasHeight()));
         if (now == Ref.get(screen#size)) ()
         else {
@@ -258,9 +263,10 @@ pub mod WebLayer.Internal.WebGpuLayer {
             screen#surface.configure(fst(now), snd(now), screen#format, PresentMode.FIFO, TextureUsage.RENDER_ATTACHMENT);
             WebGpuPaint.resize(screen#paint, fst(now), snd(now))
         }
+    }
 
     /// コマを締めて canvas へ出し、頁の旗 capture:<n> の n コマ目なら中間の texture を読んで頁に置く。
-    def presentToCanvas(screen: Screen): Unit \ IO =
+    def presentToCanvas(screen: Screen): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         WebGpuPaint.present(screen#paint, Some(screen#surface.getCurrentTexture()));
         screen#surface.present();
         let drawn = Ref.get(screen#drawn) + 1;
@@ -272,35 +278,36 @@ pub mod WebLayer.Internal.WebGpuLayer {
             WebGpuPaint.readFrame(screen#paint, pixels);
             Browser.publishCapture(pixels, w, h, "webgpu: ${screen#gpu.adapterInfo()}")
         }
+    }
 
     /// Platform.Window を頁と canvas で受ける（WebLayer.handleWindow の WebGPU 版。presentFrame で canvas へ出してから次の描き替えまで待つ）。
     def handleWindow(st: State, screen: Screen, onPoll: Unit -> Unit \ IO, f: Unit -> a \ ef): a \ (ef - Platform.Window) + IO =
         run f() with handler Platform.Window {
             def pollEvents(k) = {
                 // WhyNot: 最初の pollEvents で押すのを待たない — web で押すまで止まるのは最初の present の前（Browser.framePresented）で、最初のコマの計算と描きは押す前に済ませる。
-                if (not Ref.get(st#looping)) { Ref.put(true, st#looping); Browser.started() } else ();
+                unsafe { Read[Global], Write[Global] } as IO { if (not Ref.get(st#looping)) { Ref.put(true, st#looping); Browser.started() } else () };
                 Browser.beginFrame();
                 followCanvasSize(screen);
                 onPoll();
                 k(())
             }
-            def shouldClose(k) = k(Ref.get(st#closeRequested))
-            def setShouldClose(close, k) = { Ref.put(close, st#closeRequested); k(()) }
+            def shouldClose(k) = k(unsafe Read[Global] as IO { Ref.get(st#closeRequested) })
+            def setShouldClose(close, k) = { unsafe Write[Global] as IO { Ref.put(close, st#closeRequested) }; k(()) }
             def getViewportRect(k) = k({ position = Vec2.zero(), size = st#design })
             def getDisplay(k) = k(display(st#design))
             def presentFrame(k) = {
                 presentToCanvas(screen);
                 Browser.framePresented();
                 let dt = AnimationFrame.waitTick(tickRate());
-                Ref.put(if (Browser.isFrameCapture()) 1.0 / tickRate() else dt, st#lastDt);
+                unsafe Write[Global] as IO { Ref.put(if (Browser.isFrameCapture()) 1.0 / tickRate() else dt, st#lastDt) };
                 k(())
             }
-            def setCursor(cursor, k) = { Ref.put(cursor, st#cursor); applyCursor(st); k(()) }
-            def setCursorVisible(visible, k) = { Ref.put(visible, st#cursorVisible); applyCursor(st); k(()) }
+            def setCursor(cursor, k) = { unsafe Write[Global] as IO { Ref.put(cursor, st#cursor) }; applyCursor(st); k(()) }
+            def setCursorVisible(visible, k) = { unsafe Write[Global] as IO { Ref.put(visible, st#cursorVisible) }; applyCursor(st); k(()) }
             def setMouseCaptured(captured, k) = { Pointer.setCaptured(captured); k(()) }
             def setFullscreen(on, k) = {
                 let asked = if (on) FullscreenAsk.Fullscreen else FullscreenAsk.Windowed;
-                if (Ref.get(st#fullscreenAsked) != asked) { Ref.put(asked, st#fullscreenAsked); Browser.requestFullscreen(on) } else ();
+                unsafe { Read[Global], Write[Global] } as IO { if (Ref.get(st#fullscreenAsked) != asked) { Ref.put(asked, st#fullscreenAsked); Browser.requestFullscreen(on) } else () };
                 k(())
             }
             def isFullscreen(k) = k(Browser.isFullscreen())

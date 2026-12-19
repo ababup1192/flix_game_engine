@@ -6,6 +6,7 @@
 // 描き出す先は debug/diff/ —リファレンス画像の外なので、リグレッション防護の基準を汚さない。
 // ゲーム内容は一切知らない。入力は「どの絵か」の名前だけ。
 pub mod ReferenceDiff {
+    import java.util.Objects
     import java.awt.image.BufferedImage
     import java.io.File
     import javax.imageio.ImageIO
@@ -59,7 +60,7 @@ pub mod ReferenceDiff {
         if (not file.exists()) None
         else {
             let img = ImageIO.read(file);
-            if (Object.isNull(img)) None else Some(img)
+            if (Objects.isNull(img)) None else Some(img)
         }
 
     /// 左に before・右に after を置いた 1 枚。Graphics2D は使わず Raster への直接コピーだけで
@@ -81,6 +82,6 @@ pub mod ReferenceDiff {
     def writePng(img: BufferedImage, path: String): Unit \ IO =
         let file = new File(path);
         let parent = file.getParentFile();
-        if (not Object.isNull(parent)) discard parent.mkdirs() else ();
+        if (not Objects.isNull(parent)) discard parent.mkdirs() else ();
         discard ImageIO.write(img, "png", file)
 }

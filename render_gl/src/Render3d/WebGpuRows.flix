@@ -20,11 +20,11 @@ mod Render3d.WebGpuRows {
     /// hasUv = uv とタンジェントの欄を持つ（36 バイト目から）・tangented = タンジェントの欄に値を書いた（法線マップの材質で描く形だけ。それ以外は 0 のまま）・uv2At = 2 本目の uv の位置（バイト・2 本目の uv つきの形だけ）・
     /// skinAt = ジョイントの番号と重みの位置（バイト・重みつきの形だけ）・indices = 添え字（u32）。
     /// lodCount = 元の indexCount 個の後に続く遠景用の数。0 は元の形だけ。
-    pub type alias MeshBuffers = { vertices = Buffer, indices = Buffer, indexCount = Int32, lodCount = Int32, vertexCount = Int32, stride = Int32, hasUv = Bool, tangented = Ref[Bool, Static],
+    pub type alias MeshBuffers = { vertices = Buffer, indices = Buffer, indexCount = Int32, lodCount = Int32, vertexCount = Int32, stride = Int32, hasUv = Bool, tangented = Ref[Bool, Global],
                                    uv2At = Option[Int32], skinAt = Option[Int32] }
 
     /// 形の表の番号 → GPU に置いた形。
-    pub type alias MeshStore = Ref[Map[Int32, MeshBuffers], Static]
+    pub type alias MeshStore = Ref[Map[Int32, MeshBuffers], Global]
 
     /// 行を描く時に pipeline と group を付ける関数の組。shape(pass, 形) = 頂点の色の pipeline・skinned(pass, 形) = 骨つきの頂点の色の pipeline と group 1（空）・
     /// material(pass, 行, 行の番号, 形) = 材質の pipeline と group 1。どれも描けない時は偽（その行を飛ばす）。姿勢の group 2 は呼ぶ側が pass の頭で付ける。
@@ -38,7 +38,7 @@ mod Render3d.WebGpuRows {
     }
 
     pub def freshStore(): MeshStore \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Ref.fresh(Static, Map.empty())
+        Ref.fresh(Global, Map.empty())
     }
 
     /// 形の表（Render3d.MeshTable）へ渡す、WebGPU の形を作る・捨てる関数の組。
@@ -66,14 +66,14 @@ mod Render3d.WebGpuRows {
         9 + (if (Option.isEmpty(Mesh3d.uvs(mesh))) 0 else 6) + (if (Option.isEmpty(Mesh3d.uvs2(mesh))) 0 else 2)
 
     /// 形の頂点を版の並びで交互に詰める（タンジェントも詰める。タンジェントの無い uv つきの形は 0 のタンジェント）。
-    pub def interleaveVersion(mesh: Mesh3d.Mesh3d): Array[Float32, Static] \ IO = interleaveWith(mesh, true)
+    pub def interleaveVersion(mesh: Mesh3d.Mesh3d): Array[Float32, Global] \ IO = interleaveWith(mesh, true)
 
     /// interleaveVersion の、タンジェントの欄を詰めるかを選ぶ版（偽なら 0 のまま）。
     // WhyNot: 偽の時に Mesh3d.tangents を呼ばない — 初めて呼ぶ時に全頂点のタンジェントを計算するので、法線マップを使わない形の上げが重くなる。
-    def interleaveWith(mesh: Mesh3d.Mesh3d, withTangents: Bool): Array[Float32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def interleaveWith(mesh: Mesh3d.Mesh3d, withTangents: Bool): Array[Float32, Global] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = Mesh3d.vertexCount(mesh);
         let width = floatsPerVertex(mesh);
-        let out = Array.repeat(Static, Int32.max(1, n * width), 0.0f32);
+        let out = Array.repeat(Global, Int32.max(1, n * width), 0.0f32);
         let put = (offset: Int32, per: Int32, values: Vector[Float64]) ->
             values |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), (i / per) * width + offset + Int32.remainder(i, per), out));
         put(0, 3, Mesh3d.positions(mesh));
@@ -106,14 +106,14 @@ mod Render3d.WebGpuRows {
         let lodCount = List.length(lod);
         let indexBytes = 4 * Int32.max(1, indexCount + lodCount);
         let indexData = ByteBuffer.allocateDirect(indexBytes).order(ByteOrder.LITTLE_ENDIAN);
-        let out = indexData.asIntBuffer().put(unchecked_cast(indices as Array[Int32, Static]));
+        let out = indexData.asIntBuffer().put(unchecked_cast(indices as Array[Int32, Global]));
         List.forEach(i -> { discard out.put(i) }, lod);
         let vertexBuffer = gpu.createBuffer("fge mesh3d vertices", Int32.toInt64(vertexBytes), Int32.bitwiseOr(BufferUsage.VERTEX, BufferUsage.COPY_DST));
         gpu.writeBuffer(vertexBuffer, 0i64, vertexData, 0, vertexBytes);
         let indexBuffer = gpu.createBuffer("fge mesh3d indices", Int32.toInt64(indexBytes), Int32.bitwiseOr(BufferUsage.INDEX, BufferUsage.COPY_DST));
         gpu.writeBuffer(indexBuffer, 0i64, indexData, 0, indexBytes);
         { vertices = vertexBuffer, indices = indexBuffer, indexCount = indexCount, lodCount = lodCount, vertexCount = n, stride = 4 * floatsPerVertex(mesh),
-          hasUv = Option.nonEmpty(Mesh3d.uvs(mesh)), tangented = Ref.fresh(Static, false), uv2At = Mesh3d.uvs2(mesh) |> Option.map(_ -> 4 * uv2FloatAt(mesh)), skinAt = Mesh3d.skinJoints(mesh) |> Option.map(_ -> 4 * skinFloatAt(mesh)) }
+          hasUv = Option.nonEmpty(Mesh3d.uvs(mesh)), tangented = Ref.fresh(Global, false), uv2At = Mesh3d.uvs2(mesh) |> Option.map(_ -> 4 * uv2FloatAt(mesh)), skinAt = Mesh3d.skinJoints(mesh) |> Option.map(_ -> 4 * skinFloatAt(mesh)) }
     }
 
     /// 形のタンジェントの欄を、上げてある頂点の buffer へ書く（書いてある・uv の無い形は何もしない）。法線マップの材質で描く前に呼ぶ。

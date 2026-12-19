@@ -16,14 +16,14 @@ mod Render3d.TextureTable3d {
 
     /// 絵 1 枚の控え。handle = 番号・created = 作った物（まだなら None）・lastUsed = 最後に使ったコマの世代（要素 1 つ）・
     /// picture = この番号に作る場面の絵（弱い参照。sceneSlotOf が引き当てた絵と画素を比べる相手。全体の登録の絵の写しは None）。
-    pub type alias Entry = { handle = Int32, created = Option[Created], lastUsed = Array[Int64, Static], picture = Option[WeakReference[Object]] }
+    pub type alias Entry = { handle = Int32, created = Option[Created], lastUsed = Array[Int64, Global], picture = Option[WeakReference[Object]] }
 
     /// 表。entries = 鍵 → 控え・free = 捨てた後に使い回す番号・next = まだ使っていない一番小さい番号（要素 1 つ）・
     /// retry = 作れなかった鍵 → 最後に試したコマの世代（retryFrames の間は試さない）・dropped = 前に takeDropped を呼んでから捨てた番号・
     /// checked = 控えの絵と画素を比べて同じと確かめた組。
     pub type alias Table = {
-        entries = Ref[Map[TextureSlot, Entry], Static], free = Ref[List[Int32], Static], next = Array[Int32, Static], retry = Ref[Map[TextureSlot, Int64], Static],
-        dropped = Ref[List[Int32], Static], checked = Render3d.ContentMatch.Checked
+        entries = Ref[Map[TextureSlot, Entry], Global], free = Ref[List[Int32], Global], next = Array[Int32, Global], retry = Ref[Map[TextureSlot, Int64], Global],
+        dropped = Ref[List[Int32], Global], checked = Render3d.ContentMatch.Checked
     }
 
     /// 名前で引いた絵。Own = 場面の textures の絵・Registered = 全体の登録の絵。
@@ -81,8 +81,8 @@ mod Render3d.TextureTable3d {
 
     /// 空の表。
     pub def fresh(): Table \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { entries = Ref.fresh(Static, Map.empty()), free = Ref.fresh(Static, Nil), next = Array#{0} @ Static, retry = Ref.fresh(Static, Map.empty()),
-          dropped = Ref.fresh(Static, Nil), checked = Render3d.ContentMatch.fresh() }
+        { entries = Ref.fresh(Global, Map.empty()), free = Ref.fresh(Global, Nil), next = Array#{0} @ Global, retry = Ref.fresh(Global, Map.empty()),
+          dropped = Ref.fresh(Global, Nil), checked = Render3d.ContentMatch.fresh() }
     }
 
     /// 場面の絵 t を段の作り方 mipKey（mipKeyOf）で置く鍵（無ければ控えを作って番号を振る。GPU には作らない）。lastUsed を gen にする。
@@ -110,7 +110,7 @@ mod Render3d.TextureTable3d {
     def putScene(table: Table, gen: Int64, t: Texture3d.Texture3d, slot: TextureSlot, entries: Map[TextureSlot, Entry]): TextureSlot \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let picture: Object = unchecked_cast(t as Object);
         Render3d.ContentMatch.keep(table#checked, picture);
-        let entry = { handle = takeHandle(table), created = None, lastUsed = Array#{gen} @ Static,
+        let entry = { handle = takeHandle(table), created = None, lastUsed = Array#{gen} @ Global,
                       picture = Some(Render3d.ContentMatch.weakOf(picture)) };
         Ref.put(Map.insert(slot, entry, entries), table#entries);
         Ref.put(Map.remove(slot, Ref.get(table#retry)), table#retry);
@@ -136,7 +136,7 @@ mod Render3d.TextureTable3d {
         let entries = Ref.get(table#entries);
         match Map.get(slot, entries) {
             case Some(found) => Array.put(gen, 0, found#lastUsed); found
-            case None        => putEntry(table, entries, slot, { handle = takeHandle(table), created = None, lastUsed = Array#{gen} @ Static, picture = None })
+            case None        => putEntry(table, entries, slot, { handle = takeHandle(table), created = None, lastUsed = Array#{gen} @ Global, picture = None })
         }
     }
 
@@ -191,7 +191,7 @@ mod Render3d.TextureTable3d {
     }
 
     /// 番号 handles の絵の lastUsed の入れ物（表を一巡する）。
-    pub def lastUsedCellsOf(table: Table, handles: Set[Int32]): Vector[Array[Int64, Static]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def lastUsedCellsOf(table: Table, handles: Set[Int32]): Vector[Array[Int64, Global]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Set.isEmpty(handles)) Vector.empty()
         else Ref.get(table#entries) |> Map.valuesOf |> List.filter(e -> Set.memberOf(e#handle, handles)) |> List.map(e -> e#lastUsed) |> List.toVector
     }

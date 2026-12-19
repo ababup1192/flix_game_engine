@@ -3,6 +3,7 @@
 // 取り込む側と読む側で同じ物なので、1 つの状態（Devices）の上に置く。
 
 mod LwjglInput {
+    import java.util.Objects
     import org.lwjgl.glfw.GLFW
     import org.lwjgl.glfw.GLFWGamepadState
     import org.lwjgl.glfw.GLFWMouseButtonCallbackI
@@ -168,11 +169,11 @@ mod LwjglInput {
     /// kind = 機種（つないだ時に 1 回だけ読む。GUID と名前は毎フレーム字を作るので）。
     type alias Pad = {
         state = GLFWGamepadState,
-        connected = Array[Bool, Static],
+        connected = Array[Bool, Global],
         sdlReady = Bool,
-        sdlPad = Array[Int64, Static],
-        jid = Array[Int32, Static],
-        kind = Array[GamepadMap.PadKind, Static],
+        sdlPad = Array[Int64, Global],
+        jid = Array[Int32, Global],
+        kind = Array[GamepadMap.PadKind, Global],
         table = Map[GameEngine.Key, GamepadMap.PadInput]
     }
 
@@ -183,11 +184,11 @@ mod LwjglInput {
         case DevicesData({
             window = Int64,
             design = Vec2.Vec2,
-            scrollDelta = Array[Float64, Static],
-            mouseBase = Array[(Float64, Float64), Static],
-            mouseRebase = Array[Bool, Static],
-            focused = Array[Bool, Static],
-            pressed = Array[Bool, Static],
+            scrollDelta = Array[Float64, Global],
+            mouseBase = Array[(Float64, Float64), Global],
+            mouseRebase = Array[Bool, Global],
+            focused = Array[Bool, Global],
+            pressed = Array[Bool, Global],
             pad = Pad
         })
     }
@@ -197,15 +198,15 @@ mod LwjglInput {
     /// ウィンドウに読む物の callback（ホイール・フォーカス・マウスのボタン）を付け、パッドを読む元（SDL3 か GLFW）を決める。
     /// design = design px の寸（ウィンドウの座標をここへ写す）。
     pub def open(window: Int64, design: Vec2.Vec2): Devices \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let scrollDelta = Array#{0.0} @ Static;
+        let scrollDelta = Array#{0.0} @ Global;
         discard GLFW.glfwSetScrollCallback(window, new GLFWScrollCallbackI {
             def invoke(_this: GLFWScrollCallbackI, _w: Int64, _xoffset: Float64, yoffset: Float64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
                 let prev = Array.get(0, scrollDelta);
                 Array.put(prev + yoffset, 0, scrollDelta)
             }
         });
-        let mouseRebase = Array#{true} @ Static;
-        let focused = Array#{true} @ Static;
+        let mouseRebase = Array#{true} @ Global;
+        let focused = Array#{true} @ Global;
         // WhyNot: フォーカスを取り戻した時に基準を取り直さずに差を出さない — 外にいた間の動きが一度に入り、視点が跳ねる。
         discard GLFW.glfwSetWindowFocusCallback(window, new GLFWWindowFocusCallbackI {
             def invoke(_this: GLFWWindowFocusCallbackI, _w: Int64, now: Bool): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
@@ -213,7 +214,7 @@ mod LwjglInput {
                 if (now) Array.put(true, 0, mouseRebase) else ()
             }
         });
-        let pressed = Array#{false, false, false} @ Static;
+        let pressed = Array#{false, false, false} @ Global;
         discard GLFW.glfwSetMouseButtonCallback(window, new GLFWMouseButtonCallbackI {
             def invoke(_this: GLFWMouseButtonCallbackI, _w: Int64,
                         button: Int32, action: Int32, _mods: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
@@ -224,11 +225,11 @@ mod LwjglInput {
             }
         });
         // GLFWGamepadState.create() は GC 管理のダイレクトバッファ上に確保されるため明示解放は不要。
-        let pad = { state = GLFWGamepadState.create(), connected = Array#{false} @ Static, sdlReady = SdlPad.start(),
-                    sdlPad = Array#{0i64} @ Static, jid = Array#{-1} @ Static,
-                    kind = Array#{GamepadMap.PadKind.Unknown} @ Static, table = GamepadMap.byKey() };
+        let pad = { state = GLFWGamepadState.create(), connected = Array#{false} @ Global, sdlReady = SdlPad.start(),
+                    sdlPad = Array#{0i64} @ Global, jid = Array#{-1} @ Global,
+                    kind = Array#{GamepadMap.PadKind.Unknown} @ Global, table = GamepadMap.byKey() };
         DevicesData.DevicesData({ window = window, design = design, scrollDelta = scrollDelta,
-                                  mouseBase = Array#{(0.0, 0.0)} @ Static, mouseRebase = mouseRebase,
+                                  mouseBase = Array#{(0.0, 0.0)} @ Global, mouseRebase = mouseRebase,
                                   focused = focused, pressed = pressed, pad = pad })
     }
 
@@ -328,7 +329,7 @@ mod LwjglInput {
             (Map.get(key, pad#table) |> Option.exists(input -> padInputDown(pad, input)))
     }
 
-    def orEmpty(s: String): String = if (Object.isNull(s)) "" else s
+    def orEmpty(s: String): String = if (Objects.isNull(s)) "" else s
 
     def readPadKind(jid: Int32): GamepadMap.PadKind \ IO =
         GamepadMap.kindOf(orEmpty(GLFW.glfwGetJoystickGUID(jid)), orEmpty(GLFW.glfwGetGamepadName(jid)))

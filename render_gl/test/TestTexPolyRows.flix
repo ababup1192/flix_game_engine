@@ -33,10 +33,10 @@ mod RenderFrame.TestTexPolyRows {
 
     /// 並べた物を順に積んで run を閉じた RenderList（"missing" は知らせ済み）。upsideDown = 上下逆に格納された描き先の名前。
     def listWith(upsideDown: Set[String], items: List[Merged]): RenderList \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let st: Array[Int32, Static] = Array.empty(Static, stateSize());
+        let st: Array[Int32, Global] = Array.empty(Global, stateSize());
         let list = newRenderList(FloatBuffer.allocate(instanceFloats() * 8), FloatBuffer.allocate(vertexFloats() * 64));
         setDesignSize(list, 100.0, 100.0);
-        let warnLog = Ref.fresh(Static, Set#{"missing"});
+        let warnLog = Ref.fresh(Global, Set#{"missing"});
         List.forEach(item -> emitRowItem(st, list, 1.0, 1.0, registry(), upsideDown, warnLog, item), items);
         closeRuns(st, list);
         list

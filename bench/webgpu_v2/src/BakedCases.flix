@@ -76,7 +76,7 @@ mod V2Baked {
         let textures = result#images |> List.map(path -> {
             let img = ImageIO.read(new File(path));
             let (w, h) = (img.getWidth(), img.getHeight());
-            let argb = Array.empty(Static, w * h);
+            let argb = Array.empty(Global, w * h);
             discard img.getRGB(0, 0, w, h, argb, 0, w);
             okOf(Texture3d.fromArgb(w, h, Array.toVector(argb)))
         });

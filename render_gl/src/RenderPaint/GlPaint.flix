@@ -48,15 +48,15 @@ pub mod RenderPaint.GlPaint {
         // 組めなかった Spec が落ちる単色のプログラム（追い出さない）。
         fallbackShader = Int32,
         // Spec の name → (組んだ時の Spec, プログラム + uniform location)。
-        shaderProgramCache = Ref[Map[String, (ShaderDoc.Spec, RenderShaderCache.ProgramEntry)], Static],
+        shaderProgramCache = Ref[Map[String, (ShaderDoc.Spec, RenderShaderCache.ProgramEntry)], Global],
         // program 番号 → 最後に使った世代。
-        programUsedAtRef = Ref[Map[Int32, Int64], Static],
+        programUsedAtRef = Ref[Map[Int32, Int64], Global],
         // program → (uRectPos, uRectSize, uTime, uAlpha, texLocs, paramLocs)。
-        shaderUniformCache = Ref[Map[Int32, (Int32, Int32, Int32, Int32, List[(Int32, Int32)], List[Int32])], Static],
+        shaderUniformCache = Ref[Map[Int32, (Int32, Int32, Int32, Int32, List[(Int32, Int32)], List[Int32])], Global],
         // 起動から作ったシェーダーと消したシェーダーの数（[作った, 消した]。診断の liveShaders の元）。
-        shaderLifeHolder = Array[Int32, Static],
+        shaderLifeHolder = Array[Int32, Global],
         // 同じ名前で作り直して鍵から外れた program（使われなくなったら evictShaderPrograms が消す）。
-        retiredProgramsRef = Ref[Set[Int32], Static]
+        retiredProgramsRef = Ref[Set[Int32], Global]
     }
 
     enum ShadersOf(ShaderFields)
@@ -66,15 +66,15 @@ pub mod RenderPaint.GlPaint {
         // Pass の頭で unit 0 に貼っておく 1 × 1 の透明な黒。
         blankTexture = Int32,
         // テクスチャの名前 → GL の実体（実行中に増える）。
-        registryRef = Ref[RenderAsset.TextureRegistry, Static],
+        registryRef = Ref[RenderAsset.TextureRegistry, Global],
         // ensureTexture が上げた名前 → 最後の key（同じ key の上げ直しを弾く）。
-        textureKeyRef = Ref[Map[String, String], Static],
+        textureKeyRef = Ref[Map[String, String], Global],
         // レンダーターゲット・history・開いているターゲットの表（作り直しと捨てる時を決める側）。
         targets = TargetTable.Table,
         // ターゲットの表の番号（色のテクスチャの番号）→ GL 実体。
-        targetEntries = Ref[Map[Int32, RenderTargetGl.Entry], Static],
+        targetEntries = Ref[Map[Int32, RenderTargetGl.Entry], Global],
         // Rgba16Float で作れず Rgba8Unorm で作り直したことを知らせたターゲットの名前（名前ごとに 1 回）。
-        targetWarnedRef = Ref[Set[String], Static]
+        targetWarnedRef = Ref[Set[String], Global]
     }
 
     enum TexturesOf(TextureFields)
@@ -85,11 +85,11 @@ pub mod RenderPaint.GlPaint {
         quadVBO = Int32,
         // 作ったタイル VAO の表（入れ直すか作るかを決める）と、タイル VAO → インスタンス VBO（updateTileBuffer が入れ直す先）。
         tiles = TileTable.Table,
-        tileVboRegistry = Ref[Map[Int32, Int32], Static],
+        tileVboRegistry = Ref[Map[Int32, Int32], Global],
         // 静的多角形バッファのキャッシュ（RenderStatic.resolve）。
         staticCache = RenderStatic.Cache,
         // static layer の VAO → VBO（捨てる時に両方 delete する）。
-        staticVbos = Ref[Map[Int32, Int32], Static]
+        staticVbos = Ref[Map[Int32, Int32], Global]
     }
 
     enum BuffersOf(BufferFields)
@@ -97,17 +97,17 @@ pub mod RenderPaint.GlPaint {
     /// コマの世代と、このコマに溜まった物。
     type alias FrameStateFields = {
         // 画面へ塗ったコマの通し番号（シェーダーの LRU のものさし）。
-        frameGenHolder = Array[Int64, Static],
+        frameGenHolder = Array[Int64, Global],
         // このコマに溜まったシェーダー面（queueSurface が積み、submitFrame が取り出す。新しい順）。
-        pendingShaderHolder = Array[List[DrawCmd.SurfaceRenderCmd], Static],
+        pendingShaderHolder = Array[List[DrawCmd.SurfaceRenderCmd], Global],
         // このコマ（か Pass）に溜まった MultiMesh2d の群れ（queueMultiMesh2d が積み、submitFrame が取り出す。新しい順）。
-        pendingMultiMeshHolder = Array[List[DrawCmd.MultiMesh2dRenderCmd], Static],
+        pendingMultiMeshHolder = Array[List[DrawCmd.MultiMesh2dRenderCmd], Global],
         // このコマに溜まった 3D の場面（queueScene3d が積み、submitFrame が取り出す。新しい順）。
-        pendingScene3dHolder = Array[List[Scene3d.RenderCmd], Static],
+        pendingScene3dHolder = Array[List[Scene3d.RenderCmd], Global],
         // 次の画面のコマで design の外へ広げる絵の名前（fillLetterbox が置き、submitFrame が取り出す）。
-        pendingLetterboxHolder = Array[Option[String], Static],
+        pendingLetterboxHolder = Array[Option[String], Global],
         // 最後に画面へ塗ったコマの命令（リサイズの描き直し・LRU の pin・注釈のスクショ）。
-        lastFrameHolder = Array[Frame, Static]
+        lastFrameHolder = Array[Frame, Global]
     }
 
     enum FrameStateOf(FrameStateFields)
@@ -135,7 +135,7 @@ pub mod RenderPaint.GlPaint {
         let surfaceSamplerLinear = RenderSprite.createSurfaceSampler(gl, true);
         let textures = createTextures(gl);
         let surface = { frameGenHolder = frameState#frameGenHolder, programUsedAtRef = shaders#programUsedAtRef, shaderUniformCache = shaders#shaderUniformCache,
-                        targetEntries = textures#targetEntries, floatLinearWarned = Ref.fresh(Static, false),
+                        targetEntries = textures#targetEntries, floatLinearWarned = Ref.fresh(Global, false),
                         surfaceSampler = surfaceSampler, surfaceSamplerLinear = surfaceSamplerLinear, vao = parts#vao };
         { screenW = screenW, screenH = screenH, screenFramebuffer = cfg#screenFramebuffer,
           frameArgsBase = frameArgsBaseOf(parts, cfg#clearColor, screenW, screenH, drawSurfaceRow(surface)),
@@ -199,32 +199,32 @@ pub mod RenderPaint.GlPaint {
         // ホットリロード（shader.json の保存し直し）が絵に反映されなくなる。
         // program の使用は番号で持つ（鍵ではない）— コンパイルに失敗した Spec が全部同じ fallbackShader を値にして入るため。
         // texLocs = tex 場の (uTexN, uTexFlipN) の location 列（正典順）。
-        { fallbackShader = fallbackShader, shaderProgramCache = Ref.fresh(Static, Map.empty()), programUsedAtRef = Ref.fresh(Static, Map.empty()),
-          shaderUniformCache = Ref.fresh(Static, Map.empty()), shaderLifeHolder = Array#{0, 0} @ Static, retiredProgramsRef = Ref.fresh(Static, Set.empty()) }
+        { fallbackShader = fallbackShader, shaderProgramCache = Ref.fresh(Global, Map.empty()), programUsedAtRef = Ref.fresh(Global, Map.empty()),
+          shaderUniformCache = Ref.fresh(Global, Map.empty()), shaderLifeHolder = Array#{0, 0} @ Global, retiredProgramsRef = Ref.fresh(Global, Set.empty()) }
     }
 
     def createFrameState(): FrameStateFields \ IO = unsafe { Read[Global], Write[Global] } as IO {
         // 描いたフレームの通し番号。ShaderGen.compile は Doc の数値を GLSL に書き込むので、
         // shader.json を保存し直すたびに別の鍵になる — LRU で古い方を追い出すために、
         // 「どの program をいつ使ったか」を数えるものさしが要る。
-        { frameGenHolder = Array#{0i64} @ Static, pendingShaderHolder = Array#{(Nil: List[DrawCmd.SurfaceRenderCmd])} @ Static,
-          pendingMultiMeshHolder = Array#{(Nil: List[DrawCmd.MultiMesh2dRenderCmd])} @ Static,
-          pendingScene3dHolder = Array#{(Nil: List[Scene3d.RenderCmd])} @ Static,
-          pendingLetterboxHolder = Array#{(None: Option[String])} @ Static, lastFrameHolder = Array#{emptyFrame()} @ Static }
+        { frameGenHolder = Array#{0i64} @ Global, pendingShaderHolder = Array#{(Nil: List[DrawCmd.SurfaceRenderCmd])} @ Global,
+          pendingMultiMeshHolder = Array#{(Nil: List[DrawCmd.MultiMesh2dRenderCmd])} @ Global,
+          pendingScene3dHolder = Array#{(Nil: List[Scene3d.RenderCmd])} @ Global,
+          pendingLetterboxHolder = Array#{(None: Option[String])} @ Global, lastFrameHolder = Array#{emptyFrame()} @ Global }
     }
 
     def createTextures(gl: GlContext): TextureFields \ IO = unsafe { Read[Global], Write[Global] } as IO {
         // ターゲットは初回の beginTarget で作られ、寸法が変わらない限り使い回す。
         // テクスチャ表は実行時に増える（ensureTexture が生成したアトラスを足す）ので可変で持つ。
         { blankTexture = GpuHandle.textureIdInt(RenderTexture.loadTextureFromPixels(gl, 1, 1, Vector#{0})#id),
-          registryRef = Ref.fresh(Static, Map.empty()), textureKeyRef = Ref.fresh(Static, Map.empty()),
-          targets = TargetTable.fresh(), targetEntries = Ref.fresh(Static, Map.empty()), targetWarnedRef = Ref.fresh(Static, Set.empty()) }
+          registryRef = Ref.fresh(Global, Map.empty()), textureKeyRef = Ref.fresh(Global, Map.empty()),
+          targets = TargetTable.fresh(), targetEntries = Ref.fresh(Global, Map.empty()), targetWarnedRef = Ref.fresh(Global, Set.empty()) }
     }
 
     def createBuffers(quadVBO: Int32): BufferFields \ IO = unsafe { Read[Global], Write[Global] } as IO {
         // キー一致で使い回し・不一致で古い VBO を free して作り直す（RenderStatic.resolve）。
-        { quadVBO = quadVBO, tiles = TileTable.fresh(), tileVboRegistry = Ref.fresh(Static, Map.empty()),
-          staticCache = RenderStatic.freshCache(), staticVbos = Ref.fresh(Static, Map.empty()) }
+        { quadVBO = quadVBO, tiles = TileTable.fresh(), tileVboRegistry = Ref.fresh(Global, Map.empty()),
+          staticCache = RenderStatic.freshCache(), staticVbos = Ref.fresh(Global, Map.empty()) }
     }
 
     /// renderFrameMixed への FrameArgs の共通ベース。固定値（シェーダ・VAO・buf・uniforms 等）が大半なので 1 つ組み、呼び出し側は変わる所だけ上書きする。
@@ -232,7 +232,7 @@ pub mod RenderPaint.GlPaint {
     def frameArgsBaseOf(parts: GlRows.BatchParts, clearColor: Color, screenW: Float64, screenH: Float64, drawSurface: GlRows.SurfaceDrawer): RenderFrame.Internal.GlRows.FrameArgs \ IO = unsafe { Read[Global], Write[Global] } as IO {
         // 見つからないと知らせたテクスチャ名（renderFrameMixed へ毎フレーム貸す）。
         // フレームごとに作り直すと、同じ知らせが 60 回/秒 出てしまう。
-        let missingTextureRef: Ref[Set[String], Static] = Ref.fresh(Static, Set.empty());
+        let missingTextureRef: Ref[Set[String], Global] = Ref.fresh(Global, Set.empty());
         { bindings = GlRows.bindingsOf(parts),
           registry = Map.empty(), clearColor = clearColor,
           designW = screenW, designH = screenH, fbW = 0, fbH = 0,
@@ -248,9 +248,9 @@ pub mod RenderPaint.GlPaint {
 
     /// 面の行を描く時に読む物（program の uniform の控え・描き先の表・面の sampler・面を描く VAO）。
     type alias SurfaceDraw = {
-        frameGenHolder = Array[Int64, Static], programUsedAtRef = Ref[Map[Int32, Int64], Static],
-        shaderUniformCache = Ref[Map[Int32, (Int32, Int32, Int32, Int32, List[(Int32, Int32)], List[Int32])], Static],
-        targetEntries = Ref[Map[Int32, RenderTargetGl.Entry], Static], floatLinearWarned = Ref[Bool, Static],
+        frameGenHolder = Array[Int64, Global], programUsedAtRef = Ref[Map[Int32, Int64], Global],
+        shaderUniformCache = Ref[Map[Int32, (Int32, Int32, Int32, Int32, List[(Int32, Int32)], List[Int32])], Global],
+        targetEntries = Ref[Map[Int32, RenderTargetGl.Entry], Global], floatLinearWarned = Ref[Bool, Global],
         surfaceSampler = Int32, surfaceSamplerLinear = Int32, vao = Int32
     }
 
@@ -259,7 +259,7 @@ pub mod RenderPaint.GlPaint {
     // 絵の数と texLocs の数・params の数と paramLocs の数の不一致は短い方に合わせて黙って吸収する —
     // コンパイル失敗した複数 Spec が同じ fallback program を鍵に uniform cache を上書きし合い、
     // fallback では locs が空（または全 -1）になるため、絵 2 枚 × locs 0 本は正常系（glUniform の location -1 も無視される）。
-    def drawSurfaceRow(d: SurfaceDraw, surfaceGl: GlContext, rows: Array[Int32, Static], row: Int32, reads: Array[Int32, Static], values: Array[Float32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def drawSurfaceRow(d: SurfaceDraw, surfaceGl: GlContext, rows: Array[Int32, Global], row: Int32, reads: Array[Int32, Global], values: Array[Float32, Global]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let program = RenderList.surfaceProgramAt(rows, row);
         // buildProgram だけで使用を刻むと足りない — Platform.GpuResources.buildProgram の doc は
         // 「起動時/リロード時に 1 回 compile」と約束していて、その通りに 1 回だけ
@@ -591,13 +591,13 @@ pub mod RenderPaint.GlPaint {
         let registry = loaded#registry;
         // 組み込みフォントも名前で引けるようにする（fps 表示・フォント名が合わないときの受け皿）。
         // アトラスは実行中に育つ（起動時に用意しなかった字を後から足す）ので可変で持つ。
-        let fontAtlasesRef = Ref.fresh(Static,
+        let fontAtlasesRef = Ref.fresh(Global,
             Map.insert(BootFont.name(), BootFont.atlas(), gameAtlases));
         // 起動画面の分（組み込みフォント・ロゴ）を残したままゲームのテクスチャを足す。
         addTextures(registry, paint);
 
         { atlases = fontAtlasesRef, grow = loaded#grow,
-          missing = Ref.fresh(Static, Set.empty()) }
+          missing = Ref.fresh(Global, Set.empty()) }
     }
 
     // ── テクスチャ ──
@@ -663,7 +663,7 @@ pub mod RenderPaint.GlPaint {
           write = (tileVao, floats, _) -> uploadTiles(gl, paint, tileVao, floats),
           grow = (tileVao, floats, _) -> uploadTiles(gl, paint, tileVao, floats) }
 
-    def uploadTiles(gl: GlContext, paint: Paint, tileVao: Int32, floats: Array[Float32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def uploadTiles(gl: GlContext, paint: Paint, tileVao: Int32, floats: Array[Float32, Global]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Map.get(tileVao, Ref.get(buffersOf(paint)#tileVboRegistry)) |> Option.forEach(vbo -> RenderSprite.uploadTileInstances(gl, vbo, floats))
     }
 
@@ -1007,7 +1007,7 @@ pub mod RenderPaint.GlPaint {
     }
 
     /// Linear で読む Spec が R32Float の Pass を読む時、最も近い画素で読むことを 1 回だけ知らせる。
-    def warnFloatLinearOnce(warned: Ref[Bool, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def warnFloatLinearOnce(warned: Ref[Bool, Global]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Ref.get(warned)) ()
         else {
             Ref.put(true, warned);

@@ -114,7 +114,7 @@ mod TestFontCache {
     /// 読んでしまうと、足したはずの字が出ないまま気付けない。
     @Test
     def testCharsetChangeChangesKey(): Unit \ IO + Assert = unsafe { Read[Global], Write[Global] } as IO {
-        let bytes: Array[Int8, Static] = Array#{1i8, 2i8, 3i8} @ Static;
+        let bytes: Array[Int8, Global] = Array#{1i8, 2i8, 3i8} @ Global;
         let a = RenderFontCache.keyOf(bytes, 12.0, Some(Set#{0x3042, 0x3044}));
         let b = RenderFontCache.keyOf(bytes, 12.0, Some(Set#{0x3042, 0x3046}));
         let all = RenderFontCache.keyOf(bytes, 12.0, None);
@@ -168,7 +168,7 @@ mod TestFontCache {
     /// 途中で切れた byte 列は「無かったこと」にする（読み出しの途中で例外にしない）。
     @Test
     def testDecodeRejectsTruncatedBytes(): Unit \ IO + Assert = unsafe { Read[Global], Write[Global] } as IO {
-        let bytes: Array[Int8, Static] = Array#{0x46i8, 0x47i8, 0x45i8} @ Static;
+        let bytes: Array[Int8, Global] = Array#{0x46i8, 0x47i8, 0x45i8} @ Global;
         Assert.assertEq(expected = true, Option.isEmpty(RenderFontCache.decode(bytes, "font_t")))
     }
 

@@ -6,6 +6,7 @@
 // **読めないときは黙って作り直す。** 取っておいた物が壊れていても・古くても・書き込めなくても、
 // 起動が止まることは無い（遅くなるだけ）。
 mod RenderFontCache {
+    import java.util.Objects
     import java.io.File
     import java.io.FileInputStream
     import java.io.FileOutputStream
@@ -34,21 +35,21 @@ mod RenderFontCache {
     pub def dir(): String \ IO =
         let prop = System.getProperty("flix.ge.cacheDir");
         let custom = System.getenv("FLIX_GE_CACHE_DIR");
-        if (not Object.isNull(prop)) prop
-        else if (not Object.isNull(custom)) custom
+        if (not Objects.isNull(prop)) prop
+        else if (not Objects.isNull(custom)) custom
         else "${System.getProperty("user.home")}/.cache/flix_game_engine/font"
 
     /// FLIX_GE_NO_FONT_CACHE=1 で取っておくのをやめる（作り直しを確かめたいとき）。
     pub def enabled(): Bool \ IO =
         let value = System.getenv("FLIX_GE_NO_FONT_CACHE");
-        Object.isNull(value) or value == "0"
+        Objects.isNull(value) or value == "0"
 
     /// 起動時のフォントの読み方。生成した .fontatlas（loadBaked）が使えればそれを読み、使えなければ
     /// project.json の `glyphs` の選び方で loadOrBake する。GL と WebGPU の起動はどちらもこれを通る。
     /// 出しうる字の走査（glyphs: used）は、生成した物を使えないフォントが出た時に 1 回だけ流す。
     pub def startupLoader(rootDir: String, glyphs: String): (RenderAsset.FontEntry, (Int32, Int32) -> Unit \ IO) -> RenderFont.BakedFont \ IO \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let mode = RenderFont.glyphModeOf(glyphs);
-        let wantedRef: Ref[Option[Option[Set[Int32]]], Static] = Ref.fresh(Static, None);
+        let wantedRef: Ref[Option[Option[Set[Int32]]], Global] = Ref.fresh(Global, None);
         let wanted = () -> unsafe { Read[Global], Write[Global] } as IO { match Ref.get(wantedRef) {
             case Some(w) => w
             case None =>
@@ -69,12 +70,12 @@ mod RenderFontCache {
     /// 生成した物を起動に使えるなら Some。使わない選び方（glyphs: all・FLIX_GE_BAKED_FONT=0）と、無い時は黙って None。
     /// 有るのに使えない時は 1 行言って None。
     def bakedForStartup(rootDir: String, mode: RenderFont.GlyphMode, entry: RenderAsset.FontEntry,
-                        fontBytes: Array[Int8, Static]): Option[RenderFont.BakedFont] \ IO =
+                        fontBytes: Array[Int8, Global]): Option[RenderFont.BakedFont] \ IO =
         let skip = match mode {
             case RenderFont.GlyphMode.All => true
             case _                        =>
                 let value = System.getenv("FLIX_GE_BAKED_FONT");
-                not Object.isNull(value) and value == "0"
+                not Objects.isNull(value) and value == "0"
         };
         if (skip) None
         else loadBaked(rootDir, entry, fontBytes) |> Option.flatMap(reportBaked(entry))
@@ -101,13 +102,13 @@ mod RenderFontCache {
     /// 使えるのは、隣の .key が今の bakedKeyOf と同じで・decode が通り・生成のサイズ（bakeSize）を縮めていない時。
     // WhyNot: 字の集合が古いかは見ない — 生成した後に足した字は実行中に足される（遅いのはその字だけ）。
     pub def loadBaked(rootDir: String, entry: RenderAsset.FontEntry,
-                      fontBytes: Array[Int8, Static]): Option[Result[String, RenderFont.BakedFont]] \ IO =
+                      fontBytes: Array[Int8, Global]): Option[Result[String, RenderFont.BakedFont]] \ IO =
         bakedDirs(rootDir)
             |> List.map(dir -> "${dir}/${entry#name}.fontatlas")
             |> List.find(path -> new File(path).isFile())
             |> Option.map(path -> readBaked(path, entry, fontBytes))
 
-    def readBaked(path: String, entry: RenderAsset.FontEntry, fontBytes: Array[Int8, Static]): Result[String, RenderFont.BakedFont] \ IO =
+    def readBaked(path: String, entry: RenderAsset.FontEntry, fontBytes: Array[Int8, Global]): Result[String, RenderFont.BakedFont] \ IO =
         try {
             let keyFile = new File("${path}.key");
             if (not keyFile.isFile())
@@ -131,11 +132,11 @@ mod RenderFontCache {
 
     /// 生成した .fontatlas の隣に置く .key の中身: フォントの中身・用意する大きさ・作り方の版。
     /// font-bake が書き、起動時に同じ関数で作った値と比べる（書く物と読む物がずれない）。
-    pub def bakedKeyOf(fontBytes: Array[Int8, Static], fontSize: Float64): String \ IO =
+    pub def bakedKeyOf(fontBytes: Array[Int8, Global], fontSize: Float64): String \ IO =
         "${fontHash(fontBytes)}_${sanitize(Float64.toString(fontSize))}_${RenderFont.bakeVersion()}"
 
     /// 取ってあれば読み、無ければ生成して取っておく。fontBytes は entry#path の中身。
-    pub def loadOrBake(entry: RenderAsset.FontEntry, fontBytes: Array[Int8, Static], wanted: Option[Set[Int32]],
+    pub def loadOrBake(entry: RenderAsset.FontEntry, fontBytes: Array[Int8, Global], wanted: Option[Set[Int32]],
                        onGlyph: (Int32, Int32) -> Unit \ IO): RenderFont.BakedFont \ IO =
         // 用意する字も鍵に混ぜる。混ぜないと、文言を足したのに前に生成した物を読んでしまい、
         // 足したはずの字が出ないまま気付けない。
@@ -155,7 +156,7 @@ mod RenderFontCache {
     /// TTF の中身・用意する大きさ・作り方のバージョンから決まる見分けの印。ファイルの置き場所は含めない —
     /// 同じ字形なら、どこに置いてあっても同じ物を使い回せる。
     /// 中身から作るので、起動のたびに TTF を読み直して数え直す手間はかかる（10MB 級で数十 ms）。
-    pub def keyOf(fontBytes: Array[Int8, Static], fontSize: Float64,
+    pub def keyOf(fontBytes: Array[Int8, Global], fontSize: Float64,
                   wanted: Option[Set[Int32]]): String \ IO =
         let marks = match wanted {
             case None      => "all"
@@ -165,7 +166,7 @@ mod RenderFontCache {
 
     /// 字形そのものを表す 16 桁。区切りに使う "_" を含まない形にしてある —
     /// 含むと、同じフォントの古い大きさを片付ける prefix 照合が他のフォントまで巻き込む。
-    def fontHash(fontBytes: Array[Int8, Static]): String \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def fontHash(fontBytes: Array[Int8, Global]): String \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let digest = MessageDigest.getInstance("SHA-256");
         let hash = digest.digest(fontBytes);
         List.range(0, 8) |> List.foldLeft((acc, i) -> {
@@ -193,7 +194,7 @@ mod RenderFontCache {
     /// アトラスのファイルの中身（store が書く形）を読む。壊れている・版が違う・検算が合わないときは None。
     /// ファイルを開かないので、ファイルの無い機種（アセットバンドルの byte 列）からも同じ物で読める。
     /// pixels は GC に任せる直接バッファ（起動の間ずっと持つ）。
-    pub def decode(bytes: Array[Int8, Static], textureName: String): Option[RenderFont.BakedFont] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def decode(bytes: Array[Int8, Global], textureName: String): Option[RenderFont.BakedFont] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let input = ByteBuffer.wrap(bytes);
         if (Array.length(bytes) < headerSize() or input.getLong() != magic() or input.getInt() != RenderFont.bakeVersion()) None
         else {
@@ -209,7 +210,7 @@ mod RenderFontCache {
             if (side <= 0 or side > 8192 or glyphCount < 0 or glyphCount > 200000
                 or Array.length(bytes) != headerSize() + tableBytes + pixelBytes + 16) None
             else {
-                let table: Array[Int8, Static] = Array.empty(Static, tableBytes);
+                let table: Array[Int8, Global] = Array.empty(Global, tableBytes);
                 discard input.get(table);
                 let pixelStart = headerSize() + tableBytes;
                 let pixels = ByteBuffer.allocateDirect(pixelBytes).order(ByteOrder.nativeOrder());
@@ -258,11 +259,11 @@ mod RenderFontCache {
 
     /// 生成したアトラスをファイルの中身（decode と対の形）にする: 頭・字の表・画素・字の表の検算・画素の検算。
     /// キャッシュのファイルも書き出しに同梱するファイルもこれ 1 つで作る（書き方が 2 つあると、ずれた片方だけ読めなくなる）。
-    pub def encode(baked: RenderFont.BakedFont): Array[Int8, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def encode(baked: RenderFont.BakedFont): Array[Int8, Global] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let head = headerBytes(baked);
         let table = glyphTableBytes(baked);
         let pixelBytes = baked#side * baked#side;
-        let pixels: Array[Int8, Static] = Array.empty(Static, pixelBytes);
+        let pixels: Array[Int8, Global] = Array.empty(Global, pixelBytes);
         discard baked#pixels.position(0);
         discard baked#pixels.get(pixels);
         discard baked#pixels.position(0);
@@ -280,7 +281,7 @@ mod RenderFontCache {
     }
 
     /// 中身を path へそのまま書く。書けなければ例外のまま返す（諦め方は呼び手が決める）。
-    pub def writeFile(path: String, bytes: Array[Int8, Static]): Unit \ IO =
+    pub def writeFile(path: String, bytes: Array[Int8, Global]): Unit \ IO =
         let fos = new FileOutputStream(path);
         fos.write(bytes);
         fos.close()
@@ -289,13 +290,13 @@ mod RenderFontCache {
 
     def pathOf(key: String): String \ IO = "${dir()}/${key}.fontatlas"
 
-    def readAllBytes(path: String): Array[Int8, Static] \ IO =
+    def readAllBytes(path: String): Array[Int8, Global] \ IO =
         let fis = new FileInputStream(path);
         let bytes = fis.readAllBytes();
         fis.close();
         bytes
 
-    def headerBytes(baked: RenderFont.BakedFont): Array[Int8, Static] \ IO =
+    def headerBytes(baked: RenderFont.BakedFont): Array[Int8, Global] \ IO =
         let bos = new ByteArrayOutputStream();
         let out = new DataOutputStream(bos);
         out.writeLong(magic());
@@ -309,7 +310,7 @@ mod RenderFontCache {
         out.flush();
         bos.toByteArray()
 
-    def glyphTableBytes(baked: RenderFont.BakedFont): Array[Int8, Static] \ IO =
+    def glyphTableBytes(baked: RenderFont.BakedFont): Array[Int8, Global] \ IO =
         let bos = new ByteArrayOutputStream();
         let out = new DataOutputStream(bos);
         Map.forEach((cp, gm) -> {
@@ -323,7 +324,7 @@ mod RenderFontCache {
         out.flush();
         bos.toByteArray()
 
-    def checksumOf(bytes: Array[Int8, Static]): Int64 \ IO =
+    def checksumOf(bytes: Array[Int8, Global]): Int64 \ IO =
         let crc = new CRC32();
         crc.update(bytes);
         crc.getValue()
@@ -336,7 +337,7 @@ mod RenderFontCache {
             let prefix = String.takeWhile(c -> c != '_', key);
             if (String.isEmpty(prefix)) () else
             let files = new File(dir()).listFiles();
-            if (Object.isNull(files)) ()
+            if (Objects.isNull(files)) ()
             else
                 Array.forEach(f -> {
                     let name = f.getName();
@@ -351,7 +352,7 @@ mod RenderFontCache {
         }
     }
 
-    def decodeGlyphs(table: Array[Int8, Static], count: Int32): Map[Int32, TextLayout.GlyphMetrics] \ IO =
+    def decodeGlyphs(table: Array[Int8, Global], count: Int32): Map[Int32, TextLayout.GlyphMetrics] \ IO =
         let inp = new DataInputStream(new ByteArrayInputStream(table));
         // 読み出しは書いた順に 1 つずつ受け取る。レコードの中に並べて書くと、
         // どの欄から評価されるかが決まっていないぶん、順番が入れ替わりうる。

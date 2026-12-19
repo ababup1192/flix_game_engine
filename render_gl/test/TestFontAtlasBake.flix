@@ -1,6 +1,7 @@
 // 窓なしで生成して書き出したアトラスの字が、デスクトップの起動時にキャッシュする物と同じ画素・同じ寸法か。
 
 mod TestFontAtlasBake {
+    import java.util.Objects
     import java.io.File
     import java.lang.System
     import java.nio.file.Files
@@ -22,7 +23,7 @@ mod TestFontAtlasBake {
     /// アトラスは 1 枚 16MB あるので、走らせるたびに一時の置き場へ積み上げない。
     def deleteTree(f: File): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let children = f.listFiles();
-        if (Object.isNull(children)) () else Array.forEach(deleteTree, children);
+        if (Objects.isNull(children)) () else Array.forEach(deleteTree, children);
         discard f.delete()
     }
 
@@ -149,7 +150,7 @@ mod TestFontAtlasBake {
     def entryOf(root: String, fontSize: Float64): RenderAsset.FontEntry =
         { name = "default", path = "${root}/assets/f.ttf", fontSize = fontSize }
 
-    def fontBytesOf(root: String): Array[Int8, Static] \ IO =
+    def fontBytesOf(root: String): Array[Int8, Global] \ IO =
         Files.readAllBytes(Paths.get("${root}/assets/f.ttf"))
 
     /// build/font-atlas へ生成したゲームの根で loadBaked を呼んだ結果。

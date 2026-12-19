@@ -7,6 +7,7 @@
 // WhyNot: engine（契約層）に置かない — java.io.File を import するので、engine の import 規則（forbid.json の engine-contract-import）に例外を足すことになる。
 // 呼ぶのは engine_tools の書き出し（PNG・WAV）だけなので、そこへ置いた。java.io.File の rename は effect の op に出すほどの物ではない。
 pub mod AtomicFile {
+    import java.util.Objects
     import java.io.File
 
     /// `path` へ書く。`fill` は渡された一時ファイルへ中身を全部書く関数。
@@ -21,7 +22,7 @@ pub mod AtomicFile {
     pub def write(path: String, fill: File -> Unit \ IO): Unit \ IO =
         let target = new File(path);
         let parent = target.getAbsoluteFile().getParentFile();
-        if (not Object.isNull(parent)) discard parent.mkdirs() else ();
+        if (not Objects.isNull(parent)) discard parent.mkdirs() else ();
         let prefix = ".${target.getName()}.";
         deleteLeftovers(parent, prefix);
         let temp = File.createTempFile(prefix, ".tmp", parent);
@@ -40,7 +41,7 @@ pub mod AtomicFile {
     /// dir の中の「prefix で始まり .tmp で終わる」ファイルを消す（前の書き出しが途中で止まった残り）。
     def deleteLeftovers(dir: File, prefix: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let names = dir.list();
-        if (Object.isNull(names)) ()
+        if (Objects.isNull(names)) ()
         else Array.forEach(name ->
             if (String.startsWith(prefix = prefix, name) and String.endsWith(suffix = ".tmp", name))
                 discard (new File(dir, name)).delete()

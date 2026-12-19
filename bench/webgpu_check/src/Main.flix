@@ -6,6 +6,7 @@ mod WebGpuCheck {
     use fge::{LwjglLayer, WebGpuDevice, WebGpuOffscreen, WebGpuWindow}
     use WebGpuSharedChecks.{checkTriangles, drawTriangles, fmt, median, near, paddedRowBytes, readTexture, report, rgbaAt, showPixel}
 
+    import java.util.Objects
     import fge.webgpu.CullMode
     import fge.webgpu.PresentMode
     import fge.webgpu.RenderPipeline
@@ -23,12 +24,12 @@ mod WebGpuCheck {
     /// ネイティブの置き場（WEBGPU_NATIVE_DIR。無ければ空 = DawnWebGpu の既定）。
     def nativeDir(): String \ IO =
         let dir = System.getenv("WEBGPU_NATIVE_DIR");
-        if (Object.isNull(dir)) "" else dir
+        if (Objects.isNull(dir)) "" else dir
 
     /// WEBGPU_BARRIER のファイルができるまで待つ（2 プロセスの門が、device を開く直前でそろえる）。無ければすぐ返る。
     def waitBarrier(): Unit \ IO =
         let path = System.getenv("WEBGPU_BARRIER");
-        if (Object.isNull(path)) () else {
+        if (Objects.isNull(path)) () else {
             let waitedFrom = System.currentTimeMillis();
             waitFor(new File(path), System.nanoTime());
             println("BARRIER waited=${System.currentTimeMillis() - waitedFrom} ms released-at=${System.currentTimeMillis()}")
@@ -91,7 +92,7 @@ mod WebGpuCheck {
     /// 描き先を取り、三角形を描いて submit する（present はしない）。取れなければ None。
     def drawWindowFrame(gpu: WebGpu, surface: Surface, pipeline: RenderPipeline): Option[Texture] \ IO =
         let texture = surface.getCurrentTexture();
-        if (Object.isNull(texture)) None
+        if (Objects.isNull(texture)) None
         else {
             drawTriangles(gpu, texture, pipeline, 3);
             Some(texture)
@@ -118,8 +119,8 @@ mod WebGpuCheck {
         let dawn = DawnWebGpu.open(nativeDir());
         let gpu: WebGpu = checked_cast(dawn);
         // WhyNot: pipeline をウィンドウを開く前に作らない — 描き先の形はウィンドウの surface を作ってからでないと分からない。
-        let held = Ref.fresh(Static, None);
-        let redrawn = Ref.fresh(Static, 0);
+        let held = Ref.fresh(Global, None);
+        let redrawn = Ref.fresh(Global, 0);
         let redraw = (surface, _w, _h) -> {
             Ref.put(Ref.get(redrawn) + 1, redrawn);
             Ref.get(held) |> Option.forEach(pipeline ->
@@ -172,7 +173,7 @@ mod WebGpuCheck {
 
     /// n コマ描いて present し、描けたコマの間隔（ms）の列を返す。
     def windowFrames(gpu: WebGpu, surface: Surface, pipeline: RenderPipeline, n: Int32): List[Float64] \ IO =
-        let last = Ref.fresh(Static, System.nanoTime());
+        let last = Ref.fresh(Global, System.nanoTime());
         let intervals = List.range(0, n) |> List.filterMap(_ -> {
             WebGpuWindow.pollEvents();
             let drawn = drawWindowFrame(gpu, surface, pipeline);
@@ -186,7 +187,7 @@ mod WebGpuCheck {
 
     pub def main(): Unit \ IO =
         let mode = System.getenv("WEBGPU_CHECK");
-        let windowMode = not Object.isNull(mode) and mode == "window";
+        let windowMode = not Objects.isNull(mode) and mode == "window";
         // WhyNot: ウィンドウなしの門まで最初の糸で起動し直さない — ウィンドウを使わない門は糸を選ばず、起動し直す時間だけが増える。
         if (windowMode and LwjglLayer.ensureMainThread()) ()
         else {

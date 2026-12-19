@@ -5,7 +5,7 @@ mod App.Internal.DevTools.TestTelemetry {
         { frame = 0i64, start = 0i64, updateNs = 2000000i64, renderNs = 3000000i64, pressed = Set#{}, reloaded = false }
 
     /// 受け渡しの口。due の答えと、送られた字の控えを持つ。
-    def portOf(due: Bool, sent: Ref[List[String], Static]): App.Internal.DevTools.TelemetryPort =
+    def portOf(due: Bool, sent: Ref[List[String], Global]): App.Internal.DevTools.TelemetryPort =
         { due = _ -> due, send = json -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(json :: Ref.get(sent), sent) }, take = _ -> None, reply = _ -> () }
 
     def openState(hooks: App.Internal.DevTools.Hooks[Int32, {}, {}]): App.Internal.DevTools.State \ IO =
@@ -17,7 +17,7 @@ mod App.Internal.DevTools.TestTelemetry {
 
     @Test
     def testSendsSummaryWithOwnFrameCountWhenDue(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let sent = Ref.fresh(Static, Nil);
+        let sent = Ref.fresh(Global, Nil);
         let app = App.make(0) |> App.withStatusLine(w -> "hp=${w}");
         let hooks = App.Internal.DevTools.telemetryOf(app, None, portOf(true, sent));
         discard endFrameOf(hooks, endFrameOf(hooks, openState(hooks)));
@@ -35,8 +35,8 @@ mod App.Internal.DevTools.TestTelemetry {
 
     /// diag つきでコマを締め、頁が置いた要求 request を捌かせて、返した応答の字（無ければ None）を返す。
     def askOver(request: String, frames: Int32): Option[String] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let replies = Ref.fresh(Static, Nil);
-        let port = { take = _ -> checked_ecast(Some(request)), reply = text -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(text :: Ref.get(replies), replies) } | portOf(false, Ref.fresh(Static, Nil)) };
+        let replies = Ref.fresh(Global, Nil);
+        let port = { take = _ -> checked_ecast(Some(request)), reply = text -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(text :: Ref.get(replies), replies) } | portOf(false, Ref.fresh(Global, Nil)) };
         let hooks = App.Internal.DevTools.telemetryOf(App.make(0), None, port);
         let st = List.range(0, frames) |> List.foldLeft((acc, _) -> App.Internal.DevTools.hookEndFrame(hooks, acc, timing(), Some(diagOf(900)), 0), openState(hooks));
         discard App.Internal.DevTools.answerDiag(port, st, request);
@@ -71,7 +71,7 @@ mod App.Internal.DevTools.TestTelemetry {
     // sample の JSON に buildMs と diag が入る（既存の鍵はそのまま）。
     @Test
     def testSummaryCarriesBuildMsAndDiag(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let sent = Ref.fresh(Static, Nil);
+        let sent = Ref.fresh(Global, Nil);
         let hooks = App.Internal.DevTools.telemetryOf(App.make(0), None, portOf(true, sent));
         discard App.Internal.DevTools.hookEndFrame(hooks, openState(hooks), timing(), Some(diagOf(900)), 0);
         match Ref.get(sent) {
@@ -84,7 +84,7 @@ mod App.Internal.DevTools.TestTelemetry {
 
     @Test
     def testSendsNothingWhenNotDue(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let sent = Ref.fresh(Static, Nil);
+        let sent = Ref.fresh(Global, Nil);
         let hooks = App.Internal.DevTools.telemetryOf(App.make(0), None, portOf(false, sent));
         discard endFrameOf(hooks, openState(hooks));
         Assert.assertEq(expected = 0, List.length(Ref.get(sent)))
@@ -92,14 +92,14 @@ mod App.Internal.DevTools.TestTelemetry {
 
     @Test
     def testKeepsCollectingDiagnostics(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let sent = Ref.fresh(Static, Nil);
+        let sent = Ref.fresh(Global, Nil);
         let hooks = App.Internal.DevTools.telemetryOf(App.make(0), None, portOf(false, sent));
         Assert.assertTrue(App.Internal.DevTools.hookWantsDiagnostics(hooks, openState(hooks)))
     }
 
     @Test
     def testSummaryEscapesQuotesAndNewlinesInStatusLine(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let sent = Ref.fresh(Static, Nil);
+        let sent = Ref.fresh(Global, Nil);
         let app = App.make(0) |> App.withStatusLine(_ -> "say \"hi\"\nthere");
         let hooks = App.Internal.DevTools.telemetryOf(app, None, portOf(true, sent));
         discard endFrameOf(hooks, openState(hooks));

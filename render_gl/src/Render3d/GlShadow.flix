@@ -153,7 +153,7 @@ mod Render3d.GlShadow {
                       carried: { carried = List[Render3d.GlStatic.CarriedDraw], restore = Option[Int32], carriedKey = String }): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let depth = programsOf(gl, state)#depth;
         let drawable = depth#program != 0 and not Render3d.GpuSpans.skipsShadowDraws();
-        let frame = { list = pass#list, lightView = matrixArray(pass#map#view), identity = matrixArray(Mat4.identity()), bound = Array#{depth#program} @ Static };
+        let frame = { list = pass#list, lightView = matrixArray(pass#map#view), identity = matrixArray(Mat4.identity()), bound = Array#{depth#program} @ Global };
         let cached = if (drawable) cacheOf(gl, state, gen, pass, carried#carried) else None;
         cached |> Option.forEach(match (e, made) -> if (made) drawStaticsInto(gl, state, gen, e, frame, carried) else ());
         gl.bindFramebuffer(GlConst.FRAMEBUFFER, target#fbo);
@@ -259,7 +259,7 @@ mod Render3d.GlShadow {
     }
 
     /// drawShadowRows の 1 回で行をまたいで変わらない物。bound = 今付いているプログラム（要素 1 つ）。
-    type alias ShadowFrame = { list = SceneList, lightView = Array[Float32, Static], identity = Array[Float32, Static], bound = Array[Int32, Static] }
+    type alias ShadowFrame = { list = SceneList, lightView = Array[Float32, Global], identity = Array[Float32, Global], bound = Array[Int32, Global] }
 
     def drawShadowRows(gl: GlContext, state: State, gen: Int64, frame: ShadowFrame, row: Int32, n: Int32): Unit \ IO =
         if (row >= n) ()
@@ -308,7 +308,7 @@ mod Render3d.GlShadow {
             let f = s#forward;
             Cast.Sun({ tex = target#tex, matrix = matrixArray(s#matrix), bias = s#bias, normalShift = s#normalShift,
                        pcfRadius = s#pcfRadius, strength = s#strength,
-                       forward = Array#{ RenderUtil.f32(f#x), RenderUtil.f32(f#y), RenderUtil.f32(f#z) } @ Static,
+                       forward = Array#{ RenderUtil.f32(f#x), RenderUtil.f32(f#y), RenderUtil.f32(f#z) } @ Global,
                        distance = s#distance, fadeWidth = s#fadeWidth, softnessScale = s#softnessScale })
     }
     }

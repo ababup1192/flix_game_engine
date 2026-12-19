@@ -14,19 +14,19 @@ mod Render3d.ScenePlan.MaterialIntern {
     import java.util.Objects
 
     /// 木 1 つの控え。tree = 初めに見た値（木と Lazy を借りる元）・byFields = この木で木の外の欄が違う値（最近使った順・fieldsLimit() 個まで）。
-    type alias TreeEntry = { tree = Scene3d.MaterialFields, byFields = Ref[List[Scene3d.MaterialFields], Static] }
+    type alias TreeEntry = { tree = Scene3d.MaterialFields, byFields = Ref[List[Scene3d.MaterialFields], Global] }
 
     /// refs = 受け取った材質の値（参照）→ 置き換えた値（IdentityCache。世代は数の上限でだけ進む）・
     /// bySpec = パラメータだけ更新した材質から今の世代の木を引く表。発光と金属・粗さの式は別に確かめる。
     /// now と before = 列の鍵（rowKeyOf）→ その鍵の木の控えの列（List[TreeEntry]）の 2 世代（コマの終わりに進める）・treeCount = now の木の数・
     /// crowded = 列が rowLimit() を越えた spec の名前（以後その名前の木は読む絵の名前も鍵に入れる）。
     pub type alias MaterialIntern = {
-        refs = IdentityCache.IdentityCache, now = Ref[HashMap[Object, Object], Static], before = Ref[HashMap[Object, Object], Static], treeCount = Ref[Int32, Static],
+        refs = IdentityCache.IdentityCache, now = Ref[HashMap[Object, Object], Global], before = Ref[HashMap[Object, Object], Global], treeCount = Ref[Int32, Global],
         bySpec = IdentityHashMap[Object, Object], crowded = HashSet[String]
     }
 
     pub def fresh(): MaterialIntern \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { refs = IdentityCache.fresh(), now = Ref.fresh(Static, new HashMap()), before = Ref.fresh(Static, new HashMap()), treeCount = Ref.fresh(Static, 0),
+        { refs = IdentityCache.fresh(), now = Ref.fresh(Global, new HashMap()), before = Ref.fresh(Global, new HashMap()), treeCount = Ref.fresh(Global, 0),
           bySpec = new IdentityHashMap(), crowded = new HashSet() }
     }
 
@@ -87,7 +87,7 @@ mod Render3d.ScenePlan.MaterialIntern {
             case None    => match findIn(Ref.get(t#before), key, m) {
                 case Some(e) => takeFromBefore(t, key, e); addTree(t, key, crowded, e); e
                 case None =>
-                    let e = { tree = m, byFields = Ref.fresh(Static, m :: Nil) };
+                    let e = { tree = m, byFields = Ref.fresh(Global, m :: Nil) };
                     addTree(t, key, crowded, e);
                     e
             }

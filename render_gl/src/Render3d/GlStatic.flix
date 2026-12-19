@@ -18,23 +18,23 @@ mod Render3d.GlStatic {
     /// 持ち越した集まり 1 つを GPU に置いた物。rows = 前半の行・orders = 作った時の材質の問い合わせへの答え（プログラムの番号）・texture = 1 体ごとの値のテクスチャ・
     /// serial = 置いた時の通し番号（影の地図の控えの鍵。テクスチャの番号は消した後に使い回されるので鍵にしない）・
     /// known = 初めて上げたコマに控えた、次のコマから上げる時に要る物（upload）。
-    pub type alias Carried = { rows = CarriedRows, orders = Vector[Int32], texture = Int32, serial = Int64, known = Ref[Option[Render3d.GlRows.KnownUploads], Static] }
+    pub type alias Carried = { rows = CarriedRows, orders = Vector[Int32], texture = Int32, serial = Int64, known = Ref[Option[Render3d.GlRows.KnownUploads], Global] }
 
     /// 場面を描く時に使う、持ち越した集まり 1 つ。materials = このコマに引き直した材質の表（行の欄 1 で引く）。
     pub type alias CarriedDraw = { carried = Carried, materials = MaterialTable }
 
     /// 状態。cache = 集まりの持ち越しの控え・retired = コマの終わりに消すテクスチャ・placed = 置いた集まりの数・shadowCache = 影の地図の動かない物だけの控え。
-    pub type alias StaticCache = { cache = StaticRows.Cache[Carried], retired = Ref[List[Int32], Static], placed = Array[Int64, Static], shadowCache = Render3d.GlShadowCache.Cache }
+    pub type alias StaticCache = { cache = StaticRows.Cache[Carried], retired = Ref[List[Int32], Global], placed = Array[Int64, Global], shadowCache = Render3d.GlShadowCache.Cache }
 
     pub def fresh(): StaticCache \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { cache = StaticRows.freshCache(), retired = Ref.fresh(Static, Nil), placed = Array#{0i64} @ Static, shadowCache = Render3d.GlShadowCache.fresh() }
+        { cache = StaticRows.freshCache(), retired = Ref.fresh(Global, Nil), placed = Array#{0i64} @ Global, shadowCache = Render3d.GlShadowCache.fresh() }
     }
 
     /// 持ち越した物の並び carried の識別（影の地図の控えの鍵 Render3d.ShadowMaps.cacheKeyOf の一部。集まりを作り直すと替わる）。
     pub def keyOfCarried(carried: List[CarriedDraw]): String =
         carried |> List.map(c -> Int64.toString(c#carried#serial)) |> String.intercalate("+")
 
-    def nextSerial(placed: Array[Int64, Static]): Int64 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def nextSerial(placed: Array[Int64, Global]): Int64 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = Array.get(0, placed) + 1i64;
         Array.put(n, 0, placed);
         n
@@ -52,7 +52,7 @@ mod Render3d.GlStatic {
     /// 先に上げる宣言の集まり g を、場面 scene の行で描かずに作る（作り終えていれば真）。coverage は carriedOf と同じ。
     /// 作り終えた集まりの形は今のコマで使った物にし、その集まりの控えと形の lastUsed の入れ物を返す（描かない間も置き場の上限で捨てない）。
     pub def prepareAhead(gl: GlContext, state: State, gen: Int64, tables: Render3d.SceneList.Tables, coverage: Bool, scene: Scene3d.Scene3dCmd,
-                         g: Scene3d.StaticGroup): Option[Vector[Array[Int64, Static]]] \ IO =
+                         g: Scene3d.StaticGroup): Option[Vector[Array[Int64, Global]]] \ IO =
         let { planner = planner, statics = statics | _ } = state;
         let { cache = cache | _ } = statics;
         let variant = StaticRows.carriedKeyOf(coverage, scene);
@@ -92,7 +92,7 @@ mod Render3d.GlStatic {
     /// 集まりを作る仕事（StaticRows.BuildSteps）: 形を作る・材質のプログラムを組む・1 体ごとの値のテクスチャを上げる。
     // WhyNot: 材質の絵を先に上げない — GL は絵を描く時に引き（Render3d.Material）、上げた絵を持ち越した行が持たない。
     def stepsOf(gl: GlContext, state: State, gen: Int64, tables: Render3d.SceneList.Tables): StaticRows.BuildSteps[Carried] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let orders = Ref.fresh(Static, Vector.empty());
+        let orders = Ref.fresh(Global, Vector.empty());
         { tables = tables, resolve = resolveInto(gl, state, gen, orders),
           prepareMesh = prepareMesh(gl, state, gen),
           prepareMaterial = prepareMaterial(gl, state, gen),
@@ -101,7 +101,7 @@ mod Render3d.GlStatic {
     }
 
     /// requests への材質の答え（順の番号）を orders に控えて返す。
-    def resolveInto(gl: GlContext, state: State, gen: Int64, orders: Ref[Vector[Int32], Static], requests: Vector[MaterialRequest]): Vector[Int32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def resolveInto(gl: GlContext, state: State, gen: Int64, orders: Ref[Vector[Int32], Global], requests: Vector[MaterialRequest]): Vector[Int32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let found = resolveMaterials(gl, state, gen, requests)#orders;
         Ref.put(found, orders);
         found
@@ -111,8 +111,8 @@ mod Render3d.GlStatic {
 
     def prepareMaterial(gl: GlContext, state: State, gen: Int64, request: MaterialRequest): Unit \ IO = discard resolveMaterials(gl, state, gen, Vector#{request})
 
-    def placeRows(gl: GlContext, state: State, orders: Ref[Vector[Int32], Static], rows: CarriedRows): Carried \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { rows = rows, orders = Ref.get(orders), texture = uploadValues(gl, state#instances, rows), serial = nextSerial(state#statics#placed), known = Ref.fresh(Static, None) }
+    def placeRows(gl: GlContext, state: State, orders: Ref[Vector[Int32], Global], rows: CarriedRows): Carried \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        { rows = rows, orders = Ref.get(orders), texture = uploadValues(gl, state#instances, rows), serial = nextSerial(state#statics#placed), known = Ref.fresh(Global, None) }
     }
 
     def noUploads(_: Carried): Int32 = 0
@@ -151,7 +151,7 @@ mod Render3d.GlStatic {
         out
     }
 
-    def retire(retired: Ref[List[Int32], Static]): Carried -> Unit \ IO =
+    def retire(retired: Ref[List[Int32], Global]): Carried -> Unit \ IO =
         c -> unsafe { Read[Global], Write[Global] } as IO {
             Ref.put(c#texture :: Ref.get(retired), retired)
         }

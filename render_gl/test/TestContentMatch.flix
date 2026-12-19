@@ -7,7 +7,7 @@ mod Render3d.TestContentMatch {
     def valueOf(s: String): Object \ IO = checked_cast(new StringBuilder(s))
 
     /// 中身の比べ（字が同じなら同じ）。呼ばれた数を calls に足す。
-    def sameText(calls: Ref[Int32, Static]): (Object, Object) -> Bool \ IO =
+    def sameText(calls: Ref[Int32, Global]): (Object, Object) -> Bool \ IO =
         (a, b) -> unsafe { Read[Global], Write[Global] } as IO {
             Ref.put(Ref.get(calls) + 1, calls);
             Objects.toString(a) == Objects.toString(b)
@@ -20,7 +20,7 @@ mod Render3d.TestContentMatch {
         let asked = (valueOf("a"), valueOf("b"));
         let answersOver = (forget: Bool) -> {
             let c = Render3d.ContentMatch.fresh();
-            let calls = Ref.fresh(Static, 0);
+            let calls = Ref.fresh(Global, 0);
             List.range(0, 4) |> List.map(_ -> {
                 let same = Render3d.ContentMatch.isSame(c, rep, fst(asked), sameText(calls));
                 let other = Render3d.ContentMatch.isSame(c, rep, snd(asked), sameText(calls));
@@ -36,7 +36,7 @@ mod Render3d.TestContentMatch {
     @Test
     def testRetainedPairSkipsContentCompare(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let c = Render3d.ContentMatch.fresh();
-        let calls = Ref.fresh(Static, 0);
+        let calls = Ref.fresh(Global, 0);
         let (rep, asked) = (valueOf("a"), valueOf("a"));
         discard Render3d.ContentMatch.isSame(c, rep, asked, sameText(calls));
         Render3d.ContentMatch.advance(c);

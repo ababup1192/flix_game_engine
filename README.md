@@ -119,7 +119,6 @@ Each template is a complete, playable game with its own art style, Docs, and tes
 | **sound-novel-starter** | Sound novel in the countryside: blurred photos, Mincho prose with ruby, NVL/ADV, log, auto, skip, save/load — scripted in Yarn |
 | **tidepool-starter** | Turn-based tide-pool puzzle: push rocks to reroute channels as the tide moves each turn; undo, retry and a look-ahead preview |
 | **game-starter-3d** | Third-person movement, jumping, a follow camera and automatic fading of objects blocking the player |
-| **retro3d-horror-starter** | First-person retro 3D horror in a wooden school at night: PS1-style look, baked vertex lighting, conversations, keys and locked rooms |
 
 ## Game data (Docs)
 
@@ -132,7 +131,7 @@ See [docs/doc-conventions.md](docs/doc-conventions.md).
 ## Working on the engine itself
 
 Everything above uses an engine downloaded by `fge`. To change the engine, clone this repository.
-You need **devbox** (it fetches JDK 25, GNU make, and the Flix 0.80.0 compiler); macOS or Linux.
+You need **devbox** (it fetches JDK 25, GNU make, and the Flix 0.82.2 compiler); macOS or Linux.
 
 ```bash
 devbox shell         # toolchain + bin/ on PATH
@@ -175,7 +174,7 @@ The startup splash and on-demand glyph baking are described in [docs/startup-scr
 
 ## Tech stack
 
-- **Flix 0.80.0** — functional language with static effect tracking
+- **Flix 0.82.2** — functional language with static effect tracking
 - **WebGPU** (Dawn on desktop / browser) by default, falling back to **OpenGL 3.3 Core** (desktop) or **WebGL2** (browser)
 - **TeaVM** — WebAssembly (WasmGC) export for browsers & mobile PWA
 - **LWJGL** — GLFW / OpenGL / STB / OpenAL / SDL3 gamepad
@@ -286,7 +285,6 @@ cd my-game && bin/fge run                  # 遊ぶ（bin/fge test でテスト�
 | **sound-novel-starter** | 田舎のサウンドノベル。写真をぼかした背景・明朝とルビ・NVL/ADV・ログ・オート・スキップ・セーブとロード。台本は Yarn |
 | **tidepool-starter** | 潮だまりのターン制パズル。1 手ごとに潮が満ち引きする磯で岩を押して水路を作り変える。取り消し・やり直し・先読みつき |
 | **game-starter-3d** | 三人称の移動とジャンプ。追従カメラと、主人公を隠す物の自動フェード付き |
-| **retro3d-horror-starter** | 夜の木造校舎を一人称で歩くレトロ 3D ホラー。PS1 風の描き方・頂点の色にベイクした明るさ・会話・鍵と閉じた部屋 |
 
 ## ゲームデータ（Doc）
 
@@ -298,7 +296,7 @@ cd my-game && bin/fge run                  # 遊ぶ（bin/fge test でテスト�
 ## engine を直す人向け
 
 ここまでは `fge` が取ってきた engine を使います。engine そのものを直すときは、このリポジトリを clone します。
-**devbox**（JDK 25・GNU make・Flix 0.80.0 コンパイラを取ってくる）が要ります。対応は macOS と Linux。
+**devbox**（JDK 25・GNU make・Flix 0.82.2 コンパイラを取ってくる）が要ります。対応は macOS と Linux。
 
 ```bash
 devbox shell         # 道具をそろえ、bin/ を PATH に足す
@@ -341,7 +339,7 @@ bench/         ベンチマークと試験用の場面
 
 ## 技術スタック
 
-- **Flix 0.80.0** — 静的な副作用検査を持つ関数型言語
+- **Flix 0.82.2** — 静的な副作用検査を持つ関数型言語
 - **WebGPU**（PC は Dawn・ブラウザ）が既定。PC は **OpenGL 3.3 Core**、ブラウザは **WebGL2** へ自動で切り替え
 - **TeaVM** — ブラウザ・スマホ PWA 向けの WebAssembly（WasmGC）書き出し
 - **LWJGL** — GLFW / OpenGL / STB / OpenAL / SDL3 ゲームパッド

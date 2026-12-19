@@ -2,10 +2,10 @@
 // 入れ物が None の間は集めていない（F8 を閉じている）。取り出すと空に戻す。
 pub mod RenderPaint.Internal.DiagnosticsCollector {
 
-    pub type alias Collector = Ref[Option[FrameDiagnostics.Diagnostics], Static]
+    pub type alias Collector = Ref[Option[FrameDiagnostics.Diagnostics], Global]
 
     pub def fresh(): Collector \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Ref.fresh(Static, None)
+        Ref.fresh(Global, None)
     }
 
     /// 診断を集めている時だけ、このコマの診断を f で書き換える（集めていなければ f を呼ばない）。

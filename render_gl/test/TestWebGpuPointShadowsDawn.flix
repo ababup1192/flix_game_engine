@@ -65,7 +65,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuPointShadowsDawn {
         let image = imageLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, image);
         let encoder = gpu.createCommandEncoder("test");
-        let passes = Ref.fresh(Static, 0);
+        let passes = Ref.fresh(Global, 0);
         let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(passes) + 1, passes) }, flush = () -> checked_ecast(()),
                            skip = (_, _) -> checked_ecast(()), textureOf = name -> checked_ecast(textureOf(name)), textureById = _ -> checked_ecast(None), groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
         discard prepare(renderer, host, dest(), cmd :: Nil);
@@ -147,7 +147,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuPointShadowsDawn {
         let desc = new BindGroupDesc("test board", image);
         discard desc.textureView(0, blank.defaultView()).sampler(1, sampler);
         let group = gpu.createBindGroup(desc);
-        let skipped = Ref.fresh(Static, 0);
+        let skipped = Ref.fresh(Global, 0);
         versions |> List.forEach(version -> {
             let encoder = gpu.createCommandEncoder("test");
             let registered = (_: String) -> Some({ texId = 1, width = 16.0, height = 24.0, flipped = flipped, version = version });

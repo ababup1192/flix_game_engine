@@ -112,13 +112,13 @@ mod TestAppSustain {
             def audioSeconds(_name, k) = k(0.0)
         }
 
-    def readAfter(buffer: Ref[List[String], Static], value: a): (a, List[String]) \ IO =
+    def readAfter(buffer: Ref[List[String], Global], value: a): (a, List[String]) \ IO =
         (value, WarnSink.collected(buffer))
 
     /// 一発で鳴らした名前をループにも宣言したフレームで、その名前を含む知らせが 1 件出る。
     @Test
     def testApplyAudioWarnsWhenAOneShotNameIsDeclaredAsALoop(): Unit \ Assert + IO = unsafe { Read[Global], Write[Global] } as IO {
-        let buffer = Ref.fresh(Static, Nil);
+        let buffer = Ref.fresh(Global, Nil);
         let warn = WarnSink.deduplicating(WarnSink.collecting(buffer));
         let app = App.make(0);
         let traced = { frame = App.emptyFrame(), before = 0, after = 0, sounds = Nil, sustained = hum("crtOff", 1.0, 1.0) :: Nil };

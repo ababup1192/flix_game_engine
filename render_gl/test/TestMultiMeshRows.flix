@@ -77,20 +77,20 @@ mod RenderFrame.TestMultiMeshRows {
         })
 
     /// items を順に積んだ RenderList と run の状態（run はまだ閉じていない）。capacity = instance の入れ物の数。
-    def emitAll(items: List[Merged], upsideDown: Set[String], warnLog: Ref[Set[String], Static], capacity: Int32): (RenderList, Array[Int32, Static]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let st: Array[Int32, Static] = Array.empty(Static, stateSize());
+    def emitAll(items: List[Merged], upsideDown: Set[String], warnLog: Ref[Set[String], Global], capacity: Int32): (RenderList, Array[Int32, Global]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        let st: Array[Int32, Global] = Array.empty(Global, stateSize());
         let list = newRenderList(FloatBuffer.allocate(instanceFloats() * Int32.max(1, capacity)), FloatBuffer.allocate(vertexFloats() * 64));
         emitMerged(st, list, 1.0, 1.0, registry(), upsideDown, warnLog, items);
         (list, st)
     }
 
-    def freshWarnLog(): Ref[Set[String], Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Ref.fresh(Static, Set.empty())
+    def freshWarnLog(): Ref[Set[String], Global] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.fresh(Global, Set.empty())
     }
 
     /// "missing" を知らせ済みの控え（知らせの文を標準エラーへ出させない）。
-    def knownMissing(): Ref[Set[String], Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Ref.fresh(Static, Set#{"missing"})
+    def knownMissing(): Ref[Set[String], Global] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.fresh(Global, Set#{"missing"})
     }
 
     /// 使った instance の float 全部と、行の欄（0〜11）全部。
@@ -251,7 +251,7 @@ mod RenderFrame.TestMultiMeshRows {
     // WhyNot: 1 回だけ測らない — JIT が C1 から C2 へ替わる前後の回は匹ごとに割り当てて見え、同じ道でも 100 倍ぶれる（暖機 3 回では 3 MB 台が出た）。
     def allocatedBytes(body: Unit -> a \ IO): Int64 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let bean = unchecked_cast(ManagementFactory.getThreadMXBean() as SunThreadMXBean);
-        let sink = Ref.fresh(Static, (None: Option[a]));
+        let sink = Ref.fresh(Global, (None: Option[a]));
         List.forEach(_ -> Ref.put(Some(body()), sink), List.range(0, 60));
         let id = Thread.currentThread().threadId();
         let once = (_: Int32) -> {
@@ -273,9 +273,9 @@ mod RenderFrame.TestMultiMeshRows {
         let buffer = FloatBuffer.allocate(instanceFloats() * capacity);
         let verts = FloatBuffer.allocate(vertexFloats());
         allocatedBytes(() -> unsafe { Read[Global], Write[Global] } as IO {
-            let st: Array[Int32, Static] = Array.empty(Static, stateSize());
+            let st: Array[Int32, Global] = Array.empty(Global, stateSize());
             let list = newRenderList(buffer, verts);
-            emitMerged(st, list, 1.0, 1.0, registry(), Set.empty(), Ref.fresh(Static, Set.empty()), items);
+            emitMerged(st, list, 1.0, 1.0, registry(), Set.empty(), Ref.fresh(Global, Set.empty()), items);
             closeRuns(st, list);
             rowCountOf(list)
         })

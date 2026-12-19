@@ -43,7 +43,7 @@ mod Render3d.GlRows {
     // WhyNot: 描く途中で上げない — WebGPU の backend は render pass の中で物を作れない。GL でも draw の間に bufferData と mip の生成が挟まる。
     pub def uploadRows(gl: GlContext, state: State, gen: Int64, source: TextureSource, held: HeldTextures, inputs: SceneInputs, total: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { counts = counts | _ } = state;
-        let touched = Array#{0, 0} @ Static;
+        let touched = Array#{0, 0} @ Global;
         let at = { source = source, held = held, inputs = inputs, touched = touched };
         inputs#passes |> List.forEach(pl -> uploadRowsFrom(gl, state, gen, at, snd(pl), 0, rowCountOf(snd(pl))));
         if (Array.get(0, touched) == 1) gl.activeTexture(GlConst.TEXTURE0) else ();
@@ -52,7 +52,7 @@ mod Render3d.GlRows {
     }
 
     /// uploadRows の 1 回で行をまたいで変わらない物。held = 場面の絵の控え・touched = [絵を引いたら 1, 行の描く物の数の合計]。
-    type alias RowUpload = { source = TextureSource, held = HeldTextures, inputs = SceneInputs, touched = Array[Int32, Static] }
+    type alias RowUpload = { source = TextureSource, held = HeldTextures, inputs = SceneInputs, touched = Array[Int32, Global] }
 
     def uploadRowsFrom(gl: GlContext, state: State, gen: Int64, at: RowUpload, list: SceneList, row: Int32, n: Int32): Unit \ IO =
         if (row >= n) ()
@@ -154,7 +154,7 @@ mod Render3d.GlRows {
     /// 持ち越した行・不透明の行・半透明の行で分け合う（2 回目からは useProgram だけ）。
     // WhyNot: pass をまたいで分け合わない — 色の pass と奥行きの pass で DepthOut・DepthRange が違い、場面が違えば目と光が違う。
     // WhyNot: 行ごとの uniform（Cutout・params・TexFlip・Lightmap・InstanceBase）をこれで飛ばさない — 同じプログラムでも行ごとに値が違う。
-    pub type alias PassPrograms = MutSet[Int32, Static]
+    pub type alias PassPrograms = MutSet[Int32, Global]
 
     /// 行 list の半透明の行（firstBlendedRowOf から・計画が遠い物から並べた）を、深度を読むが書かずに α で重ねて描く（色の pass だけ）。無ければ何もしない。
     /// 混ぜ方は glBlendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA)。描き終えたら blend を切り深度の書き込みを戻す。
@@ -187,7 +187,7 @@ mod Render3d.GlRows {
     /// drawRows の 1 回で行をまたいで変わらない物。list = 描く pass の行・bound = 今付いているプログラムと貼った unit（Render3d.GlMaterial.freshBound）・
     /// ready = この pass で場面の値を置き終えたプログラム・held = 場面の絵の控え。
     type alias RowFrame = {
-        camera = CameraData, pass = MaterialPass, eye = Vec3.Vec3, source = TextureSource, inputs = SceneInputs, list = SceneList, bound = Array[Int32, Static],
+        camera = CameraData, pass = MaterialPass, eye = Vec3.Vec3, source = TextureSource, inputs = SceneInputs, list = SceneList, bound = Array[Int32, Global],
         ready = PassPrograms, held = HeldTextures
     }
 

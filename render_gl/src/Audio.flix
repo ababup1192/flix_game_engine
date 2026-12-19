@@ -4,6 +4,7 @@
 // OpenAL の初期化 (alcOpenDevice 等) や再生制御は外周 (engine/ide 側) が担当する。
 
 mod RenderAudio {
+    import java.util.Objects
     import org.lwjgl.openal.AL10
     import org.lwjgl.openal.AL11
     import org.lwjgl.openal.SOFTDirectChannels
@@ -22,7 +23,7 @@ mod RenderAudio {
         let channelsBuf = stack.mallocInt(1);
         let sampleRateBuf = stack.mallocInt(1);
         let pcm = STBVorbis.stb_vorbis_decode_filename(path, channelsBuf, sampleRateBuf);
-        if (Object.isNull(pcm)) {
+        if (Objects.isNull(pcm)) {
             discard MemoryStack.stackPop();
             bug!("Failed to decode OGG: ${path}")
         } else {

@@ -33,7 +33,7 @@ pub mod Render3d.Internal.Compute {
     pub type alias Built = { pipeline = ComputePipeline, layout = BindGroupLayout }
 
     /// device と、kernel の名前 → 作った pipeline。
-    pub type alias Compute = { gpu = WebGpu, built = Ref[Map[String, Built], Static] }
+    pub type alias Compute = { gpu = WebGpu, built = Ref[Map[String, Built], Global] }
 
     /// workgroup の大きさ（WGSL の @workgroup_size と同じ）。
     // WhyNot: 128 や 256 にしない — compatibility の上限 128・core の 256 のどちらにも入り、共有メモリに読む数とそろえて 1 か所で決める。
@@ -43,7 +43,7 @@ pub mod Render3d.Internal.Compute {
     pub def groupsFor(n: Int32): Int32 = (Int32.max(n, 0) + workgroupSize() - 1) / workgroupSize()
 
     pub def create(gpu: WebGpu): Compute \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { gpu = gpu, built = Ref.fresh(Static, Map.empty()) }
+        { gpu = gpu, built = Ref.fresh(Global, Map.empty()) }
     }
 
     /// 作った pipeline と layout を全部手放す。この後 c は使えない。

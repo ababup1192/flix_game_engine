@@ -40,8 +40,8 @@ mod Render3d.WebGpuShadowBoards {
     /// 状態。gpu と depth = bundle を積む device と深度の形式・trackers = 場面（idOf）→ 見分けの控え・
     /// retired = コマを締めた後に手放す物・invalidations = 動かない板の集まりが替わった回数（診断）。
     pub type alias Boards = {
-        gpu = WebGpu, depth = TextureFormat, trackers = Ref[Map[String, Tracker], Static], retired = Ref[List[Unit -> Unit \ IO], Static],
-        invalidations = Array[Int32, Static]
+        gpu = WebGpu, depth = TextureFormat, trackers = Ref[Map[String, Tracker], Global], retired = Ref[List[Unit -> Unit \ IO], Global],
+        invalidations = Array[Int32, Global]
     }
 
     /// 場面 1 つの見分けの控え（前のコマの、場面の castShadows の板の並びの番号ごとの値）。keys = 中身の鍵（0 = 見分けない板）・ages = 続けて同じだったコマ数・
@@ -49,14 +49,14 @@ mod Render3d.WebGpuShadowBoards {
     /// right = 最後に数えた時の板の横の向き（替われば数え直す）・demotions = 動かない板が消えた・替わった回数（入れるまでのコマ数を延ばす）・
     /// flips = 所（spot）→ (同じ所で中身が替わった回数, 最後に替わったコマの世代)（isVolatile）。
     pub type alias Tracker = {
-        keys = Ref[Array[Int64, Static], Static], ages = Ref[Array[Int32, Static], Static], spots = Ref[Array[Int64, Static], Static],
-        inHeld = Ref[Array[Bool, Static], Static], held = Ref[Option[Held], Static], seen = Array[Int64, Static],
-        right = Ref[Option[(Float64, Float64, Float64)], Static], demotions = Array[Int32, Static], flips = Ref[Map[Int64, (Int32, Int64)], Static]
+        keys = Ref[Array[Int64, Global], Global], ages = Ref[Array[Int32, Global], Global], spots = Ref[Array[Int64, Global], Global],
+        inHeld = Ref[Array[Bool, Global], Global], held = Ref[Option[Held], Global], seen = Array[Int64, Global],
+        right = Ref[Option[(Float64, Float64, Float64)], Global], demotions = Array[Int32, Global], flips = Ref[Map[Int64, (Int32, Int64)], Global]
     }
 
     /// 動かない板の集まり。key = 集まりの鍵の字（控えと比べる）・keys = 板の中身の鍵・list = 板の影の行（Render3d.SceneList.buildShadowList）・
     /// values = list#values を送った buffer（作り直すまで替えない）・bundles = 積んだ bundle（鍵 = 呼ぶ側の bundle の鍵の字）。
-    pub type alias Held = { key = String, keys = Set[Int64], list = SceneList, values = Buffer, bundles = Ref[Map[String, Bundle], Static] }
+    pub type alias Held = { key = String, keys = Set[Int64], list = SceneList, values = Buffer, bundles = Ref[Map[String, Bundle], Global] }
 
     /// 積んだ bundle 1 つ。group = 積んだ時の光の目の group 0・pipeline = 積んだ時の板の影の pipeline・textures = 積んだ時の行ごとの絵の group（どれも参照で比べる）。
     pub type alias Bundle = { bundle = RenderBundle, group = BindGroup, pipeline = Object, textures = List[Option[BindGroup]] }
@@ -65,7 +65,7 @@ mod Render3d.WebGpuShadowBoards {
     /// place = 板の値を buffer へ送る関数・context = 板の影の行を作る材料・gen = コマの世代。
     pub type alias Inputs = {
         textureOf = String -> Option[Scene3dRenderer.RegisteredTexture] \ IO, hasGroup = Int32 -> Bool \ IO,
-        place = Array[Float32, Static] -> Buffer \ IO, context = Render3d.SceneList.Context, gen = Int64
+        place = Array[Float32, Global] -> Buffer \ IO, context = Render3d.SceneList.Context, gen = Int64
     }
 
     /// 場面の castShadows の板 1 枚（来た順）。board = 場面の板・cast = 影の板（Scene3d.Backend.shadowCasterFieldsOf）・key = 中身の鍵（0 = 見分けない）・
@@ -73,7 +73,7 @@ mod Render3d.WebGpuShadowBoards {
     type alias Candidate = { board = Scene3d.Billboard3d, cast = Scene3d.BillboardFields, key = Int64, spot = Int64 }
 
     pub def fresh(gpu: WebGpu, depth: TextureFormat): Boards \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { gpu = gpu, depth = depth, trackers = Ref.fresh(Static, Map.empty()), retired = Ref.fresh(Static, Nil), invalidations = Array#{0} @ Static }
+        { gpu = gpu, depth = depth, trackers = Ref.fresh(Global, Map.empty()), retired = Ref.fresh(Global, Nil), invalidations = Array#{0} @ Global }
     }
 
     /// 動かない板にするまで続けて同じであるコマ数（demotions 回外した後）。base コマ（既定 120 = 60fps で 2 秒）から外すたびに倍・上限 32 倍。
@@ -115,7 +115,7 @@ mod Render3d.WebGpuShadowBoards {
                 let (key, spot) = contentKeyOf(inputs, cast);
                 Some({ board = board, cast = cast, key = key, spot = spot })
             } else None
-        }) |> List.toArray(Static);
+        }) |> List.toArray(Global);
         let t = trackerOf(b, id);
         if (Array.get(0, t#seen) == inputs#gen) () else advance(b, t, inputs, found, (right#x, right#y, right#z));
         let inHeld = Ref.get(t#inHeld);
@@ -131,9 +131,9 @@ mod Render3d.WebGpuShadowBoards {
         match Map.get(id, Ref.get(b#trackers)) {
         case Some(t) => t
         case None    =>
-            let made = { keys = Ref.fresh(Static, Array.empty(Static, 0)), ages = Ref.fresh(Static, Array.empty(Static, 0)), spots = Ref.fresh(Static, Array.empty(Static, 0)),
-                         inHeld = Ref.fresh(Static, Array.empty(Static, 0)), held = Ref.fresh(Static, None), seen = Array#{-1i64} @ Static,
-                         right = Ref.fresh(Static, None), demotions = Array#{0} @ Static, flips = Ref.fresh(Static, Map.empty()) };
+            let made = { keys = Ref.fresh(Global, Array.empty(Global, 0)), ages = Ref.fresh(Global, Array.empty(Global, 0)), spots = Ref.fresh(Global, Array.empty(Global, 0)),
+                         inHeld = Ref.fresh(Global, Array.empty(Global, 0)), held = Ref.fresh(Global, None), seen = Array#{-1i64} @ Global,
+                         right = Ref.fresh(Global, None), demotions = Array#{0} @ Global, flips = Ref.fresh(Global, Map.empty()) };
             Ref.put(Map.insert(id, made, Ref.get(b#trackers)), b#trackers);
             made
     }
@@ -142,21 +142,21 @@ mod Render3d.WebGpuShadowBoards {
     /// コマに 1 回: 並びの番号ごとに前のコマの鍵と比べて続けて同じだったコマ数を進め、同じ所（絵と位置）のまま中身が替わったと flips に控える。
     /// 入れた板の所がどれも前と同じで、入れる数に届いた板も無ければ、集まりはそのまま（Set を作らない）。ほかは reselect で決め直す。
     /// 板の横の向きが替わったら前のコマの値を捨てて数え直す（集まりは空になる）。
-    def advance(b: Boards, t: Tracker, inputs: Inputs, found: Array[Candidate, Static], right: (Float64, Float64, Float64)): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def advance(b: Boards, t: Tracker, inputs: Inputs, found: Array[Candidate, Global], right: (Float64, Float64, Float64)): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.put(inputs#gen, 0, t#seen);
         let turned = Ref.get(t#right) != Some(right);
         Ref.put(Some(right), t#right);
         let n = Array.length(found);
         let (wasKeys, wasAges, wasSpots, wasIn) =
-            if (turned) (Array.empty(Static, 0), Array.empty(Static, 0), Array.empty(Static, 0), Array.empty(Static, 0))
+            if (turned) (Array.empty(Global, 0), Array.empty(Global, 0), Array.empty(Global, 0), Array.empty(Global, 0))
             else (Ref.get(t#keys), Ref.get(t#ages), Ref.get(t#spots), Ref.get(t#inHeld));
         let was = Array.length(wasKeys);
-        let keys = Array.repeat(Static, n, 0i64);
-        let ages = Array.repeat(Static, n, 0);
-        let spots = Array.repeat(Static, n, 0i64);
-        let inHeld = Array.repeat(Static, n, false);
+        let keys = Array.repeat(Global, n, 0i64);
+        let ages = Array.repeat(Global, n, 0);
+        let spots = Array.repeat(Global, n, 0i64);
+        let inHeld = Array.repeat(Global, n, false);
         // [入れた板の所で前と同じだった数, 入れる数に届いた板があるか（1）]
-        let tally = Array#{0, 0} @ Static;
+        let tally = Array#{0, 0} @ Global;
         let threshold = promoteFramesOf(Render3d.GpuSpans.shadowBoardsFrames(), Array.get(0, t#demotions));
         let walk = { found = found, n = n, was = was, wasKeys = wasKeys, wasAges = wasAges, wasSpots = wasSpots, wasIn = wasIn,
                      keys = keys, ages = ages, spots = spots, inHeld = inHeld, tally = tally, threshold = threshold,
@@ -174,9 +174,9 @@ mod Render3d.WebGpuShadowBoards {
     /// advance の 1 枚ずつ（番号 i から後ろ）。鍵と所を写し、続けて同じだったコマ数を進め、tally を数え、同じ所のまま中身が替わったと flips に控える。
     /// flips = 数え始めの flips（入れる数に届いたかはこれで見る）・gen = 今のコマの世代。
     /// WhyNot: Array.forEachWithIndex のラムダにしない — 外の let がラムダの中へ書き写される（lint-hoist）。値は walk で渡す。
-    def advanceFrom(i: Int32, walk: { found = Array[Candidate, Static], n = Int32, was = Int32, wasKeys = Array[Int64, Static], wasAges = Array[Int32, Static],
-                                      wasSpots = Array[Int64, Static], wasIn = Array[Bool, Static], keys = Array[Int64, Static], ages = Array[Int32, Static],
-                                      spots = Array[Int64, Static], inHeld = Array[Bool, Static], tally = Array[Int32, Static], threshold = Int32,
+    def advanceFrom(i: Int32, walk: { found = Array[Candidate, Global], n = Int32, was = Int32, wasKeys = Array[Int64, Global], wasAges = Array[Int32, Global],
+                                      wasSpots = Array[Int64, Global], wasIn = Array[Bool, Global], keys = Array[Int64, Global], ages = Array[Int32, Global],
+                                      spots = Array[Int64, Global], inHeld = Array[Bool, Global], tally = Array[Int32, Global], threshold = Int32,
                                       flips = Map[Int64, (Int32, Int64)], gen = Int64, tracker = Tracker }): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= walk#n) ()
         else {
@@ -203,7 +203,7 @@ mod Render3d.WebGpuShadowBoards {
 
     /// 動かない板の集まりを決め直す:前の集まりに入っていて今も居る板と、入れる数に届いた（絵が volatile でない）板。替われば行と buffer を作り直す。
     /// 入っていた板が消えた・替わったら demotions を増やす。inHeld は今の集まりで引き直す。
-    def reselect(b: Boards, t: Tracker, inputs: Inputs, found: Array[Candidate, Static], turned: Bool, threshold: Int32, right: (Float64, Float64, Float64)): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def reselect(b: Boards, t: Tracker, inputs: Inputs, found: Array[Candidate, Global], turned: Bool, threshold: Int32, right: (Float64, Float64, Float64)): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let was = Ref.get(t#held) |> Option.map(h -> h#keys) |> Option.getWithDefault(Set.empty());
         let kept = if (turned) Set.empty() else was;
         let present = found |> Array.foldLeft((acc, c) -> if (c#key == 0i64) acc else Set.insert(c#key, acc), Set.empty());
@@ -219,7 +219,7 @@ mod Render3d.WebGpuShadowBoards {
         if (not Set.isEmpty(was) and not Set.isSubsetOf(was, present) or turned and not Set.isEmpty(was))
             Array.put(Array.get(0, t#demotions) + 1, 0, t#demotions)
         else ();
-        Ref.put(found |> Array.map(Static, c -> Set.memberOf(c#key, now)), t#inHeld);
+        Ref.put(found |> Array.map(Global, c -> Set.memberOf(c#key, now)), t#inHeld);
         if (now == was) () else {
             Array.put(Array.get(0, b#invalidations) + 1, 0, b#invalidations);
             Ref.get(t#held) |> Option.forEach(retireHeld(b));
@@ -228,13 +228,13 @@ mod Render3d.WebGpuShadowBoards {
     }
 
     /// 板の中身の鍵 keys の集まりを、行と buffer にする（同じ鍵の板が 2 枚あれば 1 枚だけ描く。深度は同じ）。鍵の字は板の中身の鍵と板の横の向きを畳んだ物。
-    def heldOf(inputs: Inputs, found: Array[Candidate, Static], keys: Set[Int64], right: (Float64, Float64, Float64)): Held \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def heldOf(inputs: Inputs, found: Array[Candidate, Global], keys: Set[Int64], right: (Float64, Float64, Float64)): Held \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let picked = found |> Array.foldLeft((acc, c) -> if (Set.memberOf(c#key, keys) and not Map.memberOf(c#key, acc)) Map.insert(c#key, c#cast, acc) else acc, Map.empty());
         let list = Render3d.SceneList.buildShadowList(inputs#context, Nil, Nil, picked |> Map.valuesOf |> List.map(f -> (f, None)));
         let (rx, ry, rz) = right;
         let folded = keys |> Set.foldLeft(fnv1aStep, fnv1aStep(fnv1aStep(fnv1aStep(seed(), bits(rx)), bits(ry)), bits(rz)));
         { key = "|bb:${Int64.toString(finalize(folded))}:${Int32.toString(Set.size(keys))}", keys = keys, list = list, values = inputs#place(list#values),
-          bundles = Ref.fresh(Static, Map.empty()) }
+          bundles = Ref.fresh(Global, Map.empty()) }
     }
 
     /// 板 f（影の板）の中身の鍵と、所（絵の番号と位置）の鍵（どちらも 0 は使わない）。絵が見つからない・レンダーターゲットの絵（中身が毎コマ替わる）・

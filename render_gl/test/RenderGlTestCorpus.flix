@@ -1,8 +1,11 @@
 // 重い字の一覧（全部の組のシェーダー）を、テストの間で 1 回だけ作って使い回す入れ物。
 mod RenderGlTestCorpus {
+    import java.util.Objects
     import java.lang.System
     import java.lang.Throwable
     import java.util.concurrent.locks.ReentrantLock
+
+    def nullableToOption(x: a): Option[a] = if (Objects.isNull(x)) None else Some(x)
 
     /// key ごとの錠（JVM で 1 つ）。putIfAbsent は原子的なので、同時に呼んでも全員が同じ錠を受け取る。
     def lockOf(key: String): ReentrantLock \ IO =
@@ -26,7 +29,7 @@ mod RenderGlTestCorpus {
         let valueKey = key;
         let table = System.getProperties();
         let built = try {
-            match Object.toOption(table.get(valueKey)) {
+            match nullableToOption(table.get(valueKey)) {
                 case Some(hit) => Ok(unchecked_cast(hit as (a, Int64)))
                 case None =>
                     let start = System.currentTimeMillis();

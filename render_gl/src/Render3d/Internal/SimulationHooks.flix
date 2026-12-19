@@ -24,7 +24,7 @@ pub mod Render3d.Internal.SimulationHooks {
     /// WebGPU の受け口。compute の buffer と pipeline は初めて宣言を積む時に作る。resolve は宣言をそのまま返す（CPU で解く実体は別）。
     // WhyNot: 作る時に pipeline を作らない — デスクトップの入口はいつも受け口を渡すので、群れを描かない 3D のゲームの起動にも compute の組み立てが乗る。
     pub def webGpu(gpu: WebGpu): SimulationHooks \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let held: Ref[Option[Runner], Static] = Ref.fresh(Static, None);
+        let held: Ref[Option[Runner], Global] = Ref.fresh(Global, None);
         let runnerOf = () -> unsafe { Read[Global], Write[Global] } as IO { match Ref.get(held) {
             case Some(r) => r
             case None =>

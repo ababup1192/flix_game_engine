@@ -7,6 +7,7 @@
 // 「ドット絵に見えない」の直接の原因になる（矩形だけなら出ないので、多角形・
 // 斜面・台形を使い始めた画面で初めて壊れる）。
 mod TestSoftRasterAntialias {
+    import java.util.Objects
     import java.awt.image.BufferedImage
     import java.io.File
     import javax.imageio.ImageIO
@@ -37,7 +38,7 @@ mod TestSoftRasterAntialias {
     /// 生成した PNG の実色数（RGB の種類）。
     def distinctColors(path: String): Int32 \ IO =
         let img = ImageIO.read(new File(path));
-        if (Object.isNull(img)) -1
+        if (Objects.isNull(img)) -1
         else {
             let w = img.getWidth();
             let h = img.getHeight();

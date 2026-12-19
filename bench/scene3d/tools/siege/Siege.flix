@@ -953,7 +953,7 @@ mod Siege {
                 println("TRIS ${Mesh3d.triangleCount(build(soldier(0.0,0,red())))} ${Mesh3d.triangleCount(build(pikeman(0.0,true,red())))} ${Mesh3d.triangleCount(build(giant()))}");
                 let stack = PostStack.preset(PostStack.Preset.DuskOutdoor) |> PostStack.withBloom(Some({strength = 0.73, threshold = 0.91, size = 0.036 | PostStack.bloom()}));
                 let fonts: RenderPaint.Fonts = unsafe { Read[Global], Write[Global] } as IO {
-                    { atlases = Ref.fresh(Static,Map.empty()), grow = (a,_) -> checked_ecast(a), missing = Ref.fresh(Static,Set.empty()) }
+                    { atlases = Ref.fresh(Global,Map.empty()), grow = (a,_) -> checked_ecast(a), missing = Ref.fresh(Global,Set.empty()) }
                 };
                 let times = if(mode==0) List.range(0,28) |> List.map(i -> i*90+22)
                     else List.range(0,2520);

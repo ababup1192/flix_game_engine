@@ -7,10 +7,10 @@ mod Render3d.ContentMatch {
     import java.util.Objects
 
     /// 同じ中身と確かめた組（聞いた値 → 控えの値。どちらも参照）と、pairs の今の世代の番号 gen（要素 1 つ）。
-    pub type alias Checked = { pairs = IdentityCache.IdentityCache, gen = Array[Int64, Static] }
+    pub type alias Checked = { pairs = IdentityCache.IdentityCache, gen = Array[Int64, Global] }
 
     pub def fresh(): Checked \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { pairs = IdentityCache.fresh(), gen = Array#{0i64} @ Static }
+        { pairs = IdentityCache.fresh(), gen = Array#{0i64} @ Global }
     }
 
     /// 世代を 1 つ進める（描き手の画面のコマの終わりに 1 回）。

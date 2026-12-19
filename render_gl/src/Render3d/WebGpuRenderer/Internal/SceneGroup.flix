@@ -63,7 +63,7 @@ pub mod Render3d.WebGpuRenderer.Internal.SceneGroup {
                     else ();
                     if (has(Group0Binding.BakedAtlas)) discard desc.textureView(Render3dWgsl.bakedAtlasBinding(), fst(bakedViews)).textureView(Render3dWgsl.bakedAtlasBinding() + 1, snd(bakedViews)) else ();
                     let group = gpu.createBindGroup(desc);
-                    Ref.put({ parts = parts, group = group, lastUsed = Array#{gen} @ Static } :: Ref.get(sceneGroups), sceneGroups);
+                    Ref.put({ parts = parts, group = group, lastUsed = Array#{gen} @ Global } :: Ref.get(sceneGroups), sceneGroups);
                     group
             }
         }

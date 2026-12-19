@@ -9,13 +9,13 @@ pub mod Render3d.ScenePlan.StaticPlacement {
     type alias Items = List[Scene3d.Instance3d]
     type alias Runs = List[(Int32, Int32)]
     type alias Span = { start = Int32, count = Int32, source = Items, more = Runs }
-    type alias Batch = { span = Span, rest = Items, groups = List[Scene3d.StaticGroup], names = Set[String], boxes = List[Mesh3d.Bounds], touched = Ref[List[Vector[Array[Int64, Static]]],Static], used = Int64 }
+    type alias Batch = { span = Span, rest = Items, groups = List[Scene3d.StaticGroup], names = Set[String], boxes = List[Mesh3d.Bounds], touched = Ref[List[Vector[Array[Int64, Global]]],Global], used = Int64 }
     type alias State = { misses = Int32, last = Int64, previous = Items, candidate = Option[Span], batches = List[Batch], serial = Int64 }
-    pub type alias Cache = Ref[State, Static]
+    pub type alias Cache = Ref[State, Global]
 
     pub def fresh(): Cache \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let enabled = Object.toOption(System.getenv("FLIX_GE_NO_AUTO_STATIC")) != Some("1");
-        Ref.fresh(Static, { misses = 0, last = -1i64, previous = Nil, candidate = None, batches = Nil, serial = if (enabled) 0i64 else -1i64 })
+        let enabled = RenderNullable.optionalString(System.getenv("FLIX_GE_NO_AUTO_STATIC")) != Some("1");
+        Ref.fresh(Global, { misses = 0, last = -1i64, previous = Nil, candidate = None, batches = Nil, serial = if (enabled) 0i64 else -1i64 })
     }
 
     def same(x: a, y: a): Bool \ IO =
@@ -228,7 +228,7 @@ pub mod Render3d.ScenePlan.StaticPlacement {
         let groups = parts |> List.mapWithIndex((n,p) ->
             Scene3d.staticGroup("fge.auto.${serial}.${n}", List.mapWithIndex((i,x) -> (Int32.toString(i),x),fst(p))));
         let names = groups |> List.map(g -> Scene3d.staticGroupFieldsOf(g)#name) |> List.toSet;
-        { span = s, rest = selectSlots(s#source, s#count, s#more, false, Nil), groups = groups, names = names, boxes = List.map(snd,parts), touched = Ref.fresh(Static,Nil), used = gen }
+        { span = s, rest = selectSlots(s#source, s#count, s#more, false, Nil), groups = groups, names = names, boxes = List.map(snd,parts), touched = Ref.fresh(Global,Nil), used = gen }
     }
 
     // A depth pass in the same frame is not additional evidence of stability.
@@ -266,7 +266,7 @@ pub mod Render3d.ScenePlan.StaticPlacement {
         }
     }
 
-    pub def prepare(cache: Cache, gen: Int64, ready: (Scene3d.Scene3dCmd,Scene3d.StaticGroup) -> Option[Vector[Array[Int64, Static]]] \ IO,
+    pub def prepare(cache: Cache, gen: Int64, ready: (Scene3d.Scene3dCmd,Scene3d.StaticGroup) -> Option[Vector[Array[Int64, Global]]] \ IO,
                     cmd: Scene3d.RenderCmd): Scene3d.RenderCmd \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let scene = cmd#scene;
         let items = scene#instances;

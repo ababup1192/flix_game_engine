@@ -5,6 +5,7 @@
 // Steam なしの Steam Controller（2026 年の 2 代目を含む）は本体がキーボード・マウスのふり（lizard mode）をして
 // gamepad として見えない。SDL3 は HIDAPI で本体と直に話し、開いている間は lizard mode を止める。
 pub mod SdlPad {
+    import java.util.Objects
     import java.lang.Integer
     import java.lang.Throwable
     import org.lwjgl.glfw.GLFW
@@ -36,7 +37,7 @@ pub mod SdlPad {
             if (not SDLGamepad.SDL_HasGamepad()) 0i64
             else {
                 let ids = SDLGamepad.SDL_GetGamepads();
-                if (Object.isNull(ids)) 0i64
+                if (Objects.isNull(ids)) 0i64
                 else {
                     let pad = if (ids.remaining() > 0) SDLGamepad.SDL_OpenGamepad(ids.get(0)) else 0i64;
                     SDLStdinc.SDL_free(ids);
@@ -80,7 +81,7 @@ pub mod SdlPad {
 
     def nameOf(pad: Int64): String \ IO = {
         let name = SDLGamepad.SDL_GetGamepadName(pad);
-        if (Object.isNull(name)) "" else name
+        if (Objects.isNull(name)) "" else name
     }
 
     def vendorOf(pad: Int64): Int32 \ IO =

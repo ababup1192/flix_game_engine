@@ -54,7 +54,7 @@ mod Render3d.TestCounts {
 
     @Test
     def testNestedPhaseIsNotCountedTwice(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let now = Ref.fresh(Static, 0i64);
+        let now = Ref.fresh(Global, 0i64);
         let s = { clock = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.get(now) } | Render3d.Counts.freshHolders() };
         let work = (ns: Int64) -> Ref.put(Ref.get(now) + ns, now);
         Render3d.Counts.timed(s, Phase.Draw, () -> { work(300i64); Render3d.Counts.timed(s, Phase.Split, () -> work(2000000i64)) });
@@ -138,7 +138,7 @@ mod Render3d.TestCounts {
     @Test
     def testSameGroupIsSplitOnceThenHitsTheCache(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let cache = IdentityCache.fresh();
-        let runs = Ref.fresh(Static, 0);
+        let runs = Ref.fresh(Global, 0);
         let split = (_: Scene3d.StaticGroup) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(runs) + 1, runs); (7, 3) };
         let g = town();
         let first = Render3d.StaticRows.cachedSplit(cache, split, g);

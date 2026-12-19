@@ -9,19 +9,19 @@ pub mod Render3d.GlRows.DataTexture {
     use Render3d.{idleTargetFrames}
 
     /// GPU に置いたテクスチャ 1 枚。height = 確保した行の数・lastUsed = 最後に上げたコマの世代。
-    pub type alias DataTexture = { texId = Int32, height = Int32, lastUsed = Int64, synced = Array[Int64, Static] }
+    pub type alias DataTexture = { texId = Int32, height = Int32, lastUsed = Int64, synced = Array[Int64, Global] }
 
     /// テクスチャの置き場（GL の文脈ごと・使い道ごとに 1 つ）。texturesRef = (そのコマで何番目の prepare か, 回す順) → テクスチャ・
     /// slot = [次の prepare の順, 回す順]・rowLimit = 行の数の上限（0 は未読み出し）・bufferRef = 数を詰める置き場（初めて上げる時に作る）。
     pub type alias DataTextures = {
-        texturesRef = Ref[Map[(Int32, Int32), DataTexture], Static], slot = Array[Int32, Static], rowLimit = Array[Int32, Static],
-        bufferRef = Ref[Option[RenderBuf.Buf], Static], stream = Render3d.InstanceValues.Stream, scratch = Array[Float32, Static]
+        texturesRef = Ref[Map[(Int32, Int32), DataTexture], Global], slot = Array[Int32, Global], rowLimit = Array[Int32, Global],
+        bufferRef = Ref[Option[RenderBuf.Buf], Global], stream = Render3d.InstanceValues.Stream, scratch = Array[Float32, Global]
     }
 
     /// 空の置き場。
     pub def freshTextures(): DataTextures \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { texturesRef = Ref.fresh(Static, Map.empty()), slot = Array#{0, 0} @ Static, rowLimit = Array#{0} @ Static, bufferRef = Ref.fresh(Static, None),
-          stream = Render3d.InstanceValues.freshStream(), scratch = Array.repeat(Static, Render3d.InstanceValues.floatsPerInstance(), 0.0f32) }
+        { texturesRef = Ref.fresh(Global, Map.empty()), slot = Array#{0, 0} @ Global, rowLimit = Array#{0} @ Global, bufferRef = Ref.fresh(Global, None),
+          stream = Render3d.InstanceValues.freshStream(), scratch = Array.repeat(Global, Render3d.InstanceValues.floatsPerInstance(), 0.0f32) }
     }
 
     // ── 決まりの数 ──
@@ -104,7 +104,7 @@ pub mod Render3d.GlRows.DataTexture {
         gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_MAG_FILTER, GlConst.NEAREST);
         gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_WRAP_S, GlConst.CLAMP_TO_EDGE);
         gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_WRAP_T, GlConst.CLAMP_TO_EDGE);
-        { texId = texId, height = height, lastUsed = gen, synced = Array#{0i64} @ Static }
+        { texId = texId, height = height, lastUsed = gen, synced = Array#{0i64} @ Global }
     }
 
     /// 場面を描く前に、その prepare のテクスチャを unit に貼る。None なら何もしない。

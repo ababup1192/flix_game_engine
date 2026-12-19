@@ -88,7 +88,7 @@ mod TestLwjglNet {
     def testLwjglNetBinaryEchoRoundTrip(): Unit \ Assert + IO =
         let ss = new ServerSocket(0);
         let port = ss.getLocalPort();
-        spawn runOneShotEchoServer(ss) @ Static;
+        spawn runOneShotEchoServer(ss) @ Global;
         let payload = Vector#{ 10i8, -20i8, 0i8, 127i8, -128i8, 42i8 };
         let received = run {
             let id = WebSocket.Client.connect("ws://127.0.0.1:${port}/ws");

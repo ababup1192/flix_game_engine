@@ -20,7 +20,7 @@ mod RenderSprite {
             0.0f32, 1.0f32, 0.0f32, 1.0f32,
             1.0f32, 1.0f32, 1.0f32, 1.0f32,
             1.0f32, 0.0f32, 1.0f32, 0.0f32
-        } @ Static;
+        } @ Global;
         gl.bindVertexArray(vao);
         gl.bindBuffer(GlConst.ARRAY_BUFFER, vbo);
         gl.bufferData(GlConst.ARRAY_BUFFER, vertices, GlConst.STATIC_DRAW);
@@ -75,7 +75,7 @@ mod RenderSprite {
     /// grad = None は従来どおり耳切り＋単色 — 単色の絵を 1 バイトも変えないため経路を分けたまま、
     /// grad = Some だけ DrawCmd.gradTriangles（凸の扇割り）＋頂点色で展開する。
     /// 戻り値 = (頂点数, 逆順の配列列)。呼び側が末尾から詰め戻すと入力順に戻る。
-    pub def polyVertsRev(pc: DrawCmd.PolygonRenderCmd): (Int32, List[Array[Float32, Static]]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def polyVertsRev(pc: DrawCmd.PolygonRenderCmd): (Int32, List[Array[Float32, Global]]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let f32 = RenderUtil.f32;
         match pc#grad {
             case None =>
@@ -85,7 +85,7 @@ mod RenderSprite {
                     |> List.flatMap(tri -> { let (a, b, c) = tri; a :: b :: c :: Nil });
                 let n = List.length(flat);
                 let vertsRev = List.foldLeft((rest, v) ->
-                    (Array#{ f32(v#x), f32(v#y), f32(color#r), f32(color#g), f32(color#b), alpha } @ Static) :: rest,
+                    (Array#{ f32(v#x), f32(v#y), f32(color#r), f32(color#g), f32(color#b), alpha } @ Global) :: rest,
                     Nil, flat);
                 (n, vertsRev)
             case Some(_) =>
@@ -93,7 +93,7 @@ mod RenderSprite {
                     |> List.flatMap(tri -> { let (a, b, c) = tri; a :: b :: c :: Nil });
                 let n = List.length(flat);
                 let vertsRev = List.foldLeft((rest, v) ->
-                    (Array#{ f32(v#pos#x), f32(v#pos#y), f32(v#color#r), f32(v#color#g), f32(v#color#b), f32(v#alpha) } @ Static) :: rest,
+                    (Array#{ f32(v#pos#x), f32(v#pos#y), f32(v#color#r), f32(v#color#g), f32(v#color#b), f32(v#alpha) } @ Global) :: rest,
                     Nil, flat);
                 (n, vertsRev)
         }
@@ -156,8 +156,8 @@ mod RenderSprite {
     /// locs の [locAt, locAt + 4) = 多角形のシェーダーの uniform location（multiplyBlend・viewOffset・viewScale・halfDesign の順）・
     /// values の [at, at + 6) = view（RenderList の values の並び）。
     /// 流し終えたら書ける範囲を元に戻す — 上限を切ったままだと次の書き込みが弾かれる。
-    pub def drawPolygonRange(gl: GlContext, shader: Int32, vao: Int32, vbo: Int32, locs: Array[Int32, Static], locAt: Int32,
-                             blend: DrawCmd.BlendMode, values: Array[Float32, Static], at: Int32,
+    pub def drawPolygonRange(gl: GlContext, shader: Int32, vao: Int32, vbo: Int32, locs: Array[Int32, Global], locAt: Int32,
+                             blend: DrawCmd.BlendMode, values: Array[Float32, Global], at: Int32,
                              data: FloatBuffer, first: Int32, count: Int32): Unit \ IO =
         if (count < 3) () else {
             usePolyProgram(gl, shader, locs, locAt, blend, values, at);
@@ -173,8 +173,8 @@ mod RenderSprite {
         }
 
     /// 多角形のシェーダーを使い、blend と view の uniform を差す（locs と values は drawPolygonRange と同じ）。
-    def usePolyProgram(gl: GlContext, shader: Int32, locs: Array[Int32, Static], locAt: Int32, blend: DrawCmd.BlendMode,
-                       values: Array[Float32, Static], at: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def usePolyProgram(gl: GlContext, shader: Int32, locs: Array[Int32, Global], locAt: Int32, blend: DrawCmd.BlendMode,
+                       values: Array[Float32, Global], at: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         gl.useProgram(shader);
         applyBlend(gl, blend);
         gl.uniform1i(Array.get(locAt, locs), multiplyFlag(blend));
@@ -256,8 +256,8 @@ mod RenderSprite {
 
     pub def drawTexturedRange(gl: GlContext, shader: Int32, vao: Int32, vbo: Int32, sampler: Int32, texId: Int32,
                               maskTexId: Int32, maskBoundsLoc: Int32, maskParamsLoc: Int32,
-                              locs: Array[Int32, Static], locAt: Int32, blend: DrawCmd.BlendMode,
-                              values: Array[Float32, Static], maskAt: Int32,
+                              locs: Array[Int32, Global], locAt: Int32, blend: DrawCmd.BlendMode,
+                              values: Array[Float32, Global], maskAt: Int32,
                               data: FloatBuffer, firstSlot: Int32, count: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (count < 3) () else {
             usePolyProgram(gl, shader, locs, locAt, blend, values, 0);
@@ -301,7 +301,7 @@ mod RenderSprite {
     /// vertex layout は drawPolygonRange と同じ 6 floats（位置 2 + 色 4 / 24 bytes）。
     /// GL_STATIC_DRAW で載せ、毎フレームは範囲だけ流して drawStaticRange で描く。
     /// 戻り値: (vao, vbo)。free 時に両方 delete する。
-    pub def buildStaticPolyVBO(gl: GlContext, data: Array[Float32, Static], _vertexCount: Int32): (Int32, Int32) \ IO =
+    pub def buildStaticPolyVBO(gl: GlContext, data: Array[Float32, Global], _vertexCount: Int32): (Int32, Int32) \ IO =
         let vao = gl.createVertexArray();
         let vbo = gl.createBuffer();
         gl.bindVertexArray(vao);
@@ -318,8 +318,8 @@ mod RenderSprite {
     /// 永続 VBO の [first, first+count) の頂点範囲を 1 回の draw call で塗る（アップロードなし）。
     /// camera（viewOffset/viewScale/halfDesign）と blend を uniform と因子で当てる（scissor は呼び側の GlRows.drawRow が張る）。
     /// locs と values は drawPolygonRange と同じ。
-    pub def drawStaticRange(gl: GlContext, shader: Int32, vao: Int32, locs: Array[Int32, Static], locAt: Int32, blend: DrawCmd.BlendMode,
-                            values: Array[Float32, Static], at: Int32, first: Int32, count: Int32): Unit \ IO =
+    pub def drawStaticRange(gl: GlContext, shader: Int32, vao: Int32, locs: Array[Int32, Global], locAt: Int32, blend: DrawCmd.BlendMode,
+                            values: Array[Float32, Global], at: Int32, first: Int32, count: Int32): Unit \ IO =
         if (count < 3) () else {
             usePolyProgram(gl, shader, locs, locAt, blend, values, at);
             gl.bindVertexArray(vao);
@@ -337,14 +337,14 @@ mod RenderSprite {
     // ========================================================================
 
     /// タイルの instance の VBO を新規に作り、floats（TileTable.instanceFloats の並び・1 枚 10 個 = 40 bytes）を上げる。
-    pub def buildTileInstanceVBO(gl: GlContext, floats: Array[Float32, Static]): Int32 \ IO =
+    pub def buildTileInstanceVBO(gl: GlContext, floats: Array[Float32, Global]): Int32 \ IO =
         let vbo = gl.createBuffer();
         uploadTileInstances(gl, vbo, floats);
         vbo
 
     /// 既存のインスタンス VBO へ中身を入れ直す（glBufferData の作り直し —
     /// 古い領域はドライバが回収する）。作り直しの多いタイル層が VBO を積み増さないための関数。
-    pub def uploadTileInstances(gl: GlContext, vbo: Int32, floats: Array[Float32, Static]): Unit \ IO =
+    pub def uploadTileInstances(gl: GlContext, vbo: Int32, floats: Array[Float32, Global]): Unit \ IO =
         gl.bindBuffer(GlConst.ARRAY_BUFFER, vbo);
         gl.bufferData(GlConst.ARRAY_BUFFER, floats, GlConst.STATIC_DRAW);
         gl.bindBuffer(GlConst.ARRAY_BUFFER, 0)
@@ -383,8 +383,8 @@ mod RenderSprite {
     /// 1 draw call で TileLayer のすべてのタイルを描画する。
     /// locs の [locAt, locAt + 4) = tile シェーダーの uniform location（layerPos・tileSize・tileScale・layerColor の順・起動時に 1 回だけ引いた物）・
     /// values の [at, at + 8) = 層の値（RenderList の values のタイルの並び）。
-    pub def drawTileMapInstanced(gl: GlContext, tileShader: Int32, texId: Int32, tileVao: Int32, locs: Array[Int32, Static], locAt: Int32,
-                                 values: Array[Float32, Static], at: Int32, tileCount: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def drawTileMapInstanced(gl: GlContext, tileShader: Int32, texId: Int32, tileVao: Int32, locs: Array[Int32, Global], locAt: Int32,
+                                 values: Array[Float32, Global], at: Int32, tileCount: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         gl.useProgram(tileShader);
         gl.uniform2f(Array.get(locAt, locs), Array.get(at, values), Array.get(at + 1, values));
         gl.uniform1f(Array.get(locAt + 1, locs), Array.get(at + 2, values));
@@ -431,7 +431,7 @@ mod RenderSprite {
     /// font が glActiveTexture を触らず共用するため、残すとフォント作り直しやアトラス
     /// 差し替えが別 unit へ上がる事故になる。
     pub def drawShaderSurface(gl: GlContext, program: Int32, vao: Int32, uniforms: SurfaceUniforms,
-                              texBinds: List[SurfaceTexBind], values: Array[Float32, Static], at: Int32, blend: DrawCmd.BlendMode): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+                              texBinds: List[SurfaceTexBind], values: Array[Float32, Global], at: Int32, blend: DrawCmd.BlendMode): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         gl.useProgram(program);
         applyBlend(gl, blend);
         gl.uniform2f(uniforms#rectPos, Array.get(at, values), Array.get(at + 1, values));
@@ -562,8 +562,8 @@ mod RenderSprite {
     /// vertices の [maskFirst, maskFirst + maskCount) の三角形を stencil へ値 ref で書き（色は書かない・view は values の at からの 6 個）、
     /// この後の draw を stencil が ref の画素だけにする（mask つきスプライトと mask つきの面の 1 本目。2 本目を描いたら endStencilMask）。
     /// locs の [locAt, locAt + 4) = 多角形のシェーダーの uniform location（drawPolygonRange と同じ）。
-    pub def writeStencilMask(gl: GlContext, polyShader: Int32, polyVao: Int32, polyVbo: Int32, locs: Array[Int32, Static], locAt: Int32,
-                             values: Array[Float32, Static], at: Int32, vertices: FloatBuffer, maskFirst: Int32, maskCount: Int32,
+    pub def writeStencilMask(gl: GlContext, polyShader: Int32, polyVao: Int32, polyVbo: Int32, locs: Array[Int32, Global], locAt: Int32,
+                             values: Array[Float32, Global], at: Int32, vertices: FloatBuffer, maskFirst: Int32, maskCount: Int32,
                              ref: Int32): Unit \ IO =
         gl.enable(GlConst.STENCIL_TEST);
         gl.stencilMask(255i32);

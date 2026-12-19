@@ -3,6 +3,7 @@
 // 絵そのものは Splash（engine 側・純粋）が組む。ここが持つのは GLFW の都合だけ —
 // 間引き・画面交換の待ち・イベントの汲み上げ。
 mod RenderSplash {
+    import java.util.Objects
     import fge.gl.GlContext
     import org.lwjgl.glfw.GLFW
     import java.lang.System
@@ -10,11 +11,11 @@ mod RenderSplash {
     /// 起動画面を動かすのに要る、書き換わる値だけの入れ物。
     pub type alias State = {
         startNanos = Int64,
-        lastNanos = Array[Int64, Static]
+        lastNanos = Array[Int64, Global]
     }
 
     pub def newState(): State \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { startNanos = System.nanoTime(), lastNanos = Array#{0i64} @ Static }
+        { startNanos = System.nanoTime(), lastNanos = Array#{0i64} @ Global }
     }
 
     /// 組み込みフォントとロゴを GPU へ載せ、名前で引ける表にして返す。
@@ -53,7 +54,7 @@ mod RenderSplash {
     pub def disabled(): Bool \ IO =
         let value = System.getenv("FLIX_GE_NO_SPLASH");
         let glLog = System.getenv("FLIX_GE_GL_LOG");
-        (not Object.isNull(value) and value != "0") or not (Object.isNull(glLog) or String.isEmpty(glLog))
+        (not Objects.isNull(value) and value != "0") or not (Objects.isNull(glLog) or String.isEmpty(glLog))
 
     // ── 内部 ──────────────────────────────────────────────────
 

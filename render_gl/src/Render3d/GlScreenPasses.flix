@@ -15,13 +15,13 @@ pub mod Render3d.GlScreenPasses {
 
     /// 描き手が持つ物。programs = pass の種類ごとのプログラム（初めて要る時に組む）・targets = mask の描き先 2 枚と大きさ（大きさが変わったら作り直す）・
     /// white = mask を描けない場面の代わりの絵（1 画素の 1 = 暗くしない。初めて要る時に作る）。
-    pub type alias Data = { programs = Ref[Map[String, Program], Static], volumes = Ref[List[(String, Program)], Static],
-                            volumeTarget = Ref[Option[(Int32, Int32, Option[MaskTarget])], Static], targets = Ref[Option[(Int32, Int32, MaskTarget, MaskTarget)], Static],
-                            white = Ref[Option[Int32], Static], copy = Render3d.GlOpaqueCopy.Cache, emptyCopy = Render3d.GlOpaqueCopy.EmptyCache }
+    pub type alias Data = { programs = Ref[Map[String, Program], Global], volumes = Ref[List[(String, Program)], Global],
+                            volumeTarget = Ref[Option[(Int32, Int32, Option[MaskTarget])], Global], targets = Ref[Option[(Int32, Int32, MaskTarget, MaskTarget)], Global],
+                            white = Ref[Option[Int32], Global], copy = Render3d.GlOpaqueCopy.Cache, emptyCopy = Render3d.GlOpaqueCopy.EmptyCache }
 
     /// 何も持たない Data。
     pub def fresh(): Data \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { programs = Ref.fresh(Static, Map.empty()), volumes = Ref.fresh(Static, Nil), volumeTarget = Ref.fresh(Static, None), targets = Ref.fresh(Static, None), white = Ref.fresh(Static, None),
+        { programs = Ref.fresh(Global, Map.empty()), volumes = Ref.fresh(Global, Nil), volumeTarget = Ref.fresh(Global, None), targets = Ref.fresh(Global, None), white = Ref.fresh(Global, None),
           copy = Render3d.GlOpaqueCopy.freshCache(), emptyCopy = Render3d.GlOpaqueCopy.freshEmptyCache() }
     }
 

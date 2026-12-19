@@ -49,17 +49,17 @@ pub mod Render3d.GlRenderer {
     /// 3D の描き手を、空の置き場で作る（textureBudget = 場面の絵の置き場の上限）。
     pub def fresh(textureBudget: TextureBudget, drawMode: DrawMode, shaders: ShaderSources): State \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { shaders = shaders, textureByteBudget = Int32.toInt64(Int32.max(1, textureBudget#megabytes)) * 1048576i64,
-          textureCountBudget = Int32.max(1, textureBudget#count), meshes = Render3d.MeshTable.fresh(), meshEntriesRef = Ref.fresh(Static, Map.empty()),
-          uploadStreak = Array#{0, 0, 0} @ Static, materialStreak = Array#{0, 0, 0} @ Static, programsRef = Ref.fresh(Static, None),
-          skinnedRef = Ref.fresh(Static, None), skyRef = Ref.fresh(Static, None), screenPasses = Render3d.GlScreenPasses.fresh(),
-          variantLitRef = Ref.fresh(Static, Map.empty()), variantBillboardRef = Ref.fresh(Static, Map.empty()),
-          designTargets = Render3d.SceneTargets.fresh(), missingTexturesRef = Ref.fresh(Static, Set.empty()),
-          materialsRef = Ref.fresh(Static, Map.empty()), retiredMaterialsRef = Ref.fresh(Static, Nil),
-          thrashWarnedRef = Ref.fresh(Static, Set.empty()), timeHolder = Array#{0.0} @ Static,
-          shadowMaps = Render3d.ShadowMaps.fresh(), shadowTargetsRef = Ref.fresh(Static, Map.empty()), textures3d = Render3d.TextureTable3d.fresh(), textureIdsRef = Ref.fresh(Static, Map.empty()),
+          textureCountBudget = Int32.max(1, textureBudget#count), meshes = Render3d.MeshTable.fresh(), meshEntriesRef = Ref.fresh(Global, Map.empty()),
+          uploadStreak = Array#{0, 0, 0} @ Global, materialStreak = Array#{0, 0, 0} @ Global, programsRef = Ref.fresh(Global, None),
+          skinnedRef = Ref.fresh(Global, None), skyRef = Ref.fresh(Global, None), screenPasses = Render3d.GlScreenPasses.fresh(),
+          variantLitRef = Ref.fresh(Global, Map.empty()), variantBillboardRef = Ref.fresh(Global, Map.empty()),
+          designTargets = Render3d.SceneTargets.fresh(), missingTexturesRef = Ref.fresh(Global, Set.empty()),
+          materialsRef = Ref.fresh(Global, Map.empty()), retiredMaterialsRef = Ref.fresh(Global, Nil),
+          thrashWarnedRef = Ref.fresh(Global, Set.empty()), timeHolder = Array#{0.0} @ Global,
+          shadowMaps = Render3d.ShadowMaps.fresh(), shadowTargetsRef = Ref.fresh(Global, Map.empty()), textures3d = Render3d.TextureTable3d.fresh(), textureIdsRef = Ref.fresh(Global, Map.empty()),
           layoutsRef = Render3d.MaterialValues.freshLayouts(),
-          materialSamplers = Array#{0, 0, 0, 0, 0, 0, 0, 0} @ Static,
-          blankTexture = Array#{0} @ Static, blankDepthArray = Array#{0} @ Static, counts = Render3d.Counts.freshHolders(), preloadRef = Ref.fresh(Static, Render3d.Preload.empty()),
+          materialSamplers = Array#{0, 0, 0, 0, 0, 0, 0, 0} @ Global,
+          blankTexture = Array#{0} @ Global, blankDepthArray = Array#{0} @ Global, counts = Render3d.Counts.freshHolders(), preloadRef = Ref.fresh(Global, Render3d.Preload.empty()),
           joints = Render3d.GlRows.DataTexture.freshTextures(), instances = Render3d.GlRows.DataTexture.freshTextures(),
           planner = Render3d.ScenePlan.freshGlPlanner(drawMode), statics = Render3d.GlStatic.fresh(), multiCarry = Render3d.InstanceValues.freshMultiCarry() }
     }
@@ -109,7 +109,7 @@ pub mod Render3d.GlRenderer {
               shadowPasses = shadowPasses, carried = carried | _ } = timed(counts, Phase.Split, () -> planFrame(gl, state, gen, textureOf, samples, cmds));
         // 影の地図は Design の場面より先に描く — Design の場面の塗りがその地図を読む。
         let shadows = timed(counts, Phase.Shadows, () -> renderShadows(gl, state, gen, instanceTexture, measure, List.zip(shadowPasses, carried)));
-        let designCount = Array#{0} @ Static;
+        let designCount = Array#{0} @ Global;
         let shared = { materials = materials, jointTexture = jointTexture, instanceTexture = instanceTexture, framebuffer = framebuffer, samples = samples, format = format };
         let items = List.zip(List.zip(plans, lists), List.zip(shadows, carried))
             |> List.map(sceneItemOfPlan(gl, state, gen, textureOf, format, designCount, shared));
@@ -123,7 +123,7 @@ pub mod Render3d.GlRenderer {
 
     /// 場面 1 つの計画・行・影の地図・持ち越した集まり（pls）から 2D の並びへ出す形（sceneItemOf）。
     def sceneItemOfPlan(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
-                        format: RenderTarget.Format, designCount: Array[Int32, Static], shared: SharedInputs,
+                        format: RenderTarget.Format, designCount: Array[Int32, Global], shared: SharedInputs,
                         pls: ((Render3d.ScenePlan.ScenePlan[MeshBatch], Render3d.SceneList.ScenePasses), (SceneShadows, List[Render3d.GlStatic.CarriedDraw]))): SceneItem \ IO =
         let ((plan, passes), (shadow, cs)) = pls;
         let inputs = { passes = passes, materials = shared#materials, shadows = shadow, jointTexture = shared#jointTexture,
@@ -202,7 +202,7 @@ pub mod Render3d.GlRenderer {
 
     /// 場面 cmd を 2D の並びへ出す形にする。Design の場面はここで描き先へ描き、designCount（このコマの Design の場面の数）を 1 つ進める。
     def sceneItemOf(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
-                    format: RenderTarget.Format, designCount: Array[Int32, Static], inputs: SceneInputs, cmd: Scene3d.RenderCmd): SceneItem \ IO = unsafe { Read[Global], Write[Global] } as IO {
+                    format: RenderTarget.Format, designCount: Array[Int32, Global], inputs: SceneInputs, cmd: Scene3d.RenderCmd): SceneItem \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let target = match cmd#scene#resolution {
             case Scene3d.Resolution.Native => SceneTarget.Native(inputs)
             case Scene3d.Resolution.Design =>
@@ -388,12 +388,12 @@ pub mod Render3d.GlRenderer {
         uploadRows(gl, state, gen, source, held, inputs, Render3d.StaticRows.itemCountOf(scene) + Render3d.StaticRows.multiMeshCountOf(scene))
 
     def drawPasses(gl: GlContext, state: State, gen: Int64, ctx: PassContext, inputs: SceneInputs): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        inputs#passes |> List.forEach(match (spec, list) -> drawPass(gl, state, gen, ctx, MutSet.empty(Static), inputs, spec, list))
+        inputs#passes |> List.forEach(match (spec, list) -> drawPass(gl, state, gen, ctx, MutSet.empty(Global), inputs, spec, list))
     }
 
     /// 光の値 d の psxTarget を、描き先の矩形 viewport（GL の左下が原点の画素）にする（PS1 風の変種のディザの格子と頂点の丸めの描き先）。
     def withPsxTarget(viewport: PixelBox, d: LightData): LightData \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { psxTarget = Array#{ Int32.toFloat32(viewport#x), Int32.toFloat32(viewport#y), Int32.toFloat32(viewport#width), Int32.toFloat32(viewport#height) } @ Static | d }
+        { psxTarget = Array#{ Int32.toFloat32(viewport#x), Int32.toFloat32(viewport#y), Int32.toFloat32(viewport#width), Int32.toFloat32(viewport#height) } @ Global | d }
     }
 
     /// drawPass が場面 1 つの中で pass をまたいで使う物。billboard = ビルボードのプログラム・aoMask = SSAO の mask の絵（+ao の場面だけ）・

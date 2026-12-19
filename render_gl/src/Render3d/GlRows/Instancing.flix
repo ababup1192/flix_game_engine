@@ -20,7 +20,7 @@ pub mod Render3d.GlRows.Instancing {
 
     /// 今の prepare の全部の batch に番号を振り、1 体ごとの値をテクスチャへ上げて、振り終えた plans とテクスチャの番号と、詰めた値の入れ物（次のコマの upload まで中身が残る）を返す。描く物が無ければテクスチャを作らず None。
     /// テクスチャに入り切らない batch の物は描かない（1 回知らせる）。members = batch の描く物（Render3d.ScenePlan.Grouped#members）。
-    pub def upload(gl: GlContext, state: State, gen: Int64, plans: List[ScenePlan[SpanBatch]], members: MutList[MeshDraw, Static]): (List[ScenePlan[MeshBatch]], Option[Int32], Option[FloatBuffer]) \ IO =
+    pub def upload(gl: GlContext, state: State, gen: Int64, plans: List[ScenePlan[SpanBatch]], members: MutList[MeshDraw, Global]): (List[ScenePlan[MeshBatch]], Option[Int32], Option[FloatBuffer]) \ IO =
         let total = List.sumWith(countOf, plans);
         if (total == 0) (List.map(mapBatches(emptyBatchOf), plans), None, None)
         else uploadInto(gl, uploadInputsOf(state, gen), total, plans, members)
@@ -37,7 +37,7 @@ pub mod Render3d.GlRows.Instancing {
     }
 
     /// plans の描く物 total 体（0 より多い）に番号を振り、1 体ごとの値をテクスチャへ上げる。
-    def uploadInto(gl: GlContext, held: UploadInputs, total: Int32, plans: List[ScenePlan[SpanBatch]], members: MutList[MeshDraw, Static]): (List[ScenePlan[MeshBatch]], Option[Int32], Option[FloatBuffer]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def uploadInto(gl: GlContext, held: UploadInputs, total: Int32, plans: List[ScenePlan[SpanBatch]], members: MutList[MeshDraw, Global]): (List[ScenePlan[MeshBatch]], Option[Int32], Option[FloatBuffer]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { textures = textures, multiCarry = multiCarry, planner = planner, gen = gen | _ } = held;
         let limit = rowLimit(gl, textures);
         let capacity = limit * instancesPerRow();

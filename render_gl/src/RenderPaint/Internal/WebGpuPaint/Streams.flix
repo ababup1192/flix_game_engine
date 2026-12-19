@@ -13,10 +13,10 @@ pub mod RenderPaint.Internal.WebGpuPaint.Streams {
     pub type alias Stream = {
         label = String,
         usage = Int32,
-        cpuBytes = Array[ByteBuffer, Static],
-        cpuFloats = Array[FloatBuffer, Static],
-        gpuBuffer = Array[Buffer, Static],
-        sizes = Array[Int32, Static]
+        cpuBytes = Array[ByteBuffer, Global],
+        cpuFloats = Array[FloatBuffer, Global],
+        gpuBuffer = Array[Buffer, Global],
+        sizes = Array[Int32, Global]
     }
 
     /// 頂点の buffer として読み、queue から書く buffer の使い道。
@@ -28,8 +28,8 @@ pub mod RenderPaint.Internal.WebGpuPaint.Streams {
 
     pub def freshStream(gpu: WebGpu, label: String, usage: Int32, bytes: Int32): Stream \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let cpu = ByteBuffer.allocateDirect(bytes).order(ByteOrder.LITTLE_ENDIAN);
-        { label = label, usage = usage, cpuBytes = Array#{cpu} @ Static, cpuFloats = Array#{cpu.asFloatBuffer()} @ Static,
-          gpuBuffer = Array#{createStreamBuffer(gpu, label, usage, bytes)} @ Static, sizes = Array#{bytes, 0} @ Static }
+        { label = label, usage = usage, cpuBytes = Array#{cpu} @ Global, cpuFloats = Array#{cpu.asFloatBuffer()} @ Global,
+          gpuBuffer = Array#{createStreamBuffer(gpu, label, usage, bytes)} @ Global, sizes = Array#{bytes, 0} @ Global }
     }
 
     /// n 個の float を書ける stream の CPU の入れ物。足りなければ倍に作り直す。

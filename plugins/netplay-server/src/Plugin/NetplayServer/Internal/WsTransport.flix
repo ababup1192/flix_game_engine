@@ -15,6 +15,8 @@ pub mod Plugin.NetplayServer.Internal.WsTransport {
     import java.nio.charset.StandardCharsets
     import java.security.MessageDigest
     import java.util.Base64
+    import java.nio.ByteBuffer
+    import java.util.ArrayList
     import java.util.Objects
     import java.util.concurrent.ArrayBlockingQueue
     import java.util.concurrent.ConcurrentHashMap
@@ -40,7 +42,7 @@ pub mod Plugin.NetplayServer.Internal.WsTransport {
     pub type alias FramedPacket = {
         opcode = Int32,
         payloadLen = Int32,
-        wire = Array[Int8, Static]
+        wire = Array[Int8, Global]
     }
 
     type alias QueuedFrame = {
@@ -90,31 +92,22 @@ pub mod Plugin.NetplayServer.Internal.WsTransport {
             if (len < 126) 2
             else if (len <= 65535) 4
             else 10;
-        let wire = Array.repeat(Static, headLen + len, 0i8);
-        Array.put(byteOf(Int32.bitwiseOr(128, Int32.bitwiseAnd(opcode, 15))), 0, wire);
+        // RFC 6455 の拡張長はネットワークバイト順。ByteBuffer の既定と同じ。
+        let wire = ByteBuffer.allocate(headLen + len);
+        discard wire.put(byteOf(Int32.bitwiseOr(128, Int32.bitwiseAnd(opcode, 15))));
         if (len < 126) {
-            Array.put(byteOf(len), 1, wire)
+            discard wire.put(byteOf(len))
         } else if (len <= 65535) {
-            Array.put(byteOf(126), 1, wire);
-            Array.put(byteOf(Int32.logicalRightShift(dist = 8, len)), 2, wire);
-            Array.put(byteOf(len), 3, wire)
+            discard wire.put(126i8);
+            discard wire.put(byteOf(Int32.logicalRightShift(dist = 8, len)));
+            discard wire.put(byteOf(len))
         } else {
-            Array.put(byteOf(127), 1, wire);
-            Array.put(0i8, 2, wire); Array.put(0i8, 3, wire); Array.put(0i8, 4, wire); Array.put(0i8, 5, wire);
-            Array.put(byteOf(Int32.logicalRightShift(dist = 24, len)), 6, wire);
-            Array.put(byteOf(Int32.logicalRightShift(dist = 16, len)), 7, wire);
-            Array.put(byteOf(Int32.logicalRightShift(dist = 8, len)), 8, wire);
-            Array.put(byteOf(len), 9, wire)
+            discard wire.put(127i8);
+            discard wire.putLong(Int32.toInt64(len))
         };
-        def copyPayload(i: Int32): Unit \ IO = {
-            if (i >= len) ()
-            else {
-                Array.put(Vector.get(i, payload), headLen + i, wire);
-                copyPayload(i + 1)
-            }
-        };
-        copyPayload(0);
-        { opcode = opcode, payloadLen = len, wire = wire }
+        Vector.forEach(b -> discard wire.put(b), payload);
+        { opcode = opcode, payloadLen = len, wire = wire.array() }
+
 
     def readHttpLine(inStream: BufferedInputStream, maxBytes: Int32): Option[String] \ IO =
         let baos = new ByteArrayOutputStream();
@@ -136,8 +129,8 @@ pub mod Plugin.NetplayServer.Internal.WsTransport {
         };
         loop(0)
 
-    def readFully(inStream: BufferedInputStream, buf: Array[Int8, r], n: Int32): Bool \ IO + r =
-        def loop(off: Int32): Bool \ IO + r = {
+    def readFully(inStream: BufferedInputStream, buf: Array[Int8, r], n: Int32): Bool \ IO + Write[r] =
+        def loop(off: Int32): Bool \ IO + Write[r] = {
             if (off >= n) true
             else {
                 let r = inStream.read(buf, off, n - off);
@@ -218,7 +211,7 @@ pub mod Plugin.NetplayServer.Internal.WsTransport {
                             let payload = Array.repeat(rc, payloadLen, 0i8);
                             if (not readFully(inStream, payload, payloadLen)) None
                             else {
-                                def unmask(i: Int32): Unit \ rc = {
+                                def unmask(i: Int32): Unit \ { Read[rc], Write[rc] } = {
                                     if (i >= payloadLen) ()
                                     else {
                                         let v = Int32.bitwiseAnd(Int8.toInt32(Array.get(i, payload)), 255);
@@ -245,7 +238,7 @@ pub mod Plugin.NetplayServer.Internal.WsTransport {
             tr#limiter.release()
         } else ();
         let sentinel: QueuedFrame = {
-            packet = { opcode = -1, payloadLen = 0, wire = Array.repeat(Static, 0, 0i8) },
+            packet = { opcode = -1, payloadLen = 0, wire = ByteBuffer.allocate(0).array() },
             countsTowardBatchBudget = false
         };
         discard c#sendQueue.offer(unchecked_cast(sentinel as Object));
@@ -374,7 +367,7 @@ pub mod Plugin.NetplayServer.Internal.WsTransport {
                                 let connEv: RelayEvent = RelayEvent.Connect(peer);
                                 discard tr#inbound.add(unchecked_cast(connEv as Object));
 
-                                spawn writerLoop(tr, conn) @ Static;
+                                spawn writerLoop(tr, conn) @ Global;
 
                                 // 受信ループ（Close 応答を writer に委ねた時は true を返す）
                                 def readLoop(): Bool \ IO = {
@@ -444,7 +437,7 @@ pub mod Plugin.NetplayServer.Internal.WsTransport {
     def acceptOne(tr: Transport): Unit \ IO =
         try {
             let sock = tr#serverSocket.accept();
-            spawn handleClient(tr, sock) @ Static
+            spawn handleClient(tr, sock) @ Global
         } catch {
             case _: Exception =>
                 if (tr#running.get()) {
@@ -479,7 +472,7 @@ pub mod Plugin.NetplayServer.Internal.WsTransport {
             conns = new ConcurrentHashMap(),
             inbound = new ConcurrentLinkedQueue()
         };
-        spawn acceptLoop(tr) @ Static;
+        spawn acceptLoop(tr) @ Global;
         tr
 
     pub def setCurrentFrame(tr: Transport, frame: Int32): Unit \ IO =
@@ -554,12 +547,12 @@ pub mod Plugin.NetplayServer.Internal.WsTransport {
     pub def stop(tr: Transport): Unit \ IO =
         tr#running.set(false);
         try { tr#serverSocket.close() } catch { case _: Exception => () };
-        let vals = tr#conns.values().toArray();
-        let n = Array.length(vals);
+        let vals = new ArrayList(tr#conns.values());
+        let n = vals.size();
         def closeAll(i: Int32): Unit \ IO = {
             if (i >= n) ()
             else {
-                let raw = Array.get(i, vals);
+                let raw: Object = vals.get(i);
                 if (not Objects.isNull(raw)) closeConn(tr, unchecked_cast(raw as Conn)) else ();
                 closeAll(i + 1)
             }

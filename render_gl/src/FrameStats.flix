@@ -9,7 +9,7 @@ mod RenderFrameStats {
     /// 数えている途中の値（外からは start と record だけで触る）。
     /// paint・gap はナノ秒の控え。filled は今の窓に溜まったコマ数、lastAt は前のコマの時刻（0 = まだ無い）。
     /// waits は画面の描き先（WebGPU の getCurrentTexture）を待った時間の控え、pendingWait はまだ record していないコマの分（GL は測らないので 0 のまま）。
-    pub enum Stats(Array[Int64, Static], Array[Int64, Static], Array[Int32, Static], Array[Int64, Static], Array[Int64, Static], Array[Int64, Static], Array[Int64, Static])
+    pub enum Stats(Array[Int64, Global], Array[Int64, Global], Array[Int32, Global], Array[Int64, Global], Array[Int64, Global], Array[Int64, Global], Array[Int64, Global])
 
     /// 何コマごとに 1 行出すか（60fps で 10 秒）。
     def window(): Int32 = 600
@@ -17,9 +17,9 @@ mod RenderFrameStats {
     /// 数え始める。window = 600 コマごとの 1 行を出す（FLIX_GE_FRAME_STATS）・everySecond = 毎秒 `FPS <数>` を出す（FLIX_GE_FPS_EVERY_SECOND）。
     /// 最後の控えは [窓の始まりの時刻, 窓のコマ数, window を出すなら 1, 毎秒を出すなら 1]。
     pub def fresh(windowLine: Bool, everySecond: Bool): Stats \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Stats.Stats(Array.repeat(Static, window(), 0i64), Array.repeat(Static, window(), 0i64),
-                    Array#{0} @ Static, Array#{0i64} @ Static, Array.repeat(Static, window(), 0i64), Array#{0i64} @ Static,
-                    Array#{0i64, 0i64, if (windowLine) 1i64 else 0i64, if (everySecond) 1i64 else 0i64} @ Static)
+        Stats.Stats(Array.repeat(Global, window(), 0i64), Array.repeat(Global, window(), 0i64),
+                    Array#{0} @ Global, Array#{0i64} @ Global, Array.repeat(Global, window(), 0i64), Array#{0i64} @ Global,
+                    Array#{0i64, 0i64, if (windowLine) 1i64 else 0i64, if (everySecond) 1i64 else 0i64} @ Global)
     }
 
     /// 画面の描き先を待った時間（ナノ秒）を、次の record のコマの分として控える。
@@ -39,7 +39,7 @@ mod RenderFrameStats {
 
     /// 毎秒の FPS。窓の始まりから 1 秒たったら、その間のコマ数 ÷ 実際の秒数を 1 行出して数え直す（出さない設定では何もしない）。
     // WhyNot: コマごとの割り当てを増やさない — 控えの Array に Int64 を置くだけ。字を作るのは 1 秒に 1 回。
-    def tickFps(fps: Array[Int64, Static], now: Int64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def tickFps(fps: Array[Int64, Global], now: Int64): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Array.get(3, fps) == 0i64) ()
         else {
             let start = Array.get(0, fps);
@@ -57,8 +57,8 @@ mod RenderFrameStats {
         }
     }
 
-    def recordWindow(paints: Array[Int64, Static], gaps: Array[Int64, Static], filled: Array[Int32, Static], lastAt: Array[Int64, Static],
-                     waits: Array[Int64, Static], pendingWait: Array[Int64, Static], paintFrom: Int64, paintTo: Int64,
+    def recordWindow(paints: Array[Int64, Global], gaps: Array[Int64, Global], filled: Array[Int32, Global], lastAt: Array[Int64, Global],
+                     waits: Array[Int64, Global], pendingWait: Array[Int64, Global], paintFrom: Int64, paintTo: Int64,
                      draw2d: Unit -> FrameDiagnostics.Draw2dCounts \ IO, tail: Unit -> String \ ef): Unit \ ef + IO =
         let shouldPrint = unsafe { Read[Global], Write[Global] } as IO {
             let wait = Array.get(0, pendingWait);
@@ -81,12 +81,12 @@ mod RenderFrameStats {
         } else ()
 
     /// 画面待ちの平均と p99（測っていない描き手では空）。
-    def waitText(waits: Array[Int64, Static]): String \ IO =
+    def waitText(waits: Array[Int64, Global]): String \ IO =
         if (total(waits) == 0i64) "" else "・画面待ち ${summary(waits)}"
 
     /// 画面待ちが 1 コマの間隔の半分を超えた窓だけ、fps が engine の重さでなく表示の間隔だと 1 行知らせる。
     // WhyNot: GL の swap の待ちは測らない — swapBuffers は GPU が仕事を終えるまでの時間も含み、描き先の待ちだけを切り出せない。
-    def waitNotice(gaps: Array[Int64, Static], waits: Array[Int64, Static]): Unit \ IO =
+    def waitNotice(gaps: Array[Int64, Global], waits: Array[Int64, Global]): Unit \ IO =
         let gap = total(gaps);
         let wait = total(waits);
         if (wait * 2i64 <= gap) ()
@@ -95,7 +95,7 @@ mod RenderFrameStats {
             println("[frame-stats] 画面の描き先を待っている（engine の仕事は約 ${Float64.toString(work)}ms・残りは表示の間隔）")
         }
 
-    def total(samples: Array[Int64, Static]): Int64 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def total(samples: Array[Int64, Global]): Int64 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         List.foldLeft((acc, v) -> acc + v, 0i64, Array.toList(samples))
     }
 
@@ -104,7 +104,7 @@ mod RenderFrameStats {
         "2D draw ${Int32.toString(counts#drawCalls)}（${FrameDiagnostics.breaksText(FrameDiagnostics.draw2dBreakList(counts#batchBreaks))}）"
 
     /// 平均と p99（ミリ秒・小数 2 桁）。
-    def summary(samples: Array[Int64, Static]): String \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def summary(samples: Array[Int64, Global]): String \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let sorted = Array.toList(samples) |> Sort.sortStable;
         let total = List.foldLeft((acc, v) -> acc + v, 0i64, sorted);
         let ms = (v: Int64) -> Int64.toFloat64(v) / 1000000.0;

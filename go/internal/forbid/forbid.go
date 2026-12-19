@@ -6,7 +6,7 @@
 //
 // 規則はエンジンの bin/lint-rules/forbid.json (配られる・上書きされる) と、ゲームの
 // bin/lint-rules/forbid.local.json (ゲーム固有・残る) を足した物。1 件は
-// {id, suffixes / basenames / prefixes で見るファイル, pattern, unlessLine, rawLine, skip, skipDirs,
+// {id, suffixes / basenames / prefixes で見るファイル, pattern, unlessLine, allowedLineByPath, rawLine, skip, skipDirs,
 // whenProject, notice, hint}。
 // hint には「代わりに何を使うか」を必ず書く (止めるだけの規則は置かない)。
 // notice が true の規則は当たりを出すだけで止めない (旧い名前を残している間に、移る先を知らせる)。
@@ -36,6 +36,8 @@ var (
 
 // Rule は止める書き方 1 つ。
 type Rule struct {
+	// ファイル全体の skip では、その後に増えた別の import を検出できない。
+	AllowedLineByPath map[string]string `json:"allowedLineByPath"`
 	// MaxMatches は既存の使用数をファイル別に制限する。指定時は未登録のファイルを 0 とする。
 	MaxMatches map[string]int `json:"maxMatches"`
 	ID         string         `json:"id"`
@@ -194,6 +196,9 @@ func (r *Rules) TextHits(rel, text string) []Hit {
 				continue
 			}
 			if rule.unless != nil && rule.unless.MatchString(line) {
+				continue
+			}
+			if allowed, ok := rule.AllowedLineByPath[rel]; ok && strings.TrimSpace(line) == allowed {
 				continue
 			}
 			if remaining > 0 {

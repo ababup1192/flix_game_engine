@@ -45,6 +45,7 @@ pub mod App.Headless {
     use Util.Json.Json
     use Util.Json.Json.{JObject, JString}
 
+    import java.util.Objects
     import java.lang.System
     import java.lang.Throwable
     import java.lang.OutOfMemoryError
@@ -381,7 +382,7 @@ pub mod App.Headless {
         new OutputStream {
             def write(_this: OutputStream, b: Int32): Unit \ IO = {
                 let target = local.get();
-                if (Object.isNull(target)) fallback.write(b)
+                if (Objects.isNull(target)) fallback.write(b)
                 else {
                     let stream: OutputStream = unchecked_cast(target as OutputStream);
                     stream.write(b)
@@ -692,7 +693,7 @@ pub mod App.Headless {
         let ending = station#ending;
         let raw = requests.poll(1i64, TimeUnit.SECONDS);
         if (ending.get()) println("[headless] /run が終わりを頼んだので終わります")
-        else if (Object.isNull(raw)) {
+        else if (Objects.isNull(raw)) {
             if (isExpired(station)) println("[headless] 頼まれないまま時間が過ぎたので終わります")
             else loop(station, bridge, served, answer)
         } else match App.RemoteDebug.untagged(raw) {

@@ -13,14 +13,14 @@ pub mod IdentityCache {
 
     /// now = 今の世代の組・before = 1 つ前の世代の組。
     enum IdentityCacheData {
-        case IdentityCacheData({ now = Ref[IdentityHashMap[Object, Object], Static], before = Ref[IdentityHashMap[Object, Object], Static] })
+        case IdentityCacheData({ now = Ref[IdentityHashMap[Object, Object], Global], before = Ref[IdentityHashMap[Object, Object], Global] })
     }
 
     /// 参照の鍵 → 答えの 2 世代の控え（fresh で作り、lookup・put・advance だけで触る）。
     pub type alias IdentityCache = IdentityCacheData
 
     pub def fresh(): IdentityCache \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        IdentityCacheData.IdentityCacheData({ now = Ref.fresh(Static, new IdentityHashMap()), before = Ref.fresh(Static, new IdentityHashMap()) })
+        IdentityCacheData.IdentityCacheData({ now = Ref.fresh(Global, new IdentityHashMap()), before = Ref.fresh(Global, new IdentityHashMap()) })
     }
 
     /// key に控えた答え（1 つ前の世代にあれば今の世代へ移す）。無ければ None。
@@ -52,7 +52,7 @@ pub mod IdentityCache {
     /// 今の世代が generationLimit() に届いていたら世代を 1 つ進めてから置く（2 つの世代を合わせて 4,096 組まで）。
     // WhyNot: 上限で置くのを止めない — 毎コマ新しい値の来るゲームで控えが古い組で埋まったままになり、続けて使う組まで毎回比べ直す。
     // WhyNot: 古い組を 1 つずつ捨てない — IdentityHashMap は入れた順を持たず、LinkedHashMap は equals で引くので参照の鍵に使えない。
-    def putIn(now: Ref[IdentityHashMap[Object, Object], Static], before: Ref[IdentityHashMap[Object, Object], Static], key: Object, value: Object): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def putIn(now: Ref[IdentityHashMap[Object, Object], Global], before: Ref[IdentityHashMap[Object, Object], Global], key: Object, value: Object): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let current = Ref.get(now);
         if (current.size() >= generationLimit() and not current.containsKey(key)) {
             rotate(now, before);
@@ -60,7 +60,7 @@ pub mod IdentityCache {
         } else discard current.put(key, value)
     }
 
-    def rotate(now: Ref[IdentityHashMap[Object, Object], Static], before: Ref[IdentityHashMap[Object, Object], Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def rotate(now: Ref[IdentityHashMap[Object, Object], Global], before: Ref[IdentityHashMap[Object, Object], Global]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.put(Ref.get(now), before);
         Ref.put(new IdentityHashMap(), now)
     }

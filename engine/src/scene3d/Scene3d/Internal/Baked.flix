@@ -34,7 +34,7 @@ pub mod Scene3d.Internal.Baked {
     // WhyNot: 形と集まりを 1 つの控えに入れない — 控えは世代ごとに 2,048 組までで、置いた物が多いと集まりの鍵が押し出され、集まりを毎コマ作り直す。
     type alias Data = { uid = String, table = Table, textures = List[Texture3d.Texture3d], applied = Bool,
                         meshes = IdentityCache.IdentityCache, groups = IdentityCache.IdentityCache, frames = IdentityCache.IdentityCache,
-                        missing = Ref[Option[(List[WeakReference[Object]], List[String], List[String])], Static] }
+                        missing = Ref[Option[(List[WeakReference[Object]], List[String], List[String])], Global] }
 
     // WhyNot: 開いたレコードにしない — 控えと uid は読んだ JSON の中身から決まる値で、欄を 1 つ書き替えると、控えた形と uid が別の表を指す。
     enum BakedData { case BakedData(Data) }
@@ -183,7 +183,7 @@ pub mod Scene3d.Internal.Baked {
             else if (not sized) Err("ベイクした影の絵の大きさが JSON の ${t#atlasWidth} × ${t#atlasHeight} と違う（絵と JSON を同じベイクの物にそろえる）")
             else Ok(BakedData.BakedData({ uid = ContentHash.toHex(ContentHash.combineString(text, ContentHash.start())), table = t, textures = textures, applied = true,
                                           meshes = IdentityCache.fresh(), groups = IdentityCache.fresh(), frames = IdentityCache.fresh(),
-                                          missing = Ref.fresh(Static, None) }))
+                                          missing = Ref.fresh(Global, None) }))
         })
     }
 

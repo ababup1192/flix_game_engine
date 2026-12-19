@@ -29,8 +29,8 @@ mod Render3d.SceneList {
     use Render3d.TextureTable3d
 
     pub type alias SceneList = {
-        rows = Array[Int32, Static], heads = Array[MeshDraw, Static], materials = Array[Scene3d.MaterialFields, Static], firstMaterial = Int32, firstBillboard = Int32,
-        firstBlended = Int32, billboards = Array[Scene3d.BillboardFields, Static], count = Int32, values = Array[Float32, Static], reads = Array[Int32, Static],
+        rows = Array[Int32, Global], heads = Array[MeshDraw, Global], materials = Array[Scene3d.MaterialFields, Global], firstMaterial = Int32, firstBillboard = Int32,
+        firstBlended = Int32, billboards = Array[Scene3d.BillboardFields, Global], count = Int32, values = Array[Float32, Global], reads = Array[Int32, Global],
         firstCopy = Int32, firstLateCopy = Int32, blendedCopy = Int32, decals = Int32
     }
 
@@ -316,13 +316,13 @@ mod Render3d.SceneList {
         let both = List.append(opaquePairs, List.append(decalPairs, laterPairs));
         let materialTotal = List.sumWith(dl -> Option.getWithDefault(0, Option.map(MaterialValues.valueSizeOf, snd(dl))), both);
         let readTotal = both |> List.sumWith(match (d, l) -> Option.getWithDefault(0, Option.map(x -> MaterialValues.readCountOf(x, Render3d.Batch.kindOfMaterialBatch(d)), l)));
-        let list = { rows = Array.repeat(Static, Int32.max(1, count * rowStride()), 0), heads = Array.empty(Static, count),
-                     materials = Array.empty(Static, count - shapes), firstMaterial = shapes, firstBillboard = firstBillboard, firstBlended = firstBlended,
+        let list = { rows = Array.repeat(Global, Int32.max(1, count * rowStride()), 0), heads = Array.empty(Global, count),
+                     materials = Array.empty(Global, count - shapes), firstMaterial = shapes, firstBillboard = firstBillboard, firstBlended = firstBlended,
                      billboards = runHeadsOf(runs), count = count,
                      firstCopy = firstBillboard - copies, firstLateCopy = firstBillboard - late, blendedCopy = blendedCopy, decals = List.length(decalBlended),
-                     values = Array.repeat(Static, Int32.max(1, materialTotal + billboardFloatsOf(runs)), 0.0f32),
-                     reads = Array.repeat(Static, Int32.max(1, readTotal * MaterialValues.readStride()), 0) };
-        let next = Array#{0, 0, 0, 0} @ Static;
+                     values = Array.repeat(Global, Int32.max(1, materialTotal + billboardFloatsOf(runs)), 0.0f32),
+                     reads = Array.repeat(Global, Int32.max(1, readTotal * MaterialValues.readStride()), 0) };
+        let next = Array#{0, 0, 0, 0} @ Global;
         draws#plain |> List.forEach(b -> putShapeRow(list, next, ctx, SceneRowKind.VertexColor, BatchBreak.Mesh, b));
         draws#skinned |> List.forEach(b -> putShapeRow(list, next, ctx, SceneRowKind.Skinned, BatchBreak.Skinned, b));
         let emit = (ds, packed) -> {
@@ -330,7 +330,7 @@ mod Render3d.SceneList {
             else discard List.foldLeft((prev, d) -> putMaterialRow(list, next, ctx, prev, (d, None)), None, ds)
         };
         emit(opaque, opaquePairs);
-        let valueCursor = Array#{materialTotal} @ Static;
+        let valueCursor = Array#{materialTotal} @ Global;
         runs |> List.forEach(putBillboardRow(list, next, valueCursor, ctx#flipsTargetV, BatchBreak.Billboard));
         // WhyNot: デカールの行と残りの半透明の行で「前の材質の行と同じ付け方」を続けて見ない — 2 つは別々に描き始め、頭の行に旗があるとプログラムを付けずに描く。
         emit(decalBlended, decalPairs);
@@ -362,8 +362,8 @@ mod Render3d.SceneList {
         Option.exists(o -> o#texId == t#texId, other)
 
     /// 行ごとの頭の板（billboards の欄）。
-    def runHeadsOf(runs: List[BillboardRun]): Array[Scene3d.BillboardFields, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        runs |> List.filterMap(r -> List.head(r#boards) |> Option.map(fst)) |> List.toArray(Static)
+    def runHeadsOf(runs: List[BillboardRun]): Array[Scene3d.BillboardFields, Global] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        runs |> List.filterMap(r -> List.head(r#boards) |> Option.map(fst)) |> List.toArray(Global)
     }
 
     /// 行の並び runs の描く板の値の float の数。
@@ -375,7 +375,7 @@ mod Render3d.SceneList {
 
     /// ビルボードの行を足す（分かれた理由 why）。絵のある行は values の at[0] から板の値を続けて書いて at[0] を進め、欄 4 に板の数を入れる。
     /// flipsV = レンダーターゲットの絵の v を上下に返すか（Context#flipsTargetV）。
-    def putBillboardRow(list: SceneList, next: Array[Int32, Static], at: Array[Int32, Static], flipsV: Bool, why: BatchBreak, boardRun: BillboardRun): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def putBillboardRow(list: SceneList, next: Array[Int32, Global], at: Array[Int32, Global], flipsV: Bool, why: BatchBreak, boardRun: BillboardRun): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let row = Array.get(0, next);
         let base = row * rowStride();
         let rows = list#rows;
@@ -397,7 +397,7 @@ mod Render3d.SceneList {
 
     /// ビルボード board（板と横の向き）の値を values の at から書く（並びは billboardValueFloats）。t = 貼る絵（uv を絵の大きさで割る）。
     /// flipsV かつ t がレンダーターゲットの絵なら v を上下に返す（1 − v0・0 − dv）。横の向きがあれば tint の rgb の欄に入れる。
-    def putBillboardValues(values: Array[Float32, Static], at: Int32, board: (Scene3d.BillboardFields, Option[Vec3.Vec3]), t: Scene3dRenderer.RegisteredTexture,
+    def putBillboardValues(values: Array[Float32, Global], at: Int32, board: (Scene3d.BillboardFields, Option[Vec3.Vec3]), t: Scene3dRenderer.RegisteredTexture,
                            flipsV: Bool): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (f, right) = board;
         let w = Float64.max(1.0, t#width);
@@ -453,15 +453,15 @@ mod Render3d.SceneList {
             |> List.map(fr -> ({ fields = fst(fr), culled = false }, textureOfBillboard(ctx, fst(fr)), snd(fr)))
             |> shadowRunsOf;
         let count = shapes + List.length(runs);
-        let list = { rows = Array.repeat(Static, Int32.max(1, count * rowStride()), 0), heads = Array.empty(Static, count),
-                     materials = Array.empty(Static, 0), firstMaterial = shapes, firstBillboard = shapes, firstBlended = count, firstCopy = shapes, firstLateCopy = shapes, blendedCopy = 0, decals = 0,
+        let list = { rows = Array.repeat(Global, Int32.max(1, count * rowStride()), 0), heads = Array.empty(Global, count),
+                     materials = Array.empty(Global, 0), firstMaterial = shapes, firstBillboard = shapes, firstBlended = count, firstCopy = shapes, firstLateCopy = shapes, blendedCopy = 0, decals = 0,
                      billboards = runHeadsOf(runs), count = count,
-                     values = Array.repeat(Static, Int32.max(1, billboardFloatsOf(runs)), 0.0f32),
-                     reads = Array.repeat(Static, 1, 0) };
-        let next = Array#{0, 0, 0} @ Static;
+                     values = Array.repeat(Global, Int32.max(1, billboardFloatsOf(runs)), 0.0f32),
+                     reads = Array.repeat(Global, 1, 0) };
+        let next = Array#{0, 0, 0} @ Global;
         plain |> List.forEach(b -> putShapeRow(list, next, ctx, SceneRowKind.VertexColor, BatchBreak.ShadowPass, b));
         skinned |> List.forEach(b -> putShapeRow(list, next, ctx, SceneRowKind.Skinned, BatchBreak.ShadowPass, b));
-        let valueCursor = Array#{0} @ Static;
+        let valueCursor = Array#{0} @ Global;
         runs |> List.forEach(putBillboardRow(list, next, valueCursor, ctx#flipsTargetV, BatchBreak.ShadowPass));
         list
     }
@@ -480,7 +480,7 @@ mod Render3d.SceneList {
             { boards = List.zip(List.map(fst, r#boards), List.take(n, rights)) | r } :: withRights(rest, List.drop(n, rights))
     }
 
-    def putShapeRow(list: SceneList, next: Array[Int32, Static], ctx: Context, kind: SceneRowKind, why: BatchBreak, b: MeshBatch): Unit \ IO =
+    def putShapeRow(list: SceneList, next: Array[Int32, Global], ctx: Context, kind: SceneRowKind, why: BatchBreak, b: MeshBatch): Unit \ IO =
         putRow(list, next, ctx, kind, (0, 0), b, breakSlotOf(why), 0)
 
     // ID は描き手の表の中だけで有効。追い出された材質に以前の番号を再発行しない。
@@ -507,7 +507,7 @@ mod Render3d.SceneList {
         case Drawn(MaterialBatch[MeshBatch], Int64)
     }
 
-    def bindingOf(table: MaterialValues.Layouts, next: Array[Int32, Static], d: MaterialBatch[MeshBatch]): BindingPlan \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def bindingOf(table: MaterialValues.Layouts, next: Array[Int32, Global], d: MaterialBatch[MeshBatch]): BindingPlan \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = unchecked_cast(Render3d.Batch.materialOfMaterialBatch(d) as Object);
         let code = Render3d.ProgramKey.codeOfKind(Render3d.Batch.kindOfMaterialBatch(d));
         match IdentityCache.lookup(table#bindings, key) {
@@ -533,7 +533,7 @@ mod Render3d.SceneList {
 
     /// d の行を足し、前に描いた材質の batch を返す（描く物の無い batch は前の物を替えない）。layout = d の値の並びの元（描く物の無い batch は None で、値を書かない）。
     /// next = [次の行, 次の値の位置, 次の絵の組, 連続した新規材質の数]。
-    def putMaterialRow(list: SceneList, next: Array[Int32, Static], ctx: Context, previous: Option[Prior],
+    def putMaterialRow(list: SceneList, next: Array[Int32, Global], ctx: Context, previous: Option[Prior],
                        dl: (MaterialBatch[MeshBatch], Option[MaterialValues.Layout])): Option[Prior] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (d, layout) = dl;
         let drawn = Render3d.Batch.batchOfMaterialBatch(d)#count > 0;
@@ -575,7 +575,7 @@ mod Render3d.SceneList {
     }
 
     /// 材質の行 row の値と絵の組を書き、欄 8〜10 に位置を入れる。
-    def putMaterialValues(list: SceneList, next: Array[Int32, Static], ctx: Context, row: Int32, d: MaterialBatch[MeshBatch], layout: MaterialValues.Layout): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def putMaterialValues(list: SceneList, next: Array[Int32, Global], ctx: Context, row: Int32, d: MaterialBatch[MeshBatch], layout: MaterialValues.Layout): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let at = Array.get(1, next);
         let readAt = Array.get(2, next);
         let readCount = MaterialValues.readCountOf(layout, Render3d.Batch.kindOfMaterialBatch(d));
@@ -610,7 +610,7 @@ mod Render3d.SceneList {
     def textureReadsOf(m: Scene3d.MaterialFields): List[(String, ShaderDoc.FilterMode)] =
         Scene3d.Backend.materialTexReadsOf(m)
 
-    def putRow(list: SceneList, next: Array[Int32, Static], ctx: Context, kind: SceneRowKind, material: (Int32, Int32), b: MeshBatch, why: Int32,
+    def putRow(list: SceneList, next: Array[Int32, Global], ctx: Context, kind: SceneRowKind, material: (Int32, Int32), b: MeshBatch, why: Int32,
                flags: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let row = Array.get(0, next);
         let rows = list#rows;

@@ -10,6 +10,7 @@
 //
 // 作るのは 1 字 1 ミリ秒弱。漏れるのは多くて数字なので、1 コマの中で片付く。
 mod RenderGlyphGrow {
+    import java.util.Objects
     import fge.gl.GlContext
     import fge.gl.GlConst
     import org.lwjgl.stb.STBTruetype
@@ -39,8 +40,8 @@ mod RenderGlyphGrow {
     /// テクスチャ名 → 字を足せる状態。
     type alias Table = Map[String, Font]
 
-    pub def newTable(): Ref[Table, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Ref.fresh(Static, Map.empty())
+    pub def newTable(): Ref[Table, Global] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.fresh(Global, Map.empty())
     }
 
     /// 用意し終わったフォントをテーブルに載せる。ここに載っていないフォントは字を足せない
@@ -48,7 +49,7 @@ mod RenderGlyphGrow {
     /// 置き始めの場所は、既に置いてある字より下の空き行から。キャッシュから読んだアトラスには
     /// 詰め位置が付いてこないので、アトラスの中身から導く（最後の行の残りは使わないが、
     /// 空きは辺長ぶん潤沢にあるので惜しくない）。
-    pub def register(table: Ref[Table, Static], atlas: FontAtlas,
+    pub def register(table: Ref[Table, Global], atlas: FontAtlas,
                      source: { path = String, texId = Int32 }): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let side = Float64.tryToInt32(atlas#textureSize) |> Option.getWithDefault(0);
         let font = { path = source#path, bakeSize = atlas#fontSize, side = side,
@@ -68,7 +69,7 @@ mod RenderGlyphGrow {
     /// cps のうちアトラスに無い字を作って足し、増えた分を載せたアトラスを返す。
     /// 足せなかった字（フォントが持っていない・アトラスが満杯）は黙って諦める —
     /// その字が出ないだけで、ゲームは動き続ける。
-    pub def ensure(gl: GlContext, table: Ref[Table, Static], atlas: FontAtlas,
+    pub def ensure(gl: GlContext, table: Ref[Table, Global], atlas: FontAtlas,
                    cps: Set[Int32]): FontAtlas \ IO =
         ensureWith(glWriter(gl), table, atlas, cps)
 
@@ -81,7 +82,7 @@ mod RenderGlyphGrow {
     }
 
     /// ensure の上げる所を差し替えた形（WebGPU の描き手は R8 の絵へ writeTexture で上げる）。
-    pub def ensureWith(writer: Writer, table: Ref[Table, Static], atlas: FontAtlas,
+    pub def ensureWith(writer: Writer, table: Ref[Table, Global], atlas: FontAtlas,
                        cps: Set[Int32]): FontAtlas \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let missing = cps |> Set.filter(cp -> Option.isEmpty(Map.get(cp, atlas#glyphs)));
         if (Set.isEmpty(missing)) atlas
@@ -99,7 +100,7 @@ mod RenderGlyphGrow {
           put = (x, y, w, h, pixels) -> gl.texSubImageAlphaMask(x, y, w, h, pixels),
           finish = () -> gl.pixelStorei(GlConst.UNPACK_ALIGNMENT, 4) }
 
-    def growAll(writer: Writer, table: Ref[Table, Static], atlas: FontAtlas, font0: Font,
+    def growAll(writer: Writer, table: Ref[Table, Global], atlas: FontAtlas, font0: Font,
                 cps: List[Int32]): FontAtlas \ IO = unsafe { Read[Global], Write[Global] } as IO {
         try {
             let font1 = ensureInfo(font0);
@@ -158,7 +159,7 @@ mod RenderGlyphGrow {
                                                             RenderFont.onedge(), RenderFont.pixDist(),
                                                             wBuf, hBuf, xoffBuf, yoffBuf);
                 let out =
-                    if (Object.isNull(sdf)) {
+                    if (Objects.isNull(sdf)) {
                         // 形の無い字（半角・全角スペース）は送り幅だけ載せる。載せないと幅 0 の字として
                         // 詰まって描かれ、打った空白が画面から消える。フォントが持っていない字は諦める。
                         if (STBTruetype.stbtt_FindGlyphIndex(info, cp) == 0) None

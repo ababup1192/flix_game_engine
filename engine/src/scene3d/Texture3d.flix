@@ -338,7 +338,7 @@ pub mod Texture3d {
 
     def keyHashOf(width: Int32, height: Int32, key: String): String =
         unsafe { IO, Read[Global] } {
-            let digest = MessageDigest.getInstance("SHA-256").digest(unchecked_cast(String.toBytes("platform|${width}x${height}|${key}") as Array[Int8, Static]));
+            let digest = MessageDigest.getInstance("SHA-256").digest(unchecked_cast(String.toBytes("platform|${width}x${height}|${key}") as Array[Int8, Global]));
             Util.Codec.encodeHex(Array.toVector(digest))
         }
 
@@ -348,7 +348,7 @@ pub mod Texture3d {
             discard buffer.putInt(width);
             discard buffer.putInt(height);
             discard buffer.put(72i8);
-            discard buffer.asShortBuffer().put(unchecked_cast(halves as Array[Int16, Static]));
+            discard buffer.asShortBuffer().put(unchecked_cast(halves as Array[Int16, Global]));
             let digest = MessageDigest.getInstance("SHA-256").digest(buffer.array());
             Util.Codec.encodeHex(Array.toVector(digest))
         }
@@ -359,7 +359,7 @@ pub mod Texture3d {
             let buffer = ByteBuffer.allocate(8 + Vector.length(argb) * 4);
             discard buffer.putInt(width);
             discard buffer.putInt(height);
-            discard buffer.asIntBuffer().put(unchecked_cast(argb as Array[Int32, Static]));
+            discard buffer.asIntBuffer().put(unchecked_cast(argb as Array[Int32, Global]));
             let digest = MessageDigest.getInstance("SHA-256").digest(buffer.array());
             Util.Codec.encodeHex(Array.toVector(digest))
         }

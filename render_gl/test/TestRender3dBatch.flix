@@ -163,8 +163,8 @@ mod Render3d.TestBatch {
 
     // ── 1 体ごとの値 ──
 
-    def scratch(): Array[Float32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Array.repeat(Static, 32, 0.0f32)
+    def scratch(): Array[Float32, Global] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array.repeat(Global, 32, 0.0f32)
     }
 
     def packed(mode: PackMode, d: Render3d.MeshDraw): FloatBuffer \ IO =
@@ -251,7 +251,7 @@ mod Render3d.TestBatch {
     @Test
     def testNumberingStopsAtCapacity(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let out = FloatBuffer.allocate(32 * 4);
-        let next = Array#{0} @ Static;
+        let next = Array#{0} @ Global;
         let three = batchOf(plainDraw(1.0, false), List.repeat(3, plainDraw(1.0, false)));
         let first = numberBatch(out, scratch(), 4, next, PackMode.Lit, three);
         let second = numberBatch(out, scratch(), 4, next, PackMode.Lit, three);

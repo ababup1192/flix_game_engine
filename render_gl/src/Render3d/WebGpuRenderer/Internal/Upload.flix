@@ -25,7 +25,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
 
     /// 前回の転送に使った領域を、次に詰める直前に控えへ回す。
     // WhyNot: 送信直後には入れ替えない。影と色のカリングがこの後も cpuInstances を読む。
-    def rotateUpload(cpu: Array[ByteBuffer, Static], spare: Array[ByteBuffer, Static], valid: Array[Int32, Static], multi: Bool): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def rotateUpload(cpu: Array[ByteBuffer, Global], spare: Array[ByteBuffer, Global], valid: Array[Int32, Global], multi: Bool): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = Array.get(0, valid);
         Array.put(0, 0, valid);
         if (not multi or n == 0) 0
@@ -41,7 +41,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
     /// 計画の pass ごとの行の列と、uses の描き先への影の地図の pass と、詰めた値（送るのは呼ぶ側）を返す。source = 場面の絵を引く元（SceneList.sourceOf・host#textureOf）。
     /// boardsId = 動かない板を見分ける場面の識別（Render3d.WebGpuShadowBoards.idOf。見分けない場面は空の字）。見分ける場面の太陽の地図の行には、
     /// 控えに入れる動かない板を入れない（Render3d.WebGpuShadowBoards）。
-    pub def numberInstances(r: Renderer, host: Host, source: TextureSource, members: MutList[MeshDraw, Static], plan: ScenePlan[SpanBatch], uses: List[ShadowMapUse],
+    pub def numberInstances(r: Renderer, host: Host, source: TextureSource, members: MutList[MeshDraw, Global], plan: ScenePlan[SpanBatch], uses: List[ShadowMapUse],
                                 carried: List[Render3d.SceneList.SceneList], boardsId: String):
             (ScenePasses, List[ShadowPass], Packed) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let bytes = Render3d.InstanceValues.countOf(plan) * Render3dWgsl.instanceBytes();
@@ -52,7 +52,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
         let out = raw.asFloatBuffer();
         let stream = stagingOf(r)#stream;
         let next = stream#next;
-        let reserved = MutList.empty(Static);
+        let reserved = MutList.empty(Global);
         let {scratch = scratch | _} = stagingOf(r);
         let changes = Render3d.InstanceValues.beginStream(stream, bytes / Render3dWgsl.instanceBytes(), not multi);
         let number = match changes {
@@ -194,7 +194,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
             discard data.position(0);
             packRows(rows#joints, posesInRowOrder(rows), floats);
             Render3d.Counts.count(counts, Render3d.Counts.Counter.JointUploads, 1);
-            Some({ data = data, bytes = bytes, written = Ref.fresh(Static, None) })
+            Some({ data = data, bytes = bytes, written = Ref.fresh(Global, None) })
         }
     }
 

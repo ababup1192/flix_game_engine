@@ -63,7 +63,7 @@ pub mod Render3d.WebGpuRenderer {
         width = Int32, height = Int32, format = RenderTarget.Format, samples = Int32,
         color = Texture, msaa = Option[Texture], depth = Texture,
         sceneValues = Buffer, camera = Buffer, sceneGroup = BindGroup, paste = Buffer, pasteGroup = BindGroup, lightValues = Buffer, aoValues = Buffer,
-        copy = Ref[Option[Render3d.WebGpuScreenPasses.OpaqueCopyTargets], Static]
+        copy = Ref[Option[Render3d.WebGpuScreenPasses.OpaqueCopyTargets], Global]
     }
 
     /// 2D の描き手から借りる物。encoder = 今のコマの encoder・notePass = encoder に pass を 1 つ積んだと知らせる・
@@ -166,7 +166,7 @@ pub mod Render3d.WebGpuRenderer {
             textureBudget = Render3d.Internal.CacheBudget.Budget,
             planner = Planner,
             counts = Render3d.Counts.Holders,
-            gen = Array[Int64, Static],
+            gen = Array[Int64, Global],
             materials = WebGpuMaterials.Materials,
             shaders = Render3d.ShaderLibrary.ShaderSources,
             simulations = Option[Render3d.WebGpuRenderer.Simulations.Slots],
@@ -183,11 +183,11 @@ pub mod Render3d.WebGpuRenderer {
     type alias ProgramFields = {
         vertexModule = ShaderModule,
         skinnedModule = ShaderModule,
-        psxVertexModules = Ref[Map[Bool, Option[ShaderModule]], Static],
+        psxVertexModules = Ref[Map[Bool, Option[ShaderModule]], Global],
         fragmentModule = ShaderModule,
         depthModule = ShaderModule,
-        variantFragments = Ref[Map[String, Option[ShaderModule]], Static],
-        pipelines = Ref[Map[LitPipelineSlot, RenderPipeline], Static]
+        variantFragments = Ref[Map[String, Option[ShaderModule]], Global],
+        pipelines = Ref[Map[LitPipelineSlot, RenderPipeline], Global]
     }
 
     enum ProgramsOf(ProgramFields)
@@ -198,7 +198,7 @@ pub mod Render3d.WebGpuRenderer {
     /// blankDepth と blankDepthArray と blankImage = 影の地図（blankDepthArray は点光源の影の 2d-array）と環境マップの代わり（影は場面の値が切るので読まれない・環境マップは絵が見つからない時に透明な黒として読む）。
     type alias BindingFields = {
         sceneLayout = BindGroupLayout,
-        variantLayouts = Ref[Map[Int32, BindGroupLayout], Static],
+        variantLayouts = Ref[Map[Int32, BindGroupLayout], Global],
         pasteLayout = BindGroupLayout,
         floatPasteLayout = BindGroupLayout,
         poseLayout = BindGroupLayout,
@@ -217,15 +217,15 @@ pub mod Render3d.WebGpuRenderer {
     /// poseGroups = 今の encoder の group 2（submit の後に手放す）・epoch = submit の数（姿勢をこの encoder で書いたかを見る）・
     /// sceneGroups = 影の地図か環境マップを読む場面の group 0 の控え（描き先と読む絵が同じなら使い回し、コマの間に使わなかった物を手放す）。
     type alias FrameStateFields = {
-        written = Ref[Set[(Int32, Int32)], Static],
-        instances = Array[Buffer, Static],
+        written = Ref[Set[(Int32, Int32)], Global],
+        instances = Array[Buffer, Global],
         visibility = Render3d.WebGpuRenderer.Internal.Visibility.State,
-        instanceUsed = Array[Int32, Static],
-        poses = Array[Buffer, Static],
-        posesUsed = Array[Int32, Static],
-        poseGroups = Ref[List[BindGroup], Static],
-        epoch = Array[Int64, Static],
-        sceneGroups = Ref[List[SceneGroup], Static]
+        instanceUsed = Array[Int32, Global],
+        poses = Array[Buffer, Global],
+        posesUsed = Array[Int32, Global],
+        poseGroups = Ref[List[BindGroup], Global],
+        epoch = Array[Int64, Global],
+        sceneGroups = Ref[List[SceneGroup], Global]
     }
 
     enum FrameStateOf(FrameStateFields)
@@ -242,11 +242,11 @@ pub mod Render3d.WebGpuRenderer {
         cpuScene = ByteBuffer,
         cpuCamera = ByteBuffer,
         cpuPaste = ByteBuffer,
-        cpuInstances = Array[ByteBuffer, Static],
-        multiSpare = Array[ByteBuffer, Static], multiBytes = Array[Int32, Static],
-        stream = Render3d.InstanceValues.Stream, synced = Array[Int64, Static],
-        cpuPoses = Array[ByteBuffer, Static],
-        scratch = Array[Float32, Static],
+        cpuInstances = Array[ByteBuffer, Global],
+        multiSpare = Array[ByteBuffer, Global], multiBytes = Array[Int32, Global],
+        stream = Render3d.InstanceValues.Stream, synced = Array[Int64, Global],
+        cpuPoses = Array[ByteBuffer, Global],
+        scratch = Array[Float32, Global],
         multiCarry = Render3d.InstanceValues.MultiCarry
     }
 
@@ -262,7 +262,7 @@ pub mod Render3d.WebGpuRenderer {
         shadows = WebGpuShadows.Shadows,
         sky = WebGpuSky.Sky,
         billboards = WebGpuBillboards.Billboards,
-        preloaded = Ref[Preloaded, Static],
+        preloaded = Ref[Preloaded, Global],
         statics = WebGpuStatic.StaticCache
     }
 
@@ -361,7 +361,7 @@ pub mod Render3d.WebGpuRenderer {
     /// meshes = 上げた形の鍵（Mesh3d.contentHash）・textures = 上げた絵の置き場の鍵・rebuilds = 組み直した世代（Render3d.Preload.noteRebuild）。
     /// pairs = 先に作る集まりと場面の組・settled = 作り終えた組の番号（その組の形を meshes に足した物）・kept = 作り終えた組の控え・形・絵の lastUsed。
     type alias Preloaded = { builtKey = Option[DrawCmd.StaticKey], meshes = Set[String], textures = Set[TextureSlot], rebuilds = List[Int64],
-                             pairs = Vector[(Scene3d.StaticGroup, Scene3d.Scene3dCmd)], settled = Set[Int32], kept = Vector[Array[Int64, Static]] }
+                             pairs = Vector[(Scene3d.StaticGroup, Scene3d.Scene3dCmd)], settled = Set[Int32], kept = Vector[Array[Int64, Global]] }
 
     /// 宣言 cmd の形と絵と材質の program と pipeline を上げ、宣言の集まりをこのコマの予算まで先に作って進み具合を返す（中身は Preloader.preload）。
     pub def preload(r: Renderer, host: Host, cmd: Scene3d.PreloadCmd): Scene3d.PreloadProgress \ IO = Preloader.preload(r, host, cmd)
@@ -516,11 +516,11 @@ pub mod Render3d.WebGpuRenderer {
         List.zip(split#plans,original) |> List.mapWithIndex((i, pair) -> prepareScene(r, host, dest, split#inputs, i, fst(pair), snd(pair)#scene)) |> List.toVector
 
     /// 1 回の prepare の場面をまたいで変わらない物。members = batch の描く物（Render3d.ScenePlan.Grouped#members）・poses = その prepare の姿勢（無ければ None）。
-    type alias PrepareInputs = { members = MutList[MeshDraw, Static], poses = Option[Poses] }
+    type alias PrepareInputs = { members = MutList[MeshDraw, Global], poses = Option[Poses] }
 
     /// 1 回の prepare の姿勢。data = 詰めた値（頭の Render3dWgsl.poseHeaderBytes() に 1 行のジョイントの数）・bytes = その長さ・
     /// written = 今の encoder で送った時の (epoch, group 2)（送っていないか、送った後に submit したら書き直す）。
-    type alias Poses = { data = ByteBuffer, bytes = Int32, written = Ref[Option[(Int64, BindGroup)], Static] }
+    type alias Poses = { data = ByteBuffer, bytes = Int32, written = Ref[Option[(Int64, BindGroup)], Global] }
 
     /// 場面 1 つを描いて貼る物を返す（描かない場面・場面の矩形か scissor が空なら None）。pc = (場面の計画と、その影の地図の描き先（Render3d.ShadowMaps.assign の答え）, 場面の持ち越した集まり)。
     def prepareScene(r: Renderer, host: Host, dest: Dest, inputs: PrepareInputs, index: Int32,
@@ -550,7 +550,7 @@ pub mod Render3d.WebGpuRenderer {
     /// 物は計画が間引かなかった物（culled でない物・骨つきの物は Scene3d.isOutsideFrustum が間引かない）を 1 体 1 回だけ数える（影の地図・空・ビルボード・環境マップは描く）。
     /// 奥行きの書き出しの場面は、形だけで書く物のうち材質の道で書くはずの物（cutout と両面と風。計画が半透明の物と、cutout でも両面でも風でもない材質を外してある）だけを数える
     /// （空は一番奥の白で塗り、影と環境マップは読まない）。
-    def skipsOf(members: MutList[MeshDraw, Static], scene: GroupedScene): List[(String, Int32)] \ IO =
+    def skipsOf(members: MutList[MeshDraw, Global], scene: GroupedScene): List[(String, Int32)] \ IO =
         let undrawable = List.foldLeft((acc, g) -> tallyGroup(members, g, g#batch#start, g#batch#start + g#batch#count, acc), 0, scene#groups);
         match scene#mainPass {
             case ScenePassSpec.DepthOut(_) =>
@@ -560,7 +560,7 @@ pub mod Render3d.WebGpuRenderer {
         }
 
     /// group の batch の members の i から end の前までの、描けない版の材質の物の数を acc に足して返す。
-    def tallyGroup(members: MutList[MeshDraw, Static], g: Group, i: Int32, end: Int32, acc: Int32): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def tallyGroup(members: MutList[MeshDraw, Global], g: Group, i: Int32, end: Int32, acc: Int32): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= end) acc
         else tallyGroup(members, g, i + 1, end, acc + undrawableCountOf(g#surface, MutList.get(i, members)))
     }
@@ -669,7 +669,7 @@ pub mod Render3d.WebGpuRenderer {
     /// 影の地図か環境マップを読む場面の group 0 の控え 1 つ。parts = 付けた物（描き先の値と目の buffer・スポットと太陽の影の地図の view・環境マップの view。参照で比べる）・
     /// lastUsed = 最後に使ったコマの世代（要素 1 つ）。
     // WhyNot: 鍵を影の地図の鍵（Render3d.ShadowMaps.Key）にしない — 地図の鍵は prepare ごとに場面の並びで決まり、同じ描き先が次のコマで別の地図を読む。付けた view そのもので比べる。
-    type alias SceneGroup = { parts = Vector[Object], group = BindGroup, lastUsed = Array[Int64, Static] }
+    type alias SceneGroup = { parts = Vector[Object], group = BindGroup, lastUsed = Array[Int64, Global] }
 
     /// 場面 1 つを描く前の仕事を済ませる: 1 体ごとの値と姿勢を送り、影の地図の pass と計画の pass ごとの行の形を上げ、場面の値を target の buffer へ書く。
     /// 返すのは影の地図の pass と、pass ごとの行と形と、1 体ごとの値の位置と姿勢の group。uses = 場面の影の地図の描き先。

@@ -4,10 +4,10 @@
 pub mod SoftRaster3d.OpaqueCopy {
     /// 層（lw × lh）の写し。color = 1 画素に r, g, b, α の 4 つ（行は上が 0・切らない）・depth = NDC の奥行き（−1..1。何も覆わない画素は 2）・
     /// projection = 射影の行列の [0][0]・[1][1]・[2][2]・[3][2]・[2][0]・[2][1]（GL の列の並び。後ろの 2 つはレンズシフト）の 6 つ・clampColor = 色を 0..1 に切るか（8bit の描き先は 1 で頭打ち）・eachRow = 行 0..lh−1 を並べて回す口（SoftRaster3d の forEachRow）。
-    pub def build(lw: Int32, lh: Int32, color: Array[Float64, Static], depth: Array[Float64, Static],
+    pub def build(lw: Int32, lh: Int32, color: Array[Float64, Global], depth: Array[Float64, Global],
                   projection: Vector[Float64], clampColor: Bool,
                   eachRow: (Int32 -> Unit \ IO) -> Unit \ IO): ShaderEval.HdrTexture \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let halves: Array[Float32, Static] = Array.repeat(Static, lw * lh * 4, 0.0f32);
+        let halves: Array[Float32, Global] = Array.repeat(Global, lw * lh * 4, 0.0f32);
         let (p00, p11, p22, p32) = (Vector.get(0, projection), Vector.get(1, projection), Vector.get(2, projection), Vector.get(3, projection));
         let (p20, p21) = (Vector.get(4, projection), Vector.get(5, projection));
         let fw = Int32.toFloat64(lw);

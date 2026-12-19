@@ -10,8 +10,8 @@ mod TestTargetTable {
     // ── 組み立て ──
 
     /// 呼ばれた順を控える TargetAllocator。作るターゲットの番号は 101 から順に。
-    def recordingAllocator(log: Ref[List[String], Static]): TargetAllocator \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let next = Ref.fresh(Static, 100);
+    def recordingAllocator(log: Ref[List[String], Global]): TargetAllocator \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        let next = Ref.fresh(Global, 100);
         { create = spec -> unsafe { Read[Global], Write[Global] } as IO {
               Ref.put(Ref.get(next) + 1, next);
               let size = "${Int32.toString(spec#width)}x${Int32.toString(spec#height)}";
@@ -22,7 +22,7 @@ mod TestTargetTable {
     }
 
     def freshTextures(): TextureTable.Tables \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { registryRef = Ref.fresh(Static, Map.empty()), textureKeyRef = Ref.fresh(Static, Map.empty()) }
+        { registryRef = Ref.fresh(Global, Map.empty()), textureKeyRef = Ref.fresh(Global, Map.empty()) }
     }
 
     def specNamed(name: String, side: Int32, samples: Int32): RenderTarget.TargetSpec =
@@ -34,7 +34,7 @@ mod TestTargetTable {
 
     /// ターゲット "fx" を辺の長さ sides の順に開いて閉じ、呼ばれた順の控え（古い順）を返す。
     def callsOf(sides: List[Int32]): List[String] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let log = Ref.fresh(Static, Nil);
+        let log = Ref.fresh(Global, Nil);
         let allocator = recordingAllocator(log);
         let textures = freshTextures();
         let table = TargetTable.fresh();
@@ -57,7 +57,7 @@ mod TestTargetTable {
     /// 標本の数が変わっても作り直す。
     @Test
     def testSamplesChangeRecreates(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let log = Ref.fresh(Static, Nil);
+        let log = Ref.fresh(Global, Nil);
         let allocator = recordingAllocator(log);
         let textures = freshTextures();
         let table = TargetTable.fresh();
@@ -71,7 +71,7 @@ mod TestTargetTable {
     def testBeginPutsTextureAtDesignSize(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let textures = freshTextures();
         let table = TargetTable.fresh();
-        discard TargetTable.begin(recordingAllocator(Ref.fresh(Static, Nil)), textures, table, design(), spec(64, 1));
+        discard TargetTable.begin(recordingAllocator(Ref.fresh(Global, Nil)), textures, table, design(), spec(64, 1));
         let put = Map.get("fx", Ref.get(textures#registryRef)) |> Option.map(info -> (GpuHandle.textureIdInt(info#id), info#width, info#height));
         Assert.assertEq(expected = Some((101, 320.0, 240.0)), put)
     }
@@ -79,7 +79,7 @@ mod TestTargetTable {
     /// 開いたまま別のターゲットを開くと、開いている方は後の物に置き換わり、end の 1 回で画面に戻る。
     @Test
     def testNestedBeginReplacesActiveAndOneEndReturnsToScreen(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let allocator = recordingAllocator(Ref.fresh(Static, Nil));
+        let allocator = recordingAllocator(Ref.fresh(Global, Nil));
         let textures = freshTextures();
         let table = TargetTable.fresh();
         discard TargetTable.begin(allocator, textures, table, design(), specNamed("a", 64, 1));
@@ -94,7 +94,7 @@ mod TestTargetTable {
     @Test
     def testEndReturnsClosedRowAndClearsActive(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let table = TargetTable.fresh();
-        discard TargetTable.begin(recordingAllocator(Ref.fresh(Static, Nil)), freshTextures(), table, design(), spec(64, 1));
+        discard TargetTable.begin(recordingAllocator(Ref.fresh(Global, Nil)), freshTextures(), table, design(), spec(64, 1));
         let closed = TargetTable.end(table) |> Option.map(r -> r#texture);
         Assert.assertEq(expected = (Some(101), None), (closed, TargetTable.activeSpec(table) |> Option.map(s -> s#name)))
     }
@@ -102,7 +102,7 @@ mod TestTargetTable {
     /// 開いていない時の end は None で、何も捨てない。
     @Test
     def testEndWithoutBeginIsNoneAndDestroysNothing(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let log = Ref.fresh(Static, Nil);
+        let log = Ref.fresh(Global, Nil);
         let allocator = recordingAllocator(log);
         let table = TargetTable.fresh();
         discard TargetTable.begin(allocator, freshTextures(), table, design(), spec(64, 1));
@@ -117,7 +117,7 @@ mod TestTargetTable {
     /// history は標本 1 で 1 回だけ作り、ターゲットの標本の数が違っても形（大きさ・形式）が同じなら使い回す。
     @Test
     def testHistoryIsSingleSampleAndKept(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let log = Ref.fresh(Static, Nil);
+        let log = Ref.fresh(Global, Nil);
         let allocator = recordingAllocator(log);
         let textures = freshTextures();
         let table = TargetTable.fresh();
@@ -131,7 +131,7 @@ mod TestTargetTable {
     /// history だけ形が変わった時は、古い history（番号 101）を捨てて新しい形で作り直す。
     @Test
     def testHistoryShapeChangeRecreatesHistory(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let log = Ref.fresh(Static, Nil);
+        let log = Ref.fresh(Global, Nil);
         let allocator = recordingAllocator(log);
         let textures = freshTextures();
         let table = TargetTable.fresh();
@@ -142,7 +142,7 @@ mod TestTargetTable {
 
     @Test
     def testTargetNameSnapshots(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let log = Ref.fresh(Static, Nil);
+        let log = Ref.fresh(Global, Nil);
         let allocator = recordingAllocator(log);
         let textures = freshTextures();
         let table = TargetTable.fresh();
@@ -160,7 +160,7 @@ mod TestTargetTable {
     /// ターゲットを作り直すと、その history も捨てて registry とターゲットの表から外す。
     @Test
     def testRecreateDropsHistory(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let log = Ref.fresh(Static, Nil);
+        let log = Ref.fresh(Global, Nil);
         let allocator = recordingAllocator(log);
         let textures = freshTextures();
         let table = TargetTable.fresh();
@@ -177,7 +177,7 @@ mod TestTargetTable {
 
     /// "fx" を開き、1 コマずつ (reads, keep) で historyFor を呼んだ答えの列と、呼ばれた順の控え（古い順）。
     def historyCalls(frames: List[(Bool, Bool)]): (List[PassHistory], List[String]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let log = Ref.fresh(Static, Nil);
+        let log = Ref.fresh(Global, Nil);
         let allocator = recordingAllocator(log);
         let textures = freshTextures();
         let table = TargetTable.fresh();
@@ -226,7 +226,7 @@ mod TestTargetTable {
     /// 描き先の大きさが変わったコマは、作り直した history（番号 104）へ写す（前の history 102 は描き先と一緒に捨てた）。
     @Test
     def testResizeCopiesIntoNewHistory(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let log = Ref.fresh(Static, Nil);
+        let log = Ref.fresh(Global, Nil);
         let allocator = recordingAllocator(log);
         let textures = freshTextures();
         let table = TargetTable.fresh();

@@ -239,12 +239,12 @@
 - 1 件ぶんの頼まれごと。params はクエリ（query は Flix の予約語なので使えない）。
   `pub type alias Request = { method = String, path = String, params = Map[String, String], body = String }`
 - 返す物。body はバイト列なので、WAV でも PNG でも JSON でも返せる。
-  `pub type alias Reply = { status = Int32, contentType = String, body = Array[Int8, Static] }`
+  `pub type alias Reply = { status = Int32, contentType = String, body = Array[Int8, Global] }`
 - 文字列の応答（JSON・エラー文言）。
   `pub def textReply(status: Int32, contentType: String, body: String): Reply \ IO`
 - `pub def jsonReply(status: Int32, body: String): Reply \ IO`
 - バイト列の応答（描き出した WAV など）。
-  `pub def bytesReply(contentType: String, body: Array[Int8, Static]): Reply`
+  `pub def bytesReply(contentType: String, body: Array[Int8, Global]): Reply`
 - 環境変数 RENDER_PORT から待ち受けるポートを読む。未設定・数値でなければ None。
   `pub def portFromEnv(): Option[Int32] \ IO`
 - portFromEnv の中身。env は入口の頭で読んだ環境変数の表。
@@ -328,7 +328,7 @@
 - 要求を 1 枚の BufferedImage に描き出して返す（PNG 書き出しはしない）。
   `pub def renderToImage(req: RasterReq, extras: RasterExtras): BufferedImage \ IO`
 - tex 場の欠け名を知らせた控え。GIF などコマ列の描き出しで同じ物を渡し続けると、
-  `pub type alias TexWarnLog = Ref[Set[String], Static]`
+  `pub type alias TexWarnLog = Ref[Set[String], Global]`
 - 欠け名の控えを新しく作る（コマ列の描き出しの前に 1 本作って持ち回る）。
   `pub def freshTexWarnLog(): TexWarnLog \ IO`
 - texturePath の画像を 1 回だけ読むためのキャッシュ（ファイルのパス → ARGB にそろえた画像）。
@@ -416,7 +416,7 @@
 
 ## SoftRaster3d.OpaqueCopy — `engine_tools/src/SoftRaster3d/OpaqueCopy.flix`
 - 層（lw × lh）の写し。color = 1 画素に r, g, b, α の 4 つ（行は上が 0・切らない）・depth = NDC の奥行き（−1..1。何も覆わない画素は 2）・
-  `pub def build(lw: Int32, lh: Int32, color: Array[Float64, Static], depth: Array[Float64, Static], projection: Vector[Float64], clampColor: Bool, eachRow: (Int32 -> Unit \ IO) -> Unit \ IO): ShaderEval.HdrTexture \ IO`
+  `pub def build(lw: Int32, lh: Int32, color: Array[Float64, Global], depth: Array[Float64, Global], projection: Vector[Float64], clampColor: Bool, eachRow: (Int32 -> Unit \ IO) -> Unit \ IO): ShaderEval.HdrTexture \ IO`
 
 ## SoftRaster3d.PointShadows — `engine_tools/src/SoftRaster3d/PointShadows.flix`
 - 場面の点光源の影。atlas の値と、点光源の番号（pickLights の後の並び・maxPointLights() 個）ごとの影を落とす灯りと面 6 枚の地図（影を落とさない灯りは None）と、
@@ -498,9 +498,9 @@
 - 場面 cmd の SceneRegion（書く範囲が無ければ None）。
   `pub def sceneRegionOf(size: (Int32, Int32), sf: Float64, cmd: Scene3d.RenderCmd): Option[SceneRegion]`
 - drawScene の Rgba16Float の描き先版。rgba = 描き先（1 画素に r, g, b, α の 4 つ）・size = その幅と高さ。
-  `pub def drawSceneHdr(rgba: Array[Float64, Static], size: (Int32, Int32), sf: Float64, textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]], floatPasses: Map[String, ShaderEval.HdrTexture], time: Float64, cmd: Scene3d.RenderCmd): Unit \ IO`
+  `pub def drawSceneHdr(rgba: Array[Float64, Global], size: (Int32, Int32), sf: Float64, textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]], floatPasses: Map[String, ShaderEval.HdrTexture], time: Float64, cmd: Scene3d.RenderCmd): Unit \ IO`
 - drawScene の R32Float の描き先版（奥行きの絵の Pass）。層の赤を置き換えで (赤, 0, 0, 1) に書く（GPU の R32Float の描き先は blend しない・half に丸めない）。
-  `pub def drawSceneR32(rgba: Array[Float64, Static], size: (Int32, Int32), sf: Float64, textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]], time: Float64, cmd: Scene3d.RenderCmd): Unit \ IO`
+  `pub def drawSceneR32(rgba: Array[Float64, Global], size: (Int32, Int32), sf: Float64, textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]], time: Float64, cmd: Scene3d.RenderCmd): Unit \ IO`
 
 ## SoftRaster3dLight — `engine_tools/src/gen/SoftRaster3dLight.flix`
 - lightingModel の光の量（toon の丸めまで済ませた値。sunLit = 太陽の影の割合・sh と skyContribution = Scene3d.Internal.SkyIrradiance.valuesOf の係数と割合・ao と aoDirect = SSAO の値（無ければ 1）・materialOcclusion = 材質の AO の絵の値（無ければ 1））。

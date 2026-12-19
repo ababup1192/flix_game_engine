@@ -7,7 +7,7 @@ mod RenderDrawCounts {
     /// 前に取り出してから塗り終えたコマの合計。組の中の並びは drawCalls・target・kind・texture・blend・clip・mask。
     // WhyNot: 取り出す時に今のコマの数を 0 に戻さない — 誰も取り出さない間（診断を集めていても App が止まっている時）に数がコマをまたいで溜まり、
     //   コマの最初の draw call が target の切れ目に数えられる。コマの区切りは画面へ塗り終えた時だけにする。
-    pub type alias Holder = Array[Int32, Static]
+    pub type alias Holder = Array[Int32, Global]
 
     /// 数の種類の数（drawCalls と理由 6 つ）。
     pub def slots(): Int32 = 7
@@ -26,7 +26,7 @@ mod RenderDrawCounts {
 
     /// 全部 0 の入れ物。
     pub def fresh(): Holder \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Array.repeat(Static, 3 * slots(), 0)
+        Array.repeat(Global, 3 * slots(), 0)
     }
 
     /// holder の offset から slots() 個の数を読む。

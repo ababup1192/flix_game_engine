@@ -5,6 +5,7 @@
 // Scene3d を描くゲームは withProject の代わりに withProject3d を使う。
 // WhyNot: 開発の道具（注釈・RemoteDebug・Doc の監視）の handler を持たない — ブラウザ版は配る出力先の 1 つで、開発はデスクトップでする。
 pub mod WebLayer {
+    import java.util.Objects
     import fge.gl.GlConst
     import fge.gl.GlContext
     import fge.web.AnimationFrame
@@ -26,27 +27,29 @@ pub mod WebLayer {
     /// ブラウザ版の開発の道具の組。頁の URL のクエリを始まりの名前と引数として読む（読み方は App.DevTools.browser）。
     /// web/WebMain.flix で `App.launchWithDevTools(WebLayer.devTools(), app)` と渡す。
     pub def devTools(): App.DevTools[w, {}] \ IO =
-        App.DevTools.browserWithTouch(pairUp(Array.toList(Browser.queryPairs())), name -> Browser.setTouchPreset(name))
+        App.DevTools.browserWithTouch(pairUp(unsafe Read[Global] as IO { Array.toList(Browser.queryPairs()) }), name -> Browser.setTouchPreset(name))
 
     /// devTools に、頁へ 1 秒ごとの要約を渡し、頁が受けた RemoteDebug の要求を実行する口（telemetry）を足した組。
     /// 配る版には入れない: bin/fge export-web --telemetry が、作業フォルダに写した WebMain の `WebLayer.devTools()` か `App.DevTools.none()` をこれに書き換える（docs/live-device.md）。
     // WhyNot: devTools の中で頁の旗から選ばない — 閉包の class は new に届かなければ TeaVM が入れないので、選ぶ分岐があると配る版の wasm にも入る。
     pub def devToolsTelemetry(): App.DevTools[w, {}] \ IO =
-        App.DevTools.browserWithTelemetryAndTouch(pairUp(Array.toList(Browser.queryPairs())),
+        App.DevTools.browserWithTelemetryAndTouch(pairUp(unsafe Read[Global] as IO { Array.toList(Browser.queryPairs()) }),
             { due = _ -> Browser.telemetryDue(), send = json -> Browser.telemetryFrame(json),
               take = _ -> takeRemote(), reply = text -> Browser.telemetryReply(text) },
             name -> Browser.setTouchPreset(name))
 
     /// 公開用 Live Editor デモ向け（bin/fge export-web --with-live-editor）。telemetry の定期送信は行わず、許可された RemoteDebug 命令だけを受ける。
     pub def devToolsLiveDemo(): App.DevTools[w, {}] \ IO =
-        App.DevTools.browserWithTelemetryAndTouch(pairUp(Array.toList(Browser.queryPairs())),
-            { due = _ -> false, send = _ -> (),
+        let noDue: Unit -> Bool \ IO = _ -> checked_ecast(false);
+        let noSend: String -> Unit \ IO = _ -> checked_ecast(());
+        App.DevTools.browserWithTelemetryAndTouch(pairUp(unsafe Read[Global] as IO { Array.toList(Browser.queryPairs()) }),
+            { due = noDue, send = noSend,
               take = _ -> takeLiveDemoRemote(), reply = text -> Browser.telemetryReply(text) },
             name -> Browser.setTouchPreset(name))
 
     def takeRemote(): Option[String] \ IO =
         let raw = Browser.telemetryTake();
-        if (Object.isNull(raw)) None else Some(raw)
+        if (Objects.isNull(raw)) None else Some(raw)
 
     def takeLiveDemoRemote(): Option[String] \ IO =
         takeRemote() |> Option.filter(isAllowedLiveDemoRd)
@@ -126,7 +129,7 @@ pub mod WebLayer {
     /// fge-web.js に記録する（書き出しの確かめが後回しの候補を出すのに読む）。描く命令はそのまま外の handler へ渡す。
     def recordDrawnTextures(f: Unit -> a \ ef): a \ (ef - Platform.Draw2d) + Platform.Draw2d + IO =
         let recording = Browser.isRecordingUsedAssets();
-        let seen = Ref.fresh(Static, Set.empty());
+        let seen = unsafe Write[Global] as IO { Ref.fresh(Global, Set.empty()) };
         run f() with handler Platform.Draw2d {
             def renderCommands(sprites, tileMaps, polygons, staticLayers, k) = {
                 if (recording) {
@@ -154,7 +157,7 @@ pub mod WebLayer {
     // WhyNot: 2D の入口（withProject）に入れない — 材質の絵の名前を引き出す関数まで、3D を使わないゲームの wasm に入る。
     def recordSceneTextures(f: Unit -> a \ ef): a \ (ef - Platform.Draw3d) + Platform.Draw3d + IO =
         let recording = Browser.isRecordingUsedAssets();
-        let seen = Ref.fresh(Static, Set.empty());
+        let seen = unsafe Write[Global] as IO { Ref.fresh(Global, Set.empty()) };
         run f() with handler Platform.Draw3d {
             def drawScene3d(cmd, k) = {
                 if (recording) noteNewTextures(seen, sceneTextureNamesOf(cmd#scene)) else ();
@@ -172,7 +175,7 @@ pub mod WebLayer {
             ::: Scene3d.Backend.environmentTextureNamesOf(scene)
 
     /// まだ記録していない名前だけを fge-web.js へ渡し、seen に足す。
-    def noteNewTextures(seen: Ref[Set[String], Static], names: List[String]): Unit \ IO =
+    def noteNewTextures(seen: Ref[Set[String], Global], names: List[String]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let known = Ref.get(seen);
         let fresh = names |> List.filter(n -> not String.isEmpty(n) and not Set.memberOf(n, known)) |> List.toSet;
         if (Set.isEmpty(fresh)) ()
@@ -180,6 +183,7 @@ pub mod WebLayer {
             Ref.put(Set.union(known, fresh), seen);
             Browser.noteUsed("texture", String.intercalate("\n", Set.toList(fresh)))
         }
+    }
 
     /// `rootDir` 直下の project.json を読んで起動に使う設定にする。読めなければ止める（LwjglLayer.withProject と同じ）。
     def loadBootConfigOrBug(rootDir: String): GameEngine.EngineConfig \ IO + Fs.FileRead =
@@ -212,7 +216,7 @@ pub mod WebLayer {
 
     /// 場面を描かない描き手（WebGL2）。場面が来たら初回に 1 回だけ、withProject3d へ替えるよう知らせる。
     def makeWarningRenderer(): Scene3dRenderer.Renderer \ IO =
-        let warned = Ref.fresh(Static, false);
+        let warned = unsafe Write[Global] as IO { Ref.fresh(Global, false) };
         { prepare = (_, _, _, cmds) -> {
               warnScene3dOnce(warned, cmds);
               Scene3dRenderer.noScenes()
@@ -220,7 +224,7 @@ pub mod WebLayer {
 
     /// 場面を描かない描き手（WebGPU）。場面が来たら初回に 1 回だけ、withProject3d へ替えるよう知らせる。
     def makeWarningScenes(): Render3d.WebGpuRenderer.Scenes \ IO =
-        let warned = Ref.fresh(Static, false);
+        let warned = unsafe Write[Global] as IO { Ref.fresh(Global, false) };
         let none = Render3d.WebGpuRenderer.none();
         { prepare = (host, dest, cmds) -> {
               warnScene3dOnce(warned, cmds);
@@ -228,12 +232,13 @@ pub mod WebLayer {
           } | none }
 
     /// cmds に場面があり、まだ知らせていなければ、withProject3d へ替えるよう 1 行知らせる。
-    def warnScene3dOnce(warned: Ref[Bool, Static], cmds: List[a]): Unit \ IO =
+    def warnScene3dOnce(warned: Ref[Bool, Global], cmds: List[a]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (List.isEmpty(cmds) or Ref.get(warned)) ()
         else {
             Ref.put(true, warned);
             Log.warn("scene3d: WebLayer.withProject は 3D を描かない — web/WebMain.flix を WebLayer.withProject3d へ替える")
         }
+    }
 
     // WhyNot: 頁を開いた時（素材を取る前）に測らない — 読み込みの間に回した端末で、古い向きのまま起動する。押して始めた後の main で測る。
     /// 起動に使う設定。縦の design を選ぶ時（スマホを縦に持って開いた・頁の ?fge=portrait）で、project.json に
@@ -283,8 +288,10 @@ pub mod WebLayer {
         let framebufferSize = () -> (Browser.canvasWidth(), Browser.canvasHeight());
         let state = freshState(config, design);
         let fonts = RenderPaint.GlPaint.loadAssets(gl, paint, WebAssets.loader(), config, showProgress(state));
-        Ref.put(config#textureManifest |> List.filter(e -> Deferred.isDeferred(e#path) and Deferred.state(e#path) != "loaded"), state#pendingTextures);
-        Ref.put(WebAssets.pendingFontsOf(config#fontManifest), state#pendingFonts);
+        unsafe Write[Global] as IO {
+            Ref.put(config#textureManifest |> List.filter(e -> Deferred.isDeferred(e#path) and Deferred.state(e#path) != "loaded"), state#pendingTextures);
+            Ref.put(WebAssets.pendingFontsOf(config#fontManifest), state#pendingFonts)
+        };
         let uploadFont = entry -> WebAssets.loadAtlas(gl, entry) |> Option.map(loaded -> {
             let (atlas, info) = loaded;
             RenderPaint.GlPaint.putTexture(atlas#textureName, info, paint);
@@ -330,24 +337,25 @@ pub mod WebLayer {
     /// pendingFonts = アトラスがまだ届いていない後回しのフォント（web.deferredFonts）。
     type alias State = {
         design = Vec2.Vec2, maxDeltaTime = Float64,
-        looping = Ref[Bool, Static], closeRequested = Ref[Bool, Static],
-        lastDt = Ref[Float64, Static], fullscreenAsked = Ref[FullscreenAsk, Static],
-        cursor = Ref[GameEngine.Cursor, Static], cursorVisible = Ref[Bool, Static],
-        yieldedAt = Ref[Float64, Static], warnedSounds = Ref[Set[String], Static],
-        budget = Ref[LoadProgress.DecodeBudget, Static], spentMs = Ref[Float64, Static], pendingTextures = Ref[List[RenderAsset.TextureEntry], Static],
-        pendingSounds = Ref[Map[String, LoadProgress.Deferred.PendingSound], Static],
-        pendingFonts = Ref[List[RenderAsset.FontEntry], Static]
+        looping = Ref[Bool, Global], closeRequested = Ref[Bool, Global],
+        lastDt = Ref[Float64, Global], fullscreenAsked = Ref[FullscreenAsk, Global],
+        cursor = Ref[GameEngine.Cursor, Global], cursorVisible = Ref[Bool, Global],
+        yieldedAt = Ref[Float64, Global], warnedSounds = Ref[Set[String], Global],
+        budget = Ref[LoadProgress.DecodeBudget, Global], spentMs = Ref[Float64, Global], pendingTextures = Ref[List[RenderAsset.TextureEntry], Global],
+        pendingSounds = Ref[Map[String, LoadProgress.Deferred.PendingSound], Global],
+        pendingFonts = Ref[List[RenderAsset.FontEntry], Global]
     }
 
     /// 起動の時の State（WebGL2 と WebGPU の頁で同じ物）。
-    def freshState(config: GameEngine.EngineConfig, design: Vec2.Vec2): State \ IO =
+    def freshState(config: GameEngine.EngineConfig, design: Vec2.Vec2): State \ IO = unsafe Write[Global] as IO {
         { design = design, maxDeltaTime = config#maxDeltaTime,
-          looping = Ref.fresh(Static, false), closeRequested = Ref.fresh(Static, false),
-          lastDt = Ref.fresh(Static, 1.0 / tickRate()), fullscreenAsked = Ref.fresh(Static, FullscreenAsk.NotAsked),
-          cursor = Ref.fresh(Static, GameEngine.Cursor.Default), cursorVisible = Ref.fresh(Static, true),
-          yieldedAt = Ref.fresh(Static, Browser.now()), warnedSounds = Ref.fresh(Static, Set.empty()),
-          budget = Ref.fresh(Static, initialBudget()), spentMs = Ref.fresh(Static, 0.0), pendingTextures = Ref.fresh(Static, Nil),
-          pendingSounds = Ref.fresh(Static, Map.empty()), pendingFonts = Ref.fresh(Static, Nil) }
+          looping = Ref.fresh(Global, false), closeRequested = Ref.fresh(Global, false),
+          lastDt = Ref.fresh(Global, 1.0 / tickRate()), fullscreenAsked = Ref.fresh(Global, FullscreenAsk.NotAsked),
+          cursor = Ref.fresh(Global, GameEngine.Cursor.Default), cursorVisible = Ref.fresh(Global, true),
+          yieldedAt = Ref.fresh(Global, Browser.now()), warnedSounds = Ref.fresh(Global, Set.empty()),
+          budget = Ref.fresh(Global, initialBudget()), spentMs = Ref.fresh(Global, 0.0), pendingTextures = Ref.fresh(Global, Nil),
+          pendingSounds = Ref.fresh(Global, Map.empty()), pendingFonts = Ref.fresh(Global, Nil) }
+    }
 
     /// 最初の setBudget より前の予算（App.withDecodeBudget の既定と同じ）。
     // WhyNot: 部屋を解く長さ（100 ms 前後）にしない — 予算を渡さないゲームでは文字送りの間も毎コマ使われ、届いた絵が重なったコマで止まりが見える。1 本の道は必ず登録するので遅れは出ない。
@@ -359,29 +367,29 @@ pub mod WebLayer {
         run f() with handler Platform.Window {
             def pollEvents(k) = {
                 // WhyNot: 最初の pollEvents で押すのを待たない — web で押すまで止まるのは最初の present の前（Browser.framePresented）で、最初のコマの計算と描きは押す前に済ませる。
-                if (not Ref.get(st#looping)) { Ref.put(true, st#looping); Browser.started() } else ();
+                unsafe { Read[Global], Write[Global] } as IO { if (not Ref.get(st#looping)) { Ref.put(true, st#looping); Browser.started() } else () };
                 Browser.beginFrame();
                 onPoll();
                 k(())
             }
-            def shouldClose(k) = k(Ref.get(st#closeRequested))
-            def setShouldClose(close, k) = { Ref.put(close, st#closeRequested); k(()) }
+            def shouldClose(k) = k(unsafe Read[Global] as IO { Ref.get(st#closeRequested) })
+            def setShouldClose(close, k) = { unsafe Write[Global] as IO { Ref.put(close, st#closeRequested) }; k(()) }
             def getViewportRect(k) = k({ position = Vec2.zero(), size = st#design })
             def getDisplay(k) = k(display(st#design))
             def presentFrame(k) = {
                 Browser.frameDrawn();
                 Browser.framePresented();
                 let dt = AnimationFrame.waitTick(tickRate());
-                Ref.put(if (Browser.isFrameCapture()) 1.0 / tickRate() else dt, st#lastDt);
+                unsafe Write[Global] as IO { Ref.put(if (Browser.isFrameCapture()) 1.0 / tickRate() else dt, st#lastDt) };
                 k(())
             }
-            def setCursor(cursor, k) = { Ref.put(cursor, st#cursor); applyCursor(st); k(()) }
-            def setCursorVisible(visible, k) = { Ref.put(visible, st#cursorVisible); applyCursor(st); k(()) }
+            def setCursor(cursor, k) = { unsafe Write[Global] as IO { Ref.put(cursor, st#cursor) }; applyCursor(st); k(()) }
+            def setCursorVisible(visible, k) = { unsafe Write[Global] as IO { Ref.put(visible, st#cursorVisible) }; applyCursor(st); k(()) }
             def setMouseCaptured(captured, k) = { Pointer.setCaptured(captured); k(()) }
             def setFullscreen(on, k) = {
                 // WhyNot: 同じ値を毎コマ頼み直さない — Esc でブラウザが全画面を抜けた後、次のキーでまた入ってしまう。
                 let asked = if (on) FullscreenAsk.Fullscreen else FullscreenAsk.Windowed;
-                if (Ref.get(st#fullscreenAsked) != asked) { Ref.put(asked, st#fullscreenAsked); Browser.requestFullscreen(on) } else ();
+                unsafe { Read[Global], Write[Global] } as IO { if (Ref.get(st#fullscreenAsked) != asked) { Ref.put(asked, st#fullscreenAsked); Browser.requestFullscreen(on) } else () };
                 k(())
             }
             def isFullscreen(k) = k(Browser.isFullscreen())
@@ -389,8 +397,9 @@ pub mod WebLayer {
             def saveThumbnail(_path, _width, _height, k) = k(false)
         }
 
-    def applyCursor(st: State): Unit \ IO =
+    def applyCursor(st: State): Unit \ IO = unsafe Read[Global] as IO {
         Browser.setCursor(if (Ref.get(st#cursorVisible)) cursorCss(Ref.get(st#cursor)) else "none")
+    }
 
     /// GameEngine.Cursor を CSS の cursor の値へ。
     def cursorCss(cursor: GameEngine.Cursor): String = match cursor {
@@ -410,7 +419,7 @@ pub mod WebLayer {
     // WhyNot: 描き替えの回数で数えない — 120Hz の画面では 1 回が 8ms で、回数で進めると遊びが倍の速さになる。
     def handleFrameClock(st: State, f: Unit -> a \ ef): a \ (ef - Platform.FrameClock) + IO =
         run f() with handler Platform.FrameClock {
-            def getDeltaTime(k) = k(Duration.seconds(Float64.min(Ref.get(st#lastDt), st#maxDeltaTime)))
+            def getDeltaTime(k) = k(Duration.seconds(Float64.min(unsafe Read[Global] as IO { Ref.get(st#lastDt) }, st#maxDeltaTime)))
             def wallTimeMillis(k) = k(System.currentTimeMillis())
         }
 
@@ -537,12 +546,13 @@ pub mod WebLayer {
     /// audioSeconds は届く前の音（後回し・解けなかった音）にも書き出しが bundle.json に書いた元の長さを返す（WAV でない音は 0）。
     // WhyNot: setLowpass で高い音を削らない — 今は OpenAL の EFX と同じ聞こえ方にする対応の式が決まっていない（素通しのまま）。
     def handleAudio(st: State, f: Unit -> a \ ef): a \ (ef - GameEngine.Audio) + IO =
-        let warnOnce = (name: String, message: String) ->
+        let warnOnce = (name: String, message: String) -> unsafe { Read[Global], Write[Global] } as IO {
             if (Set.memberOf(name, Ref.get(st#warnedSounds))) ()
             else {
                 Ref.put(Set.insert(name, Ref.get(st#warnedSounds)), st#warnedSounds);
                 Log.warn(message)
-            };
+            }
+        };
         let known = (op: String, name: String) ->
             if (WebAudio.has(name)) true
             else if (Deferred.isDeferred(name)) {
@@ -555,7 +565,7 @@ pub mod WebLayer {
             else { warnOnce(name, "audio: 知らない音 '${name}' — ${op} は何もしない（project.json の sounds に同名の宣言があるか確認）"); false };
         let note = (name: String, call: LoadProgress.Deferred.SoundCall) ->
             if (WebAudio.has(name) or not Deferred.isDeferred(name)) ()
-            else Ref.put(LoadProgress.Deferred.notePendingSound(name, call, Ref.get(st#pendingSounds)), st#pendingSounds);
+            else unsafe { Read[Global], Write[Global] } as IO { Ref.put(LoadProgress.Deferred.notePendingSound(name, call, Ref.get(st#pendingSounds)), st#pendingSounds) };
         run f() with handler GameEngine.Audio {
             def playAudio(name, k) = { Browser.noteUsed("sound", name); note(name, LoadProgress.Deferred.SoundCall.Play); if (known("playAudio", name)) WebAudio.play(name) else (); k(()) }
             def stopAudio(name, k) = { note(name, LoadProgress.Deferred.SoundCall.Stop); if (known("stopAudio", name)) WebAudio.stop(name) else (); k(()) }
@@ -569,7 +579,7 @@ pub mod WebLayer {
         }
 
     /// 覚えていた音のうち届いた物に、最後の鳴らし方を当てる（ループする音で鳴らせと言われていれば鳴らす）。
-    def playArrivedSounds(st: State): Unit \ IO =
+    def playArrivedSounds(st: State): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let pending = Ref.get(st#pendingSounds);
         if (Map.isEmpty(pending)) ()
         else {
@@ -582,13 +592,14 @@ pub mod WebLayer {
                 if (LoadProgress.Deferred.playsOnArrival(p, WebAudio.isLooping(name))) WebAudio.play(name) else ()
             }, arrived)
         }
+    }
 
     /// 届いた後回しのフォントを 1 本だけ上げ、フォントの表の代わりのフォント（WebAssets.withPlaceholderFonts）を本物に替える。
     /// upload = アトラスを上げて FontAtlas を返す（上げられなければ None・仮の当てのまま）。上げた道は素材の表から手放す。
     // WhyNot: 文字送りの間（予算の Paused）も待たない — 字はどの画面でも使い、待つ間ずっと仮のフォントで出続ける。
     // WhyNot: コマに 2 本以上上げない — アトラスの検算と上げは 1 本で数 ms かかり、重ねるとコマが跳ねる。
     //   撮る頁（旗 capture）だけは届いた物を全部上げる（1 本ずつだと最初の数コマが字を待ち、撮るコマの番号がデスクトップとずれる）。
-    def registerArrivedFont(upload: RenderAsset.FontEntry -> Option[FontAtlas] \ IO, fonts: RenderPaint.Fonts, st: State): Unit \ IO =
+    def registerArrivedFont(upload: RenderAsset.FontEntry -> Option[FontAtlas] \ IO, fonts: RenderPaint.Fonts, st: State): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (ready, waiting) = List.partition(entry -> AssetTable.has(WebAssets.atlasPathOf(entry)), Ref.get(st#pendingFonts));
         let (now, later) = if (Browser.isFrameCapture()) (ready, Nil) else (List.take(1, ready), List.drop(1, ready));
         now |> List.forEach(entry -> {
@@ -598,10 +609,11 @@ pub mod WebLayer {
             Deferred.release(path)
         });
         if (List.isEmpty(now)) () else Ref.put(List.append(later, waiting), st#pendingFonts)
+    }
 
     /// 届いた後回しの 2D の絵を、予算の内で道ごとに登録する（Paused なら登録しない・Idle と Covered は 1 本の道は必ず、
     /// 2 本目からは ms に収まるまで）。1 本の道の名前は全部同じコマで登録し、登録し終えた道を fge-web.js に知らせる。使った ms は spentMs へ。
-    def registerArrivedTextures(gl: GlContext, paint: RenderPaint.GlPaint.Paint, st: State): Unit \ IO =
+    def registerArrivedTextures(gl: GlContext, paint: RenderPaint.GlPaint.Paint, st: State): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.put(0.0, st#spentMs);
         let pending = Ref.get(st#pendingTextures);
         // WhyNot: 撮る頁（旗 capture）で予算に従わない — 1 本ずつだと最初の数コマが絵を待ち、撮るコマの番号がデスクトップとずれる。
@@ -619,6 +631,7 @@ pub mod WebLayer {
                 Ref.put(List.append(left, waiting), st#pendingTextures)
             case _ => ()
         }
+    }
 
     def registerWithin(gl: GlContext, paint: RenderPaint.GlPaint.Paint, began: Float64, ms: Float64, first: Bool,
                        ready: List[(String, List[RenderAsset.TextureEntry])]): List[RenderAsset.TextureEntry] \ IO = match ready {
@@ -639,8 +652,8 @@ pub mod WebLayer {
           missing = () -> linesOf(Deferred.missing()) |> List.toSet,
           request = paths -> if (List.isEmpty(paths)) () else Deferred.request(String.intercalate("\n", paths)),
           release = paths -> if (List.isEmpty(paths)) () else Deferred.release(String.intercalate("\n", paths)),
-          setBudget = budget -> Ref.put(budget, st#budget),
-          spentMs = () -> Ref.get(st#spentMs),
+          setBudget = budget -> unsafe Write[Global] as IO { Ref.put(budget, st#budget) },
+          spentMs = () -> unsafe Read[Global] as IO { Ref.get(st#spentMs) },
           missingGen = () -> Deferred.missingGen(),
           policyOf = name -> policyOfText(Deferred.policy(name)),
           getCodeLoadState = () -> codeStateOfText(Deferred.codeState()),
@@ -681,7 +694,7 @@ pub mod WebLayer {
 
     // WhyNot: 起動中に手を返さずに読み続けない — 頁の進み具合のバーが描き替わらず、タブも固まって見える。
     /// 起動の進み具合を頁のバーに出し、前に手を返してから yieldMillis が経っていれば次の描き替えまでブラウザへ手を返す。ループが回り始めた後は何もしない。
-    def showProgress(st: State): (String, Int32, Int32) -> Unit \ IO = (phase, done, total) ->
+    def showProgress(st: State): (String, Int32, Int32) -> Unit \ IO = (phase, done, total) -> unsafe { Read[Global], Write[Global] } as IO {
         if (Ref.get(st#looping)) ()
         else {
             Browser.progress(phase, done, total);
@@ -690,6 +703,7 @@ pub mod WebLayer {
                 Ref.put(Browser.now(), st#yieldedAt)
             } else ()
         }
+    }
 
     /// LoadProgress を頁の進み具合のバーで受ける。仕事は順に流す（ブラウザの wasm は 1 本の糸）。
     /// project.json の textures の画像は起動の前に fge-web.js が解いておく。imageDecoder はゲームの中で読んだバイト（glb の中の絵など）を解く。
@@ -710,7 +724,7 @@ pub mod WebLayer {
 
     /// バイト bytes を ImageBitmap に解いて JS の側に id で持ち、その絵を返す（解くまでゲームのループごと止まる・画素は wasm へ運ばない）。解けないバイトは None。
     def platformImageOfBytes(id: String, bytes: Vector[Int8]): Option[ImageData.PlatformImage] \ IO =
-        if (WebImages.holdPlatformBytes(id, unchecked_cast(bytes as Array[Int8, Static]))) Some({ key = WebImages.platformKey(id), width = WebImages.width(id), height = WebImages.height(id) })
+        if (WebImages.holdPlatformBytes(id, unchecked_cast(bytes as Array[Int8, Global]))) Some({ key = WebImages.platformKey(id), width = WebImages.width(id), height = WebImages.height(id) })
         else None
 
     /// 道と書き出しの版の字（束の中身は版ごとに変わらない）。
@@ -718,8 +732,8 @@ pub mod WebLayer {
 
     /// PNG か JPEG か WebP のバイトを画素へ解く（WebP は書き出しが替えた絵）。解き終わるまでゲームのループごと止まる。
     def decodeImage(bytes: Vector[Int8]): Result[String, ImageData.ImageData] \ IO =
-        let image = WebImages.decode(unchecked_cast(bytes as Array[Int8, Static]));
+        let image = WebImages.decode(unchecked_cast(bytes as Array[Int8, Global]));
         let error = image.error();
-        if (String.isEmpty(error)) Ok({ width = image.width(), height = image.height(), argb = Array.toVector(image.argb()) })
+        if (String.isEmpty(error)) Ok({ width = image.width(), height = image.height(), argb = unsafe Read[Global] as IO { Array.toVector(image.argb()) } })
         else Err(error)
 }

@@ -3,6 +3,7 @@
 // ここ 1 か所に集めるのは、splashShot・注釈スクショ・突き合わせ harness で同じコードが
 // 3 つに増えると、上下反転やチャンネル順の直しがどれか 1 つだけ取り残されるため。
 pub mod GlReadback {
+    import java.util.Objects
     import java.awt.image.BufferedImage
     import java.io.File
     import javax.imageio.ImageIO
@@ -57,6 +58,6 @@ pub mod GlReadback {
     pub def readBoundPng(w: Int32, h: Int32, path: String): Unit \ IO =
         let file = new File(path);
         let parent = file.getParentFile();
-        if (not Object.isNull(parent)) discard parent.mkdirs() else ();
+        if (not Objects.isNull(parent)) discard parent.mkdirs() else ();
         discard ImageIO.write(readBoundImage(w, h), "png", file)
 }

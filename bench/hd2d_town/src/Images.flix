@@ -2,6 +2,7 @@
 mod Images {
     use fge::{Color, ImageData, Num, Texture3d}
 
+    import java.util.Objects
     import java.io.File
     import java.awt.image.BufferedImage
     import javax.imageio.ImageIO
@@ -14,7 +15,7 @@ mod Images {
     pub def readImageIo(path: String): Result[String, ImageData.ImageData] \ IO =
         let file = "assets/${path}";
         let image: BufferedImage = ImageIO.read(new File(file));
-        if (Object.isNull(image)) Err("${file} を読めない")
+        if (Objects.isNull(image)) Err("${file} を読めない")
         else {
             let w = image.getWidth();
             let h = image.getHeight();

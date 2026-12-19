@@ -9,21 +9,21 @@ mod Render3d.ScenePlan.ShadowCasters {
     /// fields = 物の中身・reached = 読む面のある点光源（slot）ごとの、境界球が灯りの届く球に掛かる物と、視錐台で間引かない物の番号（小さい順）・
     /// culled = 光ごとの間引きを書く 1 本（光の後に全部を真へ戻す）。
     pub type alias Shared = {
-        work = FrameBatches, fields = Array[Scene3d.InstanceFields, Static], reached = Map[Int32, Array[Int32, Static]], culled = Array[Bool, Static]
+        work = FrameBatches, fields = Array[Scene3d.InstanceFields, Global], reached = Map[Int32, Array[Int32, Global]], culled = Array[Bool, Global]
     }
 
     /// solid（影を落とす物）を 1 回分け、casters の読む面のある点光源ごとに届く球に掛かる物を選ぶ。
     pub def sharedOf(planner: Planner, tables: Tables, solid: List[Scene3d.Instance3d], casters: List[(ShadowLight, ShadowCaster)]): Shared \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let g = Render3d.ScenePlan.grouping(planner, tables, _ -> false, _ -> false, false, Render3d.ProgramKey.defaultShaderVariant(), false);
         let w = Render3d.ScenePlan.frameBatches(g, solid, true);
-        let fields = Array.map(Static, d -> d#fields, w#draws);
+        let fields = Array.map(Global, d -> d#fields, w#draws);
         // WhyNot: 読まない面だけの灯りの届く球を求めない — その面は物を選ばない（shadowPlansOf が Nil にする）。
         let lights = casters |> List.filter(found -> not Render3d.isUnreadFace(fst(found))) |> List.filterMap(found -> pointLightOf(fst(found)))
             |> List.distinctWith((a, b) -> a#slot == b#slot);
         // WhyNot: 点光源の無い場面で境界球を求めない — 太陽とスポットは届く球で外さず、物ごとに角 8 つを写すだけ損になる。
-        let spheres = if (List.isEmpty(lights)) Array.empty(Static, 0) else boundingSpheresOf(fields);
+        let spheres = if (List.isEmpty(lights)) Array.empty(Global, 0) else boundingSpheresOf(fields);
         { work = w, fields = fields,
-          reached = lights |> List.map(light -> (light#slot, reachedBy(light, spheres))) |> List.toMap, culled = Array.repeat(Static, Array.length(fields), true) }
+          reached = lights |> List.map(light -> (light#slot, reachedBy(light, spheres))) |> List.toMap, culled = Array.repeat(Global, Array.length(fields), true) }
     }
 
     /// 光 light（視錐台 frustum）の影の地図の候補（分け方は sc のまま・間引く物だけが光ごと）。点光源は届く球に掛かる物だけを視錐台で見る。
@@ -41,7 +41,7 @@ mod Render3d.ScenePlan.ShadowCasters {
         case _                    => None
     }
 
-    def cullFrom(sc: Shared, frustum: Frustum.Frustum, candidates: Option[Array[Int32, Static]], j: Int32, n: Int32): Unit \ IO =
+    def cullFrom(sc: Shared, frustum: Frustum.Frustum, candidates: Option[Array[Int32, Global]], j: Int32, n: Int32): Unit \ IO =
         if (j >= n) ()
         else {
             cullOne(sc, frustum, Render3d.ScenePlan.SpanOrder.candidateAt(candidates, j));
@@ -55,7 +55,7 @@ mod Render3d.ScenePlan.ShadowCasters {
         ()
     }
 
-    def restoreFrom(sc: Shared, candidates: Option[Array[Int32, Static]], j: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def restoreFrom(sc: Shared, candidates: Option[Array[Int32, Global]], j: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (j >= n) ()
         else {
             Array.put(true, Render3d.ScenePlan.SpanOrder.candidateAt(candidates, j), sc#culled);
@@ -64,13 +64,13 @@ mod Render3d.ScenePlan.ShadowCasters {
     }
 
     /// 物ごとの world の箱を囲む球（4 つずつ: 中心 x・y・z と半径）。視錐台で間引かない物（world の箱の無い物）は半径を無限大にする（どの灯りの届く球にも掛かる）。
-    def boundingSpheresOf(fields: Array[Scene3d.InstanceFields, Static]): Array[Float64, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let out = Array.repeat(Static, 4 * Array.length(fields), 0.0);
+    def boundingSpheresOf(fields: Array[Scene3d.InstanceFields, Global]): Array[Float64, Global] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        let out = Array.repeat(Global, 4 * Array.length(fields), 0.0);
         spheresFrom(fields, out, 0, Array.length(fields));
         out
     }
 
-    def spheresFrom(fields: Array[Scene3d.InstanceFields, Static], out: Array[Float64, Static], i: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def spheresFrom(fields: Array[Scene3d.InstanceFields, Global], out: Array[Float64, Global], i: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= n) ()
         else {
             putSphere(out, i, Scene3d.Internal.Instances.worldBoundsOfFields(Array.get(i, fields)));
@@ -79,7 +79,7 @@ mod Render3d.ScenePlan.ShadowCasters {
     }
 
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る spheresFrom のループが JIT から外れる（docs/performance.md の 13 節）。
-    def putSphere(out: Array[Float64, Static], i: Int32, bounds: Option[Mesh3d.Bounds]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def putSphere(out: Array[Float64, Global], i: Int32, bounds: Option[Mesh3d.Bounds]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         match bounds {
         case None    => Array.put(Float64.positiveInfinity(), 4 * i + 3, out); ()
         case Some(b) =>
@@ -95,13 +95,13 @@ mod Render3d.ScenePlan.ShadowCasters {
     /// 境界球が点光源 light の届く球（中心は灯り・半径は面の far = max(2, range)）に掛かる物の番号（小さい順）。
     // WhyNot: 届く球の外の物を 6 面の視錐台で 1 つずつ見ない — 灯りは far より先を照らさず、その物の奥行きは届く球の中の受ける点より遠いので影を落とさない
     //   （影を落とすビルボードも、灯りの range の球に板の大きさぶんを足した球に掛かる物だけを選ぶ・Scene3d.PointShadows.castingBillboardsOf）。
-    def reachedBy(light: Scene3d.PointShadows.ShadowedPointLight, spheres: Array[Float64, Static]): Array[Int32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let out = MutList.empty(Static);
+    def reachedBy(light: Scene3d.PointShadows.ShadowedPointLight, spheres: Array[Float64, Global]): Array[Int32, Global] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        let out = MutList.empty(Global);
         reachedFrom(light#position#x, light#position#y, light#position#z, light#far, spheres, out, 0, Array.length(spheres) / 4);
-        MutList.toArray(Static, out)
+        MutList.toArray(Global, out)
     }
 
-    def reachedFrom(lx: Float64, ly: Float64, lz: Float64, far: Float64, spheres: Array[Float64, Static], out: MutList[Int32, Static], i: Int32, n: Int32): Unit \ IO =
+    def reachedFrom(lx: Float64, ly: Float64, lz: Float64, far: Float64, spheres: Array[Float64, Global], out: MutList[Int32, Global], i: Int32, n: Int32): Unit \ IO =
         if (i >= n) ()
         else {
             pushIfReached(lx, ly, lz, far, spheres, out, i);
@@ -109,7 +109,7 @@ mod Render3d.ScenePlan.ShadowCasters {
         }
 
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る reachedFrom のループが JIT から外れる（docs/performance.md の 13 節）。
-    def pushIfReached(lx: Float64, ly: Float64, lz: Float64, far: Float64, spheres: Array[Float64, Static], out: MutList[Int32, Static], i: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def pushIfReached(lx: Float64, ly: Float64, lz: Float64, far: Float64, spheres: Array[Float64, Global], out: MutList[Int32, Global], i: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let dx = Array.get(4 * i, spheres) - lx;
         let dy = Array.get(4 * i + 1, spheres) - ly;
         let dz = Array.get(4 * i + 2, spheres) - lz;

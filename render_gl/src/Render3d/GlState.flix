@@ -15,60 +15,60 @@ mod Render3d.GlState {
     /// 3D の描き手の状態（GL の文脈ごとに 1 つ）。meshes = 形の置き場の表（番号と上限）・meshEntriesRef = 表の番号 → GPU に置いたメッシュ。
     pub type alias State = {
         meshes = Render3d.MeshTable.Table,
-        meshEntriesRef = Ref[Map[Int32, MeshEntry], Static],
+        meshEntriesRef = Ref[Map[Int32, MeshEntry], Global],
         // 場面の絵を GPU に持つ量の上限（バイト）。
         textureByteBudget = Int64,
         // 場面の絵の置き場の枚数の上限（project.json の scene3dTextureBudgetCount）。
         textureCountBudget = Int32,
         // [新しい鍵を上げたコマが続いた数, 知らせ済みなら 1, このコマで新しい鍵を上げたら 1]。
-        uploadStreak = Array[Int32, Static],
+        uploadStreak = Array[Int32, Global],
         // uploadStreak と同じ形の、材質のプログラムを新しく組んだコマの続き。
-        materialStreak = Array[Int32, Static],
+        materialStreak = Array[Int32, Global],
         // 初めての場面で組む（3D を使わないゲームは GLSL のコンパイルを払わない）。
-        programsRef = Ref[Option[Programs], Static],
+        programsRef = Ref[Option[Programs], Global],
         // 骨つきの物を初めて描く時に組む（ジョイントを使わない場面は骨つきの版のコンパイルを払わない）。
-        skinnedRef = Ref[Option[SkinnedPrograms], Static],
+        skinnedRef = Ref[Option[SkinnedPrograms], Global],
         // 空を初めて描く時に組む（空を使わない場面は空のプログラムのコンパイルを払わない）。
-        skyRef = Ref[Option[ProgramUniforms], Static],
+        skyRef = Ref[Option[ProgramUniforms], Global],
         screenPasses = Render3d.GlScreenPasses.Data,
         // 変種の頂点の色のプログラム（(variantKeyOf, 骨つきか) → location）。その変種の場面を初めて描く時に組む。
-        variantLitRef = Ref[Map[(String, Bool), ProgramUniforms], Static],
+        variantLitRef = Ref[Map[(String, Bool), ProgramUniforms], Global],
         // 変種のビルボードのプログラム（variantKeyOf → location）。
-        variantBillboardRef = Ref[Map[String, ProgramUniforms], Static],
+        variantBillboardRef = Ref[Map[String, ProgramUniforms], Global],
         // Design の解像度の描き先の寿命の表（(そのコマの Design の場面の並びの番号, 形式の名前) → FBO。形が同じなら使い回す）。
         designTargets = Render3d.SceneTargets.Table[(Int32, String), RenderTargetGl.Entry],
         // 見つからないと知らせたビルボードのテクスチャの名前。
-        missingTexturesRef = Ref[Set[String], Static],
+        missingTexturesRef = Ref[Set[String], Global],
         // "3d:" + spec の名前 → 材質のプログラム（2D の Shader 面のキャッシュとは分ける）。
-        materialsRef = Ref[Map[String, MaterialEntry], Static],
+        materialsRef = Ref[Map[String, MaterialEntry], Global],
         // 鍵から外れた材質のプログラム。同じコマの先の物がまだ使うので、endFrame で消す。
-        retiredMaterialsRef = Ref[List[Int32], Static],
+        retiredMaterialsRef = Ref[List[Int32], Global],
         // 同じコマで中身の違う材質が同じ名前で来たと知らせた鍵。
-        thrashWarnedRef = Ref[Set[String], Static],
+        thrashWarnedRef = Ref[Set[String], Global],
         // 材質の uTime（秒）。prepareScenes が毎回置く。
-        timeHolder = Array[Float64, Static],
+        timeHolder = Array[Float64, Global],
         // 影の地図の描き先の寿命の表（鍵 = (mapSize, 同じ prepareScenes の中で同じ mapSize の何枚目か)）。
         shadowMaps = Render3d.ShadowMaps.Table,
         // 影の地図の鍵 → FBO。
-        shadowTargetsRef = Ref[Map[Render3d.ShadowMaps.Key, ShadowTarget], Static],
+        shadowTargetsRef = Ref[Map[Render3d.ShadowMaps.Key, ShadowTarget], Global],
         // 場面の絵と段つきの写しの表（番号・上限・試し直し）。
         textures3d = Render3d.TextureTable3d.Table,
         // 絵の表の番号 → GL のテクスチャ。
-        textureIdsRef = Ref[Map[Int32, Int32], Static],
+        textureIdsRef = Ref[Map[Int32, Int32], Global],
         // 材質の値の並びの元（Render3d.MaterialValues。計画が行の values を書く時に引く）。
         layoutsRef = Render3d.MaterialValues.Layouts,
         // 材質の絵の sampler（[Repeat Nearest, Repeat Linear, Clamp Nearest, Clamp Linear] の段なし 4 つ・段つき 4 つ。0 は未作成）。
-        materialSamplers = Array[Int32, Static],
+        materialSamplers = Array[Int32, Global],
 
         // 見つからない材質の絵に貼る 1 × 1 の透明な黒（0 は未作成）。
-        blankTexture = Array[Int32, Static],
+        blankTexture = Array[Int32, Global],
         // 点光源の影が無い間、その unit に貼っておく 1 × 1 × 1 の深度の 2d-array（0 は未作成）。
-        blankDepthArray = Array[Int32, Static],
+        blankDepthArray = Array[Int32, Global],
 
         // 前に takeCounts してからの数・CPU の区間の時間・組んだ材質のプログラムと、区間を測る時計（FrameDiagnostics.Diagnostics.scene3dCounts の元）。
         counts = Render3d.Counts.Holders,
         // 先に上げた物の控え。
-        preloadRef = Ref[PreloadState, Static],
+        preloadRef = Ref[PreloadState, Global],
         // joint texture の置き場。
         joints = Render3d.GlRows.DataTexture.DataTextures,
         // 1 体ごとの値のテクスチャの置き場。
@@ -110,7 +110,7 @@ mod Render3d.GlState {
     pub def putDepthRange(gl: GlContext, locs: UniformLocations, depthRange: { near = Float64, range = Float64 }): Unit \ IO =
         put2f(gl, locs, R3dUniform.DepthRange, RenderUtil.f32(depthRange#near), RenderUtil.f32(Float64.max(0.000001, depthRange#range)))
 
-    pub def useMeshProgram(gl: GlContext, p: ProgramUniforms, view: Array[Float32, Static], proj: Array[Float32, Static]): Unit \ IO =
+    pub def useMeshProgram(gl: GlContext, p: ProgramUniforms, view: Array[Float32, Global], proj: Array[Float32, Global]): Unit \ IO =
         gl.useProgram(p#program);
         putMatrix4(gl, p#locs, R3dUniform.View, view);
         putMatrix4(gl, p#locs, R3dUniform.Proj, proj)

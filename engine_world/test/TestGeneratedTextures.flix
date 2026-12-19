@@ -13,7 +13,7 @@ mod TestGeneratedTextures {
 
     /// worlds の順に 1 コマずつ流し、コマごとの描き手への頼みと、知らせの行を返す。
     def run1(app: App[Int32, {}], worlds: List[Int32]): (List[List[RenderStub.RenderOp]], List[String]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let buffer = Ref.fresh(Static, Nil);
+        let buffer = Ref.fresh(Global, Nil);
         let warn = WarnSink.collecting(buffer);
         let (_, frames) = List.foldLeft((acc, world) -> {
             let (cache, done) = acc;

@@ -5,6 +5,7 @@
 // WhyNot: render_gl の LwjglLoad と 1 つにしない — 層は engine と自分のソースしか見ないので、engine_tools から
 // render_gl は見えない。engine に置くと契約層へ java.util.concurrent と stb が戻る。
 pub mod HeadlessLoad {
+    import java.util.Objects
     import java.lang.{Object => JObject, Runnable, Runtime, Thread, Throwable}
     import java.nio.{ByteBuffer, ByteOrder}
     import java.util.concurrent.{Callable, ExecutionException, ExecutorCompletionService, Executors, Future, ThreadFactory, TimeUnit}
@@ -34,14 +35,14 @@ pub mod HeadlessLoad {
     // WhyNot: 読めない絵で投げない — 並列の仕事の中で投げると、読み込みの全部が止まる（壊れた 1 枚は Err で既定値へ）。
     def decodeStb(bytes: Vector[Int8]): Result[String, ImageData.ImageData] \ IO =
         let input = MemoryUtil.memAlloc(Vector.length(bytes));
-        discard input.put(unchecked_cast(bytes as Array[Int8, Static]));
+        discard input.put(unchecked_cast(bytes as Array[Int8, Global]));
         discard input.flip();
         let width = MemoryUtil.memAllocInt(1);
         let height = MemoryUtil.memAllocInt(1);
         let channels = MemoryUtil.memAllocInt(1);
         let rgba = STBImage.stbi_load_from_memory(input, width, height, channels, 4);
         let decoded =
-            if (Object.isNull(rgba)) Err("PNG / JPEG として読めない（${STBImage.stbi_failure_reason()}）")
+            if (Objects.isNull(rgba)) Err("PNG / JPEG として読めない（${STBImage.stbi_failure_reason()}）")
             else {
                 let image = imageOfRgba(rgba, width.get(0), height.get(0));
                 STBImage.stbi_image_free(rgba);
@@ -104,7 +105,7 @@ pub mod HeadlessLoad {
         if (done == n) Ok(())
         else {
             let future = completion.poll(pollMillis(), TimeUnit.MILLISECONDS);
-            if (Object.isNull(future)) {
+            if (Objects.isNull(future)) {
                 onReport(phase, done, n);
                 collect(onReport, phase, n, completion, done)
             } else match resultOf(future) {

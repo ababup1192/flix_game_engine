@@ -124,7 +124,7 @@ pub mod Shared.GameWorld {
             let p1 = Codec.writeI32(w#frame, buf, 0);
             let p2 = Codec.writeI32(w#nextBoxId, buf, p1);
             let p3 = Codec.writeI32(avCount, buf, p2);
-            def writeAvs(xs: List[(ClientId, Avatar)], pos: Int32): Int32 \ rc = {
+            def writeAvs(xs: List[(ClientId, Avatar)], pos: Int32): Int32 \ Write[rc] = {
                 match xs {
                     case Nil => pos
                     case (_, a) :: rest =>

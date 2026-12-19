@@ -7,7 +7,7 @@ pub mod SoftRaster.Internal.Hdr {
     use SoftRaster.{HdrCanvas, PassImage, QualityHints, applyQualityHints, blendPixelF, channelOf, forEachPixel, frozenFloats, frozenHdr, passImageSize, putHdr, withClip}
 
     pub def blankHdrCanvas(w: Int32, h: Int32): HdrCanvas \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { width = w, height = h, rgba = Array.repeat(Static, Int32.max(1, w * h) * 4, 0.0) }
+        { width = w, height = h, rgba = Array.repeat(Global, Int32.max(1, w * h) * 4, 0.0) }
     }
 
     /// img の写しの描き先（Rgba8Unorm は 8bit の値を 0..1 にして写す）。
@@ -20,7 +20,7 @@ pub mod SoftRaster.Internal.Hdr {
             case PassImage.R32Float(hdr) =>
                 forEachPixel(w * h * 4, i -> unsafe { Read[Global], Write[Global] } as IO { Array.put(ShaderEval.hdrChannelOf(hdr, i), i, canvas#rgba) })
             case PassImage.Rgba8Unorm(argb) =>
-                let pixels: Array[Int32, Static] = Array.repeat(Static, w * h, 0);
+                let pixels: Array[Int32, Global] = Array.repeat(Global, w * h, 0);
                 discard argb.getRGB(0i32, 0i32, w, h, pixels, 0i32, w);
                 forEachPixel(w * h, i -> unsafe { Read[Global], Write[Global] } as IO {
                     let p = Array.get(i, pixels);

@@ -61,6 +61,7 @@
 pub mod SoftRaster3d {
     use SoftRaster3d.Internal.Pixel.{coverRow, shadePixel, surfaceAt, worldAt}
     use SoftRaster3d.Internal.{bendVertices, vec3At, vec4At}
+    import java.util.Objects
     import java.awt.image.BufferedImage
     import java.lang.System
     import java.util.function.IntConsumer
@@ -271,7 +272,7 @@ pub mod SoftRaster3d {
                 case Scene3d.Resolution.Design =>
                     (Int32.max(1, SoftRaster3d.Internal.roundInt(scene#size#x)), Int32.max(1, SoftRaster3d.Internal.roundInt(scene#size#y)))
             };
-            let layer: Array[Int32, Static] = Array.repeat(Static, lw * lh, 0);
+            let layer: Array[Int32, Global] = Array.repeat(Global, lw * lh, 0);
             let ao = SoftRaster3d.ScreenEffects.computeSceneMask(floatPasses, scene, (rx0, ry0, dw, dh), (lw, lh));
             renderLayerOrMask(scene, lw, lh, textures, time, ao, LayerOut.Argb(layer));
             let buf: Array[Int32, rc] = Array.empty(rc, w * h);
@@ -291,8 +292,8 @@ pub mod SoftRaster3d {
 
     /// 層の画素の置き場。Argb = 8bit（argbOfRgba で 0..1 に切る）・Rgba = 1 画素に r, g, b, α の 4 つ（切らない）。
     enum LayerOut {
-        case Argb(Array[Int32, Static])
-        case Rgba(Array[Float64, Static])
+        case Argb(Array[Int32, Global])
+        case Rgba(Array[Float64, Global])
     }
 
     /// renderLayer の、場面が色の代わりに SSAO の mask を出す時（PostStack.DebugView.AmbientOcclusion）は mask の灰色で層を埋める版（GPU は色の pass の代わりに mask を描く）。
@@ -524,7 +525,7 @@ pub mod SoftRaster3d {
                                blended = { tris = blendedTris, mats = mats, bakes = bakes, env = shadeEnv, glassEnv = { ao = None | shadeEnv }, aoOnBlend = aoOnBlend,
                                            psx = hoist(rc, SoftRaster3d.Psx.colorOf(psx)) },
                                blendedBins = blendedBins, fill = fillAt, depthBand = depthBand,
-                               depthOut = unsafe { Read[Global], Write[Global] } as IO { Array.empty(Static, 0) } });
+                               depthOut = unsafe { Read[Global], Write[Global] } as IO { Array.empty(Global, 0) } });
         if (copying) renderWithCopy(rows, lw, lh, out, textures, materialTextures, numbered, view, proj, cam, ssrOn, earlyTris, earlyBins, seeTris, seeBins, decalTris, decalBins)
         else forEachRow(lh, renderRow(rows, out))
     }
@@ -537,8 +538,8 @@ pub mod SoftRaster3d {
                        materialTextures: Map[String, Vector[ShaderEval.TexData]], numbered: List[(Placed, Int32)], view: Mat4.Mat4, proj: Mat4.Mat4, cam: Camera3d.Camera3d, ssrOn: Bool,
                        earlyTris: Vector[Tri], earlyBins: Vector[List[Int32]],
                        seeTris: Vector[Tri], seeBins: Vector[List[Int32]], decalTris: Vector[Tri], decalBins: Vector[List[Int32]]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let base: Array[Float64, Static] = Array.repeat(Static, lw * lh * 4, 0.0);
-        let depth: Array[Float64, Static] = Array.repeat(Static, lw * lh, 2.0);
+        let base: Array[Float64, Global] = Array.repeat(Global, lw * lh * 4, 0.0);
+        let depth: Array[Float64, Global] = Array.repeat(Global, lw * lh, 2.0);
         let first = rows#blended;
         let hasEarly = Vector.length(earlyTris) > 0;
         let firstDecalBins = if (hasEarly) Vector.repeat(lh, Nil) else decalBins;
@@ -725,12 +726,12 @@ pub mod SoftRaster3d {
     type alias RowShading = { lw = Int32, tris = Vector[Tri], bins = Vector[List[Int32]], inks = Vector[Ink],
                               blended = SoftRaster3d.Blended.BlendedShading, blendedBins = Vector[List[Int32]],
                               fill = Int32 -> Int32 -> (Float64, Float64, Float64, Float64), depthBand = Option[(Float64, Float64)],
-                              depthOut = Array[Float64, Static] }
+                              depthOut = Array[Float64, Global] }
 
     /// 写しの後に塗る物の材料（写しを読む不透明の物と半透明の物）。base = 写しの前の層（1 画素に r, g, b, α の 4 つ・上が 0 の行）・depth = 写しの前の奥行き（NDC・何も覆わない画素は 2）。
     /// blended の mats は写しを読む材質を写しつきで組み直した物・blended の env と glassEnv は写しの入力を持つ。
     type alias SeeShading = { lw = Int32, tris = Vector[Tri], bins = Vector[List[Int32]], inks = Vector[Ink], blended = SoftRaster3d.Blended.BlendedShading,
-                              blendedBins = Vector[List[Int32]], base = Array[Float64, Static], depth = Array[Float64, Static], commitDepth = Bool }
+                              blendedBins = Vector[List[Int32]], base = Array[Float64, Global], depth = Array[Float64, Global], commitDepth = Bool }
 
     /// 写しを読む葉の入力のうち場面ごとに決まる物。active = 写しを持つ描きか・right・up = 目の向きの右と上（長さ 1）・height = 層の高さ（行は下が 0）。
     type alias CopyFrame = { active = Bool, right = Vec3.Vec3, up = Vec3.Vec3, height = Float64, ssr = Option[SoftRaster3d.Internal.ScreenReflections.Source] }
@@ -807,7 +808,7 @@ pub mod SoftRaster3d {
     def forEachRow(n: Int32, rowFn: Int32 -> Unit \ IO): Unit \ IO =
         let serial = System.getenv("FGE_SOFT_SERIAL");
         let range = IntStream.range(0, n);
-        let stream = if (not Object.isNull(serial) and serial == "1") range else range.parallel();
+        let stream = if (not Objects.isNull(serial) and serial == "1") range else range.parallel();
         stream.forEach(new IntConsumer {
             def accept(_this: IntConsumer, i: Int32): Unit \ IO = rowFn(i)
         })

@@ -73,8 +73,8 @@ mod TestPluginNetplayServer {
         };
         loop(0)
 
-    def readFully(inStream: BufferedInputStream, buf: Array[Int8, r], n: Int32): Bool \ IO + r =
-        def loop(off: Int32): Bool \ IO + r = {
+    def readFully(inStream: BufferedInputStream, buf: Array[Int8, r], n: Int32): Bool \ IO + Write[r] =
+        def loop(off: Int32): Bool \ IO + Write[r] = {
             if (off >= n) true
             else {
                 let r = inStream.read(buf, off, n - off);
@@ -333,7 +333,7 @@ mod TestPluginNetplayServer {
             }
         };
         // 別スレッドで送りつつ Client 2 は全部読み切って Leave を数える
-        spawn sendPads(1) @ Static;
+        spawn sendPads(1) @ Global;
 
         def countLeaves(tries: Int32, leaves: Int32): Int32 \ IO = {
             if (tries <= 0) leaves

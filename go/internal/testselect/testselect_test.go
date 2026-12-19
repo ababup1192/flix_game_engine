@@ -173,14 +173,14 @@ func TestEngineWorldSrcSkipsOtherLayers(t *testing.T) {
 		"make sync-engine-full",
 		"make sync-engine-full-web",
 		"make tape-check",
-		"make test JOBS=6 PKGS='engine_world hd2d_town retro3d-horror-starter rpg-starter swarm2d_example tidepool-starter'",
+		"make test JOBS=5 PKGS='engine_world hd2d_town rpg-starter swarm2d_example tidepool-starter'",
 		"make web-load-check",
 	})
 }
 
 // 3D のブラウザ版の門は、engine の 3D・GL の層・ブラウザ版の束・3D のテンプレートのどれを触っても流れ、2D のテンプレートだけでは流れない。
 func TestWebLoadCheckFollowsThreeDAndWebChanges(t *testing.T) {
-	for _, f := range []string{"engine/src/scene3d/Texture3d.flix", "render_gl/src/Render3dWgsl.flix", "engine_web/teavm/java/fge/teavmfix/Rewrite.java", "templates/retro3d-horror-starter/src/Game.flix"} {
+	for _, f := range []string{"engine/src/scene3d/Texture3d.flix", "render_gl/src/Render3dWgsl.flix", "engine_web/teavm/java/fge/teavmfix/Rewrite.java", "templates/game-starter-3d/src/Game.flix"} {
 		if p := plan(t, env, Options{}, files(f)...); !has(runIDs(p), "web-load-check") {
 			t.Errorf("%s: run %v", f, lines(p))
 		}
@@ -199,7 +199,7 @@ func TestEngineWorldSrcHoldsExternalGates(t *testing.T) {
 // T4 render_gl の WGSL を持つ src は、render_gl のテストと下流（T3 の engine_world を render_gl に替えた形）。
 func TestRenderGlWgslRunsRenderGlAndDownstream(t *testing.T) {
 	p := plan(t, env, Options{}, files("render_gl/src/Render3dWgsl.flix")...)
-	if !hasVar(p, "test", "PKGS", "hd2d_town render_gl retro3d-horror-starter rpg-starter swarm2d_example tidepool-starter") || !has(runIDs(p), "gl-parity", "sync-engine-full") {
+	if !hasVar(p, "test", "PKGS", "hd2d_town render_gl rpg-starter swarm2d_example tidepool-starter") || !has(runIDs(p), "gl-parity", "sync-engine-full") {
 		t.Errorf("run %v", lines(p))
 	}
 }
@@ -245,7 +245,7 @@ func TestRootWiringSelectsEverything(t *testing.T) {
 // 安全側: 全部の時のテストは全パッケージ。
 func TestEverythingTestsAllPackages(t *testing.T) {
 	p := plan(t, env, Options{}, files("Makefile")...)
-	if !hasVar(p, "test", "PKGS", "engine engine_tools engine_world game-starter game-starter-3d hd2d_town render_gl retro3d-horror-starter rpg-starter swarm2d_example tidepool-starter") {
+	if !hasVar(p, "test", "PKGS", "engine engine_tools engine_world game-starter game-starter-3d hd2d_town render_gl rpg-starter swarm2d_example tidepool-starter") {
 		t.Errorf("run %v", lines(p))
 	}
 }
@@ -277,7 +277,7 @@ func TestVersionOnlyTomlRunsSyncOnly(t *testing.T) {
 // flix.toml の version 以外の差（--files で見えない時も）はそのパッケージと下流の全部。
 func TestTomlOtherThanVersionRunsDownstream(t *testing.T) {
 	p := plan(t, env, Options{}, files("engine/flix.toml")...)
-	if !hasVar(p, "test", "PKGS", "engine engine_tools engine_world hd2d_town render_gl retro3d-horror-starter rpg-starter swarm2d_example tidepool-starter") {
+	if !hasVar(p, "test", "PKGS", "engine engine_tools engine_world hd2d_town render_gl rpg-starter swarm2d_example tidepool-starter") {
 		t.Errorf("run %v", lines(p))
 	}
 }
@@ -484,15 +484,15 @@ func timeOf(p *Plan, id string) string {
 
 // test の目安は選んだパッケージの 1 本の目安（1 本なら名前を添えない）。
 func TestTestTimeOfOnePackage(t *testing.T) {
-	p := plan(t, env, Options{FilesFrom: filesFrom}, files("templates/retro3d-horror-starter/src/Main.flix")...)
-	if got := timeOf(p, "test"); got != "16s" {
+	p := plan(t, env, Options{FilesFrom: filesFrom}, files("templates/tidepool-starter/src/Main.flix")...)
+	if got := timeOf(p, "test"); got != "24s" {
 		t.Errorf("time %q", got)
 	}
 }
 
 // test の目安は並べた中で一番長い 1 本で決まる。
 func TestTestTimeOfManyPackagesIsLongest(t *testing.T) {
-	p := plan(t, env, Options{FilesFrom: filesFrom}, files("templates/retro3d-horror-starter/src/Main.flix", "templates/rpg-starter/src/Main.flix")...)
+	p := plan(t, env, Options{FilesFrom: filesFrom}, files("templates/tidepool-starter/src/Main.flix", "templates/rpg-starter/src/Main.flix")...)
 	if got := timeOf(p, "test"); got != "1m52s（2 本を並べた中の rpg-starter で決まる）" {
 		t.Errorf("time %q", got)
 	}
@@ -509,8 +509,8 @@ func TestCheckPkgsTimeIsSum(t *testing.T) {
 // 目安を持たないパッケージがあれば門の文のまま。
 func TestTestTimeWithoutPackageTimeKeepsGateText(t *testing.T) {
 	tb := table(t)
-	tb.pkgs["retro3d-horror-starter"].TestTime = ""
-	if got := testTimeOf(tb, []string{"retro3d-horror-starter", "rpg-starter"}, "門の文"); got != "門の文" {
+	tb.pkgs["tidepool-starter"].TestTime = ""
+	if got := testTimeOf(tb, []string{"tidepool-starter", "rpg-starter"}, "門の文"); got != "門の文" {
 		t.Errorf("time %q", got)
 	}
 }
@@ -541,7 +541,7 @@ func TestNarrowGatesFollowOnlyTheirOwnFiles(t *testing.T) {
 // 根の flix.toml の差が GL の jar の pin の行だけなら、全部にせず render_gl と下流だけ（engine 単独のテストは選ばない）。
 func TestJarPinOnlyRootTomlRunsRenderGlDownstream(t *testing.T) {
 	p := plan(t, env, Options{}, Change{Path: "flix.toml", JarPinOnly: true})
-	if len(p.AllBecause) != 0 || !hasVar(p, "test", "PKGS", "hd2d_town render_gl retro3d-horror-starter rpg-starter swarm2d_example tidepool-starter") {
+	if len(p.AllBecause) != 0 || !hasVar(p, "test", "PKGS", "hd2d_town render_gl rpg-starter swarm2d_example tidepool-starter") {
 		t.Errorf("all=%v run=%v", p.AllBecause, lines(p))
 	}
 }

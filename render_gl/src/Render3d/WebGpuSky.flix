@@ -17,7 +17,7 @@ mod Render3d.WebGpuSky {
     /// 空の backend の状態。sceneLayout = group 0 の layout（3D の描き手の持ち物）・pipelines = SkyPipelineKey → pipeline。
     pub type alias Sky = {
         gpu = WebGpu, sceneLayout = BindGroupLayout, vertexModule = ShaderModule, fragmentModule = ShaderModule,
-        pipelines = Ref[Map[SkyPipelineSlot, RenderPipeline], Static]
+        pipelines = Ref[Map[SkyPipelineSlot, RenderPipeline], Global]
     }
 
     /// device の上に shader module を作る。sceneLayout = 場面の group 0 の layout（持ち主が手放す）・shaders = 字を引く API。
@@ -25,7 +25,7 @@ mod Render3d.WebGpuSky {
         { gpu = gpu, sceneLayout = sceneLayout,
           vertexModule = gpu.createShaderModule("fge scene3d sky vs", Render3d.ShaderLibrary.wgslOrBug(shaders, Render3d.ShaderSourceKey.SkyVertex)),
           fragmentModule = gpu.createShaderModule("fge scene3d sky fs", Render3d.ShaderLibrary.wgslOrBug(shaders, Render3d.ShaderSourceKey.SkyFragment)),
-          pipelines = Ref.fresh(Static, Map.empty()) }
+          pipelines = Ref.fresh(Global, Map.empty()) }
     }
 
     /// device の上に作った物を全部手放す（sceneLayout は持ち主が）。この後 sky は使えない。

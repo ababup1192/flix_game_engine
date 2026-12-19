@@ -131,7 +131,7 @@ Chrome は後回しの無いゲームで 2 回、ある時は 3〜4 回起こす
 
 門として 3D のゲームをブラウザ版へ書き出すのはこれだけ（ほかの web の門は 2D の rpg-starter と 2D のベンチ。`make bench-web BENCH=scene3d` は測るだけ）。release の門の 1 つ。
 
-1. `bin/fge export-web <ゲーム> --draft --no-browser-check`（既定は `templates/retro3d-horror-starter`・`WEB_LOAD_GAMES=<ゲーム…>` で替える。2D の `templates/rpg-starter` は `make web-load-check-2d` でリリースの門にだけ流す）。
+1. `bin/fge export-web <ゲーム> --draft --no-browser-check`（既定は `templates/game-starter-3d`・`WEB_LOAD_GAMES=<ゲーム…>` で替える。2D の `templates/rpg-starter` は `make web-load-check-2d` でリリースの門にだけ流す）。
    TeaVM の classlib に無いメソッドやクラスを engine が呼ぶと、ここ（③ TeaVM）で落ちる。`--draft` は予算の超えで書き出しを消さないため。
    代わりに `bin/web-budget-check.sh` が書き出しのログの「遊べるまで … 約 X 秒 / 予算 Y 秒」を読み、予算を超えたら exit 1・余裕が 1 秒を切ったら知らせる
    （cwebp の無い機械の見込みは悪い側なので、そこで通れば有る機械でも通る）

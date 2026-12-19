@@ -147,7 +147,7 @@ pub mod ShaderAst {
         case Select(Node, Node, Node, Ty)
         case Paren(Node)
         case Intrinsic(Intrinsic, Ty)
-        case Global(Def, Ty)
+        case GlobalRef(Def, Ty)
         case Raw(Option[String], Option[String], Ty, List[Def], Bool)
         case CallIn(String, List[Node], String, List[Node], Ty, List[Def], Bool)
         case Varying(String, Ty, Interp)
@@ -287,7 +287,7 @@ pub mod ShaderAst {
         case Node.Select(_, _, _, t)          => t
         case Node.Paren(x1)                   => tyOfNode(x1)
         case Node.Intrinsic(_, t)             => t
-        case Node.Global(_, t)                => t
+        case Node.GlobalRef(_, t)                => t
         case Node.Raw(_, _, t, _, _)          => t
         case Node.CallIn(_, _, _, _, t, _, _) => t
         case Node.Varying(_, t, _)            => t
@@ -495,7 +495,7 @@ pub mod ShaderAst {
 
     /// 決まった値の配列 array の index 番目（配列の要素は f32）。
     pub def at(array: Definition, index: Expr[Int]): Expr[Float] = match array {
-        case Def.ConstArray(_, Ty.F32, _) => wrap(Node.Index(Node.Global(array, Ty.F32), nodeOf(index), Ty.F32))
+        case Def.ConstArray(_, Ty.F32, _) => wrap(Node.Index(Node.GlobalRef(array, Ty.F32), nodeOf(index), Ty.F32))
         case _                            => invalidOrBug("ShaderAst.at: ${nameOf(array)} は f32 の決まった値の配列でない")
     }
 
@@ -503,7 +503,7 @@ pub mod ShaderAst {
     pub def readGlobal(w1: TyWitness[t], d: Definition): Expr[t] with Marker[t] = wrap(globalNode(tyOfWitness(w1), d))
 
     def globalNode(t: Ty, d: Def): Node = match d {
-        case Def.Private(_, ty, None, _, _) if ty == t => Node.Global(d, ty)
+        case Def.Private(_, ty, None, _, _) if ty == t => Node.GlobalRef(d, ty)
         case _ => invalidOrBug("ShaderAst.readGlobal: ${nameOf(d)} は ${t} の大域の変数でない")
     }
 
@@ -511,7 +511,7 @@ pub mod ShaderAst {
     pub def readGlobalAt(w1: TyWitness[t], d: Definition, index: Expr[Int]): Expr[t] with Marker[t] = wrap(globalAtNode(tyOfWitness(w1), d, nodeOf(index)))
 
     def globalAtNode(t: Ty, d: Def, index: Node): Node = match d {
-        case Def.Private(_, ty, Some(_), _, _) if ty == t => Node.Index(Node.Global(d, ty), index, ty)
+        case Def.Private(_, ty, Some(_), _, _) if ty == t => Node.Index(Node.GlobalRef(d, ty), index, ty)
         case _ => invalidOrBug("ShaderAst.readGlobalAt: ${nameOf(d)} は ${t} の大域の配列でない")
     }
 
@@ -798,7 +798,7 @@ pub mod ShaderAst {
     def ownDeps(n: Node): List[Def] = match n {
         case Node.Call(d, _, _)                  => d :: Nil
         case Node.Intrinsic(k, _)                => depsOfIntrinsic(k)
-        case Node.Global(d, _)                   => d :: Nil
+        case Node.GlobalRef(d, _)                   => d :: Nil
         case Node.Raw(_, _, _, deps, _)          => deps
         case Node.CallIn(_, _, _, _, _, deps, _) => deps
         case _                                   => Nil
@@ -997,7 +997,7 @@ pub mod ShaderAst {
 
     def isWritable(vars: Set[String], target: Node): Bool = match target {
         case Node.Ref(name, _)                          => Set.memberOf(name, vars)
-        case Node.Global(Def.Private(_, _, _, _, _), _) => true
+        case Node.GlobalRef(Def.Private(_, _, _, _, _), _) => true
         case Node.Index(inner, _, _)                    => isWritable(vars, inner)
         case _                                          => false
     }

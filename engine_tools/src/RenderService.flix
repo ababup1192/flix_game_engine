@@ -13,6 +13,7 @@
 // スレッドの取り決め: 応答は HTTP のスレッドがそのまま組む（守るべきゲームループが無いため）。
 // executor を与えないので処理は 1 本ずつ直列に進む。
 pub mod RenderService {
+    import java.util.Objects
     import java.lang.System
     import java.lang.Exception
     import java.lang.Thread
@@ -35,7 +36,7 @@ pub mod RenderService {
     pub type alias Reply = {
         status = Int32,
         contentType = String,
-        body = Array[Int8, Static]
+        body = Array[Int8, Global]
     }
 
     /// 文字列の応答（JSON・エラー文言）。
@@ -46,7 +47,7 @@ pub mod RenderService {
         textReply(status, "application/json; charset=utf-8", body)
 
     /// バイト列の応答（描き出した WAV など）。
-    pub def bytesReply(contentType: String, body: Array[Int8, Static]): Reply =
+    pub def bytesReply(contentType: String, body: Array[Int8, Global]): Reply =
         { status = 200, contentType = contentType, body = body }
 
     /// 環境変数 RENDER_PORT から待ち受けるポートを読む。未設定・数値でなければ None。
@@ -95,7 +96,7 @@ pub mod RenderService {
         try {
             let uri = exchange.getRequestURI();
             let rawQuery = uri.getQuery();
-            let params = if (Object.isNull(rawQuery)) Map.empty() else parseParams(rawQuery);
+            let params = if (Objects.isNull(rawQuery)) Map.empty() else parseParams(rawQuery);
             let bodyText = new JString(exchange.getRequestBody().readAllBytes(), "UTF-8");
             onRequest({ method = exchange.getRequestMethod(), path = uri.getPath(),
                         params = params, body = bodyText })

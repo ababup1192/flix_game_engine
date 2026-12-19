@@ -4,13 +4,13 @@
 pub mod RenderPaint.Internal.SkippedDraws {
 
     /// counts = 種類 → 飛ばした回数・frames = 数えた画面のコマの数。
-    pub type alias Counts = { counts = Ref[Map[String, Int64], Static], frames = Ref[Int64, Static] }
+    pub type alias Counts = { counts = Ref[Map[String, Int64], Global], frames = Ref[Int64, Global] }
 
     /// 表を出す画面のコマ（起動の画面のコマも数える）。
     pub def reportFrame(): Int64 = 300i64
 
     pub def fresh(): Counts \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { counts = Ref.fresh(Static, Map.empty()), frames = Ref.fresh(Static, 0i64) }
+        { counts = Ref.fresh(Global, Map.empty()), frames = Ref.fresh(Global, 0i64) }
     }
 
     /// kind の回数に n を足し、その種類が初めてなら true を返す（初めての種類を 1 回知らせるかは呼ぶ側が決める）。n が 0 以下なら足さずに false。

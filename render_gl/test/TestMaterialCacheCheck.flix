@@ -134,7 +134,7 @@ mod Render3d.TestMaterialCacheCheck {
             case Err(why) => Err(why)
             case Ok(gpu)  =>
                 let table = Render3d.WebGpuMaterials.create(gpu, Render3d.WebGpuMaterials.ValuesBinding.Uniform, Render3d.ShaderLibrary.withoutRecording(Render3dShaders.makeRuntimeProvider()));
-                let builds = Ref.fresh(Static, 0);
+                let builds = Ref.fresh(Global, 0);
                 let noteBuild = (_: String) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(builds) + 1, builds) };
                 let ids = materials |> List.map(m -> Render3d.WebGpuMaterials.programsFor(table, noteBuild, Vector#{(m, plainKind())}) |> Render3d.WebGpuMaterials.ordersOf |> Vector.get(0));
                 Render3d.WebGpuMaterials.release(table);

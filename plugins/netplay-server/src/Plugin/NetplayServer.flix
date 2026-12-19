@@ -203,7 +203,7 @@ pub mod Plugin.NetplayServer {
                 }
             };
             loop(0, hooks#initialWorld, Nil, Plugin.NetplayCore.initialRelayState(), System.nanoTime())
-        } @ Static;
+        } @ Global;
 
         Handle.Handle({
             transport = tr,

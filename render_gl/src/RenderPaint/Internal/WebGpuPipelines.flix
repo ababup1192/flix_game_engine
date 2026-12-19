@@ -44,8 +44,8 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
         floatSceneLayout = BindGroupLayout,
         frameLayout = BindGroupLayout,
         imageLayout = BindGroupLayout,
-        pipelines = Ref[Map[Int32, RenderPipeline], Static],
-        stencils = Ref[Map[Int32, (Texture, Int32, Int32, Int32)], Static],
+        pipelines = Ref[Map[Int32, RenderPipeline], Global],
+        stencils = Ref[Map[Int32, (Texture, Int32, Int32, Int32)], Global],
         stencilResetQuad = Buffer
     }
 
@@ -61,7 +61,7 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
           sceneLayout = gpu.createBindGroupLayout(sceneLayoutDescOf(false)),
           floatSceneLayout = gpu.createBindGroupLayout(sceneLayoutDescOf(true)),
           frameLayout = frameLayout, imageLayout = imageLayout,
-          pipelines = Ref.fresh(Static, Map.empty()), stencils = Ref.fresh(Static, Map.empty()),
+          pipelines = Ref.fresh(Global, Map.empty()), stencils = Ref.fresh(Global, Map.empty()),
           stencilResetQuad = createResetQuad(gpu, design) }
     }
 

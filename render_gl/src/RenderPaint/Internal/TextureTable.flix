@@ -19,8 +19,8 @@ pub mod RenderPaint.Internal.TextureTable {
 
     /// CPU の側の表。registryRef = 名前 → 絵（実行中に増える）・textureKeyRef = ensureTexture が上げた名前 → 最後の key。
     pub type alias Tables = {
-        registryRef = Ref[RenderAsset.TextureRegistry, Static],
-        textureKeyRef = Ref[Map[String, String], Static]
+        registryRef = Ref[RenderAsset.TextureRegistry, Global],
+        textureKeyRef = Ref[Map[String, String], Global]
     }
 
     /// 1 枚を名前で置く（同じ名前は置き換える）。

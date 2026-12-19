@@ -28,11 +28,11 @@ pub mod Render3d.Internal.SimulationRunner {
 
     /// id 1 つの状態。latestInA = 最新の状態が stateA にあるか・progress = 状態の刻みと構造の値・seenFrame = 最後に encode したコマの番号・
     /// seenAt = 最後に encode した時刻（秒）。
-    type alias Slot = { count = Int32, buffers = FlockBuffers, groups = FlockGroups, latestInA = Ref[Bool, Static],
-                        progress = Ref[Progress, Static], seenFrame = Ref[Int64, Static], seenAt = Ref[Float64, Static] }
+    type alias Slot = { count = Int32, buffers = FlockBuffers, groups = FlockGroups, latestInA = Ref[Bool, Global],
+                        progress = Ref[Progress, Global], seenFrame = Ref[Int64, Global], seenAt = Ref[Float64, Global] }
 
     /// 描き手が持つ物。frame = encode の数え・warned = 構造の値の食い違いを知らせた id。
-    pub type alias Runner = { compute = Compute, slots = Ref[Map[String, Slot], Static], frame = Ref[Int64, Static], warned = Ref[Set[String], Static] }
+    pub type alias Runner = { compute = Compute, slots = Ref[Map[String, Slot], Global], frame = Ref[Int64, Global], warned = Ref[Set[String], Global] }
 
     /// 1 つの宣言と、出口に書く emissionIntensity（材質の値）。
     pub type alias Request = { sim = Simulation3d.Simulation3d[Simulation3d.Elements], emission = Float64 }
@@ -45,8 +45,8 @@ pub mod Render3d.Internal.SimulationRunner {
     pub def idleSeconds(): Float64 = 3.0
 
     pub def create(gpu: WebGpu): Runner \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { compute = Render3d.Internal.Compute.create(gpu), slots = Ref.fresh(Static, Map.empty()),
-          frame = Ref.fresh(Static, 0i64), warned = Ref.fresh(Static, Set.empty()) }
+        { compute = Render3d.Internal.Compute.create(gpu), slots = Ref.fresh(Global, Map.empty()),
+          frame = Ref.fresh(Global, 0i64), warned = Ref.fresh(Global, Set.empty()) }
     }
 
     /// 全部のプリセットの pipeline を先に作る（描き手を作る時に呼ぶ）。
@@ -194,9 +194,9 @@ pub mod Render3d.Internal.SimulationRunner {
             packA = group(FlockKernel.Pack, bf#stateA :: bf#instances :: Nil),
             packB = group(FlockKernel.Pack, bf#stateB :: bf#instances :: Nil)
         };
-        { count = Int32.max(0, count), buffers = bf, groups = groups, latestInA = Ref.fresh(Static, true),
-          progress = Ref.fresh(Static, { step = 0i64, structure = structure }),
-          seenFrame = Ref.fresh(Static, -1i64), seenAt = Ref.fresh(Static, 0.0) }
+        { count = Int32.max(0, count), buffers = bf, groups = groups, latestInA = Ref.fresh(Global, true),
+          progress = Ref.fresh(Global, { step = 0i64, structure = structure }),
+          seenFrame = Ref.fresh(Global, -1i64), seenAt = Ref.fresh(Global, 0.0) }
     }
 
     def releaseSlot(s: Slot): Unit \ IO =

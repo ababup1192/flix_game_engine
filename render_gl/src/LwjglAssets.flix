@@ -3,6 +3,7 @@
 // ウィンドウありの描き手（LwjglLayer）もウィンドウなしの描き手（GlOffscreen）も同じ物を渡す。
 // 画像 1 枚の読み込み（loadTexture）は上げる関数の組を受け、PC の WebGPU のウィンドウも同じ物を使う。
 mod LwjglAssets {
+    import java.util.Objects
     import fge.gl.GlContext
     import org.lwjgl.stb.STBImage
     import org.lwjgl.system.MemoryStack
@@ -22,7 +23,7 @@ mod LwjglAssets {
         STBImage.stbi_set_flip_vertically_on_load(false);
         let channels = if (alpha) 4 else 3;
         let data = STBImage.stbi_load(path, w, h, c, channels);
-        if (Object.isNull(data)) {
+        if (Objects.isNull(data)) {
             discard MemoryStack.stackPop();
             bug!("Failed to load texture: ${path}")
         } else {
@@ -54,7 +55,7 @@ mod LwjglAssets {
         let load = RenderFontCache.startupLoader(request#rootDir, request#glyphs);
         println("Baking font atlases...");
         // 文言はフォントごとに 1 回だけ組み立てる（進捗は字ごとに数千回来る）。
-        let fontPhases: Ref[Map[String, String], Static] = Ref.fresh(Static, Map.empty());
+        let fontPhases: Ref[Map[String, String], Global] = Ref.fresh(Global, Map.empty());
         let fontPhaseOf = (name: String) -> unsafe { Read[Global], Write[Global] } as IO { match Map.get(name, Ref.get(fontPhases)) {
             case Some(text) => text
             case None =>
@@ -71,7 +72,7 @@ mod LwjglAssets {
     }
 
     /// 1 本のフォントを、後から字を足せるように登録する（アトラスか、その画像が無ければ 1 行言うだけ）。
-    def registerGrowth(growTable: Ref[Map[String, RenderGlyphGrow.Font], Static], atlases: Map[String, FontAtlas],
+    def registerGrowth(growTable: Ref[Map[String, RenderGlyphGrow.Font], Global], atlases: Map[String, FontAtlas],
                        registry: RenderAsset.TextureRegistry, entry: RenderAsset.FontEntry): Unit \ IO =
         match Map.get(entry#name, atlases) {
             case None =>
@@ -80,7 +81,7 @@ mod LwjglAssets {
             case Some(atlas) => registerAtlas(growTable, registry, entry, atlas)
         }
 
-    def registerAtlas(growTable: Ref[Map[String, RenderGlyphGrow.Font], Static], registry: RenderAsset.TextureRegistry,
+    def registerAtlas(growTable: Ref[Map[String, RenderGlyphGrow.Font], Global], registry: RenderAsset.TextureRegistry,
                       entry: RenderAsset.FontEntry, atlas: FontAtlas): Unit \ IO =
         match Map.get(atlas#textureName, registry) {
             case None =>

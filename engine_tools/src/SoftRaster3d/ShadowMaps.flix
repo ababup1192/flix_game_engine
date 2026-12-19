@@ -61,7 +61,7 @@ mod SoftRaster3d.ShadowMaps {
         let bins = hoist(rc, binRows(rc, n, tris));
         let inks = hoist(rc, billboards#casters |> List.map(c -> { let (f, tex, _) = c; inkOf(tex, f) }) |> List.toVector);
         let noMats: Vector[Mat] = Vector.empty();
-        let out: Array[Float64, Static] = unsafe { Read[Global], Write[Global] } as IO { Array.repeat(Static, n * n, 1.0) };
+        let out: Array[Float64, Global] = unsafe { Read[Global], Write[Global] } as IO { Array.repeat(Global, n * n, 1.0) };
         forEachRow(n, y -> unsafe { Read[Global], Write[Global] } as IO { region rr {
             let depth: Array[Float64, rr] = Array.repeat(rr, n, 2.0);
             let winner: Array[Int32, rr] = Array.repeat(rr, n, -1);

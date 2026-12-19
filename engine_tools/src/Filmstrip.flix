@@ -240,7 +240,7 @@ pub mod Filmstrip {
         List.forEach(img ->
             if (Ref.get(countRef) > maxColors()) ()
             else if (direct(img)) {
-                let pixels: Array[Int32, Static] = unchecked_cast(img.getRaster().getDataBuffer() as DataBufferInt).getData();
+                let pixels: Array[Int32, Global] = unchecked_cast(img.getRaster().getDataBuffer() as DataBufferInt).getData();
                 scanPixels(pixels, 0i32, fw * fh, seen, paletteRef, countRef)
             } else {
                 discard img.getRGB(0i32, 0i32, fw, fh, pixbuf, 0i32, fw);

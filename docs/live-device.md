@@ -163,16 +163,16 @@ Tape の頁の「ここから遊ぶ」・ライブエディタが、`talk` の�
 - `--telemetry` の頁は描き手の診断（F3 の数・draw の数・submit の ms）をいつも取る。診断の取得は 1 コマの重さに乗る。`measure` の `diagnostics:false` で測る間だけ切れる（切った道は `rd` の要求の列に診断を切る合図を並べ、wasm が取った後に測り始める）。
   診断を切ると描き手へも旗が渡り、`looseBatchable` の集計は止まる。**実行時間を比べる時は `diagnostics:false` で外す**（診断あり・なしの差は下の表）。
 - wasm が大きい（RemoteDebug の実行器と Flow の読み手が入る）。数は下の表。**出す版には入らない**（`make web-load-check` が wasm の関数名の 0 本で確かめる）。
-- 出す版の確かめ（`make web-load-check`）に出ない `console.error` が sample の `errors` に出ることがある（retro3d-horror-starter では scene3d の絵の予算の超過の 1 行。診断のせいかは未確認）。
+- 出す版の確かめ（`make web-load-check`）に出ない `console.error` が sample の `errors` に出ることがある（旧校舎デモ では scene3d の絵の予算の超過の 1 行。診断のせいかは未確認）。
   telemetry の頁だけの現象かを見分けたい時は、同じゲームの出す版を `?fge=errors` で開いて並べる。
 - 起動の予算は赤になり得るので `--telemetry` は `--draft` を含み、書き出しに draft の印を付ける（理由「telemetry の書き出し」）。`bin/fge web-check` は拒む（出す版は `--telemetry` を付けずに書き出す）。
 
-差（headless の Chrome・WebGL2・rpg-starter（2D）と retro3d-horror-starter（3D））:
+差（headless の Chrome・WebGL2・rpg-starter（2D）と 旧校舎デモ（3D））:
 
 | ゲーム | wasm（`classes.wasm.br`）出す版 → telemetry | 1 コマの CPU の中央値 診断あり / なし |
 |---|---|---|
 | rpg-starter（2D） | 1,075,256 → 1,233,766 バイト（+14.7%） | 1.70 ms / 1.60 ms |
-| retro3d-horror-starter（3D） | 1,503,226 → 1,663,705 バイト（+10.7%） | 9.90 ms / 9.80 ms |
+| 旧校舎デモ（3D） | 1,503,226 → 1,663,705 バイト（+10.7%） | 9.90 ms / 9.80 ms |
 
 CPU は `make web-telemetry-check` が交互に 3 回ずつ測った中央値（Apple M2・WebGL2・3 秒ずつ）。差は 0.1 ms ほどで測りのゆらぎの内。
 **実機（スマホ）の WebGPU での差は未測定**（診断を切る・戻すコマで GPU の時間の測りが詰まらないかは、実機で `measure` の `diagnostics:false` を使って見る）。
@@ -201,7 +201,7 @@ LAN の `http://192.168.x.x` は secure context でないので WebGPU が無く
 
 ## 実機で分かったこと
 
-- 実機（Android・Chrome 158・Adreno 750・retro3d-horror-starter）: WebGPU（`--tls`）60.1 fps・CPU 中央値 12.7 ms / WebGL2（LAN の http）59.9 fps・12.3 ms。
+- 実機（Android・Chrome 158・Adreno 750・旧校舎デモ）: WebGPU（`--tls`）60.1 fps・CPU 中央値 12.7 ms / WebGL2（LAN の http）59.9 fps・12.3 ms。
   起動の最初のコマだけ CPU 194 ms・submit 392.8 ms（シェーダーを作る止まり）。
 - 画面を消すと頁の JS が丸ごと止まる（約 40 秒 sample が途切れた）。上の ack の理由。
 

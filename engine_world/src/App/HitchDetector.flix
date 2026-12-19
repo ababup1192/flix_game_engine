@@ -4,6 +4,7 @@
 // 「何コマ重かったか → 直前の手 → 推定原因 → 作り直したシェーダー → 重いコマの表 → 再現」。
 // WhyNot: 毎コマの全部を書き続けない。量が多いと読む側が場面を探すことになり、肝心のコマを外す。
 pub mod App.HitchDetector {
+    import java.util.Objects
     import java.io.{File, FileWriter, IOException}
     import java.nio.file.Files
     import java.lang.management.ManagementFactory
@@ -295,7 +296,7 @@ pub mod App.HitchDetector {
 
     def listNames(dir: File): List[String] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let names = dir.list();
-        if (Object.isNull(names)) Nil else Array.toList(names)
+        if (Objects.isNull(names)) Nil else Array.toList(names)
     }
 
     /// file を消す。シンボリックリンクはリンクだけを消し、先はたどらない。

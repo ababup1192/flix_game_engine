@@ -3,6 +3,8 @@
 // 続けて 1 コマの時間（GL は glFinish まで・WebGPU は waitIdle まで）を GL・WebGPU・貼る形 A・B の順に何回か交互に測って中央値を出す（記録。門ではない）。
 // 許す差を超えた場面がある・WebGPU の誤りの数が 0 でない、のどちらかで exit 1。絵は debug/gl・debug/webgpu に書く。
 mod V2Main {
+    import java.util.Objects
+    def nullableToOption(x: a): Option[a] = if (Objects.isNull(x)) None else Some(x)
     use RenderPaint.Internal.WebGpuPaint
     use Render3d.WebGpuRenderer.SplitPassTrial
 
@@ -611,7 +613,7 @@ mod V2Main {
         };
         // V2_ONLY=carry は影の持ち越しの比べ（carry の行）だけを流す（make shadow-carry-check）。ほかの場面の比べと時間は測らない。
         // V2_ONLY=baked はベイクした影の場面（baked の行）だけを比べる。
-        let only = Object.toOption(System.getenv("V2_ONLY"));
+        let only = nullableToOption(System.getenv("V2_ONLY"));
         let outcome = if (only == Some("carry")) run { carryOnlyRun(config, session, width, height) } with WebGpuDevice.runDawn
                       else if (only == Some("baked")) run { bakedOnlyRun(config, session, width, height) } with WebGpuDevice.runDawn
                       else run { compareAndTime(config, kit, session, width, height) } with WebGpuDevice.runDawn;

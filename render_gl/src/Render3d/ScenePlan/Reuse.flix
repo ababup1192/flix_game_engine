@@ -52,14 +52,14 @@ pub mod Render3d.ScenePlan.Reuse {
 
     // layout の heads は描画順。材質の問い合わせは元の配置順なので保存時に一度だけ抽出する。
     // 影は placements が空。色でも材質の無い物は次のコマに問い合わせる必要がない。
-    pub def bindingOrder(layout: SpanLayout, placements: Array[Placement, Static]): Array[Int32, Static] \ IO =
+    pub def bindingOrder(layout: SpanLayout, placements: Array[Placement, Global]): Array[Int32, Global] \ IO =
         unsafe { Read[Global], Write[Global] } as IO {
-            let indices = MutList.empty(Static);
+            let indices = MutList.empty(Global);
             collectBindings(layout, placements, indices, 0);
-            MutList.toArray(Static, indices)
+            MutList.toArray(Global, indices)
         }
 
-    def collectBindings(layout: SpanLayout, placements: Array[Placement, Static], indices: MutList[Int32, Static], i: Int32): Unit \ IO =
+    def collectBindings(layout: SpanLayout, placements: Array[Placement, Global], indices: MutList[Int32, Global], i: Int32): Unit \ IO =
         unsafe { Read[Global], Write[Global] } as IO {
             if (i >= Array.length(placements)) ()
             else {

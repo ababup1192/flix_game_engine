@@ -34,9 +34,9 @@ mod RenderPaint {
     /// 読み込んだフォントの引き口（getFontAtlas・ensureGlyphs の中身）。アトラスは実行中に育つので可変で持つ。
     /// atlases = 名前 → アトラス（組み込みフォントを含む）、grow = テクスチャ名の字を足す、missing = 知らせたフォント名。
     pub type alias Fonts = {
-        atlases = Ref[Map[String, FontAtlas], Static],
+        atlases = Ref[Map[String, FontAtlas], Global],
         grow = (FontAtlas, Set[Int32]) -> FontAtlas \ IO,
-        missing = Ref[Set[String], Static]
+        missing = Ref[Set[String], Global]
     }
 
     /// Game.getFontAtlas の中身。名前が合わないだけでゲームが落ちるより、組み込みフォントで出す方がまし。

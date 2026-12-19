@@ -6,6 +6,7 @@
 // 隠して起動（FLIX_GE_HIDDEN）した時は GLFW の隠したウィンドウだけを作り、surface を作らず画面にも出さない（中間の texture は design の大きさ）。
 // 描かない物: WebGpuPaint が知らせる物（足せなかった字など）。
 pub mod LwjglLayer.Internal.WebGpuWindowLayer {
+    import java.util.Objects
     import fge.webgpu.PresentMode
     import fge.webgpu.Surface
     import fge.webgpu.TextureFormat
@@ -76,7 +77,7 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
     // この見分けは DawnWebGpu と DawnNatives が投げる文（「ネイティブ」「jWebGPU」「この機種」）に頼っている。そちらの文を替えたら、ここも合わせる。
     def describeOpenFailure(e: Throwable): String \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let className = e.getClass().getName();
-        let message = if (Object.isNull(e.getMessage())) "" else e.getMessage();
+        let message = if (Objects.isNull(e.getMessage())) "" else e.getMessage();
         let native = String.contains({substr = "LinkageError"}, className) or String.contains({substr = "NoClassDefFound"}, className)
             or String.contains({substr = "ネイティブ"}, message) or String.contains({substr = "jWebGPU"}, message)
             or String.contains({substr = "この機種"}, message);
@@ -128,8 +129,8 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
         String.endsWith({suffix = "_SRGB"}, format.toString())
 
     def framebufferSizeOf(window: Int64): (Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let w = Array.empty(Static, 1);
-        let h = Array.empty(Static, 1);
+        let w = Array.empty(Global, 1);
+        let h = Array.empty(Global, 1);
         GLFW.glfwGetFramebufferSize(window, w, h);
         (Array.get(0, w), Array.get(0, h))
     }
@@ -140,7 +141,7 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
     // WhyNot: surface の capabilities から present mode を選ばない — WebGpu の interface（Surface）に capabilities を引く口が無く、足すと GL の層の jar のハッシュが動く。
     //   configure の後の誤りの数で見るのは、Dawn が使えない present mode を検証の誤りとして数える前提に乗っている。
     def configureSurface(gpu: WebGpu, surface: Surface, format: TextureFormat, size: (Int32, Int32), mode: PresentMode,
-                         warned: Ref[Bool, Static]): PresentMode \ IO = unsafe { Read[Global], Write[Global] } as IO {
+                         warned: Ref[Bool, Global]): PresentMode \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (w, h) = size;
         let before = gpu.errorCount();
         surface.configure(w, h, format, mode, surfaceUsage());
@@ -190,13 +191,13 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
             Map.insert(entry#name, baked#atlas, acc)
         }, Map#{BootFont.name() => BootFont.atlas()});
         let writer = glyphWriter(paint);
-        { atlases = Ref.fresh(Static, atlases), grow = (atlas, cps) -> RenderGlyphGrow.ensureWith(writer, growTable, atlas, cps),
-          missing = Ref.fresh(Static, Set.empty()) }
+        { atlases = Ref.fresh(Global, atlases), grow = (atlas, cps) -> RenderGlyphGrow.ensureWith(writer, growTable, atlas, cps),
+          missing = Ref.fresh(Global, Set.empty()) }
     }
 
     /// 足す字を、register で控えた絵の番号（begin で受ける）の R8 の絵へ書く口。
     def glyphWriter(paint: WebGpuPaint.Paint): RenderGlyphGrow.Writer \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let slot = Ref.fresh(Static, 0);
+        let slot = Ref.fresh(Global, 0);
         { begin = id -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(id, slot) },
           put = (x, y, w, h, pixels) -> unsafe { Read[Global], Write[Global] } as IO { WebGpuPaint.writeR8Region(paint, Ref.get(slot), x, y, w, h, pixels) },
           finish = () -> checked_ecast(()) }
@@ -207,18 +208,18 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
     /// 画面へ出す所の状態。screenPainted = 前の presentFrame の後に画面へ描いたコマの描き始めと描き終わりと 2D の数（無ければ None）。
     /// errorsSeen = 知らせ終えた WebGPU の誤りの数。
     type alias PresentState = {
-        gpu = WebGpu, paint = WebGpuPaint.Paint, opened = OpenedWindow, size = Array[(Int32, Int32), Static],
-        presentMode = Ref[PresentMode, Static], frameStats = Option[RenderFrameStats.Stats], frameShotDir = Option[String],
-        frameShotTaken = Array[Int32, Static], screenPainted = Ref[Option[(Int64, Int64, Unit -> FrameDiagnostics.Draw2dCounts \ IO)], Static],
-        errorsSeen = Ref[Int32, Static]
+        gpu = WebGpu, paint = WebGpuPaint.Paint, opened = OpenedWindow, size = Array[(Int32, Int32), Global],
+        presentMode = Ref[PresentMode, Global], frameStats = Option[RenderFrameStats.Stats], frameShotDir = Option[String],
+        frameShotTaken = Array[Int32, Global], screenPainted = Ref[Option[(Int64, Int64, Unit -> FrameDiagnostics.Draw2dCounts \ IO)], Global],
+        errorsSeen = Ref[Int32, Global]
     }
 
     /// Platform.Window の handler の状態（GL の枝の WindowState と同じ欄に、垂直同期の切り替えと画面へ出す所）。
     type alias WindowState = {
-        window = Int64, config = GameEngine.EngineConfig, looping = Array[Bool, Static], devices = LwjglInput.Devices, design = Vec2.Vec2,
-        cursors = GameEngine.Cursor -> Int64, lastCursor = Array[GameEngine.Cursor, Static],
-        mouseCaptured = Array[Bool, Static], cursorVisible = Array[Bool, Static],
-        fullscreen = Array[Bool, Static], originalWindowRect = Array[(Int32, Int32, Int32, Int32), Static],
+        window = Int64, config = GameEngine.EngineConfig, looping = Array[Bool, Global], devices = LwjglInput.Devices, design = Vec2.Vec2,
+        cursors = GameEngine.Cursor -> Int64, lastCursor = Array[GameEngine.Cursor, Global],
+        mouseCaptured = Array[Bool, Global], cursorVisible = Array[Bool, Global],
+        fullscreen = Array[Bool, Global], originalWindowRect = Array[(Int32, Int32, Int32, Int32), Global],
         onLoopStart = Unit -> Unit \ IO, present = PresentState
     }
 
@@ -234,18 +235,18 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
         let fbSize = if (hidden) Option.getWithDefault((config#designWidth, config#designHeight), env#hiddenSize) else framebufferSizeOf(window);
         println("Framebuffer size: ${fst(fbSize)}x${snd(fbSize)}");
         let (sizeHolder, warnedImmediate, presentMode, paint, present) = unsafe { Read[Global], Write[Global] } as IO {
-            let sizeHolder = Array#{fbSize} @ Static;
-            let warnedImmediate = Ref.fresh(Static, false);
+            let sizeHolder = Array#{fbSize} @ Global;
+            let warnedImmediate = Ref.fresh(Global, false);
             // 読み込みの間は画面の垂直同期を待たない（GL の枝の glfwSwapInterval(0) と同じ所）。
-            let presentMode = Ref.fresh(Static, PresentMode.IMMEDIATE);
+            let presentMode = Ref.fresh(Global, PresentMode.IMMEDIATE);
             Option.forEach(s -> Ref.put(configureSurface(gpu, s, opened#format, fbSize, PresentMode.IMMEDIATE, warnedImmediate), presentMode), opened#surface);
             let paint = WebGpuPaint.withGpuTimer(WebGpuPaint.create(gpu, { designWidth = config#designWidth, designHeight = config#designHeight,
                                                   clearColor = config#clearColor, width = fst(fbSize), height = snd(fbSize),
                                                   scene3d = (g, p, i) -> Render3d.WebGpuRenderer.makeScenesFor(config, g, p, i) }));
             let frameStats = if (env#frameStats or env#fpsEverySecond) Some(RenderFrameStats.fresh(env#frameStats, env#fpsEverySecond)) else None;
             let present = { gpu = gpu, paint = paint, opened = opened, size = sizeHolder, presentMode = presentMode, frameStats = frameStats,
-                            frameShotDir = env#frameShotDir, frameShotTaken = Array#{0} @ Static, screenPainted = Ref.fresh(Static, None),
-                            errorsSeen = Ref.fresh(Static, 0) };
+                            frameShotDir = env#frameShotDir, frameShotTaken = Array#{0} @ Global, screenPainted = Ref.fresh(Global, None),
+                            errorsSeen = Ref.fresh(Global, 0) };
             (sizeHolder, warnedImmediate, presentMode, paint, present)
         };
         // macOS は端を掴んでいる間 pollEvents が戻らないので、その間の絵は大きさが変わった callback で描き直す。読み込みを始める前に付ける。
@@ -266,7 +267,7 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
             })
         };
         let design = { x = Int32.toFloat64(config#designWidth), y = Int32.toFloat64(config#designHeight) };
-        let polledAt = unsafe { Read[Global], Write[Global] } as IO { Array#{0i64} @ Static };
+        let polledAt = unsafe { Read[Global], Write[Global] } as IO { Array#{0i64} @ Global };
         // 起動画面: 描いたコマは控えに残るので、読み込み中にウィンドウの大きさを変えても描き直せる。
         let drawSplash = (ds: List[GameEngine.Drawable]) -> unsafe { Read[Global], Write[Global] } as IO {
             WebGpuPaint.handleDraw2d(paint, (_, _, _) -> (), () -> Platform.Draw2d.renderCommands(ds, Nil, Nil, Nil));
@@ -284,14 +285,14 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
         let audio = openAudio(config, env#muted, splash);
         RenderSplash.show(splashState, drawSplash, design, "preparing game...", 0, 0);
         let (looping, cursors, devices, windowState, timeHolder) = unsafe { Read[Global], Write[Global] } as IO {
-            let looping = Array#{false} @ Static;
+            let looping = Array#{false} @ Global;
             let cursors = openCursors();
             let devices = LwjglInput.open(window, design);
             let windowState = {
                 window = window, config = config, looping = looping, devices = devices, design = design,
-                cursors = cursors#lookup, lastCursor = Array#{(GameEngine.Cursor.Default: GameEngine.Cursor)} @ Static,
-                mouseCaptured = Array#{false} @ Static, cursorVisible = Array#{true} @ Static,
-                fullscreen = Array#{false} @ Static, originalWindowRect = Array#{originalRectOf(window, config)} @ Static,
+                cursors = cursors#lookup, lastCursor = Array#{(GameEngine.Cursor.Default: GameEngine.Cursor)} @ Global,
+                mouseCaptured = Array#{false} @ Global, cursorVisible = Array#{true} @ Global,
+                fullscreen = Array#{false} @ Global, originalWindowRect = Array#{originalRectOf(window, config)} @ Global,
                 onLoopStart = () -> unsafe { Read[Global], Write[Global] } as IO {
                     // WhyNot: 隠したウィンドウでは垂直同期に戻さない — surface が無く、画面に出さない。
                     let mode = if (env#noVsync) PresentMode.IMMEDIATE else PresentMode.FIFO;
@@ -299,7 +300,7 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
                 },
                 present = present
             };
-            let timeHolder = Array#{System.nanoTime()} @ Static;
+            let timeHolder = Array#{System.nanoTime()} @ Global;
             (looping, cursors, devices, windowState, timeHolder)
         };
         let result =
@@ -328,8 +329,8 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
 
     /// フルスクリーンから戻す時の、起動時のウィンドウの位置と大きさ。
     def originalRectOf(window: Int64, config: GameEngine.EngineConfig): (Int32, Int32, Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let x = Array.empty(Static, 1);
-        let y = Array.empty(Static, 1);
+        let x = Array.empty(Global, 1);
+        let y = Array.empty(Global, 1);
         GLFW.glfwGetWindowPos(window, x, y);
         (Array.get(0, x), Array.get(0, y), config#windowWidth, config#windowHeight)
     }
@@ -348,7 +349,7 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
                     case Some(stats) => RenderFrameStats.noteScreenWait(stats, System.nanoTime() - shownFrom)
                     case None        => ()
                 };
-                if (Object.isNull(texture)) {
+                if (Objects.isNull(texture)) {
                     WebGpuPaint.present(ps#paint, None);
                     0i64
                 } else {
@@ -438,7 +439,7 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
     /// path の親のフォルダを作る（有れば何もしない）。
     def makeParentDirs(file: File): Bool \ IO =
         let parent = file.getParentFile();
-        not Object.isNull(parent) and parent.mkdirs()
+        not Objects.isNull(parent) and parent.mkdirs()
 
     // WhyNot: native image で ImageIO を使わない — macOS の native image には AWT（libawt）が無く、撮る口が落ちる。
     def writeShotStb(ps: PresentState, path: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {

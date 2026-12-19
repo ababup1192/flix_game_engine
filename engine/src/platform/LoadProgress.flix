@@ -170,7 +170,7 @@ pub mod LoadProgress {
         let n = List.length(xs);
         if (n == 0) Nil
         else {
-            let out: Array[Option[b], Static] = unsafe { Read[Global], Write[Global] } as IO { Array.repeat(Static, n, None) };
+            let out: Array[Option[b], Global] = unsafe { Read[Global], Write[Global] } as IO { Array.repeat(Global, n, None) };
             let tasks = xs |> List.zipWithIndex |> List.map(e -> { let (i, x) = e; () -> unsafe { Read[Global], Write[Global] } as IO { Array.put(Some(f(x)), i, out) } });
             LoadProgress.runTasks(phase, tasks);
             unsafe { Read[Global], Write[Global] } as IO { Array.toList(out) } |> List.map(y -> match y {

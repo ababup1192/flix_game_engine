@@ -321,7 +321,7 @@ pub mod LwjglNet {
                     let out: OutputStream = unchecked_cast(new BufferedOutputStream(sock.getOutputStream(), 8192) as OutputStream);
 
                     // 暗号学的ランダム 16B 鍵を生成し、期待される Sec-WebSocket-Accept を計算
-                    let keyRaw = Array.repeat(Static, 16, 0i8);
+                    let keyRaw = Array.repeat(Global, 16, 0i8);
                     c#rng.nextBytes(keyRaw);
                     let keyB64 = Base64.getEncoder().encodeToString(keyRaw);
                     let sha1 = MessageDigest.getInstance("SHA-1");
@@ -342,7 +342,7 @@ pub mod LwjglNet {
                         let sockObj: Object = checked_cast(sock);
                         c#socket.set(sockObj);
                         c#state.set(1);
-                        spawn writerLoop(c, out) @ Static;
+                        spawn writerLoop(c, out) @ Global;
 
                         // 受信ループ（分割フレーム FIN=0 + opcode=0 を結合）
                         let fragBuf = new ByteArrayOutputStream();
@@ -422,7 +422,7 @@ pub mod LwjglNet {
                     rng = new SecureRandom()
                 };
                 discard conns.put("${id}", unchecked_cast(conn as Object));
-                spawn openAndReadLoop(conn, url) @ Static;
+                spawn openAndReadLoop(conn, url) @ Global;
                 k(id)
             }
             def state(id, k) = {

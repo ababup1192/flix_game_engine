@@ -17,12 +17,12 @@ pub mod WebNet {
                 k(st)
             }
             def sendBytes(id, data, k) = {
-                let arr = Vector.toArray(Static, data);
+                let arr = unsafe Write[Global] as IO { Vector.toArray(Global, data) };
                 k(WebSocketBridge.send(id, arr))
             }
             def pollBytes(id, k) = {
                 let arr = WebSocketBridge.poll(id);
-                let out = if (Objects.isNull(arr)) None else Some(Array.toVector(arr));
+                let out = if (Objects.isNull(arr)) None else Some(unsafe Read[Global] as IO { Array.toVector(arr) });
                 k(out)
             }
             def close(id, k) = {

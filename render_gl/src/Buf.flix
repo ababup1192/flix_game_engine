@@ -9,12 +9,12 @@ mod RenderBuf {
     /// 書き込み先の入れ物。中身を差し替えられるように 1 スロットの配列で持つ。
     /// Java の配列でなく直接メモリの入れ物を使うのは、書いた範囲だけを
     /// 位置と上限で切り出してそのまま GL へ渡せる（写し替えが要らない）ため。
-    pub type alias Buf = { cell = Array[FloatBuffer, Static], room = Array[Int32, Static] }
+    pub type alias Buf = { cell = Array[FloatBuffer, Global], room = Array[Int32, Global] }
 
     /// 入れ物を 1 つ作る（起動時に 1 回だけ）。
     pub def make(gl: GlContext, room: Int32): Buf \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = Int32.max(1, room);
-        { cell = Array#{gl.allocFloats(n)} @ Static, room = Array#{n} @ Static }
+        { cell = Array#{gl.allocFloats(n)} @ Global, room = Array#{n} @ Global }
     }
 
     /// 書き込み先そのもの。

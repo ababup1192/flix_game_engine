@@ -5,6 +5,7 @@
 // AWT Toolkit の初期化待ちにハングしうるため（ReferenceDiff.sideBySide と同じ理由）。
 mod PixelDiff {
     use fge::Sort
+    import java.util.Objects
     import java.awt.image.BufferedImage
     import java.io.File
     import java.lang.System
@@ -45,7 +46,7 @@ mod PixelDiff {
         if (not file.exists()) None
         else {
             let img = ImageIO.read(file);
-            if (Object.isNull(img)) None else Some(img)
+            if (Objects.isNull(img)) None else Some(img)
         }
 
     def chan(v: Int32, sh: Int32): Int32 =
@@ -98,7 +99,7 @@ mod PixelDiff {
     /// フォルダ dir の *.png の名前（並べ替え済み・読めなければ空）。
     def pngNames(dir: String): List[String] \ IO =
         let names = (new File(dir)).list();
-        if (Object.isNull(names)) Nil
+        if (Objects.isNull(names)) Nil
         else Array.toList(names) |> List.filter(n -> String.endsWith(suffix = ".png", n)) |> Sort.sortStable
 
     /// 2 つのフォルダの同じ名前の PNG を比べた 1 行（寸法が違う・読めない時もその旨の 1 行）。
@@ -120,7 +121,7 @@ mod PixelDiff {
     pub def diffDirs(): Unit \ IO =
         let a = System.getenv("DIFF_A");
         let b = System.getenv("DIFF_B");
-        if (Object.isNull(a) or Object.isNull(b)) println("[diff-dirs] DIFF_A と DIFF_B にフォルダを置く")
+        if (Objects.isNull(a) or Objects.isNull(b)) println("[diff-dirs] DIFF_A と DIFF_B にフォルダを置く")
         else {
             let inA = pngNames(a);
             let inB = pngNames(b);
@@ -139,6 +140,6 @@ mod PixelDiff {
     pub def writePng(img: BufferedImage, path: String): Unit \ IO =
         let file = new File(path);
         let parent = file.getParentFile();
-        if (not Object.isNull(parent)) discard parent.mkdirs() else ();
+        if (not Objects.isNull(parent)) discard parent.mkdirs() else ();
         discard ImageIO.write(img, "png", file)
 }

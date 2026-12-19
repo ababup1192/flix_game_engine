@@ -109,14 +109,14 @@ mod Render3d.WebGpuSceneValues {
         Mat4.toColumns(m) |> Vector.forEachWithIndex((i, v) -> discard buf.putFloat(at + 4 * i, RenderUtil.f32(v)))
 
     /// values の i 番目の vec3（3 個ずつ）を buf の at へ。
-    pub def putVec3(buf: ByteBuffer, at: Int32, values: Array[Float32, Static], i: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def putVec3(buf: ByteBuffer, at: Int32, values: Array[Float32, Global], i: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         discard buf.putFloat(at, Array.get(3 * i, values));
         discard buf.putFloat(at + 4, Array.get(3 * i + 1, values));
         discard buf.putFloat(at + 8, Array.get(3 * i + 2, values))
     }
 
     /// 4 個の values を buf の at へ（vec4f の欄）。
-    def putVec4(buf: ByteBuffer, at: Int32, values: Array[Float32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def putVec4(buf: ByteBuffer, at: Int32, values: Array[Float32, Global]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         discard buf.putFloat(at, Array.get(0, values));
         discard buf.putFloat(at + 4, Array.get(1, values));
         discard buf.putFloat(at + 8, Array.get(2, values));
@@ -124,9 +124,9 @@ mod Render3d.WebGpuSceneValues {
     }
 
     /// 3 個ずつの values の count 本を、16 バイト刻みの vec4 の配列として at から。
-    def putVec3Array(buf: ByteBuffer, at: Int32, values: Array[Float32, Static], count: Int32): Unit \ IO = putVec3sFrom(buf, at, values, 0, count)
+    def putVec3Array(buf: ByteBuffer, at: Int32, values: Array[Float32, Global], count: Int32): Unit \ IO = putVec3sFrom(buf, at, values, 0, count)
 
-    def putVec3sFrom(buf: ByteBuffer, at: Int32, values: Array[Float32, Static], i: Int32, count: Int32): Unit \ IO =
+    def putVec3sFrom(buf: ByteBuffer, at: Int32, values: Array[Float32, Global], i: Int32, count: Int32): Unit \ IO =
         if (i >= count) ()
         else {
             putVec3(buf, at + 16 * i, values, i);
@@ -134,10 +134,10 @@ mod Render3d.WebGpuSceneValues {
         }
 
     /// width 個ずつの values の count 本を、16 バイト刻みの vec4 の頭の width 個として at から。
-    def putScalarArray(buf: ByteBuffer, at: Int32, values: Array[Float32, Static], width: Int32, count: Int32): Unit \ IO =
+    def putScalarArray(buf: ByteBuffer, at: Int32, values: Array[Float32, Global], width: Int32, count: Int32): Unit \ IO =
         putScalarsFrom(buf, at, values, width, 0, count * width)
 
-    def putScalarsFrom(buf: ByteBuffer, at: Int32, values: Array[Float32, Static], width: Int32, k: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def putScalarsFrom(buf: ByteBuffer, at: Int32, values: Array[Float32, Global], width: Int32, k: Int32, n: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (k >= n) ()
         else {
             discard buf.putFloat(at + 16 * (k / width) + 4 * Int32.remainder(k, width), Array.get(k, values));

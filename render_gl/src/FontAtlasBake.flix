@@ -66,7 +66,7 @@ pub mod FontAtlasBake {
             { name = entry#name, path = path, side = baked#side, glyphCount = Map.size(baked#atlas#glyphs) }
 
     /// 別名で書き終えてから名前を付け替える（起動中のゲームが書きかけを読まない）。
-    def writeReplacing(path: String, bytes: Array[Int8, Static]): Unit \ IO =
+    def writeReplacing(path: String, bytes: Array[Int8, Global]): Unit \ IO =
         let tmp = "${path}.${System.nanoTime()}.tmp";
         RenderFontCache.writeFile(tmp, bytes);
         let target = new File(path);
@@ -86,7 +86,7 @@ pub mod FontAtlasBake {
     /// 字の集合のファイル（UTF-8 の字を並べただけ・改行も字として読まない）を読む。
     pub def readCharset(path: String): Set[Int32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let text = Files.readString(new File(path).toPath());
-        let cps: Array[Int32, Static] = text.codePoints().toArray();
+        let cps: Array[Int32, Global] = text.codePoints().toArray();
         Array.foldLeft((acc, cp) -> if (cp < 0x20) acc else Set.insert(cp, acc), Set.empty(), cps)
     }
 

@@ -51,11 +51,11 @@ mod TestZStack {
 
     /// 知らせた文面を集める（同じ文は 1 回。compose は純粋なので、結果を評価し終えてから集めた物を読む）。
     def collecting(f: App.ViewCtx -> a): (a, List[String]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let buffer = Ref.fresh(Static, Nil);
+        let buffer = Ref.fresh(Global, Nil);
         readAfter(buffer, f(ctxWith(WarnSink.deduplicating(WarnSink.collecting(buffer)))))
     }
 
-    def readAfter(buffer: Ref[List[String], Static], value: a): (a, List[String]) \ IO =
+    def readAfter(buffer: Ref[List[String], Global], value: a): (a, List[String]) \ IO =
         (value, WarnSink.collected(buffer))
 
     /// 後に積んだ子は、前の子の中の z がどれだけ大きくても手前。葉の中は z の順のまま。

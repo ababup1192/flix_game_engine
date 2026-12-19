@@ -60,7 +60,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuStaticDawn {
         let paste = layoutOf(gpu, true);
         let renderer = Render3d.WebGpuRenderer.create(gpu, paste, layoutOf(gpu, false));
         let {statics = statics | _} = storesOf(renderer);
-        let drawn = Ref.fresh(Static, 0);
+        let drawn = Ref.fresh(Global, 0);
         let seen = frames |> List.map(cmds -> {
             let encoder = gpu.createCommandEncoder("test");
             let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> checked_ecast(()),
@@ -135,7 +135,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuStaticDawn {
         let g = town();
         let other = { at = Vec2.zero(), clip = None, scene = { instances = quadAt(4.0) :: Nil | Scene3d.scene(camera(), { x = 64.0, y = 64.0 }) } };
         let uploadsAtEnd = unsafe { Read[Global], Write[Global] } as IO {
-            let seen = Ref.fresh(Static, Nil);
+            let seen = Ref.fresh(Global, Nil);
             discard Render3d.FakeGl.stderrOf(() -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(fst(framesOf(gpu, 6, (sceneWith(g) :: Nil) :: (other :: Nil) :: (other :: Nil) :: (sceneWith(g) :: Nil) :: Nil)), seen) });
             Ref.get(seen) |> List.last |> Option.map(match (_, _, u) -> u) |> Option.getWithDefault(-1)
         };

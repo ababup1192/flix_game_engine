@@ -158,7 +158,7 @@ mod TestRenderPassesHdr {
 
     /// dst = (1, 1, 1, α 0.5) に src = (0.5, 0.5, 0.5, α 0.5) を blend で混ぜた (r, α)。
     def blendedOverHalf(blend: DrawCmd.BlendMode): (Float64, Float64) \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let px = Array#{1.0, 1.0, 1.0, 0.5} @ Static;
+        let px = Array#{1.0, 1.0, 1.0, 0.5} @ Global;
         SoftRaster.blendPixelF(blend, 0.5, 0.5, 0.5, 0.5, px, 0);
         (Array.get(0, px), Array.get(3, px))
     }

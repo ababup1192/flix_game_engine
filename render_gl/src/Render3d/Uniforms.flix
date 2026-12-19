@@ -240,7 +240,7 @@ pub mod Render3d.Uniforms {
     // WhyNot: 控えの型を pub にしない — 外から location や控えを書けると、GL の実際の値と控えがずれて差し漏らす。
     enum LocationState {
         case LocationState(Vector[Option[(Int32, Int32)]], Map[R3dUniform, (Int32, Int32)],
-                           Array[Bool, Static], Array[Array[Float32, Static], Static], Array[Int32, Static])
+                           Array[Bool, Global], Array[Array[Float32, Global], Global], Array[Int32, Global])
     }
 
     pub type alias UniformLocations = LocationState
@@ -248,15 +248,15 @@ pub mod Render3d.Uniforms {
     /// location の表 locations（handle → location）に、宣言順の slot（0 から詰めた番号）を付けて控えの並びを作る。
     def locationsWith(locations: Map[R3dUniform, Int32]): UniformLocations \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let size = Map.size(locations);
-        let fixed = Array.repeat(Static, List.length(plainHandles()), None);
+        let fixed = Array.repeat(Global, List.length(plainHandles()), None);
         let numbered = Map.toList(locations) |> List.zipWithIndex |> List.filterMap(e -> {
             let (slot, (u, loc)) = e;
             let index = fixedSlot(u);
             if (index < 0) Some((u, (loc, slot)))
             else { Array.put(Some((loc, slot)), index, fixed); None }
         }) |> List.toMap;
-        LocationState.LocationState(Array.toVector(fixed), numbered, Array.repeat(Static, size, false),
-            Array.repeat(Static, size, Array.repeat(Static, 0, 0.0f32)), Array.repeat(Static, size, 0))
+        LocationState.LocationState(Array.toVector(fixed), numbered, Array.repeat(Global, size, false),
+            Array.repeat(Global, size, Array.repeat(Global, 0, 0.0f32)), Array.repeat(Global, size, 0))
     }
 
     /// 宣言の無いプログラムの location（何も差さない）。
@@ -403,33 +403,33 @@ pub mod Render3d.Uniforms {
         withLocation(u, locs, at -> gl.uniform3f(at, x, y, z))
     pub def put4f(gl: GlContext, locs: UniformLocations, u: R3dUniform, x: Float32, y: Float32, z: Float32, w: Float32): Unit \ IO =
         withLocation(u, locs, at -> gl.uniform4f(at, x, y, z, w))
-    pub def put3fv(gl: GlContext, locs: UniformLocations, u: R3dUniform, v: Array[Float32, Static]): Unit \ IO = withLocation(u, locs, at -> gl.uniform3fv(at, v))
-    pub def putMatrix4(gl: GlContext, locs: UniformLocations, u: R3dUniform, m: Array[Float32, Static]): Unit \ IO =
+    pub def put3fv(gl: GlContext, locs: UniformLocations, u: R3dUniform, v: Array[Float32, Global]): Unit \ IO = withLocation(u, locs, at -> gl.uniform3fv(at, v))
+    pub def putMatrix4(gl: GlContext, locs: UniformLocations, u: R3dUniform, m: Array[Float32, Global]): Unit \ IO =
         withLocation(u, locs, at -> gl.uniformMatrix4fv(at, false, m))
 
     /// 実数 a と b が同じ値か（0 は符号まで・NaN は別の値として毎回差し直す）。
     def sameFloat(a: Float32, b: Float32): Bool = a == b and (a != 0.0f32 or 1.0f32 / a == 1.0f32 / b)
 
-    def sameFrom(i: Int32, a: Array[Float32, Static], b: Array[Float32, Static]): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def sameFrom(i: Int32, a: Array[Float32, Global], b: Array[Float32, Global]): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= Array.length(a)) true
         else if (sameFloat(Array.get(i, a), Array.get(i, b))) sameFrom(i + 1, a, b)
         else false
     }
 
-    def copyFrom(i: Int32, src: Array[Float32, Static], dst: Array[Float32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def copyFrom(i: Int32, src: Array[Float32, Global], dst: Array[Float32, Global]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (i >= Array.length(src)) ()
         else { Array.put(Array.get(i, src), i, dst); copyFrom(i + 1, src, dst) }
     }
 
     /// slot の控えが v と同じなら true。違えば（無ければ）控えを v にして false。
     // WhyNot: 控えを GL の State や World に持たない — プログラムを組み直す時（読み直し・context を失った時）に GL の値と一緒に捨てる必要があり、プログラムごとの UniformLocations なら取り違えない。
-    def sameAsRetainedFloats(locs: UniformLocations, slot: Int32, v: Array[Float32, Static]): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def sameAsRetainedFloats(locs: UniformLocations, slot: Int32, v: Array[Float32, Global]): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let LocationState.LocationState(_, _, known, floats, _) = locs;
         let old = Array.get(slot, floats);
         let sameLength = Array.length(old) == Array.length(v);
         if (sameLength and Array.get(slot, known) and sameFrom(0, old, v)) true
         else {
-            let dst = if (sameLength) old else { let fresh = Array.repeat(Static, Array.length(v), 0.0f32); Array.put(fresh, slot, floats); fresh };
+            let dst = if (sameLength) old else { let fresh = Array.repeat(Global, Array.length(v), 0.0f32); Array.put(fresh, slot, floats); fresh };
             copyFrom(0, v, dst);
             Array.put(true, slot, known);
             false
@@ -442,7 +442,7 @@ pub mod Render3d.Uniforms {
         let old = Array.get(slot, floats);
         if (Array.length(old) == 1 and Array.get(slot, known) and sameFloat(Array.get(0, old), v)) true
         else {
-            let dst = if (Array.length(old) == 1) old else { let fresh = Array.repeat(Static, 1, 0.0f32); Array.put(fresh, slot, floats); fresh };
+            let dst = if (Array.length(old) == 1) old else { let fresh = Array.repeat(Global, 1, 0.0f32); Array.put(fresh, slot, floats); fresh };
             Array.put(v, 0, dst);
             Array.put(true, slot, known);
             false
@@ -468,17 +468,17 @@ pub mod Render3d.Uniforms {
     pub def putChanged1f(gl: GlContext, locs: UniformLocations, u: R3dUniform, v: Float32): Unit \ IO =
         withLocationKept(u, locs, (at, slot) -> if (sameAsRetainedFloat(locs, slot, v)) () else gl.uniform1f(at, v))
 
-    pub def putChanged1fv(gl: GlContext, locs: UniformLocations, u: R3dUniform, v: Array[Float32, Static]): Unit \ IO =
+    pub def putChanged1fv(gl: GlContext, locs: UniformLocations, u: R3dUniform, v: Array[Float32, Global]): Unit \ IO =
         withLocationKept(u, locs, (at, slot) -> if (sameAsRetainedFloats(locs, slot, v)) () else gl.uniform1fv(at, v))
 
-    pub def putChanged2fv(gl: GlContext, locs: UniformLocations, u: R3dUniform, v: Array[Float32, Static]): Unit \ IO =
+    pub def putChanged2fv(gl: GlContext, locs: UniformLocations, u: R3dUniform, v: Array[Float32, Global]): Unit \ IO =
         withLocationKept(u, locs, (at, slot) -> if (sameAsRetainedFloats(locs, slot, v)) () else gl.uniform2fv(at, v))
 
-    pub def putChanged3fv(gl: GlContext, locs: UniformLocations, u: R3dUniform, v: Array[Float32, Static]): Unit \ IO =
+    pub def putChanged3fv(gl: GlContext, locs: UniformLocations, u: R3dUniform, v: Array[Float32, Global]): Unit \ IO =
         withLocationKept(u, locs, (at, slot) -> if (sameAsRetainedFloats(locs, slot, v)) () else gl.uniform3fv(at, v))
 
     /// 4 要素の並び v を uniform4f で差す（前に差した値と同じなら呼ばない）。
-    pub def putChanged4f(gl: GlContext, locs: UniformLocations, u: R3dUniform, v: Array[Float32, Static]): Unit \ IO =
+    pub def putChanged4f(gl: GlContext, locs: UniformLocations, u: R3dUniform, v: Array[Float32, Global]): Unit \ IO =
         withLocationKept(u, locs, (at, slot) -> unsafe { Read[Global], Write[Global] } as IO { if (sameAsRetainedFloats(locs, slot, v)) () else gl.uniform4f(at, Array.get(0, v), Array.get(1, v), Array.get(2, v), Array.get(3, v)) })
 
     // ── 木で読む ──

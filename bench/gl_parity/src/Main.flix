@@ -13,6 +13,7 @@ mod ParityMain {
         LwjglLayer, Platform, Render, RenderTarget, SoftRaster, TextSplit, WarnSink
     }
 
+    import java.util.Objects
     import java.io.File
     import java.lang.System
     import java.io.FileWriter
@@ -195,7 +196,7 @@ mod ParityMain {
 
     def envOf(name: String): Option[String] \ IO =
         let value = System.getenv(name);
-        if (Object.isNull(value) or String.isEmpty(value)) None else Some(value)
+        if (Objects.isNull(value) or String.isEmpty(value)) None else Some(value)
 
     pub def go(): Unit \ IO =
         let exprInputs = ExprRows.inputs();

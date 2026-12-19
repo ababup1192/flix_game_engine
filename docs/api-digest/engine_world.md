@@ -1544,7 +1544,7 @@
 - 記録に足す物（リモートの入口が App へ返す）: 書く行そのものか、流したフレームとその後の指紋の元。
   `pub enum Item { case Line(String) case Started(String) case Played(App.Frame, Option[String]) }`
 - 書いている途中の記録。同じ入力が続くフレームは pending に貯めて 1 行にまとめる。
-  `pub type alias Recorder = { path = String, out = FileWriter, state = Ref[Writing, Static] }`
+  `pub type alias Recorder = { path = String, out = FileWriter, state = Ref[Writing, Global] }`
 - 記録を開く。前の回の記録は previous.flow へ残す（既定の置き場の時だけ）。開けなければ None（遊ぶのは止めない）。
   `pub def open(path: String): Option[Recorder] \ IO`
 - 記録の置き場（環境変数 FLOW_RECORD: 無し = debug/flow-record/latest.flow・"0" = 書かない・それ以外 = そのパス）。
@@ -3776,9 +3776,9 @@
 - 同じ文は 1 回だけ inner へ渡す出し先。表は作る時に 1 つ（実機は deduplicating(printing())）。
   `pub def deduplicating(inner: WarnSink): WarnSink \ IO`
 - buffer の先頭へ足して集める出し先（テスト・描き出し用。読むのは collected）。
-  `pub def collecting(buffer: Ref[List[String], Static]): WarnSink`
+  `pub def collecting(buffer: Ref[List[String], Global]): WarnSink`
 - collecting で集めた文を、出た順で返す。
-  `pub def collected(buffer: Ref[List[String], Static]): List[String] \ IO`
+  `pub def collected(buffer: Ref[List[String], Global]): List[String] \ IO`
 - 何も出さない出し先（知らせを見ない場面）。
   `pub def quiet(): WarnSink`
 - line を w へ知らせてから value を返す。

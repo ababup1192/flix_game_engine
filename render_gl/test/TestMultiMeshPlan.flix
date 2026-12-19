@@ -43,8 +43,8 @@ mod Render3d.TestMultiMeshPlan {
     @DontInline
     def numberedOf(grouped: Render3d.ScenePlan.Grouped, plan: ScenePlan[Render3d.Batch.SpanBatch]): (ScenePlan[MeshBatch], Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let out = FloatBuffer.allocate(32 * 4096);
-        let scratch = Array.repeat(Static, 32, 0.0f32);
-        let next = Array#{0} @ Static;
+        let scratch = Array.repeat(Global, 32, 0.0f32);
+        let next = Array#{0} @ Global;
         let carry = freshMultiCarry();
         let mapped = mapBatchesWithMultiMeshes(false, numberSpan(out, scratch, 4096, next, grouped#members), numberMultiMesh(out, scratch, 4096, next, carry, 1i64), plan);
         (mapped, Array.get(0, next))
@@ -68,7 +68,7 @@ mod Render3d.TestMultiMeshPlan {
     @Test
     def testBlendRequestDrawsOpaque(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let glass = red() |> Scene3d.withAlphaBlend(true);
-        let lists = Ref.fresh(Static, (0, 0));
+        let lists = Ref.fresh(Global, (0, 0));
         let said = stderrOf(() -> unsafe { Read[Global], Write[Global] } as IO {
             let (p, _) = numbered(withMulti(crowd(3) |> MultiMesh3d.withMaterial(glass), sceneOf(Nil)));
             Ref.put((List.length(p#draws#opaque), List.length(p#draws#blended)), lists)
@@ -149,7 +149,7 @@ mod Render3d.TestMultiMeshPlan {
     def packedAt(carry: MultiCarry, gen: Int64, mm: MultiMesh3d.MultiMesh3d): List[Float32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = MultiMesh3d.countOf(mm);
         let out = FloatBuffer.allocate(32 * n);
-        discard numberMultiMesh(out, Array.repeat(Static, 32, 0.0f32), n, Array#{0} @ Static, carry, gen, mm);
+        discard numberMultiMesh(out, Array.repeat(Global, 32, 0.0f32), n, Array#{0} @ Global, carry, gen, mm);
         List.range(0, 32 * n) |> List.map(i -> out.get(i))
     }
 
@@ -160,7 +160,7 @@ mod Render3d.TestMultiMeshPlan {
         let carry = freshMultiCarry();
         let packed = (gen: Int64, mm: MultiMesh3d.MultiMesh3d) -> {
             let out = FloatBuffer.allocate(515 * 32);
-            discard numberMultiMesh(out, Array.repeat(Static, 32, 0.0f32), 515, Array#{0} @ Static, carry, gen, mm);
+            discard numberMultiMesh(out, Array.repeat(Global, 32, 0.0f32), 515, Array#{0} @ Global, carry, gen, mm);
             out
         };
         let first = packed(1i64, base);
@@ -177,10 +177,10 @@ mod Render3d.TestMultiMeshPlan {
     def testCarryCapacityGrowth(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let base = crowd(270);
         let carry = freshMultiCarry();
-        Ref.put(Array.repeat(Static, 256 * 32, -99.0f32) :: Array.repeat(Static, 256 * 32, -99.0f32) :: Nil, carry#free);
+        Ref.put(Array.repeat(Global, 256 * 32, -99.0f32) :: Array.repeat(Global, 256 * 32, -99.0f32) :: Nil, carry#free);
         let packed = (gen: Int64, n: Int32) -> {
             let out = FloatBuffer.allocate(n * 32);
-            discard numberMultiMesh(out, Array.repeat(Static, 32, 0.0f32), n, Array#{0} @ Static, carry, gen, base);
+            discard numberMultiMesh(out, Array.repeat(Global, 32, 0.0f32), n, Array#{0} @ Global, carry, gen, base);
             out
         };
         discard packed(1i64, 258);
@@ -193,7 +193,7 @@ mod Render3d.TestMultiMeshPlan {
     def testMultiMeshExtentCoversOriginOffset(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let mm = crowdAt(2, 100000.0);
         let out = FloatBuffer.allocate(64);
-        discard numberMultiMesh(out, Array.repeat(Static, 32, 0.0f32), 2, Array#{0} @ Static, freshMultiCarry(), 1i64, mm);
+        discard numberMultiMesh(out, Array.repeat(Global, 32, 0.0f32), 2, Array#{0} @ Global, freshMultiCarry(), 1i64, mm);
         Assert.assertEq(expected = true, out.get(27) >= 1.0f32 and out.get(59) >= 1.0f32)
     }
 
@@ -202,7 +202,7 @@ mod Render3d.TestMultiMeshPlan {
         let mm = crowd(3);
         let carry = freshMultiCarry();
         let row = (gen, first, cap) -> {
-            let b = numberMultiMesh(FloatBuffer.allocate(32 * 6), Array.repeat(Static, 32, 0.0f32), cap, Array#{first} @ Static, carry, gen, mm);
+            let b = numberMultiMesh(FloatBuffer.allocate(32 * 6), Array.repeat(Global, 32, 0.0f32), cap, Array#{first} @ Global, carry, gen, mm);
             (b#first, b#count)
         };
         Assert.assertEq(expected = ((0,3), (0,3), (2,2), (2,3)),
@@ -221,7 +221,7 @@ mod Render3d.TestMultiMeshPlan {
         let n = 3;
         let mm = crowd(n);
         let out = FloatBuffer.allocate(32 * n);
-        discard numberMultiMesh(out, Array.repeat(Static, 32, 0.5f32), n, Array#{0} @ Static, freshMultiCarry(), 1i64, mm);
+        discard numberMultiMesh(out, Array.repeat(Global, 32, 0.5f32), n, Array#{0} @ Global, freshMultiCarry(), 1i64, mm);
         Assert.assertEq(expected = List.repeat(n, 1.0f32), List.range(0, n) |> List.map(i -> out.get(32 * i + 31)))
     }
 
@@ -305,7 +305,7 @@ mod Render3d.TestMultiMeshPlan {
         let stream = Render3d.InstanceValues.freshStream();
         let carry = freshMultiCarry();
         let out = FloatBuffer.allocate(32 * 64);
-        let scratch = Array.repeat(Static, 32, 0.0f32);
+        let scratch = Array.repeat(Global, 32, 0.0f32);
         let half = crowd(32);
         let full = crowdAt(64, 10.0);
         let pack = (gen, groups) -> {

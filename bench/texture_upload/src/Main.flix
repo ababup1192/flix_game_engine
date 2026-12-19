@@ -83,7 +83,7 @@ mod BenchTextureUpload {
     /// 効きが「写し方」と「確保し直し」のどちらから来ているかを分けるための区間。
     def uploadBulk(info: RenderAsset.TextureInfo, px: Vector[Int32]): Unit \ IO =
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, GpuHandle.textureIdInt(info#id));
-        let arr = unchecked_cast(px as Array[Int32, Static]);
+        let arr = unchecked_cast(px as Array[Int32, Global]);
         let buf = MemoryUtil.memAllocInt(Int32.max(1, texWidth() * texHeight()));
         discard buf.put(arr);
         discard buf.flip();

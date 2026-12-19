@@ -1,6 +1,6 @@
 [package]
 version     = "0.143.0"
-flix        = "0.81.0"
+flix        = "0.82.2"
 repository  = "github:ababup1192/flix_engine_world"
 
 # flix_game_engine（契約層）の上に載る「作家向けフレームワーク」。App ループが契約を

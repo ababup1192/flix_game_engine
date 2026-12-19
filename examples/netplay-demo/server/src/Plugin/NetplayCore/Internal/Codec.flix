@@ -19,14 +19,14 @@ pub mod Plugin.NetplayCore.Internal.Codec {
         let u = Int64.tryToInt32(Int64.bitwiseAnd(v, 255i64)) |> Option.getWithDefault(0);
         Int32.tryToInt8(if (u >= 128) u - 256 else u) |> Option.getWithDefault(0i8)
 
-    pub def writeI32(v: Int32, buf: Array[Int8, r], pos: Int32): Int32 \ r =
+    pub def writeI32(v: Int32, buf: Array[Int8, r], pos: Int32): Int32 \ Write[r] =
         Array.put(byteOf(Int32.logicalRightShift(dist = 24, v)), pos, buf);
         Array.put(byteOf(Int32.logicalRightShift(dist = 16, v)), pos + 1, buf);
         Array.put(byteOf(Int32.logicalRightShift(dist = 8, v)), pos + 2, buf);
         Array.put(byteOf(v), pos + 3, buf);
         pos + 4
 
-    pub def writeI64(v: Int64, buf: Array[Int8, r], pos: Int32): Int32 \ r =
+    pub def writeI64(v: Int64, buf: Array[Int8, r], pos: Int32): Int32 \ Write[r] =
         Array.put(byteOf64(Int64.logicalRightShift(dist = 56, v)), pos, buf);
         Array.put(byteOf64(Int64.logicalRightShift(dist = 48, v)), pos + 1, buf);
         Array.put(byteOf64(Int64.logicalRightShift(dist = 40, v)), pos + 2, buf);
@@ -37,12 +37,12 @@ pub mod Plugin.NetplayCore.Internal.Codec {
         Array.put(byteOf64(v), pos + 7, buf);
         pos + 8
 
-    pub def writeF64(x: Float64, buf: Array[Int8, r], pos: Int32): Int32 \ r =
+    pub def writeF64(x: Float64, buf: Array[Int8, r], pos: Int32): Int32 \ Write[r] =
         writeI64(Double.doubleToLongBits(x + 0.0), buf, pos)
 
-    pub def writeBytesRaw(src: Vector[Int8], buf: Array[Int8, r], pos: Int32): Int32 \ r =
+    pub def writeBytesRaw(src: Vector[Int8], buf: Array[Int8, r], pos: Int32): Int32 \ Write[r] =
         let n = Vector.length(src);
-        def loop(i: Int32): Unit \ r = {
+        def loop(i: Int32): Unit \ Write[r] = {
             if (i >= n) ()
             else {
                 Array.put(Vector.get(i, src), pos + i, buf);
@@ -81,7 +81,7 @@ pub mod Plugin.NetplayCore.Internal.Codec {
         if (len < 0 or pos < 0 or pos > Vector.length(bs) or len > Vector.length(bs) - pos) Err("invalid slice length")
         else Ok(region rc {
             let out = Array.repeat(rc, len, 0i8);
-            def loop(i: Int32): Unit \ rc = {
+            def loop(i: Int32): Unit \ Write[rc] = {
                 if (i >= len) ()
                 else {
                     Array.put(Vector.get(pos + i, bs), i, out);

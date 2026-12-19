@@ -490,8 +490,7 @@ webgpu-v1-check-web-game-starter: ### [WEB_EXPORT=off] | webgpu-v1-check-web を
 # 3D のゲームをブラウザ版へ書き出し、ヘッドレスの Chrome の WebGPU と WebGL2 の頁で数コマ描けて、console の誤りが 0 件かを見る。
 # 止めたい事故: engine が JDK の新しいメソッドや TeaVM の classlib に無いクラスを呼び、書き出し（TeaVM）か読み込み（wasm）で落ちる
 # （Float.float16ToFloat の時は 2D の門しか書き出していなかったので、どの門も気づけなかった）。絵の画素は比べない（gl-capture-check・webgpu_v2 が見る）。
-# 既定は retro3d-horror-starter（glb の読み込み・影・点と spot の灯り・PSX の描き方を通る。
-# glb の Worker が起きない時は console.warn を出してメインで解くので、この門は Worker の故障までは見ない）。
+# 既定は game-starter-3d。glb の Worker が起きない時はメインで解くので、この検査では Worker の故障までは見ない。
 # 数えない console の行は WEB_CONSOLE_ALLOW（WebFs の知らせ）だけ。書き出しを省いて頁だけ開き直すなら WEB_EXPORT=off。
 # 作業フォルダは門の置き場の中（--work）。テンプレートの build/web-export を使う別の書き出しとぶつからない。
 # WhyNot: gui にしない（webgpu-v1-check-web は gui） — 事故は engine を触った作業中に起きるので、affected で拾う。窓は開かない。
@@ -1165,7 +1164,7 @@ sync-engine-full-unlocked: gl-jar ### | sync-engine-full の中身（置き場�
 	@for pkg in $(ROOT_SRC_PKGS); do rm -rf "$(ENGINE_FULL_DIR)/src/$$pkg"; done; \
 	for pkg in $(ROOT_SRC_PKGS); do $(LINK_FLIX) --relative "$$pkg/src" "$(ENGINE_FULL_DIR)/src/$$pkg" || exit 1; done; \
 	find $(ENGINE_FULL_DIR)/src -type l | awk 'END { print "[sync-engine-full] " NR " source symlink(s)" }'
-	@# Flix 0.81.0 の build-pkg は src と test を型検査する。別に check すると同じ検査を二度実行する。
+	@# Flix 0.82.2 の build-pkg は src と test を型検査する。別に check すると同じ検査を二度実行する。
 	@# WhyNot: symlink の package.fpkg を消してから組む — worktree-seed の古い形で main の build を指していると、build-pkg がその先（main）へ書く。
 	@[ ! -L $(ENGINE_FULL_FPKG_SRC) ] || rm -f $(ENGINE_FULL_FPKG_SRC)
 	cd $(ENGINE_FULL_DIR) && "$(FLIX)" build-pkg
@@ -1174,7 +1173,7 @@ sync-engine-full-unlocked: gl-jar ### | sync-engine-full の中身（置き場�
 	@# WhyNot: packages.lock を消さず sha をそろえる — 消すと、走っている build が古い sha で書き戻した lock と区別が付かない。
 	@entry=$$(bin/fpkg-store.sh put engine_full $(VERSION) $(ENGINE_FULL_FPKG_SRC) $(ENGINE_FULL_TOML_SRC)) || exit 1; \
 	 echo "[sync-engine-full] 置き場 $$entry"
-	@for dir in templates/*/ bench/*/; do \
+	@for dir in templates/*/ bench/*/ examples/netplay-demo/client/ examples/netplay-demo/server/ examples/rig2d-demo/ plugins/live2d/demo/; do \
 		toml="$$dir/flix.toml"; \
 		if [ -f "$$toml" ] && grep -q 'ababup1192/flix_game_engine"' "$$toml"; then \
 			bin/fpkg-store.sh link "$$dir" "$(ENGINE_FULL_SUBPATH)" "$(ENGINE_FULL_FPKG_NAME)" "$(ENGINE_FULL_TOML_NAME)" || exit 1; \
@@ -1360,7 +1359,7 @@ GATE_JOBS ?= 3
 # new-game-check は bin/fge-go を作り直すので go-test-full と分ける。
 # WhyNot: gl-capture-check・web-telemetry-check（game-starter 版も）・tape-check を毎回の門に入れない — 12 月までの記録で不具合を止めた回が 0 で、
 #   基準の撮り直しと門の側の誤りだけだった（plans/release-gates-value.notes.md）。それぞれを直した時に手で流す。
-# WhyNot: web-load-check（retro3d）・rpg-starter の smoke-devtools と webgpu-v1-check-web を入れない — 門の対象は game-starter に寄せた。
+# WhyNot: web-load-check（game-starter-3d）・rpg-starter の smoke-devtools と webgpu-v1-check-web を入れない — 門の対象は game-starter に寄せた。
 #   web-load-check は作業中の affected に残る。wasm の大きさ（+3%）は webgpu-v1-check-web-game-starter が見る。
 RELEASE_GATES := release-guard sync $(RELEASE_TEST) go-test-full physics2d-same smoke-devtools-game-starter gl-parity determinism new-game-check webgpu-v1-check-web-game-starter
 .PHONY: release

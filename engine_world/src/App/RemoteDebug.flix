@@ -9,6 +9,7 @@
 // スレッドで走らせる（ゲームの窓は描き出しの間も動き続ける）。
 
 pub mod App.RemoteDebug {
+    import java.util.Objects
     import java.lang.System
     import java.net.InetSocketAddress
     import com.sun.net.httpserver.HttpServer
@@ -105,7 +106,7 @@ pub mod App.RemoteDebug {
         server.stop(0)
 
     def firstHeaderOf(exchange: HttpExchange, name: String): String \ IO =
-        let v = exchange.getRequestHeaders().getFirst(name); if (Object.isNull(v)) "" else v
+        let v = exchange.getRequestHeaders().getFirst(name); if (Objects.isNull(v)) "" else v
 
     def sendPlain(exchange: HttpExchange, status: Int32, text: String): Unit \ IO =
         exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
@@ -129,7 +130,7 @@ pub mod App.RemoteDebug {
                     else {
                         let uri = exchange.getRequestURI();
                         let rawQuery = uri.getQuery();
-                        let queryPart = if (Object.isNull(rawQuery)) "" else "?" + rawQuery;
+                        let queryPart = if (Objects.isNull(rawQuery)) "" else "?" + rawQuery;
                         let path = uri.getPath();
                         let methodName = exchange.getRequestMethod();
                         let raw = "${methodName} ${path}${queryPart}\n${new JString(bodyBytes, "UTF-8")}";
@@ -184,7 +185,7 @@ pub mod App.RemoteDebug {
         if (leftNs <= 0i64) None
         else {
             let raw = responses.poll(leftNs, TimeUnit.NANOSECONDS);
-            if (Object.isNull(raw)) None
+            if (Objects.isNull(raw)) None
             else match untagged(raw) {
                 case Some((answered, text)) if answered == id => Some(text)
                 case _ => awaitAnswer(responses, id, deadlineNs)
@@ -308,7 +309,7 @@ pub mod App.RemoteDebug {
     pub def pollRequest(bridge: Bridge): Option[String] \ IO =
         let queue = bridge#requests;
         let raw = queue.poll();
-        if (Object.isNull(raw)) None
+        if (Objects.isNull(raw)) None
         else match untagged(raw) {
             case Some((id, text)) =>
                 let current = bridge#current;
@@ -967,7 +968,7 @@ pub mod App.RemoteDebug {
         }
 
     def propOr(key: String, fallback: String): String \ IO =
-        let v = System.getProperty(key); if (Object.isNull(v)) fallback else v
+        let v = System.getProperty(key); if (Objects.isNull(v)) fallback else v
     def nextDocSeq(): Int64 \ IO =
         let next = (Int64.fromString(propOr("fge.rd.docSeq", "0")) |> Option.getWithDefault(0i64)) + 1i64;
         discard System.setProperty("fge.rd.docSeq", Int64.toString(next));

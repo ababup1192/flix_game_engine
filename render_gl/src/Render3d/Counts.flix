@@ -6,8 +6,8 @@ mod Render3d.Counts {
     /// enabledRef = 診断を集めているか（setEnabled。真の間だけ数える物の旗）・kindsCache = 集まりの値 → 持ち越す物と持ち越さない物の数の控え（Render3d.StaticRows.countKinds）。
     // WhyNot: 描き手の状態の record を行多相で受けない — 欄の多い状態を渡すたびに、コンパイラがその型を丸ごと単一化し直す（docs/performance.md の 14 節）。
     pub type alias Holders = {
-        countsHolder = Array[Int32, Static], phaseNsHolder = Array[Int64, Static], materialBuildsRef = Ref[List[FrameDiagnostics.ShaderBuild], Static], clock = Clock,
-        enabledRef = Ref[Bool, Static], kindsCache = IdentityCache.IdentityCache
+        countsHolder = Array[Int32, Global], phaseNsHolder = Array[Int64, Global], materialBuildsRef = Ref[List[FrameDiagnostics.ShaderBuild], Global], clock = Clock,
+        enabledRef = Ref[Bool, Global], kindsCache = IdentityCache.IdentityCache
     }
 
     /// 今の時刻（ns）を返す時計。描き手は systemClock、テストは進め方を決めた物を渡す。
@@ -18,8 +18,8 @@ mod Render3d.Counts {
 
     /// 0 の数と空の控えの入れ物（時計は systemClock）。
     pub def freshHolders(): Holders \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { countsHolder = Array.repeat(Static, counterSlots(), 0), phaseNsHolder = Array.repeat(Static, phaseSlots(), 0i64),
-          materialBuildsRef = Ref.fresh(Static, Nil), clock = systemClock(), enabledRef = Ref.fresh(Static, false), kindsCache = IdentityCache.fresh() }
+        { countsHolder = Array.repeat(Global, counterSlots(), 0), phaseNsHolder = Array.repeat(Global, phaseSlots(), 0i64),
+          materialBuildsRef = Ref.fresh(Global, Nil), clock = systemClock(), enabledRef = Ref.fresh(Global, false), kindsCache = IdentityCache.fresh() }
     }
 
     /// 診断を集めている間だけ数える物（置いた物の内訳の looseBatchable）の旗を入れる。

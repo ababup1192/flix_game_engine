@@ -2,6 +2,7 @@
 // window.Live2DCubismCore（live2dcubismcore.min.js）を fge.live2d.web.WebLive2dCore 経由で呼び出す。
 
 pub mod Live2dWeb {
+    import java.util.Objects
     import fge.live2d.web.WebLive2dCore
     import fge.live2d.web.{WebLive2dCore$EvalResult => WebEvalResult}
     import fge.live2d.web.{WebLive2dCore$Handle => WebHandle}
@@ -14,9 +15,9 @@ pub mod Live2dWeb {
         }
 
     def loadOne(mocBytes: Vector[Int8]): Result[String, Live2dCore.Evaluator] \ IO =
-        let arr = Vector.toArray(Static, mocBytes);
+        let arr = Vector.toArray(Global, mocBytes);
         let h: WebHandle = WebLive2dCore.load(arr);
-        if (Object.isNull(h)) {
+        if (Objects.isNull(h)) {
             Err("Live2D Web Core の読み込みに失敗: ${WebLive2dCore.lastError()}")
         } else {
             let meta = buildMeta(h);
@@ -55,19 +56,19 @@ pub mod Live2dWeb {
 
     def evaluateHandle(h: WebHandle, input: Live2dCore.EvalInput): Vector[Live2dCore.Drawable] \ IO =
         let pLen = Vector.length(input#params);
-        let pIdx = Array.repeat(Static, pLen, 0);
-        let pVal = Array.repeat(Static, pLen, 0.0f32);
+        let pIdx = Array.repeat(Global, pLen, 0);
+        let pVal = Array.repeat(Global, pLen, 0.0f32);
         fillPairs(input#params, pIdx, pVal, 0, pLen);
 
         let qLen = Vector.length(input#partOpacities);
-        let qIdx = Array.repeat(Static, qLen, 0);
-        let qVal = Array.repeat(Static, qLen, 0.0f32);
+        let qIdx = Array.repeat(Global, qLen, 0);
+        let qVal = Array.repeat(Global, qLen, 0.0f32);
         fillPairs(input#partOpacities, qIdx, qVal, 0, qLen);
 
         let res: WebEvalResult = h.evaluate(pIdx, pVal, qIdx, qVal);
         unpackDrawables(res)
 
-    def fillPairs(src: Vector[(Int32, Float64)], idxArr: Array[Int32, Static], valArr: Array[Float32, Static],
+    def fillPairs(src: Vector[(Int32, Float64)], idxArr: Array[Int32, Global], valArr: Array[Float32, Global],
                   i: Int32, len: Int32): Unit \ IO =
         if (i >= len) ()
         else {
@@ -86,14 +87,14 @@ pub mod Live2dWeb {
         let allPos = res.allPositions;
         let allUvs = res.allUvs;
         let allIdx = res.allIndices;
-        let out = Array.empty(Static, n);
+        let out = Array.empty(Global, n);
         unpackLoop(out, dInts, dFloats, allMasks, allPos, allUvs, allIdx, 0, n, 0, 0, 0);
         Array.toVector(out)
 
-    def unpackLoop(out: Array[Live2dCore.Drawable, Static],
-                   dInts: Array[Int32, Static], dFloats: Array[Float32, Static],
-                   allMasks: Array[Int32, Static], allPos: Array[Float32, Static],
-                   allUvs: Array[Float32, Static], allIdx: Array[Int32, Static],
+    def unpackLoop(out: Array[Live2dCore.Drawable, Global],
+                   dInts: Array[Int32, Global], dFloats: Array[Float32, Global],
+                   allMasks: Array[Int32, Global], allPos: Array[Float32, Global],
+                   allUvs: Array[Float32, Global], allIdx: Array[Int32, Global],
                    i: Int32, n: Int32, maskOff: Int32, vertOff: Int32, idxOff: Int32): Unit \ IO =
         if (i >= n) ()
         else {
@@ -145,31 +146,31 @@ pub mod Live2dWeb {
                        i + 1, n, maskOff + maskCount, vertOff + vertCount, idxOff + idxCount)
         }
 
-    def sliceInt(src: Array[Int32, Static], off: Int32, len: Int32): Vector[Int32] \ IO =
+    def sliceInt(src: Array[Int32, Global], off: Int32, len: Int32): Vector[Int32] \ IO =
         if (len <= 0) Vector#{}
         else {
-            let a = Array.repeat(Static, len, 0);
+            let a = Array.repeat(Global, len, 0);
             sliceIntLoop(src, a, off, 0, len);
             Array.toVector(a)
         }
 
-    def sliceIntLoop(src: Array[Int32, Static], dst: Array[Int32, Static], off: Int32, j: Int32, len: Int32): Unit \ IO =
+    def sliceIntLoop(src: Array[Int32, Global], dst: Array[Int32, Global], off: Int32, j: Int32, len: Int32): Unit \ IO =
         if (j >= len) ()
         else {
             Array.put(Array.get(off + j, src), j, dst);
             sliceIntLoop(src, dst, off, j + 1, len)
         }
 
-    def sliceXY(src: Array[Float32, Static], off: Int32, len: Int32): (Vector[Float64], Vector[Float64]) \ IO =
+    def sliceXY(src: Array[Float32, Global], off: Int32, len: Int32): (Vector[Float64], Vector[Float64]) \ IO =
         if (len <= 0) (Vector#{}, Vector#{})
         else {
-            let ax = Array.repeat(Static, len, 0.0);
-            let ay = Array.repeat(Static, len, 0.0);
+            let ax = Array.repeat(Global, len, 0.0);
+            let ay = Array.repeat(Global, len, 0.0);
             sliceXYLoop(src, ax, ay, off, 0, len);
             (Array.toVector(ax), Array.toVector(ay))
         }
 
-    def sliceXYLoop(src: Array[Float32, Static], ax: Array[Float64, Static], ay: Array[Float64, Static],
+    def sliceXYLoop(src: Array[Float32, Global], ax: Array[Float64, Global], ay: Array[Float64, Global],
                     off: Int32, j: Int32, len: Int32): Unit \ IO =
         if (j >= len) ()
         else {

@@ -8,6 +8,7 @@
 // GIF にまとめる。GL 無しの操作リプレイ動画（呼び出し側が outPath を渡し、任意の場所へ永続化
 // する）を作る経路。
 pub mod GifEncoder {
+    import java.util.Objects
     import java.awt.image.BufferedImage
     import java.awt.image.RenderedImage
     import java.io.File
@@ -38,7 +39,7 @@ pub mod GifEncoder {
             case _   =>
                 let file = new File(outPath);
                 let parent = file.getParentFile();
-                if (not Object.isNull(parent)) discard parent.mkdirs() else ();
+                if (not Objects.isNull(parent)) discard parent.mkdirs() else ();
                 let writer = firstGifWriter();
                 let out = new FileImageOutputStream(file);
                 writer.setOutput(unchecked_cast(out as JObject));
@@ -83,7 +84,7 @@ pub mod GifEncoder {
         let child = new IIOMetadataNode("ApplicationExtension");
         child.setAttribute("applicationID", "NETSCAPE");
         child.setAttribute("authenticationCode", "2.0");
-        let bytes = Array#{1i8, 0i8, 0i8} @ Static;
+        let bytes = Array#{1i8, 0i8, 0i8} @ Global;
         child.setUserObject(unchecked_cast(bytes as JObject));
         discard appExts.appendChild(unchecked_cast(child as Node))
     }

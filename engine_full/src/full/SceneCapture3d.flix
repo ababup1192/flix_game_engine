@@ -29,11 +29,11 @@ pub mod SceneCapture3d {
                         List.forEach(img -> WebGpuPaint.putTexture(img#name,WebGpuPaint.uploadVolume(p,img#width,img#height,img#pixels),p),images);
                         let pixels = ByteBuffer.allocateDirect(w*h*4);
                         let fonts: RenderPaint.Fonts = unsafe { Read[Global], Write[Global] } as IO {
-                            { atlases = Ref.fresh(Static, Map.empty()), grow = (a,_) -> checked_ecast(a), missing = Ref.fresh(Static, Set.empty()) }
+                            { atlases = Ref.fresh(Global, Map.empty()), grow = (a,_) -> checked_ecast(a), missing = Ref.fresh(Global, Set.empty()) }
                         };
                         // 通常プレイと同じく、セッション内だけで前フレームの描画手順を再利用する。
-                        let previous: Ref[Option[PostStack.Skeleton], Static] = unsafe { Read[Global], Write[Global] } as IO { Ref.fresh(Static, None) };
-                        let carried: Ref[Render.Internal.SpecFacts.Carried, Static] = unsafe { Read[Global], Write[Global] } as IO { Ref.fresh(Static, Nil) };
+                        let previous: Ref[Option[PostStack.Skeleton], Global] = unsafe { Read[Global], Write[Global] } as IO { Ref.fresh(Global, None) };
+                        let carried: Ref[Render.Internal.SpecFacts.Carried, Global] = unsafe { Read[Global], Write[Global] } as IO { Ref.fresh(Global, Nil) };
                         let draw = (scene: Scene, stack, read) -> {
                             let world = Render.scene3d(Vec2.zero(), {size = size | scene}) :: Nil;
                             WebGpuPaint.handleGpuResources(p,fonts,() ->

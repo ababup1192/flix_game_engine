@@ -109,10 +109,10 @@ pub mod Plugin.NetplayCore {
 
     pub def isFinite(x: Float64): Bool = Codec.isFinite(x)
 
-    pub def writeI32(v: Int32, buf: Array[Int8, r], pos: Int32): Int32 \ r = Codec.writeI32(v, buf, pos)
-    pub def writeI64(v: Int64, buf: Array[Int8, r], pos: Int32): Int32 \ r = Codec.writeI64(v, buf, pos)
-    pub def writeF64(x: Float64, buf: Array[Int8, r], pos: Int32): Int32 \ r = Codec.writeF64(x, buf, pos)
-    pub def writeBytesRaw(src: Vector[Int8], buf: Array[Int8, r], pos: Int32): Int32 \ r = Codec.writeBytesRaw(src, buf, pos)
+    pub def writeI32(v: Int32, buf: Array[Int8, r], pos: Int32): Int32 \ Write[r] = Codec.writeI32(v, buf, pos)
+    pub def writeI64(v: Int64, buf: Array[Int8, r], pos: Int32): Int32 \ Write[r] = Codec.writeI64(v, buf, pos)
+    pub def writeF64(x: Float64, buf: Array[Int8, r], pos: Int32): Int32 \ Write[r] = Codec.writeF64(x, buf, pos)
+    pub def writeBytesRaw(src: Vector[Int8], buf: Array[Int8, r], pos: Int32): Int32 \ Write[r] = Codec.writeBytesRaw(src, buf, pos)
 
     pub def readI32(pos: Int32, bs: Vector[Int8]): Result[DropReason, (Int32, Int32)] =
         Codec.readI32(pos, bs) |> Result.mapErr(_ -> DropReason.PayloadMalformed)

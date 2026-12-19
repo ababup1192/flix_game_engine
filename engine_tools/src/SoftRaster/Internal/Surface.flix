@@ -2,6 +2,7 @@
 // SoftRaster の中身。
 // ゲームからは呼ばない（SoftRaster の中身。ゲーム向けの関数は SoftRaster にある）。
 pub mod SoftRaster.Internal.Surface {
+    import java.util.Objects
     import java.awt.image.BufferedImage
     import java.util.concurrent.ConcurrentHashMap
     use SoftRaster.{HdrCanvas, SurfaceCmd, argbOfRgba, blendPixel, blendPixelF, forEachPixel, onceOutsideLoop, pickedPixel, shadeAll}
@@ -119,7 +120,7 @@ pub mod SoftRaster.Internal.Surface {
     /// 控えた列（長さが合う時だけ）。
     def recallSrc(memo: SurfaceMemo, key: String, n: Int32): Option[Vector[Int32]] \ IO =
         let hit: Vector[Int32] = memo#table.get(key);
-        if (Object.isNull(hit) or Vector.length(hit) != n) None else Some(hit)
+        if (Objects.isNull(hit) or Vector.length(hit) != n) None else Some(hit)
 
     /// 1 回目に見た面は字だけを seen に控え、2 回目に評価した列を table に控える。どちらも上限を超えたら全部捨てる。
     // WhyNot: 1 回目から列を控えない — 時刻で毎コマ変わる面（雪・切り替えの途中）は 2 度と当たらず、控えが画面の大きさの列で膨らむ。

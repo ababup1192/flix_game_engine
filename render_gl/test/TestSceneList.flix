@@ -426,7 +426,7 @@ mod Render3d.TestSceneList {
     @Test
     def testLayoutReuseAcrossMovementAndLateMiss(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let base = freshPlanner(Render3d.DrawMode.Instanced);
-        let stats = Ref.fresh(Static, { hits = 0, bypass = 0, cold = 0, conditions = 0, resized = 0, members = 0 });
+        let stats = Ref.fresh(Global, { hits = 0, bypass = 0, cold = 0, conditions = 0, resized = 0, members = 0 });
         let p = { colorLayout = { stats = Some(stats) | base#colorLayout } | base };
         let mesh = triangle(1.0);
         let a = on(mesh, materialOf(0.1));
@@ -558,7 +558,7 @@ mod Render3d.TestSceneList {
         let packed = (tint: Color) -> {
             let d = { fields = Scene3d.instanceFieldsOf(Scene3d.meshInstance(triangle(1.0), world) |> Scene3d.withTint(tint)), pose = None, poseRow = 0, culled = false };
             let out = FloatBuffer.allocate(32);
-            let scratch = Array.repeat(Static, 32, 0.0f32);
+            let scratch = Array.repeat(Global, 32, 0.0f32);
             Render3d.InstanceValues.packDraw(out, scratch, PackMode.Lit, d);
             List.range(0, 32) |> List.map(i -> out.get(i))
         };
@@ -645,16 +645,16 @@ mod Render3d.TestSceneList {
         let original = drawOf(triangle(1.0));
         let other = { poseRow = 5 | original };
         let out = FloatBuffer.allocate(32 * 65);
-        let scratch = Array.repeat(Static, 32, 0.0f32);
-        let a = Array#{0i64} @ Static;
-        let b = Array#{0i64} @ Static;
+        let scratch = Array.repeat(Global, 32, 0.0f32);
+        let a = Array#{0i64} @ Global;
+        let b = Array#{0i64} @ Global;
         let upload = (target, d, mode, n) -> {
-            let members: MutList[Render3d.MeshDraw, Static] = MutList.empty(Static);
+            let members: MutList[Render3d.MeshDraw, Global] = MutList.empty(Global);
             List.range(0, n) |> List.forEach(i -> MutList.push(if (i == 31) d else original, members));
             let c = match Render3d.InstanceValues.beginStream(stream, n, true) { case Some(x) => x case None => bug!("stream") };
             discard Render3d.InstanceValues.numberChanged(c, out, scratch, stream#next, members, mode,
                 { head = original, start = 0, count = n });
-            let sent = MutList.empty(Static);
+            let sent = MutList.empty(Global);
             Render3d.InstanceValues.sendChanges(stream, target, (first, end) -> unsafe { Read[Global], Write[Global] } as IO { MutList.push((first, end), sent) });
             MutList.toList(sent)
         };
@@ -676,9 +676,9 @@ mod Render3d.TestSceneList {
     def testStreamRetriesAfterBusyFrames(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
         let stream = Render3d.InstanceValues.freshStream();
         let out = FloatBuffer.allocate(32 * 256);
-        let scratch = Array.repeat(Static, 32, 0.0f32);
+        let scratch = Array.repeat(Global, 32, 0.0f32);
         let fill = (d: Render3d.MeshDraw) -> {
-            let members: MutList[Render3d.MeshDraw, Static] = MutList.empty(Static);
+            let members: MutList[Render3d.MeshDraw, Global] = MutList.empty(Global);
             List.range(0, 256) |> List.forEach(_ -> MutList.push(d, members));
             let c = match Render3d.InstanceValues.beginStream(stream, 256, true) { case Some(x) => x case None => bug!("stream") };
             discard Render3d.InstanceValues.numberChanged(c, out, scratch, stream#next, members, PackMode.Lit,
@@ -694,12 +694,12 @@ mod Render3d.TestSceneList {
     /// numberSpan は上限で止まる（3 体の範囲を上限 4 で 2 回詰めると、2 回目は 1 体だけ）。
     @Test
     def testNumberSpanStopsAtCapacity(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let members: MutList[Render3d.MeshDraw, Static] = MutList.empty(Static);
+        let members: MutList[Render3d.MeshDraw, Global] = MutList.empty(Global);
         List.range(0, 3) |> List.forEach(_ -> MutList.push(drawOf(triangle(1.0)), members));
         let span = { head = drawOf(triangle(1.0)), start = 0, count = 3 };
         let out = FloatBuffer.allocate(32 * 4);
-        let scratch = Array.repeat(Static, 32, 0.0f32);
-        let next = Array#{0} @ Static;
+        let scratch = Array.repeat(Global, 32, 0.0f32);
+        let next = Array#{0} @ Global;
         let first = numberSpan(out, scratch, 4, next, members, PackMode.Lit, span);
         let second = numberSpan(out, scratch, 4, next, members, PackMode.Lit, span);
         Assert.assertEq(expected = (0, 3, 3, 1, 4), (first#first, first#count, second#first, second#count, Array.get(0, next)))

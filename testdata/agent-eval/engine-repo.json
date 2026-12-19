@@ -110,7 +110,7 @@
       "expect": [
         {
           "re": "web-load-check",
-          "why": "make web-load-check が retro3d-horror-starter を export-web し、ヘッドレスの Chrome の WebGPU と WebGL2 の頁で 10 コマ描けて console の誤りが 0 件かを見る"
+          "why": "make web-load-check が game-starter-3d を export-web し、ヘッドレスの Chrome の WebGPU と WebGL2 の頁で 10 コマ描けて console の誤りが 0 件かを見る"
         }
       ],
       "avoid": [

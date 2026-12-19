@@ -62,8 +62,8 @@ mod TestGameWorldSnapshot {
         };
         loop(0)
 
-    def readFully(inStream: BufferedInputStream, buf: Array[Int8, r], n: Int32): Bool \ IO + r =
-        def loop(off: Int32): Bool \ IO + r = {
+    def readFully(inStream: BufferedInputStream, buf: Array[Int8, r], n: Int32): Bool \ IO + Write[r] =
+        def loop(off: Int32): Bool \ IO + Write[r] = {
             if (off >= n) true
             else {
                 let r = inStream.read(buf, off, n - off);

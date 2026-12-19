@@ -14,13 +14,13 @@ pub mod App.Internal.InputScript {
 
     /// 流している途中の台本。frames = フレームごとの入力・ticks = getDeltaTime を呼んだ数（今のフレームは frames の ticks - 1 番）・
     /// wheelTaken / deltaTaken = このフレームのホイールと動いた量を読み切ったか（consume の op は 1 フレームに 1 回だけ値を返す）。
-    pub type alias Playback = Ref[Cursor, Static]
+    pub type alias Playback = Ref[Cursor, Global]
 
     type alias Cursor = { frames = Vector[App.Frame], ticks = Int32, wheelTaken = Bool, deltaTaken = Bool }
 
     /// 台本を読み、フレームごとの入力に開く。読めない・World を読む手がある時は理由。
     pub def load(path: String): Result[String, Playback] \ Fs.FileRead + IO = unsafe { Read[Global], Write[Global] } as IO {
-        framesOf(path) |> Result.map(frames -> Ref.fresh(Static, { frames = frames, ticks = 0, wheelTaken = false, deltaTaken = false }))
+        framesOf(path) |> Result.map(frames -> Ref.fresh(Global, { frames = frames, ticks = 0, wheelTaken = false, deltaTaken = false }))
     }
 
     /// 台本のフレームごとの入力（flow の再生と同じ Frame）。World の代わりに何もしない App で流す。

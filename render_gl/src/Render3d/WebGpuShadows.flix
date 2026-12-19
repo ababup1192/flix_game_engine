@@ -39,7 +39,7 @@ mod Render3d.WebGpuShadows {
     /// camera = 光の目と単位行列の射影とビルボードの板の横と縦（Render3dWgsl.cameraBytes() の並び・uFacing は読まない）・group = group 0・
     /// layers = 点光源の影の atlas の面ごとの描き先（layer の番号 → 初めて描く時に作る）。
     // WhyNot: atlas の面どうしで光の目の buffer を 1 つにしない — writeBuffer は encoder の全部の pass より先に効き、どの面も最後に書いた面の目で描く。
-    type alias ShadowTarget = { depth = Texture, width = Int32, height = Int32, camera = Buffer, group = BindGroup, layers = Ref[Map[Int32, LayerTarget], Static] }
+    type alias ShadowTarget = { depth = Texture, width = Int32, height = Int32, camera = Buffer, group = BindGroup, layers = Ref[Map[Int32, LayerTarget], Global] }
 
     /// atlas の面 1 つ（2d-array の layer 1 枚）の描き先。view = その layer だけの 2d の view・camera と group = 面ごとの光の目と group 0。
     type alias LayerTarget = { view = TextureView, camera = Buffer, group = BindGroup }
@@ -48,8 +48,8 @@ mod Render3d.WebGpuShadows {
     /// written = 今の encoder（submit まで）で描いた描き先の鍵・cpuCamera = 光の目の値を詰める入れ物・cache = 動かない物だけの深度の控え・
     /// boards = 太陽の地図の控えに入れる動かない板（Render3d.WebGpuShadowBoards）。
     pub type alias Shadows = {
-        gpu = WebGpu, table = Render3d.ShadowMaps.Table, targets = Ref[Map[Key, ShadowTarget], Static], layout = BindGroupLayout,
-        pipelines = Ref[Map[(Int32, Option[Int32]), RenderPipeline], Static], written = Ref[Set[Key], Static], cpuCamera = ByteBuffer,
+        gpu = WebGpu, table = Render3d.ShadowMaps.Table, targets = Ref[Map[Key, ShadowTarget], Global], layout = BindGroupLayout,
+        pipelines = Ref[Map[(Int32, Option[Int32]), RenderPipeline], Global], written = Ref[Set[Key], Global], cpuCamera = ByteBuffer,
         cache = Render3d.WebGpuShadowCache.Cache, boards = Render3d.WebGpuShadowBoards.Boards,
         visibility = Render3d.WebGpuRenderer.Internal.Visibility.State
     }
@@ -84,8 +84,8 @@ mod Render3d.WebGpuShadows {
     pub def create(gpu: WebGpu): Shadows \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let layoutDesc = new BindGroupLayoutDesc("fge scene3d shadow camera");
         discard layoutDesc.buffer(5, ShaderStage.VERTEX, BufferBindingType.UNIFORM);
-        { gpu = gpu, table = Render3d.ShadowMaps.fresh(), targets = Ref.fresh(Static, Map.empty()), layout = gpu.createBindGroupLayout(layoutDesc),
-          pipelines = Ref.fresh(Static, Map.empty()), written = Ref.fresh(Static, Set.empty()),
+        { gpu = gpu, table = Render3d.ShadowMaps.fresh(), targets = Ref.fresh(Global, Map.empty()), layout = gpu.createBindGroupLayout(layoutDesc),
+          pipelines = Ref.fresh(Global, Map.empty()), written = Ref.fresh(Global, Set.empty()),
           cpuCamera = ByteBuffer.allocateDirect(Render3dWgsl.cameraBytes()).order(ByteOrder.LITTLE_ENDIAN),
           visibility = Render3d.WebGpuRenderer.Internal.Visibility.create(gpu),
           cache = Render3d.WebGpuShadowCache.create(gpu), boards = Render3d.WebGpuShadowBoards.fresh(gpu, depthFormat()) }
@@ -148,7 +148,7 @@ mod Render3d.WebGpuShadows {
         let depth = if (layers > 0) sh#gpu.createTextureArray("fge scene3d shadow map", width, height, layers, depthFormat(), usage)
                     else sh#gpu.createTexture("fge scene3d shadow map", width, height, depthFormat(), usage, 1, 1);
         let (camera, group) = createCamera(sh);
-        { depth = depth, width = width, height = height, camera = camera, group = group, layers = Ref.fresh(Static, Map.empty()) }
+        { depth = depth, width = width, height = height, camera = camera, group = group, layers = Ref.fresh(Global, Map.empty()) }
     }
 
     /// 光の目の buffer と、それを付けた group 0。
@@ -217,7 +217,7 @@ mod Render3d.WebGpuShadows {
     def encodeInto(sh: Shadows, gen: Int64, draw: ShadowDraw, staged: StagedShadow, target: ShadowTarget): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let pass = staged#pass;
         let key = pass#map#key;
-        let missed = Array#{0} @ Static;
+        let missed = Array#{0} @ Global;
         {
             let (view, camera, group) = match pass#map#tile {
                 case None    => (target#depth.defaultView(), target#camera, target#group)
@@ -443,8 +443,8 @@ mod Render3d.WebGpuShadows {
     /// 影の地図の行を形だけで描く時に pipeline を付ける関数の組（付けた pipeline の控えは組ごと・bundle は付けた物を持たずに始まる）。
     /// valuesBase = 行の values を送った位置（ビルボードの行の無い列は -1）。ビルボードの行は draw#billboard が付けて描き、次の形の行が pipeline を付け直す。
     /// rightPerBillboard = 板ごとの横の向きを行の値から読むか（Render3d.ShadowMaps.ShadowPass の欄）。
-    def drawerOf(sh: Shadows, draw: ShadowDraw, missed: Array[Int32, Static], valuesBase: Int32, rightPerBillboard: Bool): Render3d.WebGpuRows.RowDrawer \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let bound = Ref.fresh(Static, (-1, (None: Option[Int32])));
+    def drawerOf(sh: Shadows, draw: ShadowDraw, missed: Array[Int32, Global], valuesBase: Int32, rightPerBillboard: Bool): Render3d.WebGpuRows.RowDrawer \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        let bound = Ref.fresh(Global, (-1, (None: Option[Int32])));
         let bindShape = (p: RenderCommands, mesh: MeshBuffers, skin: Option[Int32]) -> unsafe { Read[Global], Write[Global] } as IO {
             let k = (mesh#stride, skin);
             if (Ref.get(bound) == k) () else {
@@ -477,13 +477,13 @@ mod Render3d.WebGpuShadows {
         writeCameraMatrix(sh, camera, pass, m)
     }
 
-    def writeCameraMatrix(sh: Shadows, camera: Buffer, pass: ShadowPass, m: Array[Float32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def writeCameraMatrix(sh: Shadows, camera: Buffer, pass: ShadowPass, m: Array[Float32, Global]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let floats = sh#cpuCamera.asFloatBuffer();
         let r = pass#billboardRight;
         discard floats.put(m);
         discard floats.put(matrixArray(Mat4.identity()));
         discard floats.put(Array#{RenderUtil.f32(r#x), RenderUtil.f32(r#y), RenderUtil.f32(r#z), 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32,
-                                  0.0f32, 0.0f32, 0.0f32, 0.0f32} @ Static);
+                                  0.0f32, 0.0f32, 0.0f32, 0.0f32} @ Global);
         sh#gpu.writeBuffer(camera, 0i64, sh#cpuCamera, 0, Render3dWgsl.cameraBytes())
     }
 

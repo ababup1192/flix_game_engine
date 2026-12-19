@@ -1,6 +1,8 @@
 package flixlintentry
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -29,6 +31,34 @@ func TestParseHead(t *testing.T) {
 		}
 		if home != c.home || java != c.java || !reflect.DeepEqual(rest, c.rest) {
 			t.Errorf("%s: got %q %q %q", c.name, home, java, rest)
+		}
+	}
+}
+
+func TestLintSourcesKeepsSharedCache(t *testing.T) {
+	home := t.TempDir()
+	const rel = "src/Flixlint/Rel.flix"
+	const old = `(A -> B \ r) \ r =
+Unit \ r =`
+	const want = `(A -> B \ { Read[r], Write[r] }) \ Write[r] =
+Unit \ { Read[r], Write[r] } =`
+	if err := os.MkdirAll(filepath.Dir(filepath.Join(home, rel)), 0755); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string]string{"flix.toml": "[package]", rel: old, "src/Flixlint.flix": "library"} {
+		if err := os.WriteFile(filepath.Join(home, name), []byte(data), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir, cleanup, err := lintSources(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	for path, expected := range map[string]string{filepath.Join(home, rel): old, filepath.Join(dir, rel): want, filepath.Join(dir, "src/Flixlint.flix"): "library"} {
+		got, err := os.ReadFile(path)
+		if err != nil || string(got) != expected {
+			t.Fatalf("%s: %q (%v)", path, got, err)
 		}
 	}
 }

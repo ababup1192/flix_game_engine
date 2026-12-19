@@ -2,6 +2,7 @@
 // 3D の場面の材質と lightmap の絵の段（Mip）と、その欠けの知らせ。SoftRaster の中身。
 // ゲームからは呼ばない（SoftRaster の中身。ゲーム向けの関数は SoftRaster にある）。
 pub mod SoftRaster.Internal.Texture {
+    import java.util.Objects
     import java.awt.image.BufferedImage
     import java.io.File
     use SoftRaster.{TexWarnLog, TextureCache, cachedTexture, loadTexture, texDataOf, warnMissingTexture}
@@ -111,7 +112,7 @@ pub mod SoftRaster.Internal.Texture {
             case (Some(TextureCache.TextureCache(_, _, _, mips, _, _)), Some(k)) =>
                 let averagedKey = k + ":" + ToString.toString(average);
                 let hit: Vector[ShaderEval.TexData] = mips.get(averagedKey);
-                if (not Object.isNull(hit)) hit
+                if (not Objects.isNull(hit)) hit
                 else {
                     let chain = List.toVector(Mip.build(average, td));
                     discard mips.putIfAbsent(averagedKey, chain);

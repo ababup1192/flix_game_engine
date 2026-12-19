@@ -92,7 +92,7 @@ mod CompareBench {
 
     /// K9: HUD の絵。名札の位置と毎コマ変わる字（比べる相手の scene.update に当たる）は場面の更新として知らせ、絵の列を組む所は CPU に残す。
     /// widths = 名札の字の幅の控え（字のアトラスは View で初めて手に入るので、初めのコマで 1 回量る）。
-    def hudView(hooks: Hooks, h: Scenes.Hud, order: HudDraw.PlateOrder, widths: Ref[Option[Vector[Float64]], Static], ctx: App.ViewCtx, w: World): List[Render.PlacedItem] \ IO =
+    def hudView(hooks: Hooks, h: Scenes.Hud, order: HudDraw.PlateOrder, widths: Ref[Option[Vector[Float64]], Global], ctx: App.ViewCtx, w: World): List[Render.PlacedItem] \ IO =
         let font = (ctx#fontOf)(HudDraw.fontName());
         let measured = match Ref.get(widths) {
             case Some(v) => v
@@ -111,7 +111,7 @@ mod CompareBench {
     def withHud(hooks: Hooks, order: HudDraw.PlateOrder, kit: Draw.Kit, app0: App.App[World, IO]): App.App[World, IO] \ IO =
         match kit#field#hud {
             case Some(h) =>
-                let widths = Ref.fresh(Static, None);
+                let widths = Ref.fresh(Global, None);
                 app0 |> App.withFonts(HudDraw.fontName() :: Nil) |> App.withHudView((ctx, w) -> checked_ecast(hudView(hooks, h, order, widths, ctx, w)))
             case None => app0
         }

@@ -35,7 +35,7 @@ mod Render3d {
     // WhyNot: uv を位置・法線・色の並びへ混ぜない — uv の無い形まで stride が伸び、uv の無い形の頂点バッファの中身が変わる。
     // WhyNot: タンジェントを uv と同じ VBO で形を上げる時に上げない — 法線マップの材質で描く時まで求めずに済ませる（Mesh3d が初めて読む時に求める）。
     pub type alias MeshEntry = {
-        vao = Int32, vbo = Int32, ibo = Int32, skin = Option[SkinBuffers], surface = Option[Int32], tangents = Array[Int32, Static], uv2 = Option[Int32],
+        vao = Int32, vbo = Int32, ibo = Int32, skin = Option[SkinBuffers], surface = Option[Int32], tangents = Array[Int32, Global], uv2 = Option[Int32],
         tint = Option[Int32], indexCount = Int32, vertexCount = Int32
     }
 
@@ -49,14 +49,14 @@ mod Render3d {
     /// 塗りのシェーダーへ渡す影。tex = 影の地図（深度テクスチャ）・matrix = Scene3d.Backend.shadowMatrix（列優先 16 個）・
     /// spotIndex = pickLights の後のスポットの並びの何番目に掛けるか。
     pub type alias ShadowUse = {
-        tex = Int32, matrix = Array[Float32, Static], bias = Float64, pcfRadius = Int32, strength = Float64, spotIndex = Int32
+        tex = Int32, matrix = Array[Float32, Global], bias = Float64, pcfRadius = Int32, strength = Float64, spotIndex = Int32
     }
 
     /// 塗りのシェーダーへ渡す太陽の影（Scene3d.Backend.directionalShadowOf の値）。bias = 地図の値から引く量（z の単位）・
     /// normalShift = 受ける点を法線の向きへずらす world の長さ・forward = カメラの前の向き・fade = (distance, fadeWidth)。
     pub type alias SunShadowUse = {
-        tex = Int32, matrix = Array[Float32, Static], bias = Float64, normalShift = Float64, pcfRadius = Int32, strength = Float64,
-        forward = Array[Float32, Static], distance = Float64, fadeWidth = Float64, softnessScale = Float64
+        tex = Int32, matrix = Array[Float32, Global], bias = Float64, normalShift = Float64, pcfRadius = Int32, strength = Float64,
+        forward = Array[Float32, Global], distance = Float64, fadeWidth = Float64, softnessScale = Float64
     }
 
     /// 塗りのシェーダーへ渡す点光源の影（Scene3d.PointShadows.atlasOf の値を uniform の並びにした物・pointShadowUseOf）。tex = atlas（深度の 2d-array）・
@@ -98,7 +98,7 @@ mod Render3d {
     pub type alias ProgramUniforms = { program = Int32, locs = UniformLocations }
 
     /// 1 つの場面の目と光と影（置いた物を描くプログラムへ渡す物）。variant = 場面のシェーダーの変種（shaderVariantOf）。
-    pub type alias CameraData = { view = Array[Float32, Static], proj = Array[Float32, Static], lights = LightData, shadows = SceneShadows, variant = ShaderVariant }
+    pub type alias CameraData = { view = Array[Float32, Global], proj = Array[Float32, Global], lights = LightData, shadows = SceneShadows, variant = ShaderVariant }
 
     /// 骨つきの版のプログラム。
     pub type alias SkinnedPrograms = { lit = ProgramUniforms, depth = ProgramUniforms }
@@ -151,28 +151,28 @@ mod Render3d {
     /// （その組の形を meshes に足した物）・kept = 作り終えた組の控え・形・絵の lastUsed（毎コマ今の世代にして、置き場の上限と idle で捨てられないようにする）。
     pub type alias PreloadState = {
         builtKey = Option[DrawCmd.StaticKey], meshes = Set[String], programs = Set[Int32], textures = Set[TextureSlot], rebuilds = List[Int64],
-        pairs = Vector[(Scene3d.StaticGroup, Scene3d.Scene3dCmd)], settled = Set[Int32], kept = Vector[Array[Int64, Static]]
+        pairs = Vector[(Scene3d.StaticGroup, Scene3d.Scene3dCmd)], settled = Set[Int32], kept = Vector[Array[Int64, Global]]
     }
 
     // pointCount, pointPos, pointColor, pointRange, spotCount, spotPos, spotDir, spotColor, spotRange, spotCone
     enum LocalLightValues {
-        case LocalLightValues(Int32, Array[Float32, Static], Array[Float32, Static], Array[Float32, Static], Int32, Array[Float32, Static], Array[Float32, Static], Array[Float32, Static], Array[Float32, Static], Array[Float32, Static])
+        case LocalLightValues(Int32, Array[Float32, Global], Array[Float32, Global], Array[Float32, Global], Int32, Array[Float32, Global], Array[Float32, Global], Array[Float32, Global], Array[Float32, Global], Array[Float32, Global])
     }
 
     // reflectZenith, reflectHorizon, reflectGround, reflectCurve, skySunDir, skySunDisk, skySunGlow, envOn, envBoxOn, envBoxMin, envBoxMax, envBoxCenter, envLevels, envIntensity, envSrgb
     enum ReflectionValues {
-        case ReflectionValues(Array[Float32, Static], Array[Float32, Static], Array[Float32, Static], Float32, Array[Float32, Static], Array[Float32, Static], Array[Float32, Static], Int32, Int32, Array[Float32, Static], Array[Float32, Static], Array[Float32, Static], Float32, Float32, Int32)
+        case ReflectionValues(Array[Float32, Global], Array[Float32, Global], Array[Float32, Global], Float32, Array[Float32, Global], Array[Float32, Global], Array[Float32, Global], Int32, Int32, Array[Float32, Global], Array[Float32, Global], Array[Float32, Global], Float32, Float32, Int32)
     }
 
     /// 1 つの場面の光を uniform へ渡す形にした物（点光源・スポットは Scene3d.Backend.pickLights で選んだ後）。
     pub type alias LightData = {
-        ambient = Array[Float32, Static], hemisphere = Float32, toonSteps = Int32,
+        ambient = Array[Float32, Global], hemisphere = Float32, toonSteps = Int32,
         localLights = LocalLightValues,
-        fogOn = Int32, fogColor = Array[Float32, Static], fogRange = Array[Float32, Static], eye = Array[Float32, Static],
+        fogOn = Int32, fogColor = Array[Float32, Global], fogRange = Array[Float32, Global], eye = Array[Float32, Global],
         reflections = ReflectionValues,
-        sunDir = Array[Float32, Static], sunColor = Array[Float32, Static], inverseUnitsPerMeterSquared = Float32,
-        psx = Array[Float32, Static], psxTarget = Array[Float32, Static], vertexSnap = Float32,
-        sh = Array[Float32, Static], skyContribution = Float32, aoValues = Array[Float32, Static]
+        sunDir = Array[Float32, Global], sunColor = Array[Float32, Global], inverseUnitsPerMeterSquared = Float32,
+        psx = Array[Float32, Global], psxTarget = Array[Float32, Global], vertexSnap = Float32,
+        sh = Array[Float32, Global], skyContribution = Float32, aoValues = Array[Float32, Global]
     }
 
     /// この数の画面のコマ使われなかった描き先（影の地図と場面の描き先）は GPU から捨てる。
@@ -274,8 +274,8 @@ mod Render3d {
         else ()
 
     /// 列優先 16 個の float の並び（glUniformMatrix4fv に transpose = false で渡す形）。
-    pub def matrixArray(m: Mat4.Mat4): Array[Float32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let out = Array.repeat(Static, 16, 0.0f32);
+    pub def matrixArray(m: Mat4.Mat4): Array[Float32, Global] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        let out = Array.repeat(Global, 16, 0.0f32);
         Mat4.toColumns(m) |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), i, out));
         out
     }

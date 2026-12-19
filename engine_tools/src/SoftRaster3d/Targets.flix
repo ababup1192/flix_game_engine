@@ -39,13 +39,13 @@ pub mod SoftRaster3d.Targets {
     /// floatPasses = R32Float の Pass の絵（画面の上の技の奥行き）。
     def drawLayerWith(size: (Int32, Int32), sf: Float64, textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]],
                       floatPasses: Map[String, ShaderEval.HdrTexture], time: Float64, cmd: Scene3d.RenderCmd,
-                      put: (Int32, Array[Float64, Static], Int32) -> Unit \ IO): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+                      put: (Int32, Array[Float64, Global], Int32) -> Unit \ IO): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (width, _) = size;
         sceneRegionOf(size, sf, cmd) |> Option.forEach(placed -> {
             let (rx0, ry0, dw, dh) = placed#rect;
             let (x0, y0, w, h) = placed#box;
             let (lw, lh) = placed#layer;
-            let layer: Array[Float64, Static] = Array.repeat(Static, lw * lh * 4, 0.0);
+            let layer: Array[Float64, Global] = Array.repeat(Global, lw * lh * 4, 0.0);
             let ao = SoftRaster3d.ScreenEffects.computeSceneMask(floatPasses, cmd#scene, placed#rect, placed#layer);
             SoftRaster3d.renderLayerOrMask(cmd#scene, lw, lh, textures, time, ao, SoftRaster3d.LayerOut.Rgba(layer));
             List.range(0, h) |> List.forEach(j -> {
@@ -57,7 +57,7 @@ pub mod SoftRaster3d.Targets {
 
     /// drawScene の Rgba16Float の描き先版。rgba = 描き先（1 画素に r, g, b, α の 4 つ）・size = その幅と高さ。
     /// 層は色を切らずに塗り（emission が 1 を超えて残る）、SoftRaster.blendPixelF の Normal で重ねる。
-    pub def drawSceneHdr(rgba: Array[Float64, Static], size: (Int32, Int32), sf: Float64, textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]],
+    pub def drawSceneHdr(rgba: Array[Float64, Global], size: (Int32, Int32), sf: Float64, textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]],
                          floatPasses: Map[String, ShaderEval.HdrTexture], time: Float64, cmd: Scene3d.RenderCmd): Unit \ IO =
         drawLayerWith(size, sf, textures, floatPasses, time, cmd, (at, layer, k) -> unsafe { Read[Global], Write[Global] } as IO {
             SoftRaster.blendPixelF(DrawCmd.BlendMode.Normal, Array.get(k, layer), Array.get(k + 1, layer), Array.get(k + 2, layer),
@@ -66,7 +66,7 @@ pub mod SoftRaster3d.Targets {
 
     /// drawScene の R32Float の描き先版（奥行きの絵の Pass）。層の赤を置き換えで (赤, 0, 0, 1) に書く（GPU の R32Float の描き先は blend しない・half に丸めない）。
     /// 層の α が 0 の画素（場面が何も描かない所）は描き先の値を残す。
-    pub def drawSceneR32(rgba: Array[Float64, Static], size: (Int32, Int32), sf: Float64, textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]],
+    pub def drawSceneR32(rgba: Array[Float64, Global], size: (Int32, Int32), sf: Float64, textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]],
                          time: Float64, cmd: Scene3d.RenderCmd): Unit \ IO =
         drawLayerWith(size, sf, textures, Map.empty(), time, cmd, (at, layer, k) -> unsafe { Read[Global], Write[Global] } as IO {
             if (Array.get(k + 3, layer) <= 0.0) ()

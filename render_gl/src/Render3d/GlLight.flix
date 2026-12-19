@@ -4,7 +4,7 @@ mod Render3d.GlLight {
     use Render3d.Uniforms.{R3dUniform, UniformLocations, has, putChanged1f, putChanged1fv, putChanged1i, putChanged2fv, putChanged3fv, putChanged4f}
 
     /// 空の太陽の 3 つの uniform を渡す（宣言していないプログラムは何も呼ばない。空と +sr の材質のプログラムが宣言する）。
-    pub def putSkySun(gl: GlContext, locs: UniformLocations, direction: Array[Float32, Static], disk: Array[Float32, Static], glow: Array[Float32, Static]): Unit \ IO =
+    pub def putSkySun(gl: GlContext, locs: UniformLocations, direction: Array[Float32, Global], disk: Array[Float32, Global], glow: Array[Float32, Global]): Unit \ IO =
         if (not has(R3dUniform.SkySunDir, locs)) ()
         else {
             putChanged4f(gl, locs, R3dUniform.SkySunDir, direction);

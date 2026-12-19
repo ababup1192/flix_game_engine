@@ -9,6 +9,7 @@
 //   }
 // redraw はウィンドウの大きさが変わって描き先を作り直した直後に呼ばれる（macOS は端を掴んでいる間 pollEvents が戻らないので、その間の絵はここで描く）。
 pub mod WebGpuWindow {
+    import java.util.Objects
     import fge.webgpu.PresentMode
     import fge.webgpu.Surface
     import fge.webgpu.TextureFormat
@@ -33,8 +34,8 @@ pub mod WebGpuWindow {
             surface = Surface,
             format = TextureFormat,
             presentMode = PresentMode,
-            size = Ref[(Int32, Int32), Static],
-            resizes = Ref[Int32, Static]
+            size = Ref[(Int32, Int32), Global],
+            resizes = Ref[Int32, Global]
         })
     }
 
@@ -68,8 +69,8 @@ pub mod WebGpuWindow {
             let format = surface.preferredFormat();
             let (fbW, fbH) = framebufferSizeOf(window);
             surface.configure(fbW, fbH, format, cfg#presentMode, surfaceUsage());
-            let size = Ref.fresh(Static, (fbW, fbH));
-            let resizes = Ref.fresh(Static, 0);
+            let size = Ref.fresh(Global, (fbW, fbH));
+            let resizes = Ref.fresh(Global, 0);
             // WhyNot: 毎コマ大きさを問い合わせて作り直すだけにしない — macOS は端を掴んでいる間 pollEvents が戻らず、その間の絵が古い大きさのまま伸びる。
             // WhyNot: Dawn の Suboptimal・Outdated を待たない — Dawn は大きさが変わっても SuccessOptimal を返し続ける。
             discard GLFW.glfwSetFramebufferSizeCallback(window, new GLFWFramebufferSizeCallbackI {
@@ -94,8 +95,8 @@ pub mod WebGpuWindow {
     }
 
     def framebufferSizeOf(window: Int64): (Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let w = Array.empty(Static, 1);
-        let h = Array.empty(Static, 1);
+        let w = Array.empty(Global, 1);
+        let h = Array.empty(Global, 1);
         GLFW.glfwGetFramebufferSize(window, w, h);
         (Array.get(0, w), Array.get(0, h))
     }
@@ -125,8 +126,8 @@ pub mod WebGpuWindow {
     /// ウィンドウの大きさ（ポイント）。描き先の画素の大きさと比べると Retina の倍率が分かる。
     pub def windowSizeOf(win: Window): (Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let WindowData.WindowData(w) = win;
-        let ww = Array.empty(Static, 1);
-        let hh = Array.empty(Static, 1);
+        let ww = Array.empty(Global, 1);
+        let hh = Array.empty(Global, 1);
         GLFW.glfwGetWindowSize(w#window, ww, hh);
         (Array.get(0, ww), Array.get(0, hh))
     }
@@ -135,7 +136,7 @@ pub mod WebGpuWindow {
     pub def backingScaleOf(win: Window): Result[String, Float64] \ IO =
         let WindowData.WindowData(w) = win;
         let osName = System.getProperty("os.name");
-        if (Object.isNull(osName) or not String.startsWith({prefix = "Mac"}, osName)) Err("backingScaleFactor は macOS だけ")
+        if (Objects.isNull(osName) or not String.startsWith({prefix = "Mac"}, osName)) Err("backingScaleFactor は macOS だけ")
         else {
             let msgSend = ObjCRuntime.getLibrary().getFunctionAddress("objc_msgSend");
             Ok(JNI.invokePPD(w#nsWindow, ObjCRuntime.sel_getUid("backingScaleFactor"), msgSend))

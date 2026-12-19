@@ -12,7 +12,7 @@ mod Render3d.MeshTable {
     /// shape = この番号に作る形（弱い参照。鍵で引き当てた形と頂点を比べる相手）。
     // WhyNot: lastUsed を Map の値に持ち直さない — batch ごとに Map の道を作り直すことになり、小物の多い場面の代金が増える。
     // WhyNot: 形を強い参照で持たない — ゲームが手放した形の頂点を、置き場の上限で捨てるまで CPU にも抱え続ける。
-    pub type alias Slot = { handle = Int32, vertexCount = Array[Int32, Static], lastUsed = Array[Int64, Static], shape = WeakReference[Object] }
+    pub type alias Slot = { handle = Int32, vertexCount = Array[Int32, Global], lastUsed = Array[Int64, Global], shape = WeakReference[Object] }
 
     /// backend が形を作る・捨てる関数の組。create(番号, 形) = 形を GPU に作って番号で控え、頂点の数を返す・destroy(番号) = 捨てる・
     /// ensureTangents(番号, 形) = 法線マップの材質で描く形のタンジェントを、まだ GPU に無ければ上げる（GL は形の作りで済むので何もしない）。
@@ -25,14 +25,14 @@ mod Render3d.MeshTable {
     /// 表。slots = 鍵 → 控え・free = 捨てた後に使い回す番号・next = まだ使っていない一番小さい番号（要素 1 つ）・vertexTotal = 作った形の頂点の合計（要素 1 つ）・
     /// dropped = 前に takeDropped を呼んでから捨てた番号・checked = 控えの形と頂点を比べて同じと確かめた組。
     pub type alias Table = {
-        slots = Ref[Map[String, Slot], Static], free = Ref[List[Int32], Static], next = Array[Int32, Static], vertexTotal = Array[Int32, Static],
-        dropped = Ref[List[Int32], Static], checked = Render3d.ContentMatch.Checked
+        slots = Ref[Map[String, Slot], Global], free = Ref[List[Int32], Global], next = Array[Int32, Global], vertexTotal = Array[Int32, Global],
+        dropped = Ref[List[Int32], Global], checked = Render3d.ContentMatch.Checked
     }
 
     /// 空の表。
     pub def fresh(): Table \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { slots = Ref.fresh(Static, Map.empty()), free = Ref.fresh(Static, Nil), next = Array#{0} @ Static, vertexTotal = Array#{0} @ Static,
-          dropped = Ref.fresh(Static, Nil), checked = Render3d.ContentMatch.fresh() }
+        { slots = Ref.fresh(Global, Map.empty()), free = Ref.fresh(Global, Nil), next = Array#{0} @ Global, vertexTotal = Array#{0} @ Global,
+          dropped = Ref.fresh(Global, Nil), checked = Render3d.ContentMatch.fresh() }
     }
 
     /// 形 mesh の番号（無ければ振る。GPU には作らない）。どちらでも lastUsed を gen にする。
@@ -76,7 +76,7 @@ mod Render3d.MeshTable {
     def putSlot(table: Table, gen: Int64, mesh: Mesh3d.Mesh3d, key: String, slots: Map[String, Slot]): Slot \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let shape: Object = unchecked_cast(mesh as Object);
         Render3d.ContentMatch.keep(table#checked, shape);
-        let made = { handle = takeHandle(table), vertexCount = Array#{-1} @ Static, lastUsed = Array#{gen} @ Static,
+        let made = { handle = takeHandle(table), vertexCount = Array#{-1} @ Global, lastUsed = Array#{gen} @ Global,
                      shape = Render3d.ContentMatch.weakOf(shape) };
         Ref.put(Map.insert(key, made, slots), table#slots);
         made

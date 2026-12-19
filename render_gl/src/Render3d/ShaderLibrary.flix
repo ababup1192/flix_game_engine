@@ -80,11 +80,11 @@ pub mod Render3d.ShaderLibrary {
 
     /// 描き手が持つ API。provider = 字を引く・record = 使った論理の鍵を記録する（PC で記録の旗が立っている時だけ書く。ほかは何もしない）・
     /// missed = 無いと知らせた鍵の字（鍵ごとに 1 回だけ知らせる）。
-    pub type alias ShaderSources = { provider = ShaderSourceProvider, record = CollectionKeys -> Unit \ IO, missed = Ref[Set[String], Static] }
+    pub type alias ShaderSources = { provider = ShaderSourceProvider, record = CollectionKeys -> Unit \ IO, missed = Ref[Set[String], Global] }
 
     /// 記録しない ShaderSources。
     pub def withoutRecording(provider: ShaderSourceProvider): ShaderSources \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { provider = provider, record = _ -> (), missed = Ref.fresh(Static, Set.empty()) }
+        { provider = provider, record = _ -> (), missed = Ref.fresh(Global, Set.empty()) }
     }
 
     /// 既定の一式（requiredKeysOf の「いつも」）の GLSL の字。無いのは同じ engine の版の表の約束が破れた所なので止める。
@@ -410,8 +410,8 @@ pub mod Render3d.ShaderLibrary {
             let quiet = withoutRecording(provider);
             Log.fellBackThen("shader", path, "記録しない", e, quiet)
         case Ok(start) =>
-            let held = Ref.fresh(Static, start);
-            { provider = provider, missed = Ref.fresh(Static, Set.empty()), record = keys -> unsafe { Read[Global], Write[Global] } as IO {
+            let held = Ref.fresh(Global, start);
+            { provider = provider, missed = Ref.fresh(Global, Set.empty()), record = keys -> unsafe { Read[Global], Write[Global] } as IO {
                 if (coversCollection(Ref.get(held), keys)) ()
                 else {
                     // WhyNot: 書けなかった鍵を控えに入れずにおかない — 毎コマ通る経路で、新しい鍵のたびに同じ知らせを出し直す。

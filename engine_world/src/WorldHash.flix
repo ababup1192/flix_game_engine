@@ -12,6 +12,7 @@
 // クラスの名前から Flix が付ける番号（Case$Option$225350$None の 225350）を落とすので、組み直しても同じ World は同じ字になる
 // （その代わり、同じ関数の中の 2 つの lambda は見分けない）。
 pub mod WorldHash {
+    import java.util.Objects
     import java.lang.{Object => JObject, Class}
     import java.lang.reflect.{Field, Modifier}
     import java.lang.reflect.{Array => JArray}
@@ -19,7 +20,7 @@ pub mod WorldHash {
     import java.util.IdentityHashMap
     import java.nio.ByteBuffer
 
-    type alias Bytes = Array[Int8, Static]
+    type alias Bytes = Array[Int8, Global]
 
     /// x の中身の SHA-256 の頭 16 字（16 進）。同じ中身なら、record の欄を組んだ順・共有の形・プロセスによらず同じ字（Map・Set の穴は頭のコメント）。
     /// 大きな World（描く元の Doc や画素の配列を抱える物）では数十 ms〜数百 ms かかるので、コマごとには呼ばない。
@@ -45,7 +46,7 @@ pub mod WorldHash {
 
     def partLines(memo: IdentityHashMap[JObject, JObject], path: String, o: JObject, depth: Int32): List[String] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let here = "${if (path == "") "." else path} ${String.take(16, Util.Codec.encodeHex(Array.toVector(digestOf(memo, o))))}";
-        if (depth <= 0 or Object.isNull(o)) here :: Nil
+        if (depth <= 0 or Objects.isNull(o)) here :: Nil
         else here :: (childrenOf(o) |> List.flatMap(match (label, child) -> partLines(memo, "${path}.${label}", child, depth - 1)))
     }
 
@@ -61,11 +62,11 @@ pub mod WorldHash {
         })
 
     def digestOf(memo: IdentityHashMap[JObject, JObject], o: JObject): Bytes \ IO =
-        if (Object.isNull(o)) shaOfText("null")
+        if (Objects.isNull(o)) shaOfText("null")
         else {
             // 辿っている途中の物にもう一度来たら（Ref・配列の輪）、その場は印だけを重ねる。
             let hit = memo.get(o);
-            if (not Object.isNull(hit)) unchecked_cast(hit as Bytes)
+            if (not Objects.isNull(hit)) unchecked_cast(hit as Bytes)
             else {
                 discard memo.put(o, unchecked_cast(shaOfText("cycle") as JObject));
                 let d = computeDigest(memo, o);
@@ -124,26 +125,26 @@ pub mod WorldHash {
     // WhyNot: -0.0 と 0.0・NaN のビットをそろえない — 生のビットのまま流すので違う字になるが、実機と再生は同じ道で同じ値を作るので当たらない。
     def primitiveBytes(o: JObject, kind: String, n: Int32): Bytes \ IO = match kind {
         case "int" =>
-            let a: Array[Int32, Static] = unchecked_cast(o as Array[Int32, Static]);
+            let a: Array[Int32, Global] = unchecked_cast(o as Array[Int32, Global]);
             let b = ByteBuffer.allocate(4 * n);
             discard b.asIntBuffer().put(a);
             b.array()
         case "long" =>
-            let a: Array[Int64, Static] = unchecked_cast(o as Array[Int64, Static]);
+            let a: Array[Int64, Global] = unchecked_cast(o as Array[Int64, Global]);
             let b = ByteBuffer.allocate(8 * n);
             discard b.asLongBuffer().put(a);
             b.array()
         case "double" =>
-            let a: Array[Float64, Static] = unchecked_cast(o as Array[Float64, Static]);
+            let a: Array[Float64, Global] = unchecked_cast(o as Array[Float64, Global]);
             let b = ByteBuffer.allocate(8 * n);
             discard b.asDoubleBuffer().put(a);
             b.array()
         case "float" =>
-            let a: Array[Float32, Static] = unchecked_cast(o as Array[Float32, Static]);
+            let a: Array[Float32, Global] = unchecked_cast(o as Array[Float32, Global]);
             let b = ByteBuffer.allocate(4 * n);
             discard b.asFloatBuffer().put(a);
             b.array()
-        case "byte" => unchecked_cast(o as Array[Int8, Static])
+        case "byte" => unchecked_cast(o as Array[Int8, Global])
         case _ =>
             let parts = List.range(0, n) |> List.map(i -> JArray.get(o, i).toString()) |> String.intercalate(",");
             parts.getBytes("UTF-8")
@@ -156,7 +157,7 @@ pub mod WorldHash {
     def recordFields(o: JObject): Map[String, JObject] \ IO =
         def walk(cur: JObject, acc: Map[String, JObject]): Map[String, JObject] \ IO = {
             let c = classOf(cur);
-            if (Object.isNull(cur) or not String.startsWith(prefix = "RecordExtend$", c.getName())) acc
+            if (Objects.isNull(cur) or not String.startsWith(prefix = "RecordExtend$", c.getName())) acc
             else {
                 let label = fieldValue(c, "label", cur).toString();
                 let value = fieldValue(c, "value", cur);
@@ -179,7 +180,7 @@ pub mod WorldHash {
         }))
 
     def instanceFields(c: Class[JObject], acc: List[(String, Field)]): List[(String, Field)] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        if (Object.isNull(c) or c.getName() == "java.lang.Object") acc
+        if (Objects.isNull(c) or c.getName() == "java.lang.Object") acc
         else {
             let owner = stableName(c.getName());
             let mine = Array.toList(c.getDeclaredFields()) |> List.filter(f -> not Modifier.isStatic(f.getModifiers()))

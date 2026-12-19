@@ -244,11 +244,11 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
 
     /// 材質の行を描く時の値と program（base = 行の values を送った位置・groups = 作った group の控え・cacheable = group を控えて使い回すか）。
     pub def materialPassOf(r: Renderer, target: SceneTarget, staged: StagedPass,
-                       src: { base = Int32, values = Buffer, programs = Vector[Option[WebGpuMaterials.Program]], groups = Ref[List[BindGroup], Static], cacheable = Bool,
+                       src: { base = Int32, values = Buffer, programs = Vector[Option[WebGpuMaterials.Program]], groups = Ref[List[BindGroup], Global], cacheable = Bool,
                               copy = Option[WebGpuMaterials.CopyBinding] }): WebGpuMaterials.MaterialPass \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let {poseLayout = poseLayout | _} = bindingsOf(r);
         { base = src#base, values = src#values, programs = src#programs, format = target#format, samples = target#samples, sceneLayout = sceneLayoutOf(r, layoutCodeOf(staged#variant)), sceneLayoutCode = layoutCodeOf(staged#variant),
-          poseLayout = poseLayout, hasPoses = Option.nonEmpty(staged#poseGroup), bound = Ref.fresh(Static, BoundPipeline.Unbound), groupRow = Array#{-1} @ Static,
+          poseLayout = poseLayout, hasPoses = Option.nonEmpty(staged#poseGroup), bound = Ref.fresh(Global, BoundPipeline.Unbound), groupRow = Array#{-1} @ Global,
           groups = src#groups, cacheable = src#cacheable, copy = src#copy }
     }
 

@@ -35,16 +35,16 @@ pub mod Render3d.WebGpuScreenPasses {
     /// pipelines = (種類, 描き先の形式の番号) → pipeline・masks = 描き先の鍵 → mask の絵・cpu = SsaoValues を詰める入れ物・
     /// blankMask = mask を読まない pass の代わりの絵。
     pub type alias ScreenPasses = {
-        volumeCpu = ByteBuffer, volumeUsed = Ref[List[Buffer],Static], volumeFree = Ref[List[Buffer],Static],
+        volumeCpu = ByteBuffer, volumeUsed = Ref[List[Buffer],Global], volumeFree = Ref[List[Buffer],Global],
         volumeLayout = BindGroupLayout, volumeLayoutMs = BindGroupLayout,
-        volumeSerial = Ref[Int32,Static], volumePipelines = Ref[List[((String,String,Int32,Bool),VolumePipeline)],Static],
-        volumeTargets = Ref[Map[(Int32,Int32),Texture],Static], volumeSizes = Ref[Set[(Int32,Int32)],Static],
-        gpu = WebGpu, layout = BindGroupLayout, copyLayout = BindGroupLayout, copyLayoutMs = BindGroupLayout, vertexModule = ShaderModule, modules = Ref[Map[String, Option[ShaderModule]], Static],
+        volumeSerial = Ref[Int32,Global], volumePipelines = Ref[List[((String,String,Int32,Bool),VolumePipeline)],Global],
+        volumeTargets = Ref[Map[(Int32,Int32),Texture],Global], volumeSizes = Ref[Set[(Int32,Int32)],Global],
+        gpu = WebGpu, layout = BindGroupLayout, copyLayout = BindGroupLayout, copyLayoutMs = BindGroupLayout, vertexModule = ShaderModule, modules = Ref[Map[String, Option[ShaderModule]], Global],
         shaders = Render3d.ShaderLibrary.ShaderSources,
-        pipelines = Ref[Map[String, RenderPipeline], Static], masks = Ref[Map[(Int32, Int32), Masks], Static], cpu = ByteBuffer, blankMask = Texture,
-        groups = Ref[List[BindGroup], Static],
-        drawnColor = Ref[List[DrawnColor], Static],
-        depthValues = Ref[Map[(Int32, Int32), Buffer], Static]
+        pipelines = Ref[Map[String, RenderPipeline], Global], masks = Ref[Map[(Int32, Int32), Masks], Global], cpu = ByteBuffer, blankMask = Texture,
+        groups = Ref[List[BindGroup], Global],
+        drawnColor = Ref[List[DrawnColor], Global],
+        depthValues = Ref[Map[(Int32, Int32), Buffer], Global]
     }
 
     /// このコマに描いた色の場面 1 つの控え（同じ場面の奥行きの書き出しを、その深度から作る・Render3d.WebGpuRenderer.depthFromColorAll）。
@@ -75,13 +75,13 @@ pub mod Render3d.WebGpuScreenPasses {
         discard white.put(0, -1i8);
         // WhyNot: 代わりの絵を 0 のままにしない — mask を描けない場面の +ao の frag は代わりの絵を読み、0 だと環境の光が全部消える（GL・CPU は 1 で読む）。
         gpu.writeTexture(blank, 0, 0, 0, 1, 1, white, 0, 4);
-        { volumeCpu = ByteBuffer.allocateDirect(240).order(ByteOrder.LITTLE_ENDIAN), volumeUsed = Ref.fresh(Static,Nil), volumeFree = Ref.fresh(Static,Nil),
-          volumeTargets = Ref.fresh(Static,Map.empty()), volumeSizes = Ref.fresh(Static,Set.empty()), volumeSerial = Ref.fresh(Static,0), volumeLayout = volumeLayout(gpu,false), volumeLayoutMs = volumeLayout(gpu,true), volumePipelines = Ref.fresh(Static,Nil),
+        { volumeCpu = ByteBuffer.allocateDirect(240).order(ByteOrder.LITTLE_ENDIAN), volumeUsed = Ref.fresh(Global,Nil), volumeFree = Ref.fresh(Global,Nil),
+          volumeTargets = Ref.fresh(Global,Map.empty()), volumeSizes = Ref.fresh(Global,Set.empty()), volumeSerial = Ref.fresh(Global,0), volumeLayout = volumeLayout(gpu,false), volumeLayoutMs = volumeLayout(gpu,true), volumePipelines = Ref.fresh(Global,Nil),
           gpu = gpu, layout = gpu.createBindGroupLayout(desc), copyLayout = gpu.createBindGroupLayout(copyDesc), copyLayoutMs = gpu.createBindGroupLayout(copyDescMs),
           vertexModule = gpu.createShaderModule("fge scene3d screen vs", Render3d.ShaderLibrary.wgslOrBug(shaders, Render3d.ShaderSourceKey.SkyVertex)), shaders = shaders,
-          modules = Ref.fresh(Static, Map.empty()), pipelines = Ref.fresh(Static, Map.empty()), masks = Ref.fresh(Static, Map.empty()),
+          modules = Ref.fresh(Global, Map.empty()), pipelines = Ref.fresh(Global, Map.empty()), masks = Ref.fresh(Global, Map.empty()),
           cpu = ByteBuffer.allocateDirect(Render3d.ScreenPasses.valueBytes()).order(ByteOrder.LITTLE_ENDIAN), blankMask = blank,
-          groups = Ref.fresh(Static, Nil), drawnColor = Ref.fresh(Static, Nil), depthValues = Ref.fresh(Static, Map.empty()) }
+          groups = Ref.fresh(Global, Nil), drawnColor = Ref.fresh(Global, Nil), depthValues = Ref.fresh(Global, Map.empty()) }
     }
 
     /// 描き先の鍵 key・場面の描き先の大きさ width × height の mask の絵（大きさが違えば作り直す）。
@@ -283,7 +283,7 @@ pub mod Render3d.WebGpuScreenPasses {
     /// 写しの元になる描き先の大きさと色と深度。color = 1 標本の色（標本つきの描き先は resolve の先）・depth = 深度（multisampled なら標本つき）。
     pub type alias CopySource = { width = Int32, height = Int32, color = Texture, depth = Texture, multisampled = Bool }
 
-    pub type alias OpaqueCopyTargets = { texture = Texture, frame = Buffer, history = Buffer, bytes = Int64, seq = Ref[Int32,Static], projection = Ref[Option[Array[Float32,Static]],Static], previous = Ref[Array[Float32,Static],Static], header = ByteBuffer, values = Buffer, group = BindGroup }
+    pub type alias OpaqueCopyTargets = { texture = Texture, frame = Buffer, history = Buffer, bytes = Int64, seq = Ref[Int32,Global], projection = Ref[Option[Array[Float32,Global]],Global], previous = Ref[Array[Float32,Global],Global], header = ByteBuffer, values = Buffer, group = BindGroup }
 
     /// 場面の描き先の形式 format で不透明の写しを作れるか（奥行きの書き出しの R32Float の描き先は写さない）。標本つきの描き先は標本つきの奥行きを標本 0 で読む。
     pub def canCopy(format: RenderTarget.Format): Bool = format != RenderTarget.Format.R32Float
@@ -291,7 +291,7 @@ pub mod Render3d.WebGpuScreenPasses {
     def uniformUsage(): Int32 = Int32.bitwiseOr(BufferUsage.UNIFORM, BufferUsage.COPY_DST)
 
     /// target の写しの作業の絵（無ければ作る）。
-    def copyTargetsOf(sp: ScreenPasses, holder: Ref[Option[OpaqueCopyTargets], Static], target: CopySource, temporal: Bool): OpaqueCopyTargets \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def copyTargetsOf(sp: ScreenPasses, holder: Ref[Option[OpaqueCopyTargets], Global], target: CopySource, temporal: Bool): OpaqueCopyTargets \ IO = unsafe { Read[Global], Write[Global] } as IO {
         // WebGPU の storage binding の標準上限を超える時は通常の SSR に戻す。
         let requested = 80i64 + 16i64 * Int32.toInt64(target#width) * Int32.toInt64(target#height);
         let bytes = if (temporal and requested <= 134217728i64) requested else 96i64;
@@ -309,7 +309,7 @@ pub mod Render3d.WebGpuScreenPasses {
                 let desc = new BindGroupDesc("fge scene3d opaque copy", copyLayoutOf(sp, target#multisampled));
                 discard desc.buffer(0, values, 0i64, Int32.toInt64(Render3d.OpaqueCopyPass.valueBytes())).textureView(1, target#color.defaultView()).textureView(2, target#depth.defaultView());
                 let history = sp#gpu.createBuffer("fge SSR history", bytes, Int32.bitwiseOr(BufferUsage.STORAGE,BufferUsage.COPY_DST));
-                let made = { texture = texture, frame = frame, history = history, bytes = bytes, seq = Ref.fresh(Static,0), projection = Ref.fresh(Static,None), previous = Ref.fresh(Static,Array.repeat(Static,16,0.0f32)), header = ByteBuffer.allocateDirect(80).order(ByteOrder.LITTLE_ENDIAN), values = values, group = sp#gpu.createBindGroup(desc) };
+                let made = { texture = texture, frame = frame, history = history, bytes = bytes, seq = Ref.fresh(Global,0), projection = Ref.fresh(Global,None), previous = Ref.fresh(Global,Array.repeat(Global,16,0.0f32)), header = ByteBuffer.allocateDirect(80).order(ByteOrder.LITTLE_ENDIAN), values = values, group = sp#gpu.createBindGroup(desc) };
                 Ref.put(Some(made), holder);
                 made
         }
@@ -318,7 +318,7 @@ pub mod Render3d.WebGpuScreenPasses {
     def copyLayoutOf(sp: ScreenPasses, multisampled: Bool): BindGroupLayout = if (multisampled) sp#copyLayoutMs else sp#copyLayout
 
     /// 描き先の写しの作業の絵を手放す（描き先を捨てる時）。
-    pub def destroyCopy(holder: Ref[Option[OpaqueCopyTargets], Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def destroyCopy(holder: Ref[Option[OpaqueCopyTargets], Global]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Ref.get(holder) |> Option.forEach(c -> {
             c#group.release();
             c#texture.destroy();
@@ -330,7 +330,7 @@ pub mod Render3d.WebGpuScreenPasses {
 
     /// 場面の描き先 target の色と深度から写し（RGBA16F・rgb = 色・a = 目からの直線の距離）を作る pass を積み、写しの束ね先を返す（frag の字が無ければ None）。
     /// proj = 場面の射影の行列（列優先 16 個。[2][0]・[2][1] のレンズシフトも距離を戻す式に入れる）。標本つきの描き先は、呼ぶ前の pass が色を resolve の先へ書き終えている前提（Render3d.WebGpuRenderer.Internal.Encode）。写しの行は上が 0・矩形は描き先の全面。
-    pub def encodeOpaqueCopy(sp: ScreenPasses, host: Render3d.WebGpuRenderer.Host, holder: Ref[Option[OpaqueCopyTargets], Static], target: CopySource, proj: Array[Float32, Static], camera: Option[Camera3d.Camera3d], advance: Bool): Option[Render3d.WebGpuMaterials.CopyBinding] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def encodeOpaqueCopy(sp: ScreenPasses, host: Render3d.WebGpuRenderer.Host, holder: Ref[Option[OpaqueCopyTargets], Global], target: CopySource, proj: Array[Float32, Global], camera: Option[Camera3d.Camera3d], advance: Bool): Option[Render3d.WebGpuMaterials.CopyBinding] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         copyPipelineOf(sp, target#multisampled) |> Option.map(pipeline -> {
             let copy = copyTargetsOf(sp, holder, target, Option.nonEmpty(camera));
             if (advance and copy#bytes > 96i64) match camera {
@@ -484,7 +484,7 @@ pub mod Render3d.WebGpuScreenPasses {
     /// 半透明と深度を同時にアタッチすると、その深度を WGSL から読めない。
     pub def encodeVolumes(sp: ScreenPasses, host: Render3d.WebGpuRenderer.Host, target: {format = RenderTarget.Format, samples = Int32, depth = Texture},
                           onto: {color = TextureView, resolve = Option[TextureView], viewport = (Int32,Int32,Int32,Int32), scissor = (Int32,Int32,Int32,Int32)}, scene: Scene3d.Scene3dCmd,
-                          volumes: List[Scene3d.RayVolume]): Unit \ IO =
+                          volumes: List[Scene3d.RayVolume]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let passDesc = new RenderPassDesc("fge scene3d volumes");
         let (x,y,w,h) = onto#viewport;
         let divisor = Num.clampInt(1,8,scene#volumeDivisor);
@@ -529,8 +529,9 @@ pub mod Render3d.WebGpuScreenPasses {
         });
         pass.end();
         low |> Option.forEach(texture -> compositeVolumes(sp,host,target,onto,scene#camera,texture))
+    }
 
-    def volumeTarget(sp: ScreenPasses, w: Int32, h: Int32): Texture \ IO =
+    def volumeTarget(sp: ScreenPasses, w: Int32, h: Int32): Texture \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = (w,h);
         Ref.put(Set.insert(key,Ref.get(sp#volumeSizes)),sp#volumeSizes);
         match Map.get(key,Ref.get(sp#volumeTargets)) {
@@ -540,18 +541,20 @@ pub mod Render3d.WebGpuScreenPasses {
                 Ref.put(Map.insert(key,texture,Ref.get(sp#volumeTargets)),sp#volumeTargets);
                 texture
         }
+    }
 
-    def volumeBuffer(sp: ScreenPasses): Buffer \ IO =
+    def volumeBuffer(sp: ScreenPasses): Buffer \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let buffer = match Ref.get(sp#volumeFree) {
             case b :: bs => Ref.put(bs,sp#volumeFree); b
             case Nil => sp#gpu.createBuffer("fge volume values",240i64,Int32.bitwiseOr(BufferUsage.UNIFORM, BufferUsage.COPY_DST))
         };
         Ref.put(buffer :: Ref.get(sp#volumeUsed),sp#volumeUsed);
         buffer
+    }
 
     def writeVolumeValues(sp: ScreenPasses, buffer: Buffer, v: Scene3d.RayVolume, camera: Camera3d.Camera3d,
                           basis: (Vec3.Vec3,Vec3.Vec3,Vec3.Vec3), inverse: Mat4.Mat4,
-                          viewport: (Int32,Int32,Int32,Int32), scale: (Float32,Float32,Float32,Float32)): Unit \ IO =
+                          viewport: (Int32,Int32,Int32,Int32), scale: (Float32,Float32,Float32,Float32)): Unit \ IO = unsafe Read[Global] as IO {
         let data = sp#volumeCpu;
         let matrix = Render3d.matrixArray(inverse);
         foreach (i <- List.range(0,16)) { discard data.putFloat(4*i,Array.get(i,matrix)) };
@@ -572,11 +575,12 @@ pub mod Render3d.WebGpuScreenPasses {
         let (dx,dy,ox,oy) = scale;
         discard data.putFloat(224,dx).putFloat(228,dy).putFloat(232,ox).putFloat(236,oy);
         sp#gpu.writeBuffer(buffer,0i64,data,0,240)
+    }
 
     type alias VolumePipeline = { label = String, pipeline = Option[RenderPipeline] }
 
     /// Device が無効な pipeline オブジェクトを返した場合にも、その素材で毎コマ draw を発行し続けない。
-    def volumePipeline(sp: ScreenPasses, layout: BindGroupLayout, format: TextureFormat, samples: Int32, depthMs: Bool, volume: Scene3d.RayVolume): Option[RenderPipeline] \ IO =
+    def volumePipeline(sp: ScreenPasses, layout: BindGroupLayout, format: TextureFormat, samples: Int32, depthMs: Bool, volume: Scene3d.RayVolume): Option[RenderPipeline] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let key = (volume#source,format.name(),samples,depthMs);
         let entries = Ref.get(sp#volumePipelines);
         match List.find(kv -> fst(kv) == key,entries) {
@@ -605,6 +609,7 @@ pub mod Render3d.WebGpuScreenPasses {
                 Ref.put((key,{label = label, pipeline = retained}) :: List.take(15,entries),sp#volumePipelines);
                 retained
         }
+    }
 
     def volumeLayout(gpu: WebGpu, msaa: Bool): BindGroupLayout \ IO =
         let desc = new BindGroupLayoutDesc("fge volume");
@@ -617,7 +622,7 @@ pub mod Render3d.WebGpuScreenPasses {
     def compositeVolumes(sp: ScreenPasses, host: Render3d.WebGpuRenderer.Host,
                          target: {format = RenderTarget.Format, samples = Int32, depth = Texture},
                          onto: {color = TextureView, resolve = Option[TextureView], viewport = (Int32,Int32,Int32,Int32), scissor = (Int32,Int32,Int32,Int32)},
-                         camera: Camera3d.Camera3d, texture: Texture): Unit \ IO =
+                         camera: Camera3d.Camera3d, texture: Texture): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (x,y,w,h) = onto#viewport;
         let data = sp#volumeCpu;
         discard data.putFloat(0,Int32.toFloat32(x)).putFloat(4,Int32.toFloat32(y)).putFloat(8,Int32.toFloat32(w)).putFloat(12,Int32.toFloat32(h));
@@ -658,4 +663,5 @@ pub mod Render3d.WebGpuScreenPasses {
         pass.setBindGroup(0,group);
         pass.draw(3,1,0,0);
         pass.end()
+    }
 }

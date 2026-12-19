@@ -15,18 +15,18 @@ mod TestAppBackgroundLoad {
     /// 偽の downloads と、テストが書き替える口・受けた予算と捨てた道の記録。
     type alias Fake = {
         downloads = LoadProgress.AssetDownloads,
-        states = Ref[Map[String, LoadProgress.LoadState], Static],
-        missing = Ref[Set[String], Static],
-        budgets = Ref[List[LoadProgress.DecodeBudget], Static],
-        released = Ref[List[String], Static]
+        states = Ref[Map[String, LoadProgress.LoadState], Global],
+        missing = Ref[Set[String], Global],
+        budgets = Ref[List[LoadProgress.DecodeBudget], Global],
+        released = Ref[List[String], Global]
     }
 
     /// 道ごとの状態（表に無い道は Loaded）と missing を Ref から引く偽の downloads。
     def fakeOf(states: List[(String, LoadProgress.LoadState)], missing: Set[String]): Fake \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let table = Ref.fresh(Static, List.toMap(states));
-        let missingNow = Ref.fresh(Static, missing);
-        let budgets = Ref.fresh(Static, Nil);
-        let released = Ref.fresh(Static, Nil);
+        let table = Ref.fresh(Global, List.toMap(states));
+        let missingNow = Ref.fresh(Global, missing);
+        let budgets = Ref.fresh(Global, Nil);
+        let released = Ref.fresh(Global, Nil);
         { downloads = { stateOf = path -> unsafe { Read[Global], Write[Global] } as IO { Map.getWithDefault(path, LoadProgress.LoadState.Loaded, Ref.get(table)) },
                         missing = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.get(missingNow) },
                         request = _ -> checked_ecast(()),

@@ -45,7 +45,7 @@ pub mod SoftRaster.Internal.DrawList {
         let out = new BufferedImage(w, h, 2i32);
         if (Vector.length(image#argb) < w * h) out
         else {
-            out.setRGB(0i32, 0i32, w, h, unchecked_cast(image#argb as Array[Int32, Static]), 0i32, w);
+            out.setRGB(0i32, 0i32, w, h, unchecked_cast(image#argb as Array[Int32, Global]), 0i32, w);
             out
         }
 

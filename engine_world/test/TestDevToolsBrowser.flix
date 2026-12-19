@@ -62,7 +62,7 @@ mod App.DevTools.TestBrowser {
 
     @Test
     def testBrowserWithTouchNotifiesOnlyOnChange(): Unit \ {Assert, IO} =
-        let calls = unsafe { Read[Global], Write[Global] } as IO { Ref.fresh(Static, Nil) };
+        let calls = unsafe { Read[Global], Write[Global] } as IO { Ref.fresh(Global, Nil) };
         let app = App.make("village") |> App.withTouchPreset(w -> w);
         let App.DevToolsFactory.DevToolsFactory(makeHooks) = App.DevTools.browserWithTouch(Nil, name -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(name :: Ref.get(calls), calls) });
         let hooks = makeHooks(app);

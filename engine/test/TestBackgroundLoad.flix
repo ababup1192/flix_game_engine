@@ -6,20 +6,20 @@ mod TestBackgroundLoad {
     /// decodeMs = decode 1 回が進める ms・spent = 機種がこのコマの登録に使った ms（spentMs が返す）。
     type alias Fake = {
         downloads = LoadProgress.AssetDownloads,
-        states = Ref[Map[String, LoadProgress.LoadState], Static],
-        requested = Ref[List[List[String]], Static],
-        released = Ref[List[List[String]], Static],
-        clock = Ref[Float64, Static],
-        decodeMs = Ref[Float64, Static],
-        spent = Ref[Float64, Static]
+        states = Ref[Map[String, LoadProgress.LoadState], Global],
+        requested = Ref[List[List[String]], Global],
+        released = Ref[List[List[String]], Global],
+        clock = Ref[Float64, Global],
+        decodeMs = Ref[Float64, Global],
+        spent = Ref[Float64, Global]
     }
 
     /// 道ごとの状態を states から引く偽の downloads（表に無い道は Loaded）。release した道は fge-web.js と同じく Queued と言う。
     def fakeOf(states: List[(String, LoadProgress.LoadState)]): Fake \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let table = Ref.fresh(Static, List.toMap(states));
-        let requested = Ref.fresh(Static, Nil);
-        let released = Ref.fresh(Static, Nil);
-        let spent = Ref.fresh(Static, 0.0);
+        let table = Ref.fresh(Global, List.toMap(states));
+        let requested = Ref.fresh(Global, Nil);
+        let released = Ref.fresh(Global, Nil);
+        let spent = Ref.fresh(Global, 0.0);
         { downloads = { stateOf = path -> unsafe { Read[Global], Write[Global] } as IO { Map.getWithDefault(path, LoadProgress.LoadState.Loaded, Ref.get(table)) },
                         missing = () -> checked_ecast(Set.empty()),
                         request = paths -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(List.append(Ref.get(requested), paths :: Nil), requested) },
@@ -29,8 +29,8 @@ mod TestBackgroundLoad {
                         },
                         setBudget = _ -> checked_ecast(()),
                         spentMs = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.get(spent) } | LoadProgress.localDownloads() },
-          states = table, requested = requested, released = released, clock = Ref.fresh(Static, 0.0),
-          decodeMs = Ref.fresh(Static, 100.0), spent = spent }
+          states = table, requested = requested, released = released, clock = Ref.fresh(Global, 0.0),
+          decodeMs = Ref.fresh(Global, 100.0), spent = spent }
     }
 
     def setState(path: String, state: LoadProgress.LoadState, fake: Fake): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {

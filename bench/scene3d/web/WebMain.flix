@@ -5,6 +5,7 @@
 mod WebMain {
     use fge::{App, Gltf, ImageData, LoadProgress, Mesh3d, Model3d, Platform, WebFs, WebLayer}
 
+    import java.util.Objects
     import fge.web.AssetTable
     import fge.web.Browser
     import fge.web.GlbWorker
@@ -36,7 +37,7 @@ mod WebMain {
             let carried = GlbWorker.hasParsed(key);
             let began = Browser.now();
             let raw = AssetTable.bytes(path);
-            let bytes: Vector[Int8] = if (Object.isNull(raw)) Vector.empty() else unchecked_cast(raw as Vector[Int8]);
+            let bytes: Vector[Int8] = if (Objects.isNull(raw)) Vector.empty() else unchecked_cast(raw as Vector[Int8]);
             let model = Model3d.decode(loader, path, bytes);
             let ms = Browser.now() - began;
             if (carried and Map.get("phases", knobs) == Some("1")) phases(decoder, key, path) else ();
@@ -49,7 +50,7 @@ mod WebMain {
     def phases(decoder: ImageData.ImageDecoder, key: String, path: String): Unit \ IO =
         let began = Browser.now();
         let raw = AssetTable.bytes(path);
-        let bytes: Vector[Int8] = if (Object.isNull(raw)) Vector.empty() else unchecked_cast(raw as Vector[Int8]);
+        let bytes: Vector[Int8] = if (Objects.isNull(raw)) Vector.empty() else unchecked_cast(raw as Vector[Int8]);
         let tRead = if (Vector.length(bytes) >= 0) Browser.now() else 0.0;
         let pre = WebLayer.Internal.GlbWorker.preparsedOf(key);
         let tCopy = if (Option.nonEmpty(pre)) Browser.now() else Browser.now();

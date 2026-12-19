@@ -92,8 +92,9 @@
     },
     {
       "id": "clock-advance",
+      "note": "plugin-composition の TestKitComposition は check.sh が test/ にコピーして実行するテスト。",
       "suffixes": [".flix"],
-      "skip": ["engine/", "engine_world/", "engine_tools/", "engine_full/", "src/engine/", "src/engine_world/", "src/engine_tools/", "render_gl/", "src/render_gl/", "lib/", "build/"],
+      "skip": ["testdata/plugin-composition/TestKitComposition.flix", "engine/", "engine_world/", "engine_tools/", "engine_full/", "src/engine/", "src/engine_world/", "src/engine_tools/", "render_gl/", "src/render_gl/", "lib/", "build/"],
       "skipDirs": ["test"],
       "pattern": "\\bClock\\.advance\\b|\\bApp\\.tickClocks\\b|\\buse\\s+(?:fge::)?Clock\\.\\{[^}]*\\badvance\\b",
       "hint": "時計を進めるのは App（毎フレーム 1 回。同じフレームに 2 回進めると 1 回目の区間の音が消える）。World の欄の時計は App.addClock で宣言し、止める理由と遅くする Plan は paceOf（Clock.paceOf・Clock.withSlow）で World から導く。テストで系を直に呼ぶときだけ test/ で App.tickClocks（engine の docs/clock.md）"
@@ -173,12 +174,16 @@
     },
     {
       "id": "engine-contract-import",
+      "allowedLineByPath": {
+        "engine/src/core/ContentCache.flix": "import java.util.concurrent.locks.ReentrantLock",
+        "engine/src/core/HashCollisionTest.flix": "import java.util.Objects"
+      },
       "suffixes": [".flix"],
       "prefixes": ["engine/src/"],
       "skip": ["engine/src/core/IdentityCache.flix"],
       "skipDirs": ["test", "build", "lib"],
       "pattern": "\\bimport\\s+\\S",
-      "hint": "engine（契約層）は型と純粋な関数だけを持つ。import してよいのは java.lang.{Math, Float, Double, Object, Throwable, System（stderr だけ）}・java.math.*・java.security.MessageDigest・java.nio.ByteBuffer・java.lang.ref.WeakReference（例外は skip の IdentityCache が参照で引く表 java.util.IdentityHashMap を使う 1 か所。理由はそのファイルの WhyNot）。スレッド（java.util.concurrent）・絵のデコード（java.awt・javax.imageio）・プロセス・ファイル（java.io.File）・開発の道具（java.lang.management・com.sun）は handler の側（render_gl・engine_tools・engine_world）へ置き、effect の op（LoadProgress.runTasks・imageDecoder など）で受け取る（engine の docs/migrations/0.81.0.md）",
+      "hint": "engine（契約層）は型と純粋な関数だけを持つ。import してよいのは java.lang.{Math, Float, Double, Object, Throwable, System（stderr だけ）}・java.math.*・java.security.MessageDigest・java.nio.ByteBuffer・java.lang.ref.WeakReference（Flix 0.82.2 では ContentCache の ReentrantLock と HashCollisionTest の Objects を個別に許可。ほかの例外は skip の IdentityCache が参照で引く表 java.util.IdentityHashMap を使う 1 か所。理由はそのファイルの WhyNot）。スレッド（java.util.concurrent）・絵のデコード（java.awt・javax.imageio）・プロセス・ファイル（java.io.File）・開発の道具（java.lang.management・com.sun）は handler の側（render_gl・engine_tools・engine_world）へ置き、effect の op（LoadProgress.runTasks・imageDecoder など）で受け取る（engine の docs/migrations/0.81.0.md）",
       "unlessLine": "^\\s*import\\s+(?:java\\.lang\\.\\{\\s*(?:Math|Float|Double|Object|Throwable|System)(?:\\s*=>\\s*\\w+)?(?:\\s*,\\s*(?:Math|Float|Double|Object|Throwable|System)(?:\\s*=>\\s*\\w+)?)*\\s*\\}|java\\.lang\\.(?:Math|Float|Double|Object|Throwable|System)|java\\.math\\.[\\w.{}=> ,]+|java\\.security\\.MessageDigest|java\\.nio\\.ByteBuffer|java\\.lang\\.ref\\.WeakReference)\\s*(?://.*)?$"
     },
     {
@@ -472,7 +477,7 @@
     {
       "id": "dev-request-outside-main",
       "suffixes": [".flix"],
-      "skip": ["src/Main.flix", "src/E2e.flix", "templates/game-starter/src/Main.flix", "templates/game-starter/src/E2e.flix", "templates/game-starter-3d/src/Main.flix", "templates/game-starter-3d/src/E2e.flix", "templates/rpg-starter/src/Main.flix", "templates/rpg-starter/src/E2e.flix", "templates/sound-novel-starter/src/Main.flix", "templates/sound-novel-starter/src/E2e.flix", "templates/tidepool-starter/src/Main.flix", "templates/tidepool-starter/src/E2e.flix", "templates/retro3d-horror-starter/src/Main.flix", "templates/retro3d-horror-starter/src/E2e.flix", "engine/", "engine_world/", "engine_tools/", "engine_full/", "render_gl/", "bench/", "src/engine/", "src/engine_world/", "src/engine_tools/", "src/render_gl/", "lib/", "build/"],
+      "skip": ["src/Main.flix", "src/E2e.flix", "templates/game-starter/src/Main.flix", "templates/game-starter/src/E2e.flix", "templates/game-starter-3d/src/Main.flix", "templates/game-starter-3d/src/E2e.flix", "templates/rpg-starter/src/Main.flix", "templates/rpg-starter/src/E2e.flix", "templates/sound-novel-starter/src/Main.flix", "templates/sound-novel-starter/src/E2e.flix", "templates/tidepool-starter/src/Main.flix", "templates/tidepool-starter/src/E2e.flix", "engine/", "engine_world/", "engine_tools/", "engine_full/", "render_gl/", "bench/", "src/engine/", "src/engine_world/", "src/engine_tools/", "src/render_gl/", "lib/", "build/"],
       "skipDirs": ["build", "lib", "test", "render"],
       "pattern": "\\bApp\\.on(?:Render|Shot)Request\\b",
       "hint": "App.onRenderRequest・App.onShotRequest は開発の道具（リモートデバッグの /render と view=shot）の API なので、Game.app（テスト・flow・ブラウザ版と共有）では繋がず、Main（デスクトップの入口）と E2e（画面なしの入口）で繋ぐ（engine の docs/migrations/0.81.0.md）"

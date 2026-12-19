@@ -8,7 +8,7 @@ pub mod Render3d.GlVolumes {
     pub def hasGlVolumes(volumes: List[Scene3d.RayVolume]): Bool =
         List.exists(v -> v#language == Scene3d.RayLanguage.Glsl, volumes)
 
-    def programOf(gl: GlContext, state: State, volume: Scene3d.RayVolume): Program \ IO =
+    def programOf(gl: GlContext, state: State, volume: Scene3d.RayVolume): Program \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let cache = state#screenPasses#volumes;
         let entries = Ref.get(cache);
         let src = volume#source;
@@ -30,6 +30,7 @@ pub mod Render3d.GlVolumes {
                 Ref.put((src,made) :: List.take(15,entries),cache);
                 made
         }
+    }
 
     /// 縮小率は縦横それぞれの整数倍率。通常の描画と同じ順序で全ボリュームを1枚に描く。
     pub def draw(gl: GlContext, state: State, scene: Scene3d.Scene3dCmd, rect: PixelBox, scissor: PixelBox,
@@ -59,7 +60,7 @@ pub mod Render3d.GlVolumes {
             }
         }
 
-    def targetOf(gl: GlContext, state: State, w: Int32, h: Int32): Option[Render3d.GlScreenPasses.MaskTarget] \ IO =
+    def targetOf(gl: GlContext, state: State, w: Int32, h: Int32): Option[Render3d.GlScreenPasses.MaskTarget] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let cache = state#screenPasses#volumeTarget;
         match Ref.get(cache) {
             case Some((cw, ch, target)) if cw == w and ch == h => target
@@ -81,8 +82,9 @@ pub mod Render3d.GlVolumes {
                 Ref.put(Some((w, h, target)), cache);
                 target
         }
+    }
 
-    def compositeProgram(gl: GlContext, state: State): Program \ IO =
+    def compositeProgram(gl: GlContext, state: State): Program \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let cache = state#screenPasses#programs;
         let key = "volume-upsample";
         match Map.get(key, Ref.get(cache)) {
@@ -96,6 +98,7 @@ pub mod Render3d.GlVolumes {
                 Ref.put(Map.insert(key, p, Ref.get(cache)), cache);
                 p
         }
+    }
 
     def composite(gl: GlContext, state: State, cam: Camera3d.Camera3d, program: Program, rect: PixelBox, color: Int32, depth: Int32): Unit \ IO =
         let imageUnit = Render3d.GlScreenPasses.maskTextureUnit();

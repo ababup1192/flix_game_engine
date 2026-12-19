@@ -80,7 +80,7 @@ pub mod ShaderAst.Glsl {
             exprAt(p + 1, c) + " ? " + exprAt(p + 1, a) + " : " + exprAt(p, b)
         case Node.Paren(a)             => "(" + exprAt(0, a) + ")"
         case Node.Intrinsic(k, _)      => intrinsic(k)
-        case Node.Global(d, _)         => ShaderAst.nameOf(d)
+        case Node.GlobalRef(d, _)         => ShaderAst.nameOf(d)
         case Node.Raw(text, _, _, _, _) => ShaderAst.rawTextOrBug(Lang.Glsl, text)
         case Node.CallIn(name, xs, _, _, _, _, _) => name + "(" + args(xs) + ")"
         case Node.Varying(name, _, ShaderAst.Interp.Affine) => name + ".xy / " + name + ".z"

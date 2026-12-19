@@ -7,7 +7,7 @@ pub mod Render3d.WebGpuRenderer.Internal.HiZ {
     import fge.webgpu.TextureView
     use Render3d.Internal.Compute.{Compute, Kernel, Access}
 
-    pub type alias Cache = Array[Option[Buffer], Static]
+    pub type alias Cache = Array[Option[Buffer], Global]
 
     pub def release(cache: Cache): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.forEach(slot -> Option.forEach(b -> b.destroy(), slot), cache)
@@ -30,7 +30,7 @@ pub mod Render3d.WebGpuRenderer.Internal.HiZ {
         }
     }
 
-    pub def build(c: Compute, cache: Cache, i: Int32, groups: Ref[List[BindGroup], Static], encoder: CommandEncoder, depth: TextureView, width: Int32, height: Int32): Buffer \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def build(c: Compute, cache: Cache, i: Int32, groups: Ref[List[BindGroup], Global], encoder: CommandEncoder, depth: TextureView, width: Int32, height: Int32): Buffer \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let k: Kernel = { name = "fge Hi-Z", bindings = Access.DepthTexture :: Access.ReadWrite :: Nil, source = lazy String.unlines(reduceDepth()) };
         let buffer = reserve(c, cache, i, bytes(width, height));
         let built = Render3d.Internal.Compute.pipelineOf(c, k);

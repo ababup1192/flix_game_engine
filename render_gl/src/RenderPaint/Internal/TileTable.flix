@@ -8,16 +8,16 @@ pub mod RenderPaint.Internal.TileTable {
     /// backend が instance の buffer を作る・入れ直す・大きくする関数の組。create(floats, 枚数) は buffer の番号を返す。
     /// write(番号, floats, 枚数) の枚数は、入る枚数を超えない。grow(番号, floats, 枚数) は同じ番号のまま、その枚数が入る buffer にして入れる。
     pub type alias TileAllocator = {
-        create = (Array[Float32, Static], Int32) -> Int32 \ IO,
-        write = (Int32, Array[Float32, Static], Int32) -> Unit \ IO,
-        grow = (Int32, Array[Float32, Static], Int32) -> Unit \ IO
+        create = (Array[Float32, Global], Int32) -> Int32 \ IO,
+        write = (Int32, Array[Float32, Global], Int32) -> Unit \ IO,
+        grow = (Int32, Array[Float32, Global], Int32) -> Unit \ IO
     }
 
     /// 作った buffer の番号 → 入る枚数。
-    pub type alias Table = Ref[Map[Int32, Int32], Static]
+    pub type alias Table = Ref[Map[Int32, Int32], Global]
 
     pub def fresh(): Table \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Ref.fresh(Static, Map.empty())
+        Ref.fresh(Global, Map.empty())
     }
 
     /// タイル 1 枚の float の数。
@@ -50,9 +50,9 @@ pub mod RenderPaint.Internal.TileTable {
     }
 
     /// タイルの列を 1 枚 tileFloats() 個の float に並べる。
-    pub def instanceFloats(instances: List[RenderType.TileInstance]): Array[Float32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def instanceFloats(instances: List[RenderType.TileInstance]): Array[Float32, Global] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let f32 = RenderUtil.f32;
-        let data = Array.empty(Static, Int32.max(1, List.length(instances)) * tileFloats());
+        let data = Array.empty(Global, Int32.max(1, List.length(instances)) * tileFloats());
         discard List.foldLeft((i, inst) -> {
             let base = i * tileFloats();
             let px = inst#px;

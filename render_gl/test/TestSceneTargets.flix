@@ -6,14 +6,14 @@ mod Render3d.SceneTargets.TestSceneTargets {
     def shape(w: Int32): Shape = { width = w, height = 32, format = RenderTarget.Format.Rgba8Unorm, samples = 1 }
 
     /// 作った番号を 1 から振り、捨てた番号を控える Allocator。
-    def counting(made: Ref[Int32, Static], dropped: Ref[List[Int32], Static]): Allocator[Int32] =
+    def counting(made: Ref[Int32, Global], dropped: Ref[List[Int32], Global]): Allocator[Int32] =
         { create = _ -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(made) + 1, made); Ref.get(made) }, destroy = n -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(n :: Ref.get(dropped), dropped) } }
 
     /// 同じ鍵と同じ形なら、2 回目は作らずに前の描き先を返す。
     @Test
     def testSameShapeReusesTarget(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let made = Ref.fresh(Static, 0);
-        let dropped = Ref.fresh(Static, Nil);
+        let made = Ref.fresh(Global, 0);
+        let dropped = Ref.fresh(Global, Nil);
         let table: Table[Int32, Int32] = fresh();
         discard ensure(table, counting(made, dropped), 0i64, 7, shape(64));
         Assert.assertEq(expected = (1, false), ensure(table, counting(made, dropped), 1i64, 7, shape(64)))
@@ -22,8 +22,8 @@ mod Render3d.SceneTargets.TestSceneTargets {
     /// 形が変われば前の描き先を捨てて作り直す。
     @Test
     def testShapeChangeRebuildsAndDropsOld(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let made = Ref.fresh(Static, 0);
-        let dropped = Ref.fresh(Static, Nil);
+        let made = Ref.fresh(Global, 0);
+        let dropped = Ref.fresh(Global, Nil);
         let table: Table[Int32, Int32] = fresh();
         discard ensure(table, counting(made, dropped), 0i64, 7, shape(64));
         let again = ensure(table, counting(made, dropped), 1i64, 7, shape(48));
@@ -33,8 +33,8 @@ mod Render3d.SceneTargets.TestSceneTargets {
     /// idleTargetFrames の数のコマまでは残し、それを超えて使わなかった描き先だけを捨てる。
     @Test
     def testSweepDropsOnlyIdleTargets(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let made = Ref.fresh(Static, 0);
-        let dropped = Ref.fresh(Static, Nil);
+        let made = Ref.fresh(Global, 0);
+        let dropped = Ref.fresh(Global, Nil);
         let table: Table[Int32, Int32] = fresh();
         discard ensure(table, counting(made, dropped), 0i64, 1, shape(64));
         discard ensure(table, counting(made, dropped), 10i64, 2, shape(64));

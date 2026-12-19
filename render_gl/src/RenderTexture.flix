@@ -85,7 +85,7 @@ pub mod RenderTexture {
     /// (0.02ms。RenderBuf のように持ち回さないのは、置き場を持てる呼び手が
     /// LwjglLayer 側にしか無く、渡すには pub の形を変えることになるため)。
     def withArgbBuffer(gl: GlContext, argb: Vector[Int32], f: IntBuffer -> Unit \ IO): Unit \ IO =
-        let arr = unchecked_cast(argb as Array[Int32, Static]);
+        let arr = unchecked_cast(argb as Array[Int32, Global]);
         let buf = gl.allocInts(Int32.max(1, Vector.length(argb)));
         discard buf.put(arr);
         discard buf.flip();
@@ -95,7 +95,7 @@ pub mod RenderTexture {
     /// ARGB の int の列を little-endian のバイトにする。
     // WhyNot: 1 要素ずつ put しない — Flix の Vector は JVM の int[] のままで、1 回で写せる（RenderTexture.withArgbBuffer と同じ）。
     pub def argbBytes(argb: Vector[Int32]): ByteBuffer \ IO =
-        let arr = unchecked_cast(argb as Array[Int32, Static]);
+        let arr = unchecked_cast(argb as Array[Int32, Global]);
         let bytes = ByteBuffer.allocateDirect(Int32.max(4, Vector.length(argb) * 4)).order(ByteOrder.LITTLE_ENDIAN);
         discard bytes.asIntBuffer().put(arr);
         bytes

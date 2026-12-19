@@ -137,7 +137,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
         Array.get(0, poses).destroy();
         Array.put(createPoseBuffer(gpu, 336), 0, poses);
         let encoder = gpu.createCommandEncoder("test");
-        let flushes = Ref.fresh(Static, 0);
+        let flushes = Ref.fresh(Global, 0);
         let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(flushes) + 1, flushes) }, skip = (_, _) -> checked_ecast(()), textureOf = _ -> checked_ecast(None), textureById = _ -> checked_ecast(None), groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
         discard prepare(renderer, host, dest(), skinnedScene() :: skinnedScene() :: Nil);
         let found = (Ref.get(flushes), List.length(Ref.get(poseGroups)));
@@ -151,7 +151,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
         let layout = pasteLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, imageLayout(gpu));
         let encoder = gpu.createCommandEncoder("test");
-        let flushes = Ref.fresh(Static, 0);
+        let flushes = Ref.fresh(Global, 0);
         let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(flushes) + 1, flushes) }, skip = (_, _) -> checked_ecast(()), textureOf = _ -> checked_ecast(None), textureById = _ -> checked_ecast(None), groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
         let first: Prepared = prepare(renderer, host, dest(), scene() :: Nil);
         afterSubmit(renderer);
@@ -195,7 +195,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, imageLayout(gpu));
         let {poseGroups = poseGroups, sceneGroups = sceneGroups | _} = frameStateOf(renderer);
         let encoder = gpu.createCommandEncoder("test");
-        let flushes = Ref.fresh(Static, 0);
+        let flushes = Ref.fresh(Global, 0);
         let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(flushes) + 1, flushes) }, skip = (_, _) -> checked_ecast(()), textureOf = _ -> checked_ecast(None), textureById = _ -> checked_ecast(None), groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
         discard prepare(renderer, host, dest(), spotScene(shadowed) :: Nil);
         discard prepare(renderer, host, { key = 1 | dest() }, spotScene(shadowed) :: Nil);
@@ -279,7 +279,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
         let RendererData.RendererData({materials = materials | _}) = renderer;
         let {meshes = meshTable, preloaded = preloaded | _} = storesOf(renderer);
         let encoder = gpu.createCommandEncoder("test");
-        let flushes = Ref.fresh(Static, 0);
+        let flushes = Ref.fresh(Global, 0);
         let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(flushes) + 1, flushes) }, skip = (_, _) -> checked_ecast(()), textureOf = _ -> checked_ecast(None), textureById = _ -> checked_ecast(None), groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
         discard Render3d.WebGpuRenderer.preload(renderer, host, preloadCmd("k"));
         let meshes = Map.size(Render3d.MeshTable.createdOf(meshTable));
@@ -473,7 +473,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
 
     /// 控えにある集まりの物の 1 体ごとの値の buffer の参照の番号（作り直すと替わる）。
     def heldIdentities(st: Render3d.WebGpuStatic.StaticCache): Set[Int32] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let out = Ref.fresh(Static, Set.empty());
+        let out = Ref.fresh(Global, Set.empty());
         Render3d.StaticRows.forEachHeld(c -> Ref.put(Set.insert(System.identityHashCode(c#instances), Ref.get(out)), out), st#cache);
         Ref.get(out)
     }
@@ -519,7 +519,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
         };
         let source = { textureOf = host#textureOf, own = Map.empty() };
         let base = scene()#scene;
-        let missing = Ref.fresh(Static, None);
+        let missing = Ref.fresh(Global, None);
         let said = stderrOf(() -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(ensureEnvironment(renderer, host, source, 1i64, { environmentMap = Some(Scene3d.environmentMap(tex)) | base }), missing) });
         let none = ensureEnvironment(renderer, host, source, 1i64, base);
         let found = (Option.map(snd, Ref.get(missing)), Option.exists(e -> fst(e).width() == 1, Ref.get(missing)), Option.map(snd, none),

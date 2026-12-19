@@ -1,6 +1,7 @@
 // Filmstrip.render の単体テスト。平坦色のフレーム列を横連結スプライトシートに描き出し、
 // 幅 = フレーム数 × frameW・PNG-8（インデックスカラー）で書けたことを固定する。
 mod TestFilmstrip {
+    import java.util.Objects
     import java.awt.image.BufferedImage
     import java.io.ByteArrayOutputStream
     import java.io.File
@@ -23,7 +24,7 @@ mod TestFilmstrip {
     /// PNG を読み戻した (幅, 高)。読めなければ (0, 0)。
     def readDims(path: String): (Int32, Int32) \ IO =
         let img = ImageIO.read(new File(path));
-        if (Object.isNull(img)) (0i32, 0i32) else (img.getWidth(), img.getHeight())
+        if (Objects.isNull(img)) (0i32, 0i32) else (img.getWidth(), img.getHeight())
 
     /// 一様色フレーム 3 枚（各 8×6）を描き出すと、幅 = 3×8 = 24・高 6・PNG-8（indexed=true・3 色）になり、
     /// 書き出した PNG も 24×6 で読み戻せる。

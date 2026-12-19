@@ -2,6 +2,7 @@
 // グリフ 1 つを描き、字の縁の設定を本ごとに切り替える。SoftRaster の中身。
 // ゲームからは呼ばない（SoftRaster の中身。ゲーム向けの関数は SoftRaster にある）。
 pub mod SoftRaster.Internal.Text {
+    import java.util.Objects
     import java.awt.Graphics2D
     import java.awt.RenderingHints
     import java.awt.Font
@@ -39,7 +40,7 @@ pub mod SoftRaster.Internal.Text {
             case None => buildFontCtx(loadFont(ttfPath), atlas)
             case Some(TextureCache.TextureCache(_, _, fonts, _, _, _)) =>
                 let known: List[FontCtx] = fonts.get(ttfPath);
-                let ctxs = if (Object.isNull(known)) Nil else known;
+                let ctxs = if (Objects.isNull(known)) Nil else known;
                 match List.find(c -> sameAtlas(c#atlas, atlas), ctxs) {
                     case Some(hit) => hit
                     case None =>

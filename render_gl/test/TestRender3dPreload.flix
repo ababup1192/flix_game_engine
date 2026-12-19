@@ -18,9 +18,9 @@ mod Render3d.TestPreload {
 
     /// 何も描かない GL。create で始まる呼び出しは連番を返し、ほかは 1 と偽（hasAlphaToOne だけ alphaToOne）と 1 × 1 の絵の入れ物を返す。
     def fakeGlWith(alphaToOne: Bool): GlContext \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let next = Ref.fresh(Static, 1);
+        let next = Ref.fresh(Global, 1);
         let answers = new InvocationHandler {
-            def invoke(_this: InvocationHandler, _proxy: Object, method: Method, _args: Array[Object, Static]): Object \ IO = unsafe { Read[Global], Write[Global] } as IO {
+            def invoke(_this: InvocationHandler, _proxy: Object, method: Method, _args: Array[Object, Global]): Object \ IO = unsafe { Read[Global], Write[Global] } as IO {
                 let name = method.getName();
                 match method.getReturnType().getName() {
                     case "int" if String.startsWith(prefix = "create", name) =>

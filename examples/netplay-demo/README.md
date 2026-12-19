@@ -15,7 +15,7 @@
 Windows の新しい checkout では、`go/go.mod` 指定の Go を用意して、リポジトリのルートから PowerShell で実行します。初回の `fge.cmd` が CLI をビルドし、`engines install` がデモの `server/flix.toml` に指定された版のコンパイラ・JDK・エンジンパッケージを用意します。
 
 ```powershell
-.\bin\fge.cmd engines install 0.136.0
+.\bin\fge.cmd engines install 0.143.0
 Set-Location examples/netplay-demo
 ..\..\bin\fge.cmd server build
 ..\..\bin\fge.cmd server run

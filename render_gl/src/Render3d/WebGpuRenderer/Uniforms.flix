@@ -63,8 +63,8 @@ pub mod Render3d.WebGpuRenderer.Uniforms {
         }
 
     /// v を 3 個の float にする（GL の Render3d.GlState.putVec3 と同じく 1 つずつ f32 へ）。
-    def cameraVec(v: Vec3.Vec3): Array[Float32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Array#{RenderUtil.f32(v#x), RenderUtil.f32(v#y), RenderUtil.f32(v#z)} @ Static
+    def cameraVec(v: Vec3.Vec3): Array[Float32, Global] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Array#{RenderUtil.f32(v#x), RenderUtil.f32(v#y), RenderUtil.f32(v#z)} @ Global
     }
 
     /// 貼る矩形 rect（描き先の左上が原点）を target の Paste へ書く: 左上と大きさ。

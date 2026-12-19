@@ -34,7 +34,7 @@ pub mod ShadowmaskBake {
     def flickerPeak(): Float64 = 1.2
 
     /// ベイクした絵 1 枚（RGB。1 画素は 0xRRGGBB）。
-    type alias Image = { width = Int32, height = Int32, rgb = Array[Int32, Static] }
+    type alias Image = { width = Int32, height = Int32, rgb = Array[Int32, Global] }
 
     type alias Lamp = { x = Float64, y = Float64, z = Float64, range = Float64, peak = Float64 }
 
@@ -235,7 +235,7 @@ pub mod ShadowmaskBake {
     def paint(config: Config, atlas: Scene3d.PointShadows.Atlas, maps: Vector[SoftRaster3d.Internal.Shadowmask.LightMaps],
               lamps: Vector[Lamp], channels: Vector[Int32], height: Int32, faces: List[Face]): List[Image] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let pages = 1 + (Vector.maximum(channels) |> Option.getWithDefault(0)) / Scene3d.Internal.Baked.channelsPerTexture();
-        let images = List.range(0, pages) |> List.map(_ -> { width = atlasWidth(), height = height, rgb = Array.repeat(Static, atlasWidth() * height, 0xFFFFFF) });
+        let images = List.range(0, pages) |> List.map(_ -> { width = atlasWidth(), height = height, rgb = Array.repeat(Global, atlasWidth() * height, 0xFFFFFF) });
         let bakedBits = Vector.range(0, Vector.length(channels)) |> Vector.foldLeft((acc, k) -> if (Vector.get(k, channels) >= 0) Int32.bitwiseOr(acc, Int32.leftShift(1, k)) else acc, 0);
         faces |> List.forEach(face -> {
             forEachTexelAt(config, face, (i, j, p, n) -> {

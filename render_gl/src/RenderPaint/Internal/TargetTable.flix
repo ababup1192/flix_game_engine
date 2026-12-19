@@ -19,15 +19,15 @@ pub mod RenderPaint.Internal.TargetTable {
     /// 表。targetsRef = 名前 → ターゲット（history も historyName で載る）・historyRef = ターゲットの名前 → その history・
     /// active = 開いているターゲット（None = 画面）。
     pub type alias Table = {
-        namesRef = Ref[Set[String], Static], targetsRef = Ref[Map[String, Row], Static],
-        historyRef = Ref[Map[String, Row], Static],
-        active = Array[Option[RenderTarget.TargetSpec], Static]
+        namesRef = Ref[Set[String], Global], targetsRef = Ref[Map[String, Row], Global],
+        historyRef = Ref[Map[String, Row], Global],
+        active = Array[Option[RenderTarget.TargetSpec], Global]
     }
 
     /// 空の表。
     pub def fresh(): Table \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { namesRef = Ref.fresh(Static, Set.empty()), targetsRef = Ref.fresh(Static, Map.empty()), historyRef = Ref.fresh(Static, Map.empty()),
-          active = Array#{(None: Option[RenderTarget.TargetSpec])} @ Static }
+        { namesRef = Ref.fresh(Global, Set.empty()), targetsRef = Ref.fresh(Global, Map.empty()), historyRef = Ref.fresh(Global, Map.empty()),
+          active = Array#{(None: Option[RenderTarget.TargetSpec])} @ Global }
     }
 
     /// RenderTarget.Target.beginTarget の表の側。表に無いか形が違えば作り直し（古い方とその history は捨てる）、

@@ -59,7 +59,7 @@ mod Render3d.TestJointTexture {
     /// 間引いた物には行を配らず、描く物には配る。
     @Test
     def testCulledDrawGetsNoRow(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let rows = Ref.fresh(Static, noRows(1024));
+        let rows = Ref.fresh(Global, noRows(1024));
         let draw = (x: Float64, culled: Bool) ->
             { fields = Scene3d.instanceFieldsOf(Scene3d.meshInstance(Mesh3d.fromPolygons(Nil), Mat4.identity())), pose = Some(poseAt(x)), poseRow = 0, culled = culled };
         let hidden = withPoseRow(rows, draw(1.0, true));

@@ -21,9 +21,9 @@ mod Render3d.Preload {
     /// 作り終えた組は prepare せず、kept の lastUsed を gen にするだけにする。refreshEvery() コマに 1 回だけ全部 prepare し直し（捨てられていれば作り直し、入れ物も取り直す）。
     // WhyNot: 作り終えた組を毎コマ prepare しない — 名前で控えを引いて形と絵を触る費用が 1 組あたり約 1 µs で、200 組だと毎コマ 0.2 ms の CPU になる。
     // WhyNot: kept の lastUsed を触らずに間引かない — 置き場の上限を超える構成では「今のコマに使った物は捨てない」が唯一の守りで、古くなると捨てて作り直しが続く。
-    pub def stepGroups(pairs: Vector[(Scene3d.StaticGroup, Scene3d.Scene3dCmd)], settled: Set[Int32], kept: Vector[Array[Int64, Static]], gen: Int64,
-                       prepare: (Scene3d.StaticGroup, Scene3d.Scene3dCmd) -> Option[Vector[Array[Int64, Static]]] \ IO):
-                       (Scene3d.PreloadProgress, Set[Int32], Set[String], Vector[Array[Int64, Static]]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def stepGroups(pairs: Vector[(Scene3d.StaticGroup, Scene3d.Scene3dCmd)], settled: Set[Int32], kept: Vector[Array[Int64, Global]], gen: Int64,
+                       prepare: (Scene3d.StaticGroup, Scene3d.Scene3dCmd) -> Option[Vector[Array[Int64, Global]]] \ IO):
+                       (Scene3d.PreloadProgress, Set[Int32], Set[String], Vector[Array[Int64, Global]]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Vector.forEach(cell -> Array.put(gen, 0, cell), kept);
         let refresh = Int64.remainder(gen, refreshEvery()) == 0i64;
         let pending = pairs |> Vector.mapWithIndex((i, pair) -> (i, pair)) |> Vector.filter(ip -> refresh or not Set.memberOf(fst(ip), settled));

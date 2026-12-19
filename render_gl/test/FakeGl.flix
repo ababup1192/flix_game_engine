@@ -13,14 +13,14 @@ pub mod FakeGl {
     import java.nio.IntBuffer
 
     /// 頭の引数（入れ物の長さ）。
-    def intArg(args: Array[Object, Static]): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def intArg(args: Array[Object, Global]): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         (unchecked_cast(Array.get(0, args) as Integer)).intValue()
     }
 
     /// 何も描かない GL。FBO の検査は完成、数は 1、Bool は偽、float と int の入れ物は頼まれた長さで返す。
     pub def silent(): GlContext \ IO =
         let answers = new InvocationHandler {
-            def invoke(_this: InvocationHandler, _proxy: Object, method: Method, args: Array[Object, Static]): Object \ IO =
+            def invoke(_this: InvocationHandler, _proxy: Object, method: Method, args: Array[Object, Global]): Object \ IO =
                 let name = method.getName();
                 match method.getReturnType().getName() {
                     case "int" if name == "checkFramebufferStatus" => checked_cast(Integer.valueOf(GlConst.FRAMEBUFFER_COMPLETE))

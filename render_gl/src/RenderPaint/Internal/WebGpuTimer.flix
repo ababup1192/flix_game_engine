@@ -31,10 +31,10 @@ pub mod RenderPaint.Internal.WebGpuTimer {
     /// frame = 画面のコマの通し番号・spans = 今のコマに番号を振った pass（新しい順）・waiting = 読み戻しを待つコマ（古い順）・
     /// samples = takeSamples の後に読めたコマの時間（新しい順）・latest = 最後に読めたコマの時間。
     /// lastEnd = 最後に読めたコマの通し番号と、その最後の pass の終わりの時刻（次のコマの最初の pass を数え始める所）。
-    pub enum Timer({ gear = Option[Gear], every = Int32, on = Ref[Bool, Static], frame = Ref[Int32, Static],
-                     spans = Ref[List[(String, Int32)], Static], used = Ref[Int32, Static], waiting = Ref[List[Waiting], Static],
-                     samples = Ref[List[GpuTimer.FrameTime], Static], latest = Ref[Option[GpuTimer.FrameTime], Static],
-                     lastEnd = Ref[Option[(Int32, Int64)], Static] })
+    pub enum Timer({ gear = Option[Gear], every = Int32, on = Ref[Bool, Global], frame = Ref[Int32, Global],
+                     spans = Ref[List[(String, Int32)], Global], used = Ref[Int32, Global], waiting = Ref[List[Waiting], Global],
+                     samples = Ref[List[GpuTimer.FrameTime], Global], latest = Ref[Option[GpuTimer.FrameTime], Global],
+                     lastEnd = Ref[Option[(Int32, Int64)], Global] })
 
     /// 1 コマに番号を振る pass の数の上限（超えた pass は測らない）。
     def maxSpans(): Int32 = 256
@@ -50,7 +50,7 @@ pub mod RenderPaint.Internal.WebGpuTimer {
 
     /// FLIX_GE_GPU_TIMER=1 で、gpu が timestamp-query を持てば測る物を作る（ほかは off と同じ）。
     pub def create(gpu: WebGpu): Timer \ IO =
-        if (not gpu.hasTimestampQuery() or Object.toOption(System.getenv("FLIX_GE_GPU_TIMER")) != Some("1")) off()
+        if (not gpu.hasTimestampQuery() or RenderNullable.optionalString(System.getenv("FLIX_GE_GPU_TIMER")) != Some("1")) off()
         else {
             let bytes = Int32.toInt64(maxSpans() * 16);
             let readUsage = Int32.bitwiseOr(BufferUsage.MAP_READ, BufferUsage.COPY_DST);
@@ -63,9 +63,9 @@ pub mod RenderPaint.Internal.WebGpuTimer {
         }
 
     def fresh(gear: Option[Gear]): Timer \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let every = GpuTimer.sampleIntervalOf(Object.toOption(System.getenv("FLIX_GE_GPU_TIMER_EVERY")));
-        Timer.Timer({ gear = gear, every = every, on = Ref.fresh(Static, false), frame = Ref.fresh(Static, 0), spans = Ref.fresh(Static, Nil), used = Ref.fresh(Static, 0),
-                      waiting = Ref.fresh(Static, Nil), samples = Ref.fresh(Static, Nil), latest = Ref.fresh(Static, None), lastEnd = Ref.fresh(Static, None) })
+        let every = GpuTimer.sampleIntervalOf(RenderNullable.optionalString(System.getenv("FLIX_GE_GPU_TIMER_EVERY")));
+        Timer.Timer({ gear = gear, every = every, on = Ref.fresh(Global, false), frame = Ref.fresh(Global, 0), spans = Ref.fresh(Global, Nil), used = Ref.fresh(Global, 0),
+                      waiting = Ref.fresh(Global, Nil), samples = Ref.fresh(Global, Nil), latest = Ref.fresh(Global, None), lastEnd = Ref.fresh(Global, None) })
     }
 
     /// device の上の物を手放す。

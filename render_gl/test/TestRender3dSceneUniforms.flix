@@ -19,12 +19,12 @@ mod Render3d.TestSceneUniforms {
 
     /// 偽の GL が覚える物。program = 今のプログラム・values = (プログラム, location) → 最後に入れた値の字・names = uniform の名前 → location・
     /// sets = uniform の名前ごとに値を入れた回数・draws = draw ごとの「プログラム: その時の uniform の全部」（新しい物が頭）。
-    type alias Sim = { program = Ref[Int32, Static], values = Ref[Map[(Int32, Int32), String], Static], names = Ref[Map[String, Int32], Static],
-                       locNames = Ref[Map[Int32, String], Static], sets = Ref[Map[String, Int32], Static], draws = Ref[List[String], Static] }
+    type alias Sim = { program = Ref[Int32, Global], values = Ref[Map[(Int32, Int32), String], Global], names = Ref[Map[String, Int32], Global],
+                       locNames = Ref[Map[Int32, String], Global], sets = Ref[Map[String, Int32], Global], draws = Ref[List[String], Global] }
 
     def freshSim(): Sim \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { program = Ref.fresh(Static, 0), values = Ref.fresh(Static, Map.empty()), names = Ref.fresh(Static, Map.empty()),
-          locNames = Ref.fresh(Static, Map.empty()), sets = Ref.fresh(Static, Map.empty()), draws = Ref.fresh(Static, Nil) }
+        { program = Ref.fresh(Global, 0), values = Ref.fresh(Global, Map.empty()), names = Ref.fresh(Global, Map.empty()),
+          locNames = Ref.fresh(Global, Map.empty()), sets = Ref.fresh(Global, Map.empty()), draws = Ref.fresh(Global, Nil) }
     }
 
     def locationOf(sim: Sim, name: String): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
@@ -40,10 +40,10 @@ mod Render3d.TestSceneUniforms {
 
     def argText(o: Object): String \ IO =
         if (Objects.isNull(o)) "null"
-        else if (o.getClass().getName() == "[F") Arrays.toString((unchecked_cast(o as Array[Float32, Static]): Array[Float32, Static]))
+        else if (o.getClass().getName() == "[F") Arrays.toString((unchecked_cast(o as Array[Float32, Global]): Array[Float32, Global]))
         else o.toString()
 
-    def noteUniform(sim: Sim, call: String, args: Array[Object, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def noteUniform(sim: Sim, call: String, args: Array[Object, Global]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let loc = intArg(args, 0);
         let text = call + ":" + (List.range(1, Array.length(args)) |> List.map(i -> argText(Array.get(i, args))) |> String.intercalate(","));
         Ref.put(Map.insert((Ref.get(sim#program), loc), text, Ref.get(sim#values)), sim#values);
@@ -60,7 +60,7 @@ mod Render3d.TestSceneUniforms {
         Ref.put("${p}: " + String.intercalate(" ", held) :: Ref.get(sim#draws), sim#draws)
     }
 
-    def note(sim: Sim, call: String, args: Array[Object, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def note(sim: Sim, call: String, args: Array[Object, Global]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (String.startsWith(prefix = "uniform", call)) noteUniform(sim, call, args)
         else match call {
             case "useProgram" => Ref.put(intArg(args, 0), sim#program)
@@ -73,9 +73,9 @@ mod Render3d.TestSceneUniforms {
 
     /// uniform の location を名前ごとに別の番号で返し、uniform をプログラムごとに覚える GL（ほかの答えは Render3d.FakeGl.recordingGl と同じ）。
     def simGl(sim: Sim): GlContext \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let next = Ref.fresh(Static, 1);
+        let next = Ref.fresh(Global, 1);
         let answers = new InvocationHandler {
-            def invoke(_this: InvocationHandler, _proxy: Object, method: Method, args: Array[Object, Static]): Object \ IO = unsafe { Read[Global], Write[Global] } as IO {
+            def invoke(_this: InvocationHandler, _proxy: Object, method: Method, args: Array[Object, Global]): Object \ IO = unsafe { Read[Global], Write[Global] } as IO {
                 let name = method.getName();
                 note(sim, name, args);
                 match method.getReturnType().getName() {

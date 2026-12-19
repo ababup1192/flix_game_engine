@@ -3,6 +3,7 @@
 // 中身の違う物が同じ鍵になる場面をわざと作る。ブラウザ版（TeaVM）では System.getenv が null なので常に切り。
 // 描き出しのキャッシュの鍵（DrawHash の SHA-256）と絵の名前（Texture3d.name）は絞らない（確かめの道が無い）。
 pub mod HashCollisionTest {
+    import java.util.Objects
     import java.lang.System
 
     /// FGE_HASH_COLLIDE=1 なら h の下位 4 bit、それ以外は h のまま。
@@ -14,6 +15,6 @@ pub mod HashCollisionTest {
     def isOn(): Bool =
         unsafe IO {
             let v = System.getenv("FGE_HASH_COLLIDE");
-            not Object.isNull(v) and v == "1"
+            not Objects.isNull(v) and v == "1"
         }
 }

@@ -26,7 +26,7 @@ mod Swarm {
         advance(rc, swarm, (_, n, f) -> f(0, n))
     }
 
-    def advance(rc: Region[r], swarm: Swarm, split: (Region[r], Int32, (Int32, Int32) -> Unit \ r) -> Unit \ r): Swarm \ r =
+    def advance(rc: Region[r], swarm: Swarm, split: (Region[r], Int32, (Int32, Int32) -> Unit \ Read[r] + Write[r]) -> Unit \ Read[r] + Write[r]): Swarm \ { Read[r], Write[r] } =
         let xs = swarm#xs;
         let ys = swarm#ys;
         let n = Vector.length(xs);
@@ -38,7 +38,7 @@ mod Swarm {
 
     // WhyNot: foldNearIndex の f はその場のラムダで書く。変数に入れて持ち回ると内側のループへ畳み込まれず遅くなる。
     def moveRange(grid: SpatialGrid.SpatialGrid, swarm: Swarm, nextXs: Array[Float64, r], nextYs: Array[Float64, r],
-                  i: Int32, hi: Int32): Unit \ r =
+                  i: Int32, hi: Int32): Unit \ Write[r] =
         if (i >= hi) ()
         else {
             let x = Vector.get(i, swarm#xs);

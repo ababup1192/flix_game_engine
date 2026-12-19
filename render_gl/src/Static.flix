@@ -13,7 +13,7 @@ mod RenderStatic {
     /// backend が頂点の buffer を作る・捨てる関数の組。create(頂点, 頂点の数) は buffer の番号（backend の表の番号）を返す。
     /// 頂点は 1 頂点 6 個（RenderSprite.writePolyVerts の並び）。
     pub type alias StaticAllocator = {
-        create = (Array[Float32, Static], Int32) -> Int32 \ IO,
+        create = (Array[Float32, Global], Int32) -> Int32 \ IO,
         destroy = Int32 -> Unit \ IO
     }
 
@@ -40,11 +40,11 @@ mod RenderStatic {
     }
 
     /// 層の id → その層の Entry。
-    pub type alias Cache = Ref[Map[String, Entry], Static]
+    pub type alias Cache = Ref[Map[String, Entry], Global]
 
     /// 空のキャッシュ。
     pub def freshCache(): Cache \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Ref.fresh(Static, Map.empty())
+        Ref.fresh(Global, Map.empty())
     }
 
     /// 静的レイヤー依頼の並びを解決して、この 1 フレームで描くレンジ列を返す（並びの順に繋ぐ）。
@@ -129,7 +129,7 @@ mod RenderStatic {
         // 各多角形を三角形化して 6 floats/頂点の配列にし、(頂点配列列, レンジ目次) にまとめる。
         // レンジは「連続する同 z・同 blend・同 clip」でまとめる。
         // 展開（単色の耳切り / grad の扇割り＋頂点色）は RenderSprite.polyVertsRev に共通化。
-        let init = { vertsRev = (Nil: List[Array[Float32, Static]]), total = 0,
+        let init = { vertsRev = (Nil: List[Array[Float32, Global]]), total = 0,
                      metasRev = (Nil: List[DrawCmd.StaticPolyMeta]),
                      cur = (None: Option[{ z = Int32, blend = DrawCmd.BlendMode,
                                            clip = Option[Rect2.Rect2], start = Int32, count = Int32 }]) };
@@ -165,7 +165,7 @@ mod RenderStatic {
         };
         let metas = List.reverse(metasRev);
         // 頂点配列（逆順の cons）を末尾から前へ詰め戻して 1 本の連続配列にする（入力順を守る）。
-        let data = Array.empty(Static, folded#total * 6);
+        let data = Array.empty(Global, folded#total * 6);
         discard List.foldLeft((endIdx, v) -> {
             let base = (endIdx - 1) * 6;
             Array.forEachWithIndex((j, x) -> Array.put(x, base + j, data), v);

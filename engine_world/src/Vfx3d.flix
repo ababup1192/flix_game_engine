@@ -29,7 +29,7 @@ pub mod Vfx3d {
         Color.rgb(Curve.piecewiseLinear(c#red, u), Curve.piecewiseLinear(c#green, u), Curve.piecewiseLinear(c#blue, u))
 
     // WhyNot: JVM の既定の charset や String.hashCode に依存させない。新しく作った UTF-8 バイト列をその場で畳むだけ。
-    def layerSeed(id: String, seed: Int32): Int32 = unsafe IO {
+    def layerSeed(id: String, seed: Int32): Int32 = unsafe { IO, Read[Global] } {
         let bytes = id.getBytes("UTF-8") |> Array.toVector;
         Vector.foldLeft((hash, byte) -> Int32.bitwiseXor(hash, Int32.bitwiseAnd(Int8.toInt32(byte), 255)) * 16777619,
             Int32.bitwiseXor(-2128831035, seed), bytes)

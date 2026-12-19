@@ -16,17 +16,17 @@ pub mod Render3d.Internal.Eviction {
             (key, { lastUsed = lastUsed, size = Int32.toInt64(vertexCount), counted = false, preloaded = Set.memberOf(key, preloaded) })
         }))
 
-    pub def noteUploadStreak(uploadStreak: Array[Int32, Static]): Unit \ IO =
+    pub def noteUploadStreak(uploadStreak: Array[Int32, Global]): Unit \ IO =
         noteStreak(uploadStreak, "scene3d: 新しい形（Mesh3d）が ${rebuildStreakLimit()} コマ続けて GPU へ上がっている"
             + " — 形を毎コマ作り直している。動きは形を作り直さず、置いた物の行列か tint で付ける")
 
     /// 材質のプログラムを rebuildStreakLimit() コマ続けて新しく組んだら 1 回知らせる（鍵は木の中身なので、木の数を毎コマ変えると毎コマ組む）。
-    pub def noteMaterialStreak(materialStreak: Array[Int32, Static]): Unit \ IO =
+    pub def noteMaterialStreak(materialStreak: Array[Int32, Global]): Unit \ IO =
         noteStreak(materialStreak, "scene3d: 材質のプログラムを ${rebuildStreakLimit()} コマ続けて新しく組んでいる"
             + " — 材質の木（spec か emission）の数を毎コマ変えている。毎コマ変わる数は ShaderDoc の param にして Scene3d.withParams で渡す（数に NaN があっても毎コマ組む）")
 
     /// streak = [このことが続いたコマの数, 知らせ済みなら 1, このコマで起きたら 1]。コマの終わりに 1 回呼び、続いた数が上限に届いたら 1 回だけ message を出す。
-    pub def noteStreak(streak: Array[Int32, Static], message: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def noteStreak(streak: Array[Int32, Global], message: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let happened = Array.get(2, streak) == 1;
         Array.put(0, 2, streak);
         let next = if (happened) Array.get(0, streak) + 1 else 0;

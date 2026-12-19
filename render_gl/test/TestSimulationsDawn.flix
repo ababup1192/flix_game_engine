@@ -144,7 +144,7 @@ mod GpuOffscreen.TestSimulationsDawn {
     /// mms を 1 コマずつ順に描き、2 コマ目以降に描き直しを省いた影の面の数を足した物。
     def skippedAfterFirst(gpu: WebGpu, mms: List[MultiMesh3d.MultiMesh3d]): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let renderer = Render3d.WebGpuRenderer.create(gpu, pasteLayout(gpu), imageLayout(gpu));
-        let skipped = Ref.fresh(Static, 0);
+        let skipped = Ref.fresh(Global, 0);
         mms |> List.mapWithIndex((k, mm) -> {
             let encoder = gpu.createCommandEncoder("test");
             let host: Render3d.WebGpuRenderer.Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> checked_ecast(()),

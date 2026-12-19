@@ -26,9 +26,9 @@ mod Render3d.WebGpuBillboards {
     /// rowRightVertexModule と rowRightShadowPipeline = 板の横の向きを行の値から読む頂点シェーダーと、その影の地図の pipeline（点光源の面・初めて要る時に作る）。
     pub type alias Billboards = {
         gpu = WebGpu, sceneLayout = BindGroupLayout, imageLayout = BindGroupLayout, vertexModule = ShaderModule, fragmentModule = ShaderModule,
-        variantModules = Ref[Map[String, Option[(ShaderModule, ShaderModule)]], Static], shaders = Render3d.ShaderLibrary.ShaderSources,
-        pipelines = Ref[Map[BillboardPipelineSlot, RenderPipeline], Static], shadowFragmentModule = ShaderModule, shadowPipeline = Ref[Option[RenderPipeline], Static],
-        rowRightVertexModule = Ref[Option[ShaderModule], Static], rowRightShadowPipeline = Ref[Option[RenderPipeline], Static]
+        variantModules = Ref[Map[String, Option[(ShaderModule, ShaderModule)]], Global], shaders = Render3d.ShaderLibrary.ShaderSources,
+        pipelines = Ref[Map[BillboardPipelineSlot, RenderPipeline], Global], shadowFragmentModule = ShaderModule, shadowPipeline = Ref[Option[RenderPipeline], Global],
+        rowRightVertexModule = Ref[Option[ShaderModule], Global], rowRightShadowPipeline = Ref[Option[RenderPipeline], Global]
     }
 
     /// device の上に shader module を作る（layout 2 つは持ち主が手放す）。
@@ -38,10 +38,10 @@ mod Render3d.WebGpuBillboards {
         { gpu = gpu, sceneLayout = sceneLayout, imageLayout = imageLayout,
           vertexModule = gpu.createShaderModule("fge scene3d billboard vs", wgsl(Render3d.ShaderSourceKey.BillboardVertex(v, Render3dShaders.BillboardRight.Camera))),
           fragmentModule = gpu.createShaderModule("fge scene3d billboard fs", wgsl(Render3d.ShaderSourceKey.BillboardFragment(v))),
-          variantModules = Ref.fresh(Static, Map.empty()), shaders = shaders,
-          pipelines = Ref.fresh(Static, Map.empty()),
+          variantModules = Ref.fresh(Global, Map.empty()), shaders = shaders,
+          pipelines = Ref.fresh(Global, Map.empty()),
           shadowFragmentModule = gpu.createShaderModule("fge scene3d billboard shadow fs", wgsl(Render3d.ShaderSourceKey.BillboardShadowFragment)),
-          shadowPipeline = Ref.fresh(Static, None), rowRightVertexModule = Ref.fresh(Static, None), rowRightShadowPipeline = Ref.fresh(Static, None) }
+          shadowPipeline = Ref.fresh(Global, None), rowRightVertexModule = Ref.fresh(Global, None), rowRightShadowPipeline = Ref.fresh(Global, None) }
     }
 
     /// device の上に作った物を全部手放す（layout は持ち主が）。この後 b は使えない。

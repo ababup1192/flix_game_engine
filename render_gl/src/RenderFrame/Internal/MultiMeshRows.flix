@@ -18,9 +18,9 @@ pub mod RenderFrame.Internal.MultiMeshRows {
 
     /// 群れ 1 つを run へ積む。0 匹なら何も変えない。絵が registry に無ければ知らせて描かない（sprite の run は切らない）。
     // WhyNot: 空の絵の群れに originAxis を通さない — emitSprite の空の絵の枝は位置を raw のまま渡す（箱と同じ）。
-    pub def emitMultiMesh(st: Array[Int32, Static], list: RenderList, scaleX: Float64, scaleY: Float64,
+    pub def emitMultiMesh(st: Array[Int32, Global], list: RenderList, scaleX: Float64, scaleY: Float64,
                           registry: RenderAsset.TextureRegistry, upsideDownTargets: Set[String],
-                          warnLog: Ref[Set[String], Static], cmd: DrawCmd.MultiMesh2dRenderCmd): Unit \ IO =
+                          warnLog: Ref[Set[String], Global], cmd: DrawCmd.MultiMesh2dRenderCmd): Unit \ IO =
         let { mesh = mesh, texture = tex | _ } = cmd;
         let { xs = xs | _ } = MultiMesh2d.fieldsOf(mesh);
         if (Vector.length(xs) == 0) ()
@@ -37,7 +37,7 @@ pub mod RenderFrame.Internal.MultiMeshRows {
         }
 
     /// 絵が決まった群れを、run の鍵を 1 回だけ決めて instance へ書く。texW・texH = registry の寸法（空の絵は 1.0）・flipped = 上下逆の描き先の絵。
-    def emitResolved(st: Array[Int32, Static], list: RenderList, scaleX: Float64, scaleY: Float64,
+    def emitResolved(st: Array[Int32, Global], list: RenderList, scaleX: Float64, scaleY: Float64,
                      texId: Int32, texW: Float64, texH: Float64, useTex: Bool, flipped: Bool, sdf: Bool,
                      cmd: DrawCmd.MultiMesh2dRenderCmd): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let { mesh = mesh, uvOffset = uvOffset, uvScale = uvScale, regionSize = regionSize, textureSize = textureSize, tint = tint,

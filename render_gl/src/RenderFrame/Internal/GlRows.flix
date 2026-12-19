@@ -63,13 +63,13 @@ pub mod RenderFrame.Internal.GlRows {
         targetNames = Set[String],
         // テクスチャが registry に無くて描かなかった名前の控え。フレームをまたいで残るものを
         // バックエンドが持って毎フレーム貸す — 毎フレーム作り直すと同じ知らせが 60 回/秒 出る。
-        texWarnLog = Ref[Set[String], Static],
+        texWarnLog = Ref[Set[String], Global],
         // 2D の draw call の数と切れた理由の数を足し込む先（コマの中の描き先をまたいで溜め、塗りのコアが画面へ塗り終えた時に締める）。
         drawCounts = RenderDrawCounts.Holder
     }
 
     /// 面の行の面を塗る口: (gl, rows, 行, reads, values)。行の program と values と reads の絵で塗る（stencil は GlRows が張ってから呼ぶ）。
-    pub type alias SurfaceDrawer = (GlContext, Array[Int32, Static], Int32, Array[Int32, Static], Array[Float32, Static]) -> Unit \ IO
+    pub type alias SurfaceDrawer = (GlContext, Array[Int32, Global], Int32, Array[Int32, Global], Array[Float32, Global]) -> Unit \ IO
 
     /// 行を流す時に GL の backend の外へ頼む描き物。scene = 3D の場面を貼る行で番号の場面を描く・
     /// surface = 面の行の面を塗る（SurfaceDrawer）。
@@ -179,10 +179,10 @@ pub mod RenderFrame.Internal.GlRows {
                tex#shader, tex#vao, texLocs#multiplyBlend, texLocs#viewOffset, texLocs#viewScale, texLocs#halfDesign, tex#sampler,
                tex#maskBoundsLoc, tex#maskParamsLoc})
 
-    def glStateOf(args: FrameArgs, pass: PassSpec): Array[Int32, Static] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def glStateOf(args: FrameArgs, pass: PassSpec): Array[Int32, Global] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (vpX, vpY, vpW, vpH) = glViewportOf(pass);
         let Bindings.Bindings(template) = args#bindings;
-        let gs = Vector.toArray(Static, template);
+        let gs = Vector.toArray(Global, template);
         Array.put(vpX, 7, gs);
         Array.put(vpY, 8, gs);
         Array.put(vpW, 9, gs);
@@ -200,7 +200,7 @@ pub mod RenderFrame.Internal.GlRows {
     /// （clip が画面外へ食み出しても letterbox の黒帯を侵さない）。
     /// 幅か高さが 0 以下の矩形は glScissor(…, 0, 0) になり、その run は何も描かない。
     /// clipFlag = 0 は「clip 矩形なし」（scissor 無効化）。
-    pub def setScissorAt(gl: GlContext, gs: Array[Int32, Static], clipFlag: Int32,
+    pub def setScissorAt(gl: GlContext, gs: Array[Int32, Global], clipFlag: Int32,
                          x0: Int32, y0: Int32, x1: Int32, y1: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (clipFlag == 0) gl.disable(GlConst.SCISSOR_TEST)
         else {
@@ -219,25 +219,25 @@ pub mod RenderFrame.Internal.GlRows {
     }
 
     /// 行を順に GL へ流し、列を空にする。st = front-end の状態（draw call を数える先）・draw = 3D の場面と面を描く口。
-    pub def drawRenderList(gl: GlContext, gs: Array[Int32, Static], st: Array[Int32, Static], list: RenderList, draw: RowDrawers): Unit \ IO =
+    pub def drawRenderList(gl: GlContext, gs: Array[Int32, Global], st: Array[Int32, Global], list: RenderList, draw: RowDrawers): Unit \ IO =
         drawRowsFrom(gl, GlCache.GlCache(gs), DrawTally.DrawTally(st), draw#scene, draw#surface, list#instances, list#vertices, rowsOf(list), valuesOf(list),
                      ReadTable.ReadTable(readsOf(list)), 0, rowCountOf(list));
         clearRenderList(list)
 
-    // 行のループの引数で、同じ Array[Int32, Static] が並ぶ物を型で分ける（入口で包み、drawRow の頭で 1 回剥がす）。
+    // 行のループの引数で、同じ Array[Int32, Global] が並ぶ物を型で分ける（入口で包み、drawRow の頭で 1 回剥がす）。
     // WhyNot: 葉（RenderSprite・RenderFrame の数え・SurfaceDrawer）まで包んだまま渡さない — 別のモジュールの pub の型を替えることになる。
     /// GL の状態の控え（program・VAO・viewport・uniform の位置）。
-    enum GlCache { case GlCache(Array[Int32, Static]) }
+    enum GlCache { case GlCache(Array[Int32, Global]) }
     /// front-end の run の状態（draw call を数える先）。
-    enum DrawTally { case DrawTally(Array[Int32, Static]) }
+    enum DrawTally { case DrawTally(Array[Int32, Global]) }
     /// 面の行が読む絵の組（RenderList の reads）。
-    enum ReadTable { case ReadTable(Array[Int32, Static]) }
+    enum ReadTable { case ReadTable(Array[Int32, Global]) }
 
     // WhyNot: 行ごとに list と draw の欄を引かない — 行が描く物の数だけある画面で、record の欄を辿る代金が 1 コマに出る。入れ物と配列はここで 1 回取る。
     def drawRowsFrom(gl: GlContext, cache: GlCache, tally: DrawTally, drawScene: Int32 -> Unit \ IO,
                      drawSurface: SurfaceDrawer,
                      instances: FloatBuffer, vertices: FloatBuffer,
-                     rows: Array[Int32, Static], values: Array[Float32, Static], readTable: ReadTable, row: Int32, n: Int32): Unit \ IO =
+                     rows: Array[Int32, Global], values: Array[Float32, Global], readTable: ReadTable, row: Int32, n: Int32): Unit \ IO =
         if (row >= n) ()
         else {
             drawRow(gl, cache, tally, drawScene, drawSurface, instances, vertices, rows, values, readTable, row);
@@ -250,7 +250,7 @@ pub mod RenderFrame.Internal.GlRows {
     def drawRow(gl: GlContext, cache: GlCache, tally: DrawTally, drawScene: Int32 -> Unit \ IO,
                 drawSurface: SurfaceDrawer,
                 instances: FloatBuffer, vertices: FloatBuffer,
-                rows: Array[Int32, Static], values: Array[Float32, Static], readTable: ReadTable, row: Int32): Unit \ IO =
+                rows: Array[Int32, Global], values: Array[Float32, Global], readTable: ReadTable, row: Int32): Unit \ IO =
         let GlCache.GlCache(gs) = cache;
         let DrawTally.DrawTally(st) = tally;
         let ReadTable.ReadTable(reads) = readTable;
@@ -269,12 +269,12 @@ pub mod RenderFrame.Internal.GlRows {
         ()
 
     /// 行 row の clip で scissor を張る（clip の欄を持つ種類の行だけ）。
-    def setRowScissor(gl: GlContext, gs: Array[Int32, Static], rows: Array[Int32, Static], row: Int32): Unit \ IO =
+    def setRowScissor(gl: GlContext, gs: Array[Int32, Global], rows: Array[Int32, Global], row: Int32): Unit \ IO =
         setScissorAt(gl, gs, clipFlagAt(rows, row), clipX0At(rows, row), clipY0At(rows, row), clipX1At(rows, row), clipY1At(rows, row))
 
     /// スプライトの行（instances の run）を 1 回の instanced draw で描く。
-    def drawSpriteRow(gl: GlContext, gs: Array[Int32, Static], st: Array[Int32, Static], instances: FloatBuffer,
-                      rows: Array[Int32, Static], row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def drawSpriteRow(gl: GlContext, gs: Array[Int32, Global], st: Array[Int32, Global], instances: FloatBuffer,
+                      rows: Array[Int32, Global], row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let texId = textureAt(rows, row);
         let blendC = blendAt(rows, row);
         RenderSprite.drawSpriteInstancedBuf(gl, Array.get(0, gs), Array.get(1, gs), Array.get(2, gs), texId,
@@ -285,8 +285,8 @@ pub mod RenderFrame.Internal.GlRows {
 
     /// mask つきスプライトの行: stencil の値が 1 なら先に stencil を全部 0 にし（RenderList.nextMaskRef）、mask を stencil へ書いて
     /// その内側だけ 1 体を描く（draw 2 回）。値が 0（mask が 3 頂点未満）なら stencil を使わずに 1 体を描く。
-    def drawMaskRow(gl: GlContext, gs: Array[Int32, Static], st: Array[Int32, Static], instances: FloatBuffer, vertices: FloatBuffer,
-                    rows: Array[Int32, Static], values: Array[Float32, Static], row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def drawMaskRow(gl: GlContext, gs: Array[Int32, Global], st: Array[Int32, Global], instances: FloatBuffer, vertices: FloatBuffer,
+                    rows: Array[Int32, Global], values: Array[Float32, Global], row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let texId = textureAt(rows, row);
         let blendC = blendAt(rows, row);
         let ref = maskStencilRefAt(rows, row);
@@ -310,9 +310,9 @@ pub mod RenderFrame.Internal.GlRows {
 
     /// 面の行: stencil の値が 1 なら先に stencil を全部 0 にし、mask を stencil へ書いてその内側だけ面を塗る（draw 2 回）。
     /// 値が 0（mask が無いか 3 頂点未満）なら面をそのまま塗る。塗るのは塗りのコアの drawSurface（program と uniform と絵の bind）。
-    def drawSurfaceRow(gl: GlContext, gs: Array[Int32, Static], st: Array[Int32, Static],
+    def drawSurfaceRow(gl: GlContext, gs: Array[Int32, Global], st: Array[Int32, Global],
                        drawSurface: SurfaceDrawer,
-                       vertices: FloatBuffer, rows: Array[Int32, Static], values: Array[Float32, Static], reads: Array[Int32, Static], row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+                       vertices: FloatBuffer, rows: Array[Int32, Global], values: Array[Float32, Global], reads: Array[Int32, Global], row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let ref = surfaceStencilAt(rows, row);
         if (ref == 0) drawSurface(gl, rows, row, reads, values)
         else {
@@ -326,13 +326,13 @@ pub mod RenderFrame.Internal.GlRows {
     }
 
     /// 3D の場面を貼る行: 番号の場面を描く（描き終えた場面は viewport を design の矩形へ戻し・scissor を切り・blend を Normal へ戻す）。
-    def drawSceneRow(st: Array[Int32, Static], drawScene: Int32 -> Unit \ IO, rows: Array[Int32, Static], row: Int32): Unit \ IO =
+    def drawSceneRow(st: Array[Int32, Global], drawScene: Int32 -> Unit \ IO, rows: Array[Int32, Global], row: Int32): Unit \ IO =
         drawScene(sceneIndexAt(rows, row));
         countSceneRow(st)
 
     /// 多角形の行（vertices の run）を 1 回の draw で描く。
-    def drawPolyRow(gl: GlContext, gs: Array[Int32, Static], st: Array[Int32, Static], vertices: FloatBuffer,
-                    rows: Array[Int32, Static], values: Array[Float32, Static], row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def drawPolyRow(gl: GlContext, gs: Array[Int32, Global], st: Array[Int32, Global], vertices: FloatBuffer,
+                    rows: Array[Int32, Global], values: Array[Float32, Global], row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let blendC = blendAt(rows, row);
         RenderSprite.drawPolygonRange(gl, Array.get(4, gs), Array.get(5, gs), Array.get(6, gs), gs, polyLocsAt(), blendOf(blendC),
                                       values, valuesAt(rows, row), vertices, firstAt(rows, row), countAt(rows, row));
@@ -340,8 +340,8 @@ pub mod RenderFrame.Internal.GlRows {
     }
 
     /// 絵つきの多角形の行（vertices の 1 頂点 2 枠の範囲）を絵の番号の絵で 1 回の draw で描く。
-    def drawTexPolyRow(gl: GlContext, gs: Array[Int32, Static], st: Array[Int32, Static], vertices: FloatBuffer,
-                       rows: Array[Int32, Static], values: Array[Float32, Static], row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def drawTexPolyRow(gl: GlContext, gs: Array[Int32, Global], st: Array[Int32, Global], vertices: FloatBuffer,
+                       rows: Array[Int32, Global], values: Array[Float32, Global], row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let count = countAt(rows, row);
         RenderSprite.drawTexturedRange(gl, Array.get(20, gs), Array.get(21, gs), Array.get(6, gs), Array.get(26, gs), textureAt(rows, row),
                                        bufferAt(rows, row), Array.get(27, gs), Array.get(28, gs),
@@ -350,8 +350,8 @@ pub mod RenderFrame.Internal.GlRows {
     }
 
     /// タイルの層の行を 1 回の instanced draw で描く。TileMapRenderCmd は blend を持たない（いつも Normal）ので、前の行の Add / Multiply を戻す。
-    def drawTileRow(gl: GlContext, gs: Array[Int32, Static], st: Array[Int32, Static],
-                    rows: Array[Int32, Static], values: Array[Float32, Static], row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def drawTileRow(gl: GlContext, gs: Array[Int32, Global], st: Array[Int32, Global],
+                    rows: Array[Int32, Global], values: Array[Float32, Global], row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         RenderSprite.applyBlend(gl, DrawCmd.BlendMode.Normal);
         RenderSprite.drawTileMapInstanced(gl, Array.get(11, gs), textureAt(rows, row), bufferAt(rows, row), gs, tileLocsAt(),
                                           values, valuesAt(rows, row), countAt(rows, row));
@@ -359,8 +359,8 @@ pub mod RenderFrame.Internal.GlRows {
     }
 
     /// static layer の範囲の行を、頂点の buffer（VAO）の範囲で 1 回の draw で描く（上げも三角形化もしない）。
-    def drawStaticRow(gl: GlContext, gs: Array[Int32, Static], st: Array[Int32, Static],
-                      rows: Array[Int32, Static], values: Array[Float32, Static], row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def drawStaticRow(gl: GlContext, gs: Array[Int32, Global], st: Array[Int32, Global],
+                      rows: Array[Int32, Global], values: Array[Float32, Global], row: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let count = countAt(rows, row);
         RenderSprite.drawStaticRange(gl, Array.get(4, gs), bufferAt(rows, row), gs, polyLocsAt(), blendOf(blendAt(rows, row)),
                                      values, valuesAt(rows, row), firstAt(rows, row), count);
@@ -368,7 +368,7 @@ pub mod RenderFrame.Internal.GlRows {
     }
 
     /// run を閉じ、溜まった行を GL へ流す（pass の終わりに呼ぶ）。draw = 3D の場面と面を描く口（RowDrawers）。
-    def flushRows(gl: GlContext, gs: Array[Int32, Static], st: Array[Int32, Static], list: RenderList, draw: RowDrawers): Unit \ IO =
+    def flushRows(gl: GlContext, gs: Array[Int32, Global], st: Array[Int32, Global], list: RenderList, draw: RowDrawers): Unit \ IO =
         closeRuns(st, list);
         if (rowCountOf(list) == 0) () else drawRenderList(gl, gs, st, list, draw)
 
@@ -380,7 +380,7 @@ pub mod RenderFrame.Internal.GlRows {
 
     /// 1 つの pass の中身を、z の列にして GL の backend へ流す（clear と後始末は呼ぶ側）。
     /// gs = GL の backend の状態（GlRows の並び）・list = backend が貸した入れ物の空の列。
-    def emitFrameMixed(gl: GlContext, gs: Array[Int32, Static], list: RenderList, args: FrameArgs,
+    def emitFrameMixed(gl: GlContext, gs: Array[Int32, Global], list: RenderList, args: FrameArgs,
                        pass: PassSpec, upsideDownTargets: Set[String]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         // タイル層・sprites・polygons・静的レンジ・シェーダー面を 1 本の安定ソート列に
         // マージして描く。sprite だけ z 順にし polygon を最後へまとめて描くと、ワールド

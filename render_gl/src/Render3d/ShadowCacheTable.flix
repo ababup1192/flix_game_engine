@@ -5,21 +5,21 @@
 mod Render3d.ShadowCacheTable {
 
     /// 控え 1 つと、最後に使った世代。
-    pub type alias Slot[e: Type] = { entry = e, lastUsed = Ref[Int64, Static] }
+    pub type alias Slot[e: Type] = { entry = e, lastUsed = Ref[Int64, Global] }
 
     /// 表。slots = 鍵 → 控え・usedThisFrame = 今のコマに使った控えの数（残す数の目安）・
     /// redrawnThisFrame = 今のコマに描き直したか・missStreak と missWarned = 描き直しが続いた数と知らせたか（Render3d.ShadowMaps.noteCacheMisses）。
     pub type alias Table[e: Type] = {
-        slots = Ref[Map[String, Slot[e]], Static], usedThisFrame = Ref[Int32, Static],
-        redrawnThisFrame = Ref[Bool, Static], missStreak = Ref[Int32, Static], missWarned = Ref[Bool, Static]
+        slots = Ref[Map[String, Slot[e]], Global], usedThisFrame = Ref[Int32, Global],
+        redrawnThisFrame = Ref[Bool, Global], missStreak = Ref[Int32, Global], missWarned = Ref[Bool, Global]
     }
 
     /// 控えを残す数の下限（点光源 2 本の 6 面と太陽が入る）。
     def minKept(): Int32 = 16
 
     pub def fresh(): Table[e] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { slots = Ref.fresh(Static, Map.empty()), usedThisFrame = Ref.fresh(Static, 0),
-          redrawnThisFrame = Ref.fresh(Static, false), missStreak = Ref.fresh(Static, 0), missWarned = Ref.fresh(Static, false) }
+        { slots = Ref.fresh(Global, Map.empty()), usedThisFrame = Ref.fresh(Global, 0),
+          redrawnThisFrame = Ref.fresh(Global, false), missStreak = Ref.fresh(Global, 0), missWarned = Ref.fresh(Global, false) }
     }
 
     /// 鍵 key の控え（無ければ create で作る）と、今作ったか。どちらでも最後に使った世代を gen にする。
@@ -32,7 +32,7 @@ mod Render3d.ShadowCacheTable {
             case None =>
                 Ref.put(true, t#redrawnThisFrame);
                 let made = create();
-                Ref.put(Map.insert(key, { entry = made, lastUsed = Ref.fresh(Static, gen) }, Ref.get(t#slots)), t#slots);
+                Ref.put(Map.insert(key, { entry = made, lastUsed = Ref.fresh(Global, gen) }, Ref.get(t#slots)), t#slots);
                 (made, true)
         }
     }

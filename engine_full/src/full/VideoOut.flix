@@ -555,7 +555,7 @@ pub mod VideoOut {
         if (paint == PaintRange.Nothing) () else println(RenderCache.statsLine(session));
         jobs |> List.foldLeft((acc, p) -> {
             let i = fst(p);
-            Map.insert(i, Option.getWithDefault("-", Object.toOption(keys.get(i))), acc)
+            Map.insert(i, Option.getWithDefault("-", RenderNullable.optionalString(keys.get(i))), acc)
         }, Map.empty())
 
     /// Pass を宣言順に SoftRaster で塗った画像（名前 → 画像。Pass の無いコマは空）。本編と同じ絵の表と字を使う。
@@ -665,7 +665,7 @@ pub mod VideoOut {
         };
         jobs |> List.foldLeft((acc, p) -> {
             let i = fst(p);
-            Map.insert(i, Option.getWithDefault("-", Object.toOption(keys.get(i))), acc)
+            Map.insert(i, Option.getWithDefault("-", RenderNullable.optionalString(keys.get(i))), acc)
         }, Map.empty())
 
     /// 1 コマを WebGPU へ塗る（Pass を宣言順に描いてから本編）。字は開いた時に用意した物だけ（WebGPU は後から字を足さない）。
@@ -730,7 +730,7 @@ pub mod VideoOut {
                 discard ImageIO.write(GlOffscreen.readImage(session), "png", new File("${video#outDir}/last.png"));
                 let table = jobs |> List.foldLeft((acc, p) -> {
                     let i = fst(p);
-                    Map.insert(i, Option.getWithDefault("-", Object.toOption(keys.get(i))), acc)
+                    Map.insert(i, Option.getWithDefault("-", RenderNullable.optionalString(keys.get(i))), acc)
                 }, Map.empty());
                 if (code != 0) Err("ffmpeg が ${Int32.toString(code)} で終わった") else Ok(table)
         }

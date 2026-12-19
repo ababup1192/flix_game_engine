@@ -1,7 +1,7 @@
 // DocField.Internal — DocSpec と DocField.record が欄の宣言を読む口。ゲームは呼ばない。
 // 読む・書く・schema の本文は Doc の型を Object に消した形（Row[Object]）で 1 つだけ持ち、型のある口（DocSpec.read など）は消して渡して戻すだけ。
 // WhyNot: 本文を Doc の型 r の多相な関数にしない — Flix は r ごとに本文を写すので、Doc の種類の数だけブラウザ版の wasm が増える
-//   （retro3d-horror-starter で 9 種・欄の型ごとの set を合わせて数百の関数）。r は record（参照の型）なので、Object に見なしても中身は同じ。
+//   （旧校舎デモ で 9 種・欄の型ごとの set を合わせて数百の関数）。r は record（参照の型）なので、Object に見なしても中身は同じ。
 pub mod DocField.Internal {
     use Util.Json.Json
     use Util.Json.Json.{JObject, JString, JNumber, JBool, JArray}

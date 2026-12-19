@@ -95,7 +95,7 @@ mod TestPreload3d {
     /// 描き手が返した進み具合は、次のコマの ViewCtx#preload3d に入る（最初のコマは、まだ済んでいない 0 / 1）。
     @Test
     def testProgressReachesTheNextViewCtx(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let seen = Ref.fresh(Static, Nil);
+        let seen = Ref.fresh(Global, Nil);
         let app = App.make(0) |> App.withView((ctx, _world) -> unsafe IO { unsafe { Read[Global], Write[Global] } as IO { Ref.put(ctx#preload3d :: Ref.get(seen), seen); Nil } }) |> planned;
         let once = (cache: App.Internal.Paint.TileCache) ->
             fst(RenderStub.frame(app, Display.desktop(design()), 0, cache, { done = 1, total = 2 }, WarnSink.quiet()));
@@ -109,7 +109,7 @@ mod TestPreload3d {
 
     def progress(done: Int32, total: Int32): Scene3d.PreloadProgress = { done = done, total = total }
 
-    def reportedIn(seen: Ref[List[(Int32, Int32)], Static]): (Int32, Int32) -> Unit \ IO =
+    def reportedIn(seen: Ref[List[(Int32, Int32)], Global]): (Int32, Int32) -> Unit \ IO =
         (done, total) -> unsafe { Read[Global], Write[Global] } as IO {
             Ref.put((done, total) :: Ref.get(seen), seen)
         }
@@ -117,7 +117,7 @@ mod TestPreload3d {
     /// 済むまで予算つきの頼みを繰り返し、その key と進み具合を最初のコマへ持ち越す。
     @Test
     def testRepeatsUntilTheProgressIsDone(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let seen = Ref.fresh(Static, Nil);
+        let seen = Ref.fresh(Global, Nil);
         let (held, ops) = RenderStub.preloadBeforeLoop(cmdOf(planned(App.make(0))), progress(0, 3) :: progress(2, 3) :: progress(3, 3) :: Nil, reportedIn(seen));
         Assert.assertEq(expected = (3, (Some("0:k"), (3, 3))), (List.length(ops), (fst(held), (snd(held)#done, snd(held)#total))))
     }
@@ -125,7 +125,7 @@ mod TestPreload3d {
     /// 繰り返しのたびに report が呼ばれ、済んだ数は増えるだけ。
     @Test
     def testReportsEachRoundWithGrowingDone(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let seen = Ref.fresh(Static, Nil);
+        let seen = Ref.fresh(Global, Nil);
         discard RenderStub.preloadBeforeLoop(cmdOf(planned(App.make(0))), progress(0, 3) :: progress(2, 3) :: progress(3, 3) :: Nil, reportedIn(seen));
         Assert.assertEq(expected = (0, 3) :: (2, 3) :: (3, 3) :: Nil, List.reverse(Ref.get(seen)))
     }
@@ -133,7 +133,7 @@ mod TestPreload3d {
     /// 描き手が作らない（撮る文脈・窓なし。total 0）なら 1 回で抜け、何も持ち越さない。
     @Test
     def testNoPreloadLeavesAfterOneRoundAndCarriesNothing(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
-        let seen = Ref.fresh(Static, Nil);
+        let seen = Ref.fresh(Global, Nil);
         let (held, ops) = RenderStub.preloadBeforeLoop(cmdOf(planned(App.make(0))), Scene3d.noPreload() :: Nil, reportedIn(seen));
         Assert.assertEq(expected = (1, None, Nil), (List.length(ops), fst(held), Ref.get(seen)))
     }

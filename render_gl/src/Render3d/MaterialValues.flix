@@ -20,12 +20,12 @@ mod Render3d.MaterialValues {
 
     /// 材質の木の鍵（MaterialFields#shaderHash）→ 並びの元と、それを数えた材質の木（Render3d.MaterialCacheCheck）。
     pub type alias Layouts = {
-        entries = Ref[Map[Int64, (Layout, Render3d.MaterialCacheCheck.Built)], Static],
-        bindings = IdentityCache.IdentityCache, lastId = Ref[Int64, Static]
+        entries = Ref[Map[Int64, (Layout, Render3d.MaterialCacheCheck.Built)], Global],
+        bindings = IdentityCache.IdentityCache, lastId = Ref[Int64, Global]
     }
 
     pub def freshLayouts(): Layouts \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { entries = Ref.fresh(Static, Map.empty()), bindings = IdentityCache.fresh(), lastId = Ref.fresh(Static, 0i64) }
+        { entries = Ref.fresh(Global, Map.empty()), bindings = IdentityCache.fresh(), lastId = Ref.fresh(Global, 0i64) }
     }
 
     /// 絵の名前を表の番号へ引く元。source = 場面の textures と全体の登録・gpuMip = 段を GPU に作らせる backend か（鍵の作り方）・
@@ -82,8 +82,8 @@ mod Render3d.MaterialValues {
     def roundUp(n: Int32, step: Int32): Int32 = ((n + step - 1) / step) * step
 
     /// 材質の batch d（並びの元 layout）の値を values の at から、絵の組を reads の readAt から書く。time = 場面の時刻（uTime）。
-    pub def put(naming: Naming, layout: Layout, d: MaterialBatch[MeshBatch], time: Float64, values: Array[Float32, Static], at: Int32,
-                reads: Array[Int32, Static], readAt: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def put(naming: Naming, layout: Layout, d: MaterialBatch[MeshBatch], time: Float64, values: Array[Float32, Global], at: Int32,
+                reads: Array[Int32, Global], readAt: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let m = Render3d.Batch.materialOfMaterialBatch(d);
         let kind = Render3d.Batch.kindOfMaterialBatch(d);
         let readCount = layout#readCount;
@@ -134,7 +134,7 @@ mod Render3d.MaterialValues {
         lm#colorSpace == Texture3d.ColorSpace.Srgb and not TextureTable3d.isHalfTexture(source, lm#texture)
 
     /// 絵 name の組を reads の at へ書き、段の数を返す（無い絵は番号 -1・段 1）。how = (補間, 読み方)。
-    def putRead(naming: Naming, name: String, textureUse: Texture3d.TextureUse, how: (Int32, Int32), reads: Array[Int32, Static], at: Int32): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def putRead(naming: Naming, name: String, textureUse: Texture3d.TextureUse, how: (Int32, Int32), reads: Array[Int32, Global], at: Int32): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (filter, wrap) = how;
         // WhyNot: half の絵を材質の色と法線マップの読みに貼らない — 環境マップと lightmap の絵の約束で、GL と CPU の描き手は 0 で読む。
         let hdrInMaterial = textureUse != Texture3d.TextureUse.Lightmap(Texture3d.ColorSpace.Srgb) and textureUse != Texture3d.TextureUse.Lightmap(Texture3d.ColorSpace.Linear)

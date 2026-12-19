@@ -405,17 +405,17 @@ pub mod Mesh3d {
     def digestOf(tag: String, floats: List[Vector[Float64]], ints: List[Vector[Int32]]): String =
         unsafe { IO, Read[Global] } {
             let md = MessageDigest.getInstance("SHA-256");
-            md.update(unchecked_cast(String.toBytes(tag) as Array[Int8, Static]));
+            md.update(unchecked_cast(String.toBytes(tag) as Array[Int8, Global]));
             floats |> List.forEach(v -> {
                 let buffer = ByteBuffer.allocate(4 + Vector.length(v) * 8);
                 discard buffer.putInt(Vector.length(v));
-                discard buffer.asDoubleBuffer().put(unchecked_cast(v as Array[Float64, Static]));
+                discard buffer.asDoubleBuffer().put(unchecked_cast(v as Array[Float64, Global]));
                 md.update(buffer.array())
             });
             ints |> List.forEach(v -> {
                 let buffer = ByteBuffer.allocate(4 + Vector.length(v) * 4);
                 discard buffer.putInt(Vector.length(v));
-                discard buffer.asIntBuffer().put(unchecked_cast(v as Array[Int32, Static]));
+                discard buffer.asIntBuffer().put(unchecked_cast(v as Array[Int32, Global]));
                 md.update(buffer.array())
             });
             Util.Codec.encodeHex(Array.toVector(md.digest()))

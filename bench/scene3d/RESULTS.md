@@ -248,7 +248,7 @@ ahead = 先に作っている間のコマ・first = 作り終えた後に初め�
 
 ### 段 4 の後（ブラウザで glb の中の絵を画素を読まずに上げる・`first=glb`）
 
-`make bench-web BENCH=scene3d ARGS='first=glb&keyed=<0|1>&n=300&shapes=137&mats=8&verts=600'`。120 コマ目に `assets/props_1f.glb`（retro3d-horror-starter の束・1.5 MB・
+`make bench-web BENCH=scene3d ARGS='first=glb&keyed=<0|1>&n=300&shapes=137&mats=8&verts=600'`。120 コマ目に `assets/props_1f.glb`（旧校舎デモ の束・1.5 MB・
 primitive 388・頂点 17,662・絵 46 枚 370 KB）を解き、その後のコマで描く。keyed=0 は今までの読み方（`fromGlbTexturedUsingOptions`）・keyed=1 は
 `fromGlbTexturedKeyedUsingOptions`（形の鍵を key から・絵は届いた時に JS が解いた ImageBitmap のまま GPU へ）。3 回ずつ。
 
@@ -280,7 +280,7 @@ primitive 388・頂点 17,662・絵 46 枚 370 KB）を解き、その後のコ�
 
 ### テンプレートの束を半分に分けた後（`glb=props_a.glb`・`glb=props_b.glb`）
 
-retro3d-horror-starter の `tools/glb_bundle.py` が 1 階の小物を primitive の数で半分ずつ（`props_1f_a` 194・`props_1f_b` 194）に作るようにし、
+旧校舎デモ の `tools/glb_bundle.py` が 1 階の小物を primitive の数で半分ずつ（`props_1f_a` 194・`props_1f_b` 194）に作るようにし、
 `assets/props_a.glb`・`assets/props_b.glb` はその束への symlink にした（`assets/props_1f.glb`（388）は束が無くなったので外した・つまみ `glb` の既定は `props_a.glb`）。3 回ずつ・起動し直して。
 
 | | 解く仕事（work_max）`warm=1` | 同 ウォームアップ前 | 区間の cpu max `warm=1` |

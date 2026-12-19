@@ -35,10 +35,10 @@ pub mod WebLayer.Internal.GlbWorker {
     /// 並びを JS の結果の入れ物（fgeGlbWorkerResult）へ積む。
     def put(parts: LoadProgress.Internal.PreparsedParts, images: List[(Int32, Int32, Int32)]): Unit \ IO =
         Vector.forEach(s -> GlbWorkerJs.putString(s), parts#strings);
-        GlbWorkerJs.putInts(unchecked_cast(parts#ints as Array[Int32, Static]));
-        GlbWorkerJs.putFloats(unchecked_cast(parts#floats as Array[Float64, Static]));
-        Vector.forEach(v -> GlbWorkerJs.pushF64s(unchecked_cast(v as Array[Float64, Static])), parts#f64s);
-        Vector.forEach(v -> GlbWorkerJs.pushI32s(unchecked_cast(v as Array[Int32, Static])), parts#i32s);
+        GlbWorkerJs.putInts(unchecked_cast(parts#ints as Array[Int32, Global]));
+        GlbWorkerJs.putFloats(unchecked_cast(parts#floats as Array[Float64, Global]));
+        Vector.forEach(v -> GlbWorkerJs.pushF64s(unchecked_cast(v as Array[Float64, Global])), parts#f64s);
+        Vector.forEach(v -> GlbWorkerJs.pushI32s(unchecked_cast(v as Array[Int32, Global])), parts#i32s);
         List.forEach(image -> { let (k, start, length) = image; GlbWorkerJs.putImage(k, start, length) }, images)
 
     /// 頁が後回しの glb を Worker で解く見込みなら、小さな結果を頁の表に置いて preparsedOf と戻す関数を 1 度通しておく（読み込みの間に呼ぶ）。

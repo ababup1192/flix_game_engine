@@ -2,6 +2,7 @@
 // 待ちの状態・押した所の控え・1 コマの判断。判断は純粋な関数で、Runner は答えを当てるだけ（テストはここを叩く）。
 // ゲームからは呼ばない（App の中身。ゲームの src・test で App.Internal. を書くと lint が止める）。
 pub mod App.Internal.LoadWait {
+    import java.util.Objects
     import java.lang.RuntimeException
 
     /// 待ちの決まりの数。pressWindowSeconds = 押した所の控えを持つ秒（暗転の長さより長く取る）・giveUpSeconds = 素材を待つ上限の秒・
@@ -318,7 +319,7 @@ pub mod App.Internal.LoadWait {
         try { Some(f()) } catch {
             case e: RuntimeException =>
                 let message = e.getMessage();
-                if (not Object.isNull(message) and String.contains(substr = codeNotReadyMark(), message)) None
+                if (not Objects.isNull(message) and String.contains(substr = codeNotReadyMark(), message)) None
                 else throw e
         }
 }

@@ -23,7 +23,7 @@ pub mod RenderCache.Internal.PaintDigest {
             |> String.intercalate("\n")
 
     /// fpkg の中身（名前とバイト列）から塗る道の指紋を作る。名前順に畳むので並びに依らない。
-    pub def paintDigestOf(entries: List[(String, Array[Int8, Static])]): String \ IO =
+    pub def paintDigestOf(entries: List[(String, Array[Int8, Global])]): String \ IO =
         let md = MessageDigest.getInstance("SHA-256");
         md.update("fge-paint-source/2".getBytes("UTF-8"));
         Sort.sortStableBy(fst, List.filter(e -> isPaintEntry(fst(e)), entries)) |> List.forEach(e -> {

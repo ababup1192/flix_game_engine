@@ -232,7 +232,7 @@ mod TestFrameAllocBits {
     // WhyNot: render_gl の RenderGlTestCorpus.parMap を使わない — engine の層から LwjglLoad の pool は見えない。
     def parMapEach(f: a -> b \ IO, xs: List[a]): List[b] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = List.length(xs);
-        let out: Array[Option[b], Static] = Array.repeat(Static, n, None);
+        let out: Array[Option[b], Global] = Array.repeat(Global, n, None);
         region rc {
             xs |> List.forEachWithIndex((i, x) -> spawn Array.put(Some(f(x)), i, out) @ rc)
         };

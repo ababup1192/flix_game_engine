@@ -16,6 +16,7 @@
 // WhyNot: engine（契約層）に置かない — 同じ文を 1 回にする並行安全な表（java.util.concurrent）は handler の側（engine_world）の物で、
 //   VideoOut の書き出しの糸が同時に引くので、Ref の読み書きでは同じ文が複数回出る。並行安全な表は Flix の標準に無い。
 pub mod WarnSink {
+    import java.util.Objects
     import java.lang.System
     import java.util.concurrent.ConcurrentHashMap
 
@@ -23,7 +24,7 @@ pub mod WarnSink {
     enum Sink {
         case Print
         case Dedup(ConcurrentHashMap[String, String], Sink)
-        case Collect(Ref[List[String], Static])
+        case Collect(Ref[List[String], Global])
         case Quiet
     }
 
@@ -38,10 +39,10 @@ pub mod WarnSink {
         Sink.Dedup(new ConcurrentHashMap(), inner)
 
     /// buffer の先頭へ足して集める出し先（テスト・描き出し用。読むのは collected）。
-    pub def collecting(buffer: Ref[List[String], Static]): WarnSink = Sink.Collect(buffer)
+    pub def collecting(buffer: Ref[List[String], Global]): WarnSink = Sink.Collect(buffer)
 
     /// collecting で集めた文を、出た順で返す。
-    pub def collected(buffer: Ref[List[String], Static]): List[String] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def collected(buffer: Ref[List[String], Global]): List[String] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         List.reverse(Ref.get(buffer))
     }
 
@@ -75,5 +76,5 @@ pub mod WarnSink {
 
     /// 表へ初めて入れた文なら真（putIfAbsent は初めてなら null を返す）。
     def isFirst(seen: ConcurrentHashMap[String, String], line: String): Bool \ IO =
-        Object.isNull(seen.putIfAbsent(line, line))
+        Objects.isNull(seen.putIfAbsent(line, line))
 }

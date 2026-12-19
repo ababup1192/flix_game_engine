@@ -338,7 +338,7 @@ pub mod Plugin.Rig2d {
         let oy = rect#position#y;
         region rc {
             let out: Array[WorldBone, rc] = Array.repeat(rc, n, { wx = ox, wy = oy, m00 = 1.0, m01 = 0.0, m10 = 0.0, m11 = 1.0, rx = ox, ry = oy });
-            def loop(i: Int32): Unit \ rc =
+            def loop(i: Int32): Unit \ { Read[rc], Write[rc] } =
                 if (i >= n) ()
                 else {
                     let b = Vector.get(i, model#bones);

@@ -6,6 +6,7 @@
 // シェーダー（RenderShader.spriteInstancedFragmentShaderSource）と一致させてある — 各関数のコメントに
 // 規約を記す。突き合わせは gl-parity が画素で見る。design を `scale` 倍に拡大して出力する。
 pub mod SoftRaster {
+    import java.util.Objects
     import java.awt.RenderingHints
     import java.awt.image.BufferedImage
     import java.awt.image.ImageObserver
@@ -115,7 +116,7 @@ pub mod SoftRaster {
 
     /// 描いている途中の Rgba16Float の 1 枚（1 画素に r, g, b, α の 4 つ・行優先・値はいつも half に丸めてある）。
     /// WhyNot: float の BufferedImage（DataBufferFloat）に描かない — Java2D の合成は描き先を int の ARGB に読み直すので、1 を超えた値が何も知らせずに消える。
-    type alias HdrCanvas = { width = Int32, height = Int32, rgba = Array[Float64, Static] }
+    type alias HdrCanvas = { width = Int32, height = Int32, rgba = Array[Float64, Global] }
 
     /// 描き物 1 件（z 合流用の内部タグ）。Drawable / Polygon / シェーダー面を
     /// 1 列に混ぜて (zIndex, 追加順) で安定ソートするための包み。
@@ -197,11 +198,11 @@ pub mod SoftRaster {
 
     /// tex 場の欠け名を知らせた控え。GIF などコマ列の描き出しで同じ物を渡し続けると、
     /// 同じ名前の知らせがコマ数ぶん並ばない（GL 側の missingSurfaceTexRef と同じ「一度だけ」）。
-    pub type alias TexWarnLog = Ref[Set[String], Static]
+    pub type alias TexWarnLog = Ref[Set[String], Global]
 
     /// 欠け名の控えを新しく作る（コマ列の描き出しの前に 1 本作って持ち回る）。
     pub def freshTexWarnLog(): TexWarnLog \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Ref.fresh(Static, Set.empty())
+        Ref.fresh(Global, Set.empty())
     }
 
     /// テクスチャが登録されていない Drawable を飛ばしたことを、名前ごとに 1 度だけ知らせる。
@@ -240,7 +241,7 @@ pub mod SoftRaster {
     pub def cachedTexture(cache: TextureCache, path: String): Option[BufferedImage] \ IO =
         let TextureCache.TextureCache(table, _, _, _, _, _) = cache;
         let hit: BufferedImage = table.get(path);
-        if (not Object.isNull(hit)) Some(hit)
+        if (not Objects.isNull(hit)) Some(hit)
         else match loadTexture(path) {
             case Some(img) => { discard table.putIfAbsent(path, img); Some(table.get(path)) }
             case None      => None
@@ -362,12 +363,12 @@ pub mod SoftRaster {
         }
 
     /// hdr を w × h へ最近傍で写した値（1 画素に 4 つ）。同じ寸法なら None。
-    def resampleHdr(hdr: ShaderEval.HdrTexture, w: Int32, h: Int32): Option[Array[Float64, Static]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def resampleHdr(hdr: ShaderEval.HdrTexture, w: Int32, h: Int32): Option[Array[Float64, Global]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let sw = ShaderEval.hdrWidthOf(hdr);
         let sh = ShaderEval.hdrHeightOf(hdr);
         if (sw == w and sh == h) None
         else {
-            let out: Array[Float64, Static] = Array.repeat(Static, Int32.max(1, w * h) * 4, 0.0);
+            let out: Array[Float64, Global] = Array.repeat(Global, Int32.max(1, w * h) * 4, 0.0);
             forEachPixel(w * h * 4, k -> unsafe { Read[Global], Write[Global] } as IO {
                 let i = k / 4;
                 let picked = (nearestPick(i / w, h, sh, true) * sw + nearestPick(Int32.remainder(i, w), w, sw, false)) * 4;
@@ -401,7 +402,7 @@ pub mod SoftRaster {
     def hdrToArgb(hdr: ShaderEval.HdrTexture): BufferedImage \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let w = ShaderEval.hdrWidthOf(hdr);
         let h = ShaderEval.hdrHeightOf(hdr);
-        let out: Array[Int32, Static] = Array.repeat(Static, w * h, 0);
+        let out: Array[Int32, Global] = Array.repeat(Global, w * h, 0);
         forEachPixel(w * h, i -> unsafe { Read[Global], Write[Global] } as IO {
             let at = c -> ShaderEval.hdrChannelOf(hdr, i * 4 + c);
             Array.put(argbOfRgba(at(0), at(1), at(2), at(3)), i, out)
@@ -447,23 +448,23 @@ pub mod SoftRaster {
     def forEachPixel(n: Int32, pixelFn: Int32 -> Unit \ IO): Unit \ IO =
         let serial = System.getenv("FGE_SOFT_SERIAL");
         let range = IntStream.range(0i32, n);
-        let stream = if (not Object.isNull(serial) and serial == "1") range else range.parallel();
+        let stream = if (not Objects.isNull(serial) and serial == "1") range else range.parallel();
         stream.forEach(new IntConsumer {
             def accept(_this: IntConsumer, i: Int32): Unit \ IO = pixelFn(i)
         })
 
     /// width × height の描き先の値（1 画素に r, g, b, α の 4 つ）を float32 に丸めて凍らせる（R32Float の Pass。half に丸めない）。
-    def frozenFloats(width: Int32, height: Int32, rgba: Array[Float64, Static]): ShaderEval.HdrTexture \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def frozenFloats(width: Int32, height: Int32, rgba: Array[Float64, Global]): ShaderEval.HdrTexture \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = Int32.max(1, width) * Int32.max(1, height) * 4;
-        let values: Array[Float32, Static] = Array.repeat(Static, n, 0.0f32);
+        let values: Array[Float32, Global] = Array.repeat(Global, n, 0.0f32);
         forEachPixel(Int32.min(n, Array.length(rgba)), i -> unsafe { Read[Global], Write[Global] } as IO { Array.put(Float64.truncateToFloat32(Array.get(i, rgba)), i, values) });
         ShaderEval.hdrTextureOfHalves(width, height, Array.toVector(values))
     }
 
     /// width × height の描き先の値（1 画素に r, g, b, α の 4 つ）を half に丸めて凍らせる（ShaderEval.hdrTextureOf と同じ値）。
-    def frozenHdr(width: Int32, height: Int32, rgba: Array[Float64, Static]): ShaderEval.HdrTexture \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def frozenHdr(width: Int32, height: Int32, rgba: Array[Float64, Global]): ShaderEval.HdrTexture \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let n = Int32.max(1, width) * Int32.max(1, height) * 4;
-        let halves: Array[Float32, Static] = Array.repeat(Static, n, 0.0f32);
+        let halves: Array[Float32, Global] = Array.repeat(Global, n, 0.0f32);
         forEachPixel(Int32.min(n, Array.length(rgba)), i -> unsafe { Read[Global], Write[Global] } as IO { Array.put(Float64.truncateToFloat32(ShaderEval.roundToHalf(Array.get(i, rgba))), i, halves) });
         ShaderEval.hdrTextureOfHalves(width, height, Array.toVector(halves))
     }
@@ -483,12 +484,12 @@ pub mod SoftRaster {
     /// 評価する（区間の割り方とスレッドは JDK の共有プールに任せる・どれかの画素が例外を投げれば
     /// そのまま呼び元へ伝わる）。画素は互いに読まないので、並べても 1 本で回しても同じ列になる。
     /// 環境変数 FGE_SOFT_SERIAL=1 なら 1 本で評価する（速さを比べるとき・コアを空けたいとき）。
-    def shadeAll(n: Int32, pixelOf: Int32 -> Int32): Array[Int32, Static] \ IO =
+    def shadeAll(n: Int32, pixelOf: Int32 -> Int32): Array[Int32, Global] \ IO =
         // WhyNot: 引数で受けない — 並べても 1 本でも同じ列になる（出力に効かない調子の旗）ので、常駐で起こした時の
         // 値が見えても答えは変わらない。引数に通すと描き出しの pub の口の型がいくつも変わる。
         let serial = System.getenv("FGE_SOFT_SERIAL");
         let range = IntStream.range(0i32, n);
-        let stream = if (not Object.isNull(serial) and serial == "1") range else range.parallel();
+        let stream = if (not Objects.isNull(serial) and serial == "1") range else range.parallel();
         stream.map(new IntUnaryOperator {
             def applyAsInt(_this: IntUnaryOperator, i: Int32): Int32 = pixelOf(i)
         }).toArray()
@@ -561,7 +562,7 @@ pub mod SoftRaster {
         let file = new File(path);
         if (file.exists()) {
             let img = ImageIO.read(file);
-            if (Object.isNull(img)) None else Some(toArgb(img))
+            if (Objects.isNull(img)) None else Some(toArgb(img))
         } else None
 
     /// BufferedImage を TYPE_INT_ARGB(2) にコピーする（indexed / grayscale を RescaleOp 可能にする）。

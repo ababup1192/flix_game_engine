@@ -21,7 +21,7 @@ pub mod GpuOffscreen {
     /// WebGPU の側の 1 本。stamps = テクスチャのファイルの (パス, 大きさ, 更新時刻)（refreshTextures が見る）。
     type alias WebGpuData = {
         gpu = WebGpu, paint = WebGpuPaint.Paint, fonts = RenderPaint.Fonts, width = Int32, height = Int32, design = Vec2.Vec2,
-        stamps = Ref[Map[String, (String, Int64, Int64)], Static]
+        stamps = Ref[Map[String, (String, Int64, Int64)], Global]
     }
 
     /// 開いた 1 本。外から作らせない（open だけが作る）。
@@ -103,7 +103,7 @@ pub mod GpuOffscreen {
                 |> List.foldLeft((acc, entry) -> Map.insert(entry#name, GlOffscreen.stampOf(entry#path), acc), Map.empty());
             Ok({ gpu = gpu, paint = paint, fonts = fonts, width = width, height = height,
                  design = { x = Int32.toFloat64(config#designWidth), y = Int32.toFloat64(config#designHeight) },
-                 stamps = Ref.fresh(Static, stamps) })
+                 stamps = Ref.fresh(Global, stamps) })
         } catch {
             case e: Throwable =>
                 gpu.destroy();
@@ -190,7 +190,7 @@ pub mod GpuOffscreen {
             let argb = LwjglLayer.Internal.WebGpuWindowLayer.imageOf(buf, w#width, w#height);
             // 1i32 = TYPE_INT_RGB。
             let image = new BufferedImage(w#width, w#height, 1i32);
-            let noArray: Array[Int32, Static] = checked_cast(null);
+            let noArray: Array[Int32, Global] = checked_cast(null);
             image.setRGB(0, 0, w#width, w#height, argb.getRGB(0, 0, w#width, w#height, noArray, 0, w#width), 0, w#width);
             image
     }

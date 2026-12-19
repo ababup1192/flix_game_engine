@@ -144,7 +144,7 @@ face tv                               向きだけ（撮る前の画角）
 - **表の `walker`**: `{ pose = w -> Flow.Pose, places = w -> Map[String, Flow.Place], forward = 前の役, turn = Flow.Turn.Keys(左の役, 右の役) }`。
   `Pose = { feet, facing, onFloor }`（facing は水平の前の向き。yaw の数の約束はゲームごとに違うので向きで渡す）・`Place = { at, radius }`。
   右 = +Z を向いて +X の方へ回る向き。歩かせるのは**ゲームの役のキー**なので、プレイヤーと同じ移動（当たり・段差・坂・重力）を通り、`walk` が通れば実機でも歩ける。
-- **場所の出どころは `*.places.json` の Doc**（手本は retro3d-horror-starter の `assets/school.places.json`・`PlacesDoc`）。保存即反映の表に載せる。
+- **場所の出どころは `*.places.json` の Doc**。保存即反映の表に載せる。
 - **着いた**: 水平の距離が radius 以内かつ高さの差が 1 m 以内。毎フレーム今の姿勢を読み直し、向きの差が 20° を超える間は前を離してその場で回る。
 - **止まる**（その行で失敗）: 詰まった（前を押して 1 秒で 0.1 m も近づかない）・落ちた（床を離れて 1.5 秒か、始まりと行き先の低い方より 2 m 下）・
   真上か真下に来たが高さが違う・max（書かなければ 30 秒。`until` と違い必須にしない — 詰まりと落ちで先に止まる）。

@@ -128,7 +128,7 @@ mod Render3d.TestShadowCasters {
         let baked = bakedOf(floor, a, 2.0);
         let scene = Scene3d.withBakedShadows(baked, sceneWith(floor :: triangleAt(2.6, -0.5, 6.2) :: Nil, lampAt(a, 2.0) :: lampAt(b, 2.0) :: Nil));
         // WhyNot: 知らせ（B はベイクした時の灯りでない）を stderr へ流さない — テストの出力に混ざると落ちる。
-        let got = Ref.fresh(Static, (0, false, false));
+        let got = Ref.fresh(Global, (0, false, false));
         discard Render3d.FakeGl.stderrOf(() -> unsafe { Read[Global], Write[Global] } as IO {
             let p = planOf(scene);
             let aFaces = p#shadowPlans |> List.filter(s -> isPointAt(a, s#light));

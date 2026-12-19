@@ -26,7 +26,6 @@
     "plugins/platformer-body/src/Plugin/PlatformerBody.flix::moveX": "列ごとに走査する行はキャラの高さの分だけ。移動距離やマップの高さで増えない。",
     "plugins/platformer-body/src/Plugin/PlatformerBody.flix::moveY": "行ごとに走査する列はキャラの幅の分だけ。移動距離やマップの幅で増えない。",
     "engine_world/src/Render/Internal/PassReads.flix::containsName": "Names.Short は最大16パス。17以上は Set で検索する",
-    "templates/retro3d-horror-starter/src/World.flix::isWalkThrough": "校舎の当たり判定の検査で、名前の先頭を固定19種類の小物と比較する。設置数に応じて種類は増えない",
     "render_gl/src/FontCache.flix::fontHash": "N は SHA-256 の先頭 8 バイトで決まっている（組む文字列は常に 16 文字）。ゲームが N を決めない",
     "render_gl/src/Render3d/ShadowMaps.flix::contentKeyOf": "面の行の数（形の種類。動く物の数ではない）で回る。staticGroup にしない形が数百ある場面は行も数百になり、その場面の面ごとに二乗になりうる（その場面は staticGroup にまとめる）",
     "engine/src/scene3d/Scene3d/Internal/BakedLayout.flix::partsOf": "探す列は 1 つの面の頂点の番号（四角 1 枚で 4〜6 個・多角形でも数十）で、形の頂点の数では増えない",

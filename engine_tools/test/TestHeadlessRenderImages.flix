@@ -1,5 +1,6 @@
 // HeadlessRender の絵の受け渡し（走行中に作った画素 → PNG と寸法）と、GIF 描き出しの配管の煙テスト。
 mod TestHeadlessRenderImages {
+    import java.util.Objects
     import java.io.File
     import javax.imageio.ImageIO
 
@@ -22,7 +23,7 @@ mod TestHeadlessRenderImages {
     /// PNG を読み戻した (幅, 高)。読めなければ (0, 0)。
     def readDims(path: String): (Int32, Int32) \ IO =
         let img = ImageIO.read(new File(path));
-        if (Object.isNull(img)) (0i32, 0i32) else (img.getWidth(), img.getHeight())
+        if (Objects.isNull(img)) (0i32, 0i32) else (img.getWidth(), img.getHeight())
 
     /// renderGifWith の煙テスト: シェーダー面だけの 3 コマを headless で描き出すと、
     /// GIF が実在し・コマ別 PNG が design どおりの寸法で読み戻せ・Filmstrip 情報も 3 コマになる。

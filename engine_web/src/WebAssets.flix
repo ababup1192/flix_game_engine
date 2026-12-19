@@ -2,6 +2,7 @@
 // JS の中で上げ、字は書き出しの道具が事前生成したアトラス（RenderFontCache の形式）を素材の表から読んで上げる。
 // ブラウザに stb は無いので、起動時に用意しなかった字は足せない（足りない字はフォントごとに 1 度だけ知らせる）。
 mod WebAssets {
+    import java.util.Objects
     import fge.gl.GlConst
     import fge.gl.GlContext
     import fge.web.AssetTable
@@ -71,7 +72,7 @@ mod WebAssets {
                 case None => (atlasesSoFar, registrySoFar, done + 1)
             }
         }, (Map.empty(), request#registry, 0), request#manifest);
-        let warned: Ref[Set[String], Static] = Ref.fresh(Static, Set.empty());
+        let warned: Ref[Set[String], Global] = unsafe Write[Global] as IO { Ref.fresh(Global, Set.empty()) };
         let aliased = placeholderTextures(request#manifest, pending, atlases, name -> Map.get(name, registry))
             |> List.foldLeft((acc, pair) -> { let (name, info) = pair; Map.insert(name, info, acc) }, registry);
         { atlases = withPlaceholderFonts(request#manifest, pending, atlases), registry = aliased,
@@ -115,7 +116,7 @@ mod WebAssets {
     pub def loadAtlas(gl: GlContext, entry: RenderAsset.FontEntry): Option[(FontAtlas, RenderAsset.TextureInfo)] \ IO =
         let path = atlasPathOf(entry);
         let bytes = AssetTable.bytes(path);
-        let baked = if (Object.isNull(bytes)) Err("束に無い") else RenderFontCache.decode(bytes, fontTextureNameOf(entry)) |> Option.toOk("形式が違うか壊れている");
+        let baked = if (Objects.isNull(bytes)) Err("束に無い") else RenderFontCache.decode(bytes, fontTextureNameOf(entry)) |> Option.toOk("形式が違うか壊れている");
         match baked {
             case Ok(font) =>
                 println("  Font '${entry#name}' read from ${path} (${font#side}x${font#side})");
@@ -127,13 +128,14 @@ mod WebAssets {
     // WhyNot: 足りない字を毎回言わない — App は字が欠けている間ずっと毎コマ足しに来る。
     /// 起動時に生成しなかった字はブラウザでは足せない。フォントごとに 1 度だけ字を並べて言い、アトラスはそのまま返す。
     // WhyNot: 代わりのフォント（届いていない後回しのフォントの写し）の欠けを言わない — 字の表は別のフォントの物で、書き出しの漏れではない。
-    def noteMissing(warned: Ref[Set[String], Static], atlas: FontAtlas, codepoints: Set[Int32]): FontAtlas \ IO =
+    def noteMissing(warned: Ref[Set[String], Global], atlas: FontAtlas, codepoints: Set[Int32]): FontAtlas \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Set.isEmpty(codepoints) or Set.memberOf(atlas#textureName, Ref.get(warned)) or isPlaceholderTexture(atlas#textureName)) atlas
         else {
             Ref.put(Set.insert(atlas#textureName, Ref.get(warned)), warned);
             let chars = textOf(codepoints);
             Log.warnThen("font: ${atlas#textureName} に無い字 ${Int32.toString(Set.size(codepoints))} 個（${chars}）— 書き出しで字を集め直す", atlas)
         }
+    }
 
     /// texture の名前が、まだ届いていない後回しのフォントの物か（その間は代わりのフォントの写しが持つ）。
     def isPlaceholderTexture(textureName: String): Bool \ IO =

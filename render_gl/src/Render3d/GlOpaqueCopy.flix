@@ -22,17 +22,17 @@ pub mod Render3d.GlOpaqueCopy {
 
     /// 作業の絵の置き場。(鍵, 作業の絵) を新しく使った順に並べる（先頭が最新。作れなかった機種は None を覚え、毎コマ試し直さない）。
     // WhyNot: Map にしない — 枠は数枠で、Map.remove の単相化が wasm を数 KB 増やす。
-    pub type alias Cache = Ref[List[(String, Option[Targets])], Static]
+    pub type alias Cache = Ref[List[(String, Option[Targets])], Global]
 
     pub def freshCache(): Cache \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Ref.fresh(Static, Nil)
+        Ref.fresh(Global, Nil)
     }
 
     /// 奥に何も無い写し（色 0・距離 65504 の 1 画素）の置き場（0 は未作成）。写しを作らない時と、写しを作る前に描く物（持ち越した集まり）が読む。
-    pub type alias EmptyCache = Ref[Option[Int32], Static]
+    pub type alias EmptyCache = Ref[Option[Int32], Global]
 
     pub def freshEmptyCache(): EmptyCache \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Ref.fresh(Static, None)
+        Ref.fresh(Global, None)
     }
 
     /// 奥に何も無い写しの絵（なければ作る）。half の 65504 = 0x7BFF。
@@ -44,7 +44,7 @@ pub mod Render3d.GlOpaqueCopy {
                 gl.activeTexture(GlConst.TEXTURE0);
                 gl.bindTexture(GlConst.TEXTURE_2D, tex);
                 let halves = ByteBuffer.allocateDirect(8).order(ByteOrder.nativeOrder()).asShortBuffer();
-                discard halves.put(Array#{0i16, 0i16, 0i16, 31743i16} @ Static);
+                discard halves.put(Array#{0i16, 0i16, 0i16, 31743i16} @ Global);
                 discard halves.flip();
                 gl.texImageRgba16fLevel(0, 1, 1, halves);
                 setFilter(gl, GlConst.NEAREST);
@@ -177,7 +177,7 @@ pub mod Render3d.GlOpaqueCopy {
     // WhyNot: 標本つきの描き先から標本をまとめる blit の読みと書きの矩形を変えない — GLES 3.0（WebGL2）は読み手が標本つきの時に同じ (X0, Y0)-(X1, Y1) を求め、違えば INVALID_OPERATION になる。
     //   中継は場面の矩形の右上までを覆う大きさで作り、同じ座標で受けてから、標本なしどうしの blit で矩形を原点へ詰める（こちらは座標が違ってよい）。
     // WhyNot: 標本つきの色を stage の RGBA16F へ直に blit しない — 標本つきの読み手は書き手と形式が同じでないと INVALID_OPERATION になる。描き先と同じ形式の中継へまとめてから読む。
-    pub def make(gl: GlContext, state: State, source: Int32, rect: PixelBox, scissor: PixelBox, msaa: Option[RenderTarget.Format], proj: Array[Float32, Static]): Option[Int32] \ IO =
+    pub def make(gl: GlContext, state: State, source: Int32, rect: PixelBox, scissor: PixelBox, msaa: Option[RenderTarget.Format], proj: Array[Float32, Global]): Option[Int32] \ IO =
         // WhyNot: 矩形が描き先の左下の外へはみ出す場面は標本つきでは写さない — 中継の左下が描き先の原点で、負の座標は同じ座標で受けられない。
         if (Option.exists(f -> not isCopyable(f), msaa) or (Option.nonEmpty(msaa) and (rect#x < 0 or rect#y < 0))) None
         else {
@@ -231,7 +231,7 @@ pub mod Render3d.GlOpaqueCopy {
         gl.enable(GlConst.CULL_FACE)
 
     /// 作業の色と深度（stage）を、写しの pass で copy へ詰める。
-    def drawCopy(gl: GlContext, state: State, t: Targets, proj: Array[Float32, Static]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def drawCopy(gl: GlContext, state: State, t: Targets, proj: Array[Float32, Global]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let prog = Render3d.GlScreenPasses.programOf(gl, state, Render3d.ScreenPasses.ScreenPassKind.OpaqueCopy);
         if (prog#program == 0) ()
         else {

@@ -7,6 +7,7 @@ mod TownGpu {
     use fge::{App, LwjglLayer, Render, Scene3d, Vec2}
     use BuildVideo.{Setup}
 
+    import java.util.Objects
     import java.lang.System
 
     /// 描き物の大きさ（project.json の design と同じ 1280×720）。
@@ -126,7 +127,7 @@ mod TownGpu {
 
     def envOr(name: String, fallback: String): String \ IO =
         let v = System.getenv(name);
-        if (Object.isNull(v) or v == "") fallback else v
+        if (Objects.isNull(v) or v == "") fallback else v
 
     pub def go(): Unit \ IO =
         let mode = envOr("HD2D_MODE", "build");

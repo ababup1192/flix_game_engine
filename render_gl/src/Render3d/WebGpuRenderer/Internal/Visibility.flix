@@ -16,15 +16,15 @@ pub mod Render3d.WebGpuRenderer.Internal.Visibility {
 
     /// 1 つの submit で複数のカメラ・行を描く間、出力と引数を上書きしない。次の submit から再利用する。
     pub type alias State = {
-        compute = Compute, slots = Array[Option[Slot], Static], used = Array[Int32, Static],
-        pyramids = HiZ.Cache, masked = Kernel, header = ByteBuffer, groups = Ref[List[BindGroup], Static], kernels = (Kernel, Kernel, Kernel)
+        compute = Compute, slots = Array[Option[Slot], Global], used = Array[Int32, Global],
+        pyramids = HiZ.Cache, masked = Kernel, header = ByteBuffer, groups = Ref[List[BindGroup], Global], kernels = (Kernel, Kernel, Kernel)
     }
     pub type alias Slot = { visible = Buffer, masks = Buffer, args = Buffer, capacity = Int32 }
 
     pub def create(gpu: WebGpu): State \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { compute = Render3d.Internal.Compute.create(gpu), slots = Array.repeat(Static, 4, None),
-          used = Array#{0} @ Static, header = directBytes(40), pyramids = Array.repeat(Static, 4, None),
-          masked = depthKernel(), groups = Ref.fresh(Static, Nil),
+        { compute = Render3d.Internal.Compute.create(gpu), slots = Array.repeat(Global, 4, None),
+          used = Array#{0} @ Global, header = directBytes(40), pyramids = Array.repeat(Global, 4, None),
+          masked = depthKernel(), groups = Ref.fresh(Global, Nil),
           kernels = (kernel("mark", lazy mark(false)), kernel("prefix", lazy prefix()), kernel("scatter", lazy scatter())) }
     }
 

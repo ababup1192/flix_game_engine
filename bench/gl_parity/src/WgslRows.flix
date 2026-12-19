@@ -11,13 +11,14 @@ mod WgslRows {
     use fge::{Color, GlOffscreen, Noise, LwjglLayer, PostProcess, ShaderDoc, ShaderGen, ShaderJson, Sort, WebGpuDevice, WebGpuOffscreen}
     use fge::GlOffscreen.{RowUniform, RowTexels, RowTexture}
     use fge::ShaderDoc.{Field, Shade, Out, Axis, TexChan, BinOp, UnOp, FilterMode, WorleyOut, Axis3}
+    import java.util.Objects
     import java.io.File
     import java.lang.System
 
     /// 環境変数 PARITY_WGSL_ROWS が 1 か。
     pub def isAsked(): Bool \ IO =
         let value = System.getenv("PARITY_WGSL_ROWS");
-        not Object.isNull(value) and value == "1"
+        not Objects.isNull(value) and value == "1"
 
     def width(): Int32 = 256
 
@@ -105,7 +106,7 @@ mod WgslRows {
     /// テンプレの `*.shader.json`（読めない物は飛ばす。読めるかは render_gl の TestWgslDawn が見る）。
     def templateSpecs(): List[ShaderDoc.Spec] \ IO =
         let root = new File("../../templates");
-        let dirsOf = (dir: File) -> { let entries = dir.listFiles(); if (Object.isNull(entries)) Nil else Array.toList(entries) };
+        let dirsOf = (dir: File) -> { let entries = dir.listFiles(); if (Objects.isNull(entries)) Nil else Array.toList(entries) };
         dirsOf(root) |> List.flatMap(dir -> dirsOf(new File(dir, "assets")))
             |> List.map(f -> f.getPath())
             |> List.filter(path -> String.endsWith({ suffix = ".shader.json" }, path))

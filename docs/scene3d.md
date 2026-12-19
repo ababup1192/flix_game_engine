@@ -1469,7 +1469,6 @@ def testRoomHasNoProblem(): Unit \ Assert =
 - 抜け穴は `start` の高さの 1 階分を見る（段の高さを超える所は上らない）。上の階は、階ごとの立ち位置で `check` を呼び直す。`start` が箱に埋まっていると `EscapeHole(start)`（遊び始めに動けない）
 - 机の上の背の高い物（花瓶・地球儀）は、机の箱の上を床とみなして `PassableVisual` に出ることがある。机の上に置く物は `visible` から外す
 - 通り抜けてよい物（カーテン・当たりを置かない小物）と、当たりを `moveAndSlide` の `moving` で持つ物（回る戸の板）は、`visible` から外して渡す
-  （手本は retro3d-horror-starter の `World.collisionProblems`）
 - 屋外の端に見えない壁を置く作りは `InvisibleWall` が必ず出る。その箱だけ結果から外す
 - 当たりの箱が 1 つも無い時は `EscapeHole(start)`（渡し忘れを緑にしない）
 - 重なり・浮きは拾わない（見た目の磨き）

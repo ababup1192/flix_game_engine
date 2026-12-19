@@ -15,14 +15,14 @@ pub mod Render3d.WebGpuRenderer.Simulations {
     use Render3d.WebGpuRenderer.Internal.State.{stagingOf}
 
     /// 描き手が持つ受け口の入れ物。hooks = 受け口・zeros = 印の体の数ごとの 0 の並びと、使った世代。
-    pub type alias Slots = { hooks = SimulationHooks, zeros = Ref[Map[Int32, (Vector[Float64], Int64)], Static] }
+    pub type alias Slots = { hooks = SimulationHooks, zeros = Ref[Map[Int32, (Vector[Float64], Int64)], Global] }
 
     /// CPU で詰めずに出口から写す 1 体ごとの値の場所。id = 宣言の id・first = 詰めた並びの中の頭の体の番号・count = 体の数。
     pub type alias Reserved = { id = String, first = Int32, count = Int32 }
 
     /// 受け口 hooks の入れ物（受け口の無い描き手は None）。
     pub def freshSlots(hooks: Option[SimulationHooks]): Option[Slots] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        hooks |> Option.map(h -> { hooks = h, zeros = Ref.fresh(Static, Map.empty()) })
+        hooks |> Option.map(h -> { hooks = h, zeros = Ref.fresh(Global, Map.empty()) })
     }
 
     /// cmds の見た目の仕事を compute の pass へ積み、宣言の MultiMesh を印に置き換えた cmds を返す（宣言の無い cmds は同じ値のまま）。
@@ -80,7 +80,7 @@ pub mod Render3d.WebGpuRenderer.Simulations {
 
     /// mm の体を next の番号から out へ詰めて番号を振った batch を返す。印（prepareSimulations が置き換えた物）は詰めずに場所だけ空け、reserved に足す。
     /// ほかは Render3d.InstanceValues.numberMultiMesh。
-    pub def numberMultiMesh(r: Renderer, out: FloatBuffer, next: Array[Int32, Static], reserved: MutList[Reserved, Static], mm: MultiMesh3d.MultiMesh3d): MeshBatch \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def numberMultiMesh(r: Renderer, out: FloatBuffer, next: Array[Int32, Global], reserved: MutList[Reserved, Global], mm: MultiMesh3d.MultiMesh3d): MeshBatch \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({gen = gen | _}) = r;
         let {scratch = scratch, multiCarry = multiCarry | _} = stagingOf(r);
         let count = MultiMesh3d.countOf(mm);

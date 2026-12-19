@@ -5,6 +5,7 @@
 // 2 回目・同じ絵が続く動画のコマで塗りを省ける。塗る道（SoftRaster）はそのまま残り、鍵が作れない時は
 // 今まで通り塗る。鍵の中身と使い方は docs/render-cache.md。
 pub mod RenderCache {
+    import java.util.Objects
     import java.awt.image.BufferedImage
     import java.io.File
     import java.io.FileOutputStream
@@ -326,7 +327,7 @@ pub mod RenderCache {
     def programDigest(): String \ IO =
         let memoKey = "fge.renderCache.program";
         let memo = System.getProperty(memoKey);
-        if (not Object.isNull(memo)) memo
+        if (not Objects.isNull(memo)) memo
         else {
             let digest = loadProgramDigest();
             discard System.setProperty(memoKey, digest);
@@ -335,7 +336,7 @@ pub mod RenderCache {
 
     def loadProgramDigest(): String \ IO =
         let url = ClassLoader.getSystemResource("Main.class");
-        if (Object.isNull(url) or url.getProtocol() != "jar") ""
+        if (Objects.isNull(url) or url.getProtocol() != "jar") ""
         else try {
             let spec = url.getPath();
             let cut = String.indexOf(substr = "!/", spec) |> Option.getWithDefault(String.length(spec));
@@ -381,7 +382,7 @@ pub mod RenderCache {
             case ex: IOException => warnOnce("read", "キャッシュを読めない（${ex.getMessage()}）— 塗る"); false
         }
 
-    def writeBytes(file: File, bytes: Array[Int8, Static]): Bool \ IO =
+    def writeBytes(file: File, bytes: Array[Int8, Global]): Bool \ IO =
         let sink = new FileOutputStream(file);
         let ok = try { sink.write(bytes); true } catch { case _: IOException => false };
         sink.close();
@@ -422,7 +423,7 @@ pub mod RenderCache {
     def textureDigest(cache: SoftRaster.TextureCache, path: String): String \ IO =
         let SoftRaster.TextureCache.TextureCache(_, memo, _, _, _, _) = cache;
         let hit: String = memo.get(path);
-        if (not Object.isNull(hit)) hit
+        if (not Objects.isNull(hit)) hit
         else {
             let digest = match SoftRaster.cachedTexture(cache, path) {
                 case Some(img) => imageDigest(img)
@@ -435,7 +436,7 @@ pub mod RenderCache {
     /// TTF の中身の SHA-256（無いファイルは "missing"）。読めなければ None（鍵を作らない）。
     def fileDigest(memo: ConcurrentHashMap[String, String], path: String): Option[String] \ IO =
         let hit: String = memo.get(path);
-        if (not Object.isNull(hit)) Some(hit)
+        if (not Objects.isNull(hit)) Some(hit)
         else {
             let file = new File(path);
             let digest = if (not file.exists()) Some("missing")
@@ -509,7 +510,7 @@ pub mod RenderCache {
     def engineDigest(): String \ IO =
         let memoKey = "fge.renderCache.engine";
         let memo = System.getProperty(memoKey);
-        if (not Object.isNull(memo)) memo
+        if (not Objects.isNull(memo)) memo
         else {
             let digest = loadEngineDigest();
             discard System.setProperty(memoKey, digest);
@@ -593,7 +594,7 @@ pub mod RenderCache {
     def runtimeId(): String \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let props = ("java.vendor" :: "java.runtime.version" :: "java.vm.version" :: "os.name" :: "os.version"
                      :: "os.arch" :: "java.awt.headless" :: "sun.java2d.uiScale" :: Nil)
-            |> List.map(k -> { let v = System.getProperty(k); "${k}=${if (Object.isNull(v)) "" else v}" });
+            |> List.map(k -> { let v = System.getProperty(k); "${k}=${if (Objects.isNull(v)) "" else v}" });
         let flags = ManagementFactory.getRuntimeMXBean().getInputArguments().toArray()
             |> Array.toList |> List.map(a -> a.toString());
         String.intercalate(";", props) + ";args=" + String.intercalate(" ", paintFlagsOf(flags))
@@ -609,13 +610,13 @@ pub mod RenderCache {
         let kept = "-Dsun.java2d." :: "-Dawt." :: "-Djava.awt." :: "-Dswing." :: "-Dsun.font." :: Nil;
         flags |> List.filter(f -> List.exists(p -> String.startsWith(prefix = p, f), kept))
 
-    def sha256(bytes: Array[Int8, Static]): String \ IO =
+    def sha256(bytes: Array[Int8, Global]): String \ IO =
         HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
 
     /// 既定値で続けたことを、理由ごとに JVM で 1 回だけ知らせる（コマごとに同じ行を並べない）。
     def warnOnce(reason: String, line: String): Unit \ IO =
         let flag = "fge.renderCache.warned.${reason}";
-        if (Object.isNull(System.getProperty(flag))) {
+        if (Objects.isNull(System.getProperty(flag))) {
             discard System.setProperty(flag, "1");
             Log.warn("[render-cache] ${line}")
         } else ()
