@@ -33,6 +33,7 @@ const usage = `使い方: fge px build <名前>.pxsrc.json|<名前>.px.star [--j
         fge px locate 台本.px.star sprite frame x y
         fge px preview|atlas <名前>.sprite.json ...
         fge px sprite-diff 旧.sprite.json 新.sprite.json [sprite]
+        fge px compose <名前>.scene.json [--gate <設定>]   レイヤー → PNG と sprite.json
         fge px check [--gate <名前>.colorgate.json] [--strict] <sprite.json…>
         fge px measure <sprite.json…>
         fge px relegend [--write] <sprite.json…>
@@ -46,6 +47,11 @@ const usage = `使い方: fge px build <名前>.pxsrc.json|<名前>.px.star [--j
         fge px diff <名前>.pxsrc.json rA rB
 `
 
+const gateExample = `{"version":2,"default":"main","styles":{"main":{"label":"指定色以外","from":"art/approved.palette.json"}}}`
+
+const gateHint = `art/main.colorgate.json の例（from は作業フォルダから見た承認済みパレットのパス）
+  ` + gateExample
+
 // cmdHelps は fge px help <コマンド> の説明（op でないコマンド）。
 var cmdHelps = map[string]string{
 	"tree":        "fge px tree FILE.parts.json  部品名と幅・高さ",
@@ -56,6 +62,7 @@ var cmdHelps = map[string]string{
 	"preview":     "fge px preview FILE.sprite.json SPRITE [--clip idle] [--frames f0,f8,f9]  原寸・拡大・GIF",
 	"sprite-diff": "fge px sprite-diff OLD.sprite.json NEW.sprite.json [SPRITE]  変化したコマ・画素と比較画像",
 	"atlas":       "fge px atlas FILE.sprite.json  スプライトごとにPNGとコマの目次を出力",
+	"compose":     composeHelp,
 	"build": `fge px build <名前>.pxsrc.json|<名前>.px.star [--json] [--no-check] [--only <code>] [--explain] [--sheet] [--time] [--png [--gif-delay ms] [--gif-scale k]]
   指定を描いて target の sprite.json に書き、debug/px/<名前>/last/report.json を作る。
   終了コード: 0 合格・1 色の門か gate の外れ（書かない）・2 lint の fail だけ（near と advice は 0）。
@@ -79,6 +86,8 @@ var cmdHelps = map[string]string{
 `,
 	"check": `fge px check [--gate <名前>.colorgate.json] [--strict] <sprite.json…>
   手描きや assets の sprite.json にも、色の門と形の検査をかける（--gate を省くと art/*.colorgate.json を 1 つ探す）。
+  ` + gateHint + `
+  パレットを直接書く場合は "from":"…" を "colors":{"ink":"#142035"} に置き換える（配列や version は含めない）。
   終了コード: 0 合格・1 色の門か gate の外れ。--strict を付けると lint の fail だけで 2（near と advice は 0）。
   --json は結果の全部（check に score・next・悪い順の上位。形は docs/check-results.md）。
 `,
@@ -225,7 +234,7 @@ func Run(out, errOut *strings.Builder, engineRoot, workRoot string, args []strin
 			pos = append(pos, a)
 		}
 	}
-	allowed := map[string][]string{"build": {"--no-check", "--sheet", "--time", "--png", "--gif-delay", "--gif-scale", "--only", "--explain"}, "check": {"--strict"}, "measure": nil, "kinds": nil, "decl": {"--suggest"}, "relegend": {"--write"}, "ops": {"--md", "--check"}, "schema": {"--check", "--write"}, "help": nil,
+	allowed := map[string][]string{"compose": nil, "build": {"--no-check", "--sheet", "--time", "--png", "--gif-delay", "--gif-scale", "--only", "--explain"}, "check": {"--strict"}, "measure": nil, "kinds": nil, "decl": {"--suggest"}, "relegend": {"--write"}, "ops": {"--md", "--check"}, "schema": {"--check", "--write"}, "help": nil,
 		"watch": {"--no-check"}, "snap": {"--new", "--max", "--tokens"}, "diff": nil, "gen": nil}
 	if names, known := allowed[verb]; known {
 		for f := range flags {
@@ -235,11 +244,17 @@ func Run(out, errOut *strings.Builder, engineRoot, workRoot string, args []strin
 			}
 		}
 	}
-	if gatePath != "" && verb != "check" {
-		fmt.Fprintf(errOut, "px %s: --gate は check だけに書ける\n%s", verb, usage)
+	if gatePath != "" && verb != "check" && verb != "compose" {
+		fmt.Fprintf(errOut, "px %s: --gate は check と compose だけに書ける\n%s", verb, usage)
 		return 2
 	}
 	switch verb {
+	case "compose":
+		if len(pos) != 1 {
+			errOut.WriteString(composeHelp)
+			return 2
+		}
+		return cmdCompose(out, errOut, engineRoot, workRoot, pos[0], gatePath, asJSON)
 	case "build":
 		if len(pos) != 1 {
 			errOut.WriteString(usage)
@@ -352,7 +367,7 @@ func Run(out, errOut *strings.Builder, engineRoot, workRoot string, args []strin
 // cmdHelpIndex は fge px help（引数なし）: コマンドと機種の style（色数の上限）の一覧。
 func cmdHelpIndex(out, errOut *strings.Builder, engineRoot string) int {
 	out.WriteString(usage)
-	out.WriteString("\nコマンドの説明は fge px help <コマンド>、op の一覧は fge px ops、op 1 つは fge px help <op>。\n\n機種の style（pxsrc の \"style\"。*.pxstyle.json も書ける）:\n")
+	out.WriteString("\nコマンドの説明は fge px help <コマンド>、op の一覧は fge px ops、op 1 つは fge px help <op>。色の設定例は fge px help check。\n\n機種の style（pxsrc の \"style\"。*.pxstyle.json も書ける）:\n")
 	data, err := os.ReadFile(filepath.Join(engineRoot, "bin", "lint-rules", "px.json"))
 	if err != nil {
 		fmt.Fprintf(errOut, "px: 機種の決まり（bin/lint-rules/px.json）が読めない: %v\n", err)
@@ -527,12 +542,33 @@ func summarize(root string, res *buildResult) string {
 
 // findGate は --gate が無いときに art/*.colorgate.json を 1 つ探す。
 func findGate(root string) (string, error) {
-	found, _ := filepath.Glob(filepath.Join(root, "art", "*.colorgate.json"))
-	if len(found) != 1 {
-		return "", fmt.Errorf("色の門の Doc を 1 つに決められない（art/*.colorgate.json が %d 個。--gate で指す）", len(found))
+	path, err := projectGate(root)
+	if err == nil && path == "" {
+		return "", fmt.Errorf("art/*.colorgate.json がありません。既存の設定は --gate で指定してください。\n%s", gateHint)
 	}
-	r, _ := filepath.Rel(root, found[0])
-	return r, nil
+	return path, err
+}
+
+func projectGate(root string) (string, error) {
+	entries, err := os.ReadDir(filepath.Join(root, "art"))
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var path string
+	count := 0
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".colorgate.json") {
+			path = filepath.Join("art", e.Name())
+			count++
+		}
+	}
+	if count > 1 {
+		return "", fmt.Errorf("art/*.colorgate.json が %d 個あります。--gate で指定してください", count)
+	}
+	return path, nil
 }
 
 func rel(root, p string) string {

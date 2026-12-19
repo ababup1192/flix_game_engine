@@ -1,0 +1,30 @@
+name: Pixel composition
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'go/internal/px/**'
+      - 'go/internal/pxlib/**'
+      - '.github/workflows/px-compose.yml'
+permissions:
+  contents: read
+jobs:
+  compose:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: Check pixels and file replacement
+        working-directory: go
+        env:
+          CGO_ENABLED: '0'
+        run: go test -count=1 -run '^TestCompose' ./internal/px

@@ -258,7 +258,7 @@ func (g *colorGate) CheckDoc(root string, doc *pxlib.Obj, slot string) (bad []ga
 			f = &gateFile{Style: g.Default}
 		default:
 			return []gateFinding{{Slot: slot, Kind: gateNoEntry,
-				Msg: fmt.Sprintf("%s: %s の files に無い（画風 %s のどれかを書くか、門に default を書く）", slot, g.Path, g.styleNames())}}, nil
+				Msg: fmt.Sprintf("%s: %s の files に無い（画風 %s のどれかを書く。default には styles で定義した名前を使う。例は fge px help check）", slot, g.Path, g.styleNames())}}, nil
 		}
 	}
 	var st *gateStyle

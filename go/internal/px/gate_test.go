@@ -171,3 +171,39 @@ func TestMachineStyleDoesNotBypassGate(t *testing.T) {
 		}
 	}
 }
+
+func TestMissingGateExample(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "art"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := findGate(root)
+	if err == nil || !strings.Contains(err.Error(), gateExample) {
+		t.Fatalf("設定なしの案内がない: %v", err)
+	}
+	write("art/main.colorgate.json", gateExample)
+	write("art/approved.palette.json", `{"version":1,"ink":"#142035"}`)
+	write("test.sprite.json", `{"palette":{"ink":"#142035","other":"#ffffff"},"legend":{"a":"ink","b":"other"},"sprites":{"dot":{"frames":{"idle":["ab"]}}}}`)
+	name, err := findGate(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate, err := loadColorGate(root, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := pxlib.LoadOrdered(filepath.Join(root, "test.sprite.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad, _ := gate.CheckDoc(root, doc, "test.sprite.json")
+	if len(bad) != 1 || bad[0].Kind != gateOutside || bad[0].Key != "other" {
+		t.Fatalf("指定外の色だけを検出するはず: %+v", bad)
+	}
+}
