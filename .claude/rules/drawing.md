@@ -3,6 +3,7 @@ paths:
   - "**/*.sprite.json"
   - "**/*.pxsrc.json"
   - "**/*.px.star"
+  - "**/*.parts.json"
   - "**/*.anim.json"
   - "**/*.theme.json"
   - "**/*.palette.json"

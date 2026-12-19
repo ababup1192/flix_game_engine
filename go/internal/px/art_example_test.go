@@ -50,3 +50,39 @@ func TestTideExample(t *testing.T) {
 		}
 	}
 }
+
+func TestHanayoiSharedEye(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(engineRoot, "examples", "hanayoi")
+	if e := os.CopyFS(dir, os.DirFS(src)); e != nil {
+		t.Fatal(e)
+	}
+	const script = "festival.px.star"
+	file := filepath.Join(dir, script)
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 瞬きの前後だけで、通常のテスト時に全40コマを生成せずに済む。
+	short := strings.Replace(string(raw), "for i in range(40)", "for i in [0,10,20,40]", 1)
+	if err := os.WriteFile(file, []byte(short), 0644); err != nil {
+		t.Fatal(err)
+	}
+	result, e := runStar(dir, script, starOptions{})
+	if e != nil {
+		t.Fatal(e)
+	}
+	if len(result.Files) != 1 {
+		t.Fatal("expected one sprite doc")
+	}
+	var doc struct {
+		Sprites map[string]struct{ Frames map[string][]string }
+	}
+	if e = json.Unmarshal(result.Files[0].Data, &doc); e != nil {
+		t.Fatal(e)
+	}
+	f := doc.Sprites["festival"].Frames
+	if len(f["f0"]) != 198 || len(f["f0"][89]) != 352 || f["f0"][89][228] != '9' || f["f10"][89][228] == '9' || f["f20"][89][228] != '9' || strings.Join(f["f0"], "") != strings.Join(f["f40"], "") {
+		t.Fatal("unexpected highlight or loop boundary")
+	}
+}

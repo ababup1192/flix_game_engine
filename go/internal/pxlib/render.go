@@ -4,38 +4,52 @@ package pxlib
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 )
 
+// 出力先は bin/gallery のこともある。入力ファイルが属するゲームを基準にする。
+func spriteGameDir(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Dir(abs)
+	for root := dir; ; root = filepath.Dir(root) {
+		info, err := os.Stat(filepath.Join(root, "project.json"))
+		if err == nil && !info.IsDir() {
+			return root, nil
+		}
+		if err != nil && !os.IsNotExist(err) {
+			return "", err
+		}
+		if filepath.Dir(root) == root {
+			return dir, nil // 単独の sprite.json
+		}
+	}
+}
+
 // RenderDoc は 1 つの sprite.json を PNG に描き、書いたパスを返す。
-// 色は legend の値（#rrggbb か {"hex": …}）か、Doc の中の "palette" の名前（"@名前" も可）から引く。
-// 引けない字と '.' は透明。1 辺が 48 以下なら 8 倍、それより大きければ 4 倍。
+// 色名は theme、paletteFile、埋め込み palette の順に上書きする。
+// 未定義の字は従来どおり透明。定義された色名の解決に失敗したら出力前に止める。
 func RenderDoc(path, outDir string) ([]string, error) {
 	doc, err := LoadOrdered(path)
 	if err != nil {
 		return nil, err
 	}
 	plain, _ := Plain(doc).(map[string]any)
-	palette := map[string]string{}
-	if obj, ok := plain["palette"].(map[string]any); ok {
-		for name, v := range obj {
-			if hex := HexOfValue(v); hex != "" {
-				palette[name] = hex
-			}
-		}
+	root, err := spriteGameDir(path)
+	if err != nil {
+		return nil, err
 	}
-	legend := map[string]RGBA{}
-	if obj, ok := plain["legend"].(map[string]any); ok {
-		for char, v := range obj {
-			resolved := HexOfValue(v)
-			if s, ok := v.(string); ok && resolved == "" {
-				resolved = palette[strings.TrimPrefix(s, "@")]
-			}
-			if c, ok := RGBAOfValue(resolved); ok {
-				legend[char] = c
-			}
+	legend, unresolved := LegendColorsOf(root, plain)
+	if len(unresolved) != 0 {
+		hint := ""
+		if ref, ok := plain["paletteFile"].(string); ok {
+			hint = "（paletteFile=" + ref + "）"
 		}
+		return nil, fmt.Errorf("%s: legend の色が見つかりません%s: %s", path, hint, strings.Join(unresolved, ", "))
 	}
 
 	base := strings.Replace(filepath.Base(path), ".sprite.json", "", 1)
