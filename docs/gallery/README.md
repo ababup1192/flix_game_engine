@@ -27,3 +27,4 @@
 - `cards.gif` / `farm.gif` / `dungeon.gif` / `novel.gif` / `village.gif` / `puzzle.gif` /
   `horror.gif` — ルート README のジャンル一覧
 - `flyflyfly.webp` / `hd2d_town.webp` — ルート README の冒頭（LP の webp を縮めた物）
+- `pixel_runner.png` / `pixel_chest.png` / `pixel_festival.png` — [Examples](../../examples/README.md) のドット絵3作

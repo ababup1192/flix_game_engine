@@ -222,6 +222,7 @@ The startup splash and on-demand glyph baking are described in [docs/startup-scr
 | **Bistro 3D 街並み** | 3D PBR・283 万三角形・WebGPU | [bistro-lab](https://github.com/ababup1192/bistro-lab) |
 
 画面つきの一覧は **[LP のショーケース](https://flixge.dev/#showcase)** へ。
+ドット絵のアニメーションとプラグインのデモは [Examples](examples/README.md) からソースを読めます。
 
 ## 始め方
 
