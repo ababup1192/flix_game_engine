@@ -138,3 +138,57 @@ px.write_json("eyes.sprite.json",{"sprites":{"fox":{"frames":{"f0":last}}}})
 		t.Fatal("base")
 	}
 }
+
+func TestLocateDrawingStages(t *testing.T) {
+	root, run := partsFixture(t)
+	src := `book=px.parts("eyes.parts.json")
+c=[["k","k","k","k","k"]]
+px.stage(c,"sky")
+c[0][1]="g"
+px.stage(c,"sleeve")
+c[0][4]="h"
+a=book.frame(5,1,[("fox.eye",1,0)],base=c)
+c[0][0]="."
+px.stage(c,"erase")
+b=book.frame(5,1,[],base=c)
+px.write_json("test.sprite.json",{"sprites":{"fox":{"frames":{"a":a,"b":b}}}})
+`
+	if err := os.WriteFile(filepath.Join(root, "test.px.star"), []byte(src), 0644); err != nil {
+		t.Fatal(err)
+	}
+	run("gen", "test.px.star")
+	get := func(frame, x string) partHit {
+		t.Helper()
+		var h partHit
+		if err := json.Unmarshal([]byte(run("locate", "test.px.star", "fox", frame, x, "0")), &h); err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	if h := get("a", "0"); h.Stage != "sky" || h.Line != 3 || h.Source != "test.px.star" || h.Symbol != "k" {
+		t.Fatal(h)
+	}
+	if h := get("a", "1"); h.Stage != "sleeve" || h.Line != 5 || h.Name != "" || h.X != 1 {
+		t.Fatal(h)
+	}
+	if h := get("a", "2"); h.Stage != "" || h.Name != "fox.eye" || h.X != 1 {
+		t.Fatal(h)
+	}
+	if _, e := locate(root, []string{"locate", "test.px.star", "fox", "a", "4", "0"}); e == nil {
+		t.Fatal("unmarked change")
+	}
+	if h := get("b", "1"); h.Stage != "sleeve" {
+		t.Fatal(h)
+	}
+	if _, e := locate(root, []string{"locate", "test.px.star", "fox", "b", "0", "0"}); e == nil {
+		t.Fatal("erased pixel")
+	}
+	for _, grid := range []string{`[["hk"]]`, `[["z"]]`, `[[1]]`, `[[]]`} {
+		if err := os.WriteFile(filepath.Join(root, "invalid.px.star"), []byte(`px.parts("eyes.parts.json").frame(1,1,[],base=`+grid+`)`), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if _, e := runStar(root, "invalid.px.star", starOptions{}); e == nil {
+			t.Fatal(grid)
+		}
+	}
+}

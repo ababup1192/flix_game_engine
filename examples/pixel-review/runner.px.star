@@ -81,39 +81,9 @@ def terrain(c,f):
     for i in range(32):
         x,y = (noise(i)-f*4)%192,32+noise(i+13)%37
         dot(c,x,y,"9" if i%4 else "H")
-    bar(c,0,72,W,"a",18)
-    for i in range(12):
-        x = (i*16-f*4)%192-16
-        k = noise(i*13)
-        bar(c,x,72,15,"c",5)
-        bar(c,x+1,72,14,"d")
-        bar(c,x,73,14,"b")
-        bar(c,x,76,16,"0")
-        bar(c,x+2,77,12,"U",2)
-        bar(c,x+2,77,10,"c")
-        bar(c,x+7,80,15,"U",5)
-        bar(c,x+8,80,12,"b")
-        bar(c,x+4,85,15,"1",4)
-        for j in range(8):
-            u = x+noise(k+j)%16
-            y = 72+noise(j+k)%13
-            bar(c,u,y,2,"cbaU"[j%4])
-        for j in range(7):
-            u = x+j*2
-            v = 71-noise(k+j)%5
-            line(c,u,72,u-2,v,"u")
-            line(c,u,72,u+1,v+1,"w")
-            dot(c,u-1,v+1,"y")
-        bar(c,x,71,16,"x")
-        bar(c,x+3,71,k%9,"z")
-        bar(c,x+k%6,72,4,"w")
-        if i%3==2:
-            for j in range(3):
-                u = x+noise(k+j)%13
-                v = 66-noise(k+3*j)%4
-                line(c,u,70,u-2,v,"v")
-                bar(c,u-3,v,3,"O")
-                dot(c,u-2,v-1,"I")
+    px.stage(c,"skyline")
+    bridge(c,f)
+    px.stage(c,"bridge")
     for i in range(50):
         x = (noise(i+3)-6*f)%288-5
         y = 90-noise(3*i+5)%6
@@ -121,29 +91,117 @@ def terrain(c,f):
         line(c,x,90,x+2,y-1,"u")
         dot(c,x+2,y-1,"w")
 
-# Feet stay on the same cobblestone during the four contact frames.
-knees = [(7,5),(5,6),(3,6),(0,7),(-4,6),(-6,4),(-5,4),(-3,5),(1,5),(5,4),(7,2),(8,2)]
-ankles = [(7,71),(3,71),(-1,71),(-5,71),(-9,69),(-12,65),(-12,62),(-10,62),(-6,65),(0,66),(6,66),(10,68)]
+def bridge(c,f):
+    # Carry chipped paving, the arch and the plants together across the seam.
+    bar(c,0,72,W,"U",18)
+    for i in range(-1,4):
+        x = i*64 - f*4%64
+        for j in range(15):
+            inset = [15,11,8,6,5,4,3,2,2,1,1,0,0,0,0][j]
+            bar(c,x+6+inset,78+j,52-inset*2,"0")
+            bar(c,x+10+inset,81+j,44-inset*2,"K")
+            bar(c,x+12+inset,82+j,40-inset*2,"W")
+            for u in [x+6+inset,x+57-inset]:
+                bar(c,u-2,77+j,4,"V")
+                dot(c,u,77+j,"3")
+        for j in range(8):
+            u = x+8*j
+            line(c,u,76,u+(32-8*j)//5,81 if j in [0,1,7] else 78,"1")
+        for u,w in [(0,11),(11,18),(29,15),(44,9),(53,11)]:
+            v = x+u
+            bar(c,v,72,w,"b",5)
+            bar(c,v+1,72,w-2,"K",2)
+            bar(c,v+2,72,w-3,"7" if u in [11,44] else "M")
+            bar(c,v+w//3,73,w//3,"L")
+            bar(c,v+1,74,w//2,"V")
+            dot(c,v+w-2,75,"W")
+            bar(c,v,76,w,"a")
+            dot(c,v+1,76,"U")
+            line(c,v,72,v-2,75,"1")
+        for j in range(14):
+            u = x+noise(j*17)%64
+            for v in range(71,71+noise(j)%11):
+                dot(c,u,v,"u")
+                if (j+v)%3==0:
+                    bar(c,u-1,v,3,"w" if v<75 else "v")
+                    dot(c,u-1,v-1,"x" if v<76 else "w")
+        for j in range(22):
+            u = x+(noise(37*j)%39)-5
+            v = 71-noise(j)%4
+            line(c,u,72,u-2,v,"v")
+            line(c,u,72,u+2,v,"w")
+            dot(c,u+2,v,"y" if j%3 else "z")
+            bar(c,u-2,71,4,"x")
+            if j%6==0:
+                line(c,u,70,u-1,v-2,"w")
+                bar(c,u-2,v-2,3,"O")
+                dot(c,u,v-3,"I")
 
-def leg(c,p,hip,front):
+# One stride, in side view. Feet travel at the bridge speed during stance.
+knees = [(7,5),(6,6),(4,7),(1,8),(-3,7),(-4,7),(-4,7),(-2,8),(2,8),(6,5),(8,2),(8,3)]
+ankles = [(7,71),(3,71),(-1,71),(-5,71),(-9,69),(-12,65),(-12,61),(-10,61),(-6,64),(-1,67),(6,67),(10,69)]
+# Elbow and fist offsets from the near shoulder. The other arm leads by half a cycle.
+arms = [(-7,0,-13,2),(-7,2,-13,5),(-5,5,-6,10),(0,7,5,10),(3,6,9,6),(5,5,10,2),
+        (6,4,10,-1),(6,5,11,1),(4,6,10,4),(1,7,7,8),(-3,6,0,11),(-6,3,-10,8)]
+
+def leg(c,p,hip,near):
     x,y = knees[p]
     u,v = ankles[p]
     knee = (75+x,hip+y)
     end = (75+u,v-3)
-    for start,finish in [((75,hip),knee),(knee,end)]:
-        line(c,start[0],start[1],finish[0],finish[1],"0",2)
-        line(c,start[0],start[1],finish[0],finish[1],"V" if front else "1",1)
-    line(c,76+x,hip+y,76+u,v-3,"K" if front else "3")
-    bar(c,74+x,hip+y,3,"o" if front else "m")
-    return ("runner.lift" if p>=4 and p<=8 else "runner.boot",72+u,v-5)
+    for radius in [2,1]:
+        path(c,[(75,hip),knee,end],"0" if radius==2 else ("V" if near else "1"),radius)
+    line(c,76,hip,76+x,hip+y-1,"K" if near else "3")
+    line(c,76+x,hip+y,76+u,v-3,"W" if near else "3")
+    bar(c,74+x,hip+y,3,"o" if near else "m")
+    stamp(c,72+u,v-(7 if 4<=p and p<=8 else 6),book.parts["runner.lift" if 4<=p and p<=8 else "runner.boot"])
+
+def arm(c,p,hip,near):
+    x,y = (77 if near else 80),hip-10
+    ex,ey,wx,wy = arms[p]
+    elbow = (x+ex,y+ey)
+    wrist = (x+wx,y+wy)
+    path(c,[(x,y),elbow,wrist],"0",2)
+    line(c,x,y,elbow[0],elbow[1],"q" if near else "n",1)
+    line(c,x,y+1,elbow[0],elbow[1]+1,"n" if near else "l")
+    line(c,x,y-1,elbow[0],elbow[1]-1,"t" if near else "p")
+    line(c,elbow[0],elbow[1],wrist[0],wrist[1],"m" if near else "l",1)
+    line(c,elbow[0],elbow[1]-1,wrist[0],wrist[1]-1,"p" if near else "n")
+    bar(c,elbow[0]-1,elbow[1],3,"G" if near else "m")
+    if near:
+        bar(c,x-1,y-2,3,"i")
+        bar(c,x-2,y-1,4,"f")
+        bar(c,x-1,y,3,"d")
+    stamp(c,wrist[0]-2,wrist[1]-2,book.parts["runner.glove"])
+
+def scarf(c,f,hip):
+    for strand in [1,0]:
+        for j in range(36-9*strand):
+            t = f/12.0-j/33.0+strand*0.29
+            pull = j/35.0
+            x = 76-j
+            y = hip-14+strand*2+int(pull*(4*wave(t)+2*wave(f/8.0-j/21.0)+5*strand)-2*wave(f/6.0)*pull)
+            width = max(1,2+int(1.5+1.5*wave(t+0.17))-strand-j//25)
+            bar(c,x,y,1,"A",width+1)
+            bar(c,x,y,1,"B" if strand else "D",width)
+            if j<31 or j%3:
+                dot(c,x,y,"C" if strand else "F")
+            if width>3:
+                dot(c,x,y+1,"D" if strand else "E")
+            if j>31 and j%2:
+                dot(c,x-1,y+width,"C")
+            if j in [28,29,32]:
+                bar(c,x,y,1,"G" if j!=29 else "F",width)
 
 def courier(f):
     f = f%N
     c = [r[:] for r in sky]
+    px.stage(c,"sky")
     terrain(c,f)
+    px.stage(c,"terrain")
     p = f%12
     back = (p+6)%12
-    hip = [58,60,60,59,57,56][p%6]
+    hip = [56,58,58,57,55,54][p%6]
     oval(c,75,73,12 if p%6<4 else 9,1,"0")
     for i in range(2):
         age = (f+i*3)%6
@@ -151,41 +209,28 @@ def courier(f):
         y = 71-[0,2,3,4,4,3][age]
         bar(c,x,y,3-age//2,"HF"[i])
         dot(c,x-1,y-1,"I")
-    # The scarf and the satchel settle a beat after the shoulders.
-    for j in range(30):
-        v = hip-10-int(2.8*wave(f/6.0-j/23.0))+j//9
-        bar(c,75-j,v,1,"A",4)
-        bar(c,75-j,v,1,"D",3)
-        dot(c,75-j,v,"F")
-        if j%8<5:
-            dot(c,75-j,v+1,"E")
-        if j>18:
-            dot(c,75-j,v+5,"C")
-    legs = [leg(c,back,hip,False),leg(c,p,hip,True)]
-    arc = [6,5,3,0,-4,-6,-6,-5,-3,0,4,6]
-    a = arc[p]
-    u,v = 78+a,hip-3-abs(a)//3
-    line(c,78,hip-6,u,v,"0",2)
-    line(c,u,v,u+4,v-3,"0",2)
-    line(c,78,hip-6,u,v,"c",1)
-    line(c,u,v,u+4,v-3,"n",1)
-    x,y = 70,hip-23
-    if a>2:
-        sleeve = [("runner.arm.back",67+(6-a)//2,hip-9),("runner.glove",68+(6-a),hip-4)]
-    elif a< -2:
-        sleeve = [("runner.arm.front",74,hip-9),("runner.glove",77-a,hip-7+a//2)]
-    else:
-        sleeve = [("runner.arm.mid",73,hip-9),("runner.glove",77,hip-6)]
-    return book.frame(W,H,legs+[
-        ("runner.glove",80+arc[p],hip-9-abs(arc[p])//3),
-        ("runner.jacket",69,hip-9),
-        ("runner.mail",65,hip-8+[0,0,1,1,0,0][p%6]),
-    ]+sleeve+[
-        ("runner.feather",64,y+int(1.5*wave(f/6.0))),
-        ("runner.hair",x,y),
-        ("runner.blink" if f==19 else "runner.eye",x+15,y+7),
-        ("runner.collar",69,hip-11)
-    ],base=["".join(r) for r in c])
+    px.stage(c,"footfall")
+    scarf(c,f,hip)
+    px.stage(c,"scarf")
+    leg(c,back,hip,False)
+    px.stage(c,"leg.far")
+    leg(c,p,hip,True)
+    px.stage(c,"leg.near")
+    arm(c,back,hip,False)
+    px.stage(c,"arm.far")
+    stamp(c,70,hip-12,book.parts["runner.jacket"])
+    px.stage(c,"runner.jacket")
+    stamp(c,63,hip-3+[0,0,1,1,0,0][p%6],book.parts["runner.mail"])
+    px.stage(c,"runner.mail")
+    arm(c,p,hip,True)
+    px.stage(c,"arm.near")
+    y = hip-27
+    return book.frame(W,H,[
+        ("runner.feather",63,y+2+int(1.5*wave(f/6.0))),
+        ("runner.hair",73,y),
+        ("runner.blink" if f==19 else "runner.eye",83,y+8),
+        ("runner.collar",71,hip-14)
+    ],base=c)
 
 frames = {"f"+str(i):courier(i) for i in range(N)}
 px.write_json("runner.sprite.json",{"version":1,"title":"暁の配達人","entityId":"courier.sprites","legend":book.legend,

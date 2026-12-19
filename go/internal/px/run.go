@@ -52,7 +52,7 @@ var cmdHelps = map[string]string{
 	"inspect":     "fge px inspect FILE.parts.json PART  対象の行と色だけを表示",
 	"edit":        "fge px edit FILE.parts.json PART Y OLD NEW  0から数えた行を現在値と照合して置換",
 	"undo":        "fge px undo FILE.parts.json PART  その部品の直前の編集を1回戻す",
-	"locate":      "fge px locate FILE.px.star SPRITE FRAME X Y  画素を描いた一番上の部品と元の座標",
+	"locate":      "fge px locate FILE.px.star SPRITE FRAME X Y  画素を描いた部品と元の座標、または色が変わった描画工程",
 	"preview":     "fge px preview FILE.sprite.json SPRITE [--clip idle] [--frames f0,f8,f9]  原寸・拡大・GIF",
 	"sprite-diff": "fge px sprite-diff OLD.sprite.json NEW.sprite.json [SPRITE]  変化したコマ・画素と比較画像",
 	"atlas":       "fge px atlas FILE.sprite.json  スプライトごとにPNGとコマの目次を出力",

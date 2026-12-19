@@ -1,5 +1,7 @@
 """Build a standalone review page from the engine's own PNG atlases."""
+import argparse
 import base64
+import hashlib
 import json
 import shutil
 import subprocess
@@ -53,9 +55,25 @@ def render(label, name, focus, still):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--before", type=Path, help="Previously generated pixel-review.html")
+    args = parser.parse_args()
+    if args.before:
+        previous = args.before.read_text(encoding="utf-8").split("const samples = ", 1)[1]
+        older, _ = json.JSONDecoder().raw_decode(previous)
     examples = [render(*case) for case in CASES]
+    if args.before:
+        for idx, new in enumerate(examples):
+            old = older[idx]
+            for key in ("id", "title", "width", "height", "fps"):
+                if new[key] != old[key]:
+                    raise ValueError(f"Incompatible {key} for {new['id']}")
+            if len(new["frames"]) != len(old["frames"]) or not old["png"].startswith("data:image/png;base64,"):
+                raise ValueError(f"Incompatible atlas for {new['id']}")
+            new["before"] = {k: old[k] for k in ("png", "frames")}
     template = (HERE / "review.html").read_text(encoding="utf-8")
     data = json.dumps(examples, ensure_ascii=False).replace("<", r"\u003c")
     page = OUT / "pixel-review.html"
+    template = template.replace("/*REVISION*/", hashlib.sha256(data.encode()).hexdigest()[:20])
     page.write_text(template.replace("/*DATA*/[]", data), encoding="utf-8")
     print(page)

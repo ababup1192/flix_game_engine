@@ -1,4 +1,4 @@
-load("brush.star","wave","dot","bar","oval","line","poly","soft","ink","path","curve")
+load("brush.star","wave","dot","bar","oval","line","poly","soft","ink","path","curve","stamp")
 load("lake.star","noise")
 
 def twig(c,pts,r):
@@ -15,25 +15,47 @@ def twig(c,pts,r):
         if w>3:
             line(c,x,y+1,a,b,"K",1)
 
-def bloom(c,x,y,r,near,seed=0):
-    # Shadow clusters overlap first. The gaps between them show the night sky.
-    for i in range(24):
-        a = noise(i+(seed if seed else x*9+y))
-        u,v = x+a%(2*r)-r,y+(a//31)%r-r//2
-        z = 1+(a//11)%4
-        if i<12:
-            oval(c,u,v+3,z+2,z,"k" if i%2==1 else "l")
+# A few flowers face us. Most turn away to show a folded petal or the calyx.
+flowers = [
+    ["..qr...",".prqo.q","rqpqprr","opnHoq.",".pqoqq.",".ro.pn.","....m.."],
+    ["...q..",".ppqrq","qooqro","rppHn.","onopq.",".m.p.."],
+    [".r..q.",".qqpro","qppoop",".onHm.","..lm.."],
+    [".p.q","qrrp","opno",".ml."],
+    ["..p","prq","onm",".l."],
+    [".pq","ron",".m."],
+]
+
+def bloom(c,x,y,r,near,seed=0,t=0.0):
+    key = seed if seed else x*9+y
+    for i in range(2*r+3):
+        a = noise(key+37*i)
+        dx = a%(2*r)-r
+        dy = (a//29)%r-r//2+abs(dx)//4
+        late = t-(a%8)*0.026
+        if seed:
+            dx += int((0.8+1.2*(i%3))*wave(late))
+            dy += int(1.45*wave(late+0.28))
+        u,v = x+dx,y+dy
+        if i<r:
+            line(c,x+dx//2,y-2,u,v+1,"L")
+            line(c,u,v+1,u+2,v+2,"m")
+            oval(c,u,v,2+a%2,2,"l" if near else "k")
+        elif i%3==1:
+            dot(c,u+1,v+2,"m")
+            bar(c,u,v,2,"p" if near else "n")
+            dot(c,u+1,v-1,"q" if near else "m")
         else:
-            oval(c,u,v,z+1,z,"lmno"[a%4] if near else "klm"[a%3])
-            bar(c,u-z,v-z+1,z+1,"oqp"[i%3] if near else "mn"[i%2])
-    for i in range(34):
-        a = noise(i+(seed*3 if seed else 10*x+y))
-        u,v = x+a%(2*r)-r,y+(a//9)%r-r//2
-        bar(c,u,v,1+a%3,"npoqrs"[a%6] if near else "lmno"[a%4])
-        if i%4==0:
-            bar(c,u+1,v-1,2,"r" if near else "p")
-            dot(c,u-1,v+1,"p" if near else "n")
-            dot(c,u,v+1,"m")
+            grid = flowers[(a%3 if i%4==0 else 2+a%4)]
+            if not near or (a%5==1):
+                grid = [row.replace("r","p").replace("q","o").replace("p","n").replace("H","o").replace("o","m") for row in grid]
+            stamp(c,u-2,v-2,grid)
+    for i in range(7):
+        a = noise(key+91*i)
+        u,v = x+a%(2*r+5)-r-2,y+a//11%(r+5)-r//2
+        if seed:
+            u += int(2.3*wave(t-i*0.06))
+        dot(c,u,v,"r" if near else "n")
+        dot(c,u-1,v+1,"o" if near else "l")
 
 def tree(c):
     for x,y,r in [(0,60,20),(23,40,18),(39,27,16),(72,6,24),(98,2,16),(141,0,18),(321,26,15),(344,55,17)]:
@@ -55,9 +77,9 @@ def tree(c):
 def branches(c,t):
     for i,p in enumerate([(34,32,55,52),(56,35,78,40),(78,16,91,19),(123,12,138,24),(154,14,167,32),(14,53,23,73),(346,29,320,33)]):
         x,y,u,v = p
-        dx,dy = int(2.7*wave(t-i/8.0)),int(1.35*wave(t-i/8.0+0.3))
+        dx,dy = int(1.5*wave(t-i/8.0)),0
         twig(c,[(x,y),(u-10+dx//2,v-4),(u-4+dx,v+1+dy),(u+7+dx,v-2+dy)],1)
-        bloom(c,u+dx,v+dy,9+i%3,True,117+i*73)
+        bloom(c,u+dx,v+dy,9+i%3,True,117+i*73,t-i/8.0)
 
 def lantern(c,t):
     # The rope hangs from two points, the flame and the heavy shell lag behind it.
@@ -79,14 +101,25 @@ def lantern(c,t):
         w = int(19*math.pow(1-j*j/1156.0,0.5))
         bar(c,x-w-1,y+j,2*w+3,"K")
         for i in range(-w,w+1):
-            d = (i-2)*(i-2)+(j+1)*(j+1)//2
-            hot = max(0, min(8, 7+level-d//69))
-            rib = (j+i*i//108)%5
+            # The paper catches a broad pool of light. The ribs curve with the paper.
+            rib = (j-((j+1)*i*i+1800)//3500)%5
+            grain = noise((j+32)*57+i)%13
+            d = (i-2)*(i-2)*3+(j+1)*(j+1)*2
+            hot = 8+(level*56-d+10+grain*6)//241
             shade = hot-(1 if rib==0 else 0)
-            dot(c,x+i,y+j,"BCDEFGHIJ"[max(0,shade)])
-        dot(c,x+w,y+j,"R")
+            if abs(i)>w-2:
+                shade -= 1
+            elif rib==1 and grain<4:
+                shade += 1
+            dot(c,x+i,y+j,"BCDEFGHIJ"[min(8,max(0,shade))])
+        dot(c,x+w,y+j,"P" if j%5==0 else "Q")
         if j%4!=0:
-            dot(c,x-w+1,y+j,"F")
+            dot(c,x-w+1,y+j,"E" if j%5==0 else "F")
+    ink(c,[(x-11,y-23),(x-16,y-8),(x-14,y+12),(x-9,y+23)],"F")
+    ink(c,[(x+11,y-24),(x+16,y-11),(x+16,y+5),(x+13,y+18)],"E")
+    for j in range(-20,21,5):
+        bar(c,x-15+abs(j)//6,y+j,2,"G")
+        bar(c,x+12-abs(j)//8,y+j-1,2,"H")
     for s in [-1,1]:
         v = y+s*29
         bar(c,x-12,v-2,25,"0",5)
@@ -103,6 +136,12 @@ def lantern(c,t):
     for j in range(6):
         ink(c,[(u,y+44),(u+j-3,y+51),(u+j-4+int(5*wave(t-0.33)),y+60+j%3)],"BDEFGC"[j])
     bar(c,u-2,y+46,5,"H")
+    line(c,u-2,y+44,u+2,y+44,"C")
+    line(c,u-1,y+45,u+1,y+45,"G")
+    for j in [-1,1]:
+        lean = int(6*wave(t-0.30+j*0.06))
+        ink(c,[(u+j,y+47),(u+2*j,y+52),(u+4*j+lean,y+57),(u+5*j+lean,y+63)],"E" if j==1 else "Q")
+        dot(c,u+5*j+lean,y+63,"I")
     return (x,y,level)
 
 def petals(t):

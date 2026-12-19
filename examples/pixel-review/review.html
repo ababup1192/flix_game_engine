@@ -15,6 +15,7 @@ button,input,textarea{font:inherit;color:inherit;border:1px solid var(--edge);bo
 button{cursor:pointer;padding:8px 14px;white-space:nowrap}
 button:hover{background:#343741}
 button:focus-visible,input:focus,textarea:focus{outline:2px solid var(--mint)}
+#compare[aria-pressed=true]{color:#19160e;background:#ffcf80}
 #copy,nav [aria-pressed=true]{color:#10251f;background:var(--mint);border-color:transparent;font-weight:650}
 nav{margin-bottom:16px}
 nav button{flex:1;padding:11px}
@@ -45,7 +46,7 @@ article .row{justify-content:space-between;margin-bottom:6px}
 article button:first-child{color:var(--mint);font-family:ui-monospace,monospace}
 #count{margin-left:auto}
 hr{border:none;border-top:1px solid var(--edge);width:100%}
-@media(max-width:930px){body{padding:12px}main{display:block;height:auto}section{height:70vh;min-height:460px}aside{margin-top:12px}nav{overflow:auto}header{flex-wrap:wrap}#size,header small{display:none}section .row{justify-content:space-between}#marks{max-height:380px;flex:auto}}
+@media(max-width:930px){body{padding:12px}main{display:block;height:auto}section{height:70vh;min-height:460px}aside{margin-top:12px}nav{overflow:auto}header{flex-wrap:wrap}#size,header small{display:none}section .row{justify-content:space-between;flex-wrap:wrap}#marks{max-height:380px;flex:auto}}
 @media(max-width:520px){
  body{padding:8px}header{gap:6px}header button,footer button{padding:8px}
  section .row,footer{padding:10px;gap:6px}section{height:auto;min-height:0}
@@ -59,7 +60,7 @@ hr{border:none;border-top:1px solid var(--edge);width:100%}
 <nav aria-label="作品"></nav>
 <main>
 <section>
-<div class="row"><strong id="focus"></strong><span id="size"></span><button id="zoom">原寸にする</button></div>
+<div class="row"><strong id="focus"></strong><span id="size"></span><button id="compare" hidden aria-pressed="false" title="V で切り替え">旧版を見る</button><button id="zoom">原寸にする</button></div>
 <div id="stage"><div id="picture"><canvas></canvas><div id="pins"></div></div></div>
 <footer>
 <button id="play">再生</button><button id="prev" aria-label="1コマ戻る">◀</button><button id="next" aria-label="1コマ進む">▶</button>
@@ -78,11 +79,11 @@ hr{border:none;border-top:1px solid var(--edge);width:100%}
 <script>
 const samples = /*DATA*/[];
 const $=s=>document.querySelector(s), canvas=$('canvas'), ctx=canvas.getContext('2d');
-const key='pixel-review-v1:'+samples.map(s=>s.id+s.title).join('|');
+const key='pixel-review-v2:/*REVISION*/';
 let reviews, storage=true;
 try { reviews=JSON.parse(localStorage.getItem(key)) } catch { storage=false }
 reviews ??= samples.map(()=>({score:'',notes:'',marks:[],frame:0}));
-let sample,review,img,timer,original=false;
+let sample,review,img,prior,timer,original=false,before=false;
 function statusText(text){
  $('#status').textContent=text || (storage?'このブラウザに保存済み · 送信なし':'自動保存できません。テキスト保存をお使いください');
 }
@@ -104,14 +105,14 @@ function resize(){
  if(!timer && img.complete)draw();
 }
 function draw(){
- const i=review.frame,f=sample.frames[i];
+ const i=review.frame,f=(before?sample.before:sample).frames[i],atlas=before?prior:img;
  ctx.clearRect(0,0,canvas.width,canvas.height);
- if(img.naturalWidth)ctx.drawImage(img,f.x,f.y,f.w,f.h,0,0,f.w,f.h);
+ if(atlas.naturalWidth)ctx.drawImage(atlas,f.x,f.y,f.w,f.h,0,0,f.w,f.h);
  $('#seek').value=i;
  $('#frame').textContent='f'+i+' / f'+(sample.frames.length-1);
  $('#pins').replaceChildren();
  if(!timer)review.marks.forEach((m,j)=>{
-   if(m.frame!==i)return;
+   if(m.frame!==i || !!m.before!==before)return;
    const pin=document.createElement('span');
    pin.className=(m.y+.5)*canvas.clientHeight/sample.height<29?'dot below':'dot';pin.textContent=j+1;
    pin.style.left=(m.x+.5)/sample.width*100+'%';
@@ -130,7 +131,7 @@ function play(){
 function seek(n){
  stop();review.frame=(n+sample.frames.length)%sample.frames.length;draw();
 }
-function position(m){return 'f'+m.frame+'  ('+m.x+', '+m.y+')'}
+function position(m){return (m.before?'旧版 ':'')+'f'+m.frame+'  ('+m.x+', '+m.y+')'}
 function list(){
  const box=$('#marks');
  box.replaceChildren();$('#count').textContent=review.marks.length+' 件';
@@ -141,7 +142,7 @@ function list(){
  review.marks.forEach((m,i)=>{
   const card=document.createElement('article'), row=document.createElement('div'), input=document.createElement('textarea');
   row.className='row';
-  row.append(button((i+1)+'　'+position(m),()=>seek(m.frame)),button('削除',()=>{
+  row.append(button((i+1)+'　'+position(m),()=>{compare(!!m.before);seek(m.frame)}),button('削除',()=>{
     review.marks.splice(i,1);store();list();draw();
   }));
   input.rows=2;input.placeholder='指摘を入力';input.value=m.text;
@@ -149,6 +150,13 @@ function list(){
   card.append(row,input);box.append(card);
  });
 }
+function compare(value){
+ before=value && !!sample.before;
+ $('#compare').setAttribute('aria-pressed',before);
+ $('#compare').textContent=before?'旧版表示中 → 新版':'旧版を見る (V)';
+ draw();
+}
+$('#compare').onclick=()=>compare(!before);
 function select(i){
  stop();sample=samples[i];review=reviews[i];
  document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
@@ -156,13 +164,15 @@ function select(i){
  $('#score').value=review.score;$('#notes').value=review.notes;
  img=new Image();img.onload=draw;img.src=sample.png;
  canvas.width=sample.width;canvas.height=sample.height;
- resize();list();play();
+ $('#compare').hidden=!sample.before;
+ if(sample.before){prior=new Image();prior.onload=draw;prior.src=sample.before.png}
+ compare(false);resize();list();play();
 }
 canvas.onclick=e=>{
  const box=canvas.getBoundingClientRect();
  const x=Math.max(0,Math.min(sample.width-1,Math.floor((e.clientX-box.left)*sample.width/box.width)));
  const y=Math.max(0,Math.min(sample.height-1,Math.floor((e.clientY-box.top)*sample.height/box.height)));
- stop();review.marks.push({frame:review.frame,x,y,text:''});draw();list();store();
+ stop();review.marks.push({frame:review.frame,before,x,y,text:''});draw();list();store();
  $('#marks article:last-child textarea').focus();
 };
 $('#notes').oninput=e=>{review.notes=e.target.value;store()};
@@ -179,6 +189,7 @@ $('#zoom').onclick=()=>{original=!original;resize()};
 document.onkeydown=e=>{
  if(e.target.matches('textarea,input[type=number]')||e.altKey||e.ctrlKey||e.metaKey)return;
  if(e.key===' ')play();
+ else if(e.key.toLowerCase()==='v' && sample.before)compare(!before);
  else if(e.key==='ArrowLeft')seek(review.frame-1);
  else if(e.key==='ArrowRight')seek(review.frame+1);
  else return;

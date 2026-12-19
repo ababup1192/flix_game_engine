@@ -14,16 +14,19 @@ import (
 
 type partHit struct {
 	Source string `json:"source"`
-	Name   string `json:"part"`
+	Name   string `json:"part,omitempty"`
+	Stage  string `json:"stage,omitempty"`
+	Line   int32  `json:"line,omitempty"`
 	X      int    `json:"x"`
 	Y      int    `json:"y"`
 	Symbol string `json:"symbol"`
-	Row    string `json:"row"`
+	Row    string `json:"row,omitempty"`
 }
 type pickQuery struct {
 	sprite, frame string
 	x, y          int
 	hits          map[*starlark.List]partHit
+	stages        map[*starlark.List]partHit
 	result        map[string]partHit
 }
 
@@ -43,7 +46,7 @@ func locate(root string, args []string) (any, error) {
 		return nil, e
 	}
 	if len(q.result) != 1 {
-		return nil, fmt.Errorf("該当部品は%d件です。sprite・frame・座標と px.parts の使用箇所を確認してください", len(q.result))
+		return nil, fmt.Errorf("該当する描画元は%d件です。sprite・frame・座標と px.parts または px.stage の使用箇所を確認してください", len(q.result))
 	}
 	return slices.Collect(maps.Values(q.result))[0], nil
 }
@@ -63,6 +66,77 @@ func (q *pickQuery) written(path string, v starlark.Value) {
 	if hit, found := q.hits[list]; found {
 		q.result[path] = hit
 	}
+}
+
+// stage observes only the queried pixel after each drawing pass. It cannot
+// distinguish two passes painting the same colour, so report a colour change,
+// never an editable part. Normal generation retains no canvas references.
+func (st *starState) stage(th *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	var c *starlark.List
+	var name string
+	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "canvas", &c, "name", &name); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(name) == "" {
+		return nil, fmt.Errorf("px.stage: 工程名が空です")
+	}
+	q := st.query
+	if q == nil || q.y >= c.Len() {
+		return starlark.None, nil
+	}
+	var symbol string
+	switch row := c.Index(q.y).(type) {
+	case starlark.String:
+		if q.x < row.Len() {
+			symbol = string(row[q.x : q.x+1])
+		}
+	case *starlark.List:
+		if q.x < row.Len() {
+			symbol, _ = starlark.AsString(row.Index(q.x))
+		}
+	}
+	if symbol == "." || len(symbol) != 1 {
+		delete(q.stages, c)
+	} else if symbol != q.stages[c].Symbol {
+		if q.stages == nil {
+			q.stages = make(map[*starlark.List]partHit)
+		}
+		pos := th.CallFrame(1).Pos
+		q.stages[c] = partHit{Source: pos.Filename(), Stage: name, Line: pos.Line, X: q.x, Y: q.y, Symbol: symbol}
+	}
+	return starlark.None, nil
+}
+
+// A mutable grid can go straight from drawing to frame without joining each
+// row in Starlark. Copy into the same validated snapshot as string rows.
+func baseRow(v starlark.Value, w, y int, legend map[string]string) ([]byte, error) {
+	var data []byte
+	switch row := v.(type) {
+	case starlark.String:
+		if row.Len() == w {
+			data = []byte(row)
+		}
+	case *starlark.List:
+		if row.Len() == w {
+			data = make([]byte, w)
+			for x := range w {
+				s, ok := starlark.AsString(row.Index(x))
+				if !ok || len(s) != 1 {
+					return nil, fmt.Errorf("base の (%d,%d) は1文字の色にしてください", x, y)
+				}
+				data[x] = s[0]
+			}
+		}
+	}
+	if len(data) != w {
+		return nil, fmt.Errorf("base の行 %d の幅が一致しません", y)
+	}
+	for _, k := range data {
+		if k != '.' && legend[string(k)] == "" {
+			return nil, fmt.Errorf("base の色 %q がありません", k)
+		}
+	}
+	return data, nil
 }
 
 func (st *starState) readParts(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
@@ -123,21 +197,19 @@ func (st *starState) readParts(_ *starlark.Thread, b *starlark.Builtin, args sta
 			if base.Len() != h {
 				return nil, fmt.Errorf("base の高さが一致しません")
 			}
-			row, ok := starlark.AsString(base.Index(y))
-			if !ok || len(row) != w {
-				return nil, fmt.Errorf("base の行 %d の幅が一致しません", y)
+			row, err := baseRow(base.Index(y), w, y, book.legend)
+			if err != nil {
+				return nil, err
 			}
-			for _, c := range row {
-				if c != '.' && book.legend[string(c)] == "" {
-					return nil, fmt.Errorf("base の色 %q がありません", c)
-				}
-			}
-			grid[y] = []byte(row)
+			grid[y] = row
 		}
 		q := st.query
 		var hit partHit
-		if q != nil && base != nil {
+		if q != nil && base != nil && q.x < w && q.y < h {
 			hit = q.hits[base]
+			if last, ok := q.stages[base]; ok && string(grid[q.y][q.x]) == last.Symbol {
+				hit = last
+			}
 		}
 		for i := 0; i < layers.Len(); i++ {
 			layer, ok := layers.Index(i).(starlark.Tuple)
@@ -174,7 +246,7 @@ func (st *starState) readParts(_ *starlark.Thread, b *starlark.Builtin, args sta
 					}
 					grid[py][px] = row[dx]
 					if q != nil && px == q.x && py == q.y {
-						hit = partHit{clean, name, dx, dy, string(row[dx]), row}
+						hit = partHit{Source: clean, Name: name, X: dx, Y: dy, Symbol: string(row[dx]), Row: row}
 					}
 				}
 			}
@@ -185,7 +257,7 @@ func (st *starState) readParts(_ *starlark.Thread, b *starlark.Builtin, args sta
 		}
 		list := starlark.NewList(result)
 		list.Freeze()
-		if hit.Name != "" {
+		if hit.Name != "" || hit.Stage != "" {
 			q.hits[list] = hit
 		}
 		return list, nil

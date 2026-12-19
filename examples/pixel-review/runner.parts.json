@@ -64,100 +64,6 @@
     "Z": "#f49686"
   },
   "parts": {
-    "runner.hair": [
-      "...........fff.....i..",
-      ".......ccdfgfcc..ai...",
-      ".....acfhhggffbaahi...",
-      "...abfgfffgffgfgihha..",
-      "..abegfggggffeegghiia.",
-      "...cfggheeeffedddfgha.",
-      ".abfgffedddeeffebbdga.",
-      "..bdfedccddfdbboqrrba.",
-      ".bddcbeffdcbonrssssqa.",
-      "..bcbcdedbqmpqsssssqa.",
-      ".bbaabcbdbqpnrssssssta",
-      "..a.abacbpnlopqqrrqa..",
-      "......aaallmmnppqra...",
-      ".........aklllmmaa...."
-    ],
-    "runner.eye": [
-      "a001",
-      "itac",
-      "9a0s",
-      "sdcs",
-      "klp."
-    ],
-    "runner.blink": [
-      "....",
-      "....",
-      "aa0.",
-      "..a0",
-      "...."
-    ],
-    "runner.collar": [
-      "..BBCCDDFFFE...",
-      ".BDFGFFEDDEEG0.",
-      "ABCCDEEFFGFCB0.",
-      ".ABBCCDDEEDB0..",
-      "...AABBBBBA...."
-    ],
-    "runner.jacket": [
-      "......aabaa...",
-      ".....aceeddb..",
-      "....acghdbeca.",
-      "...adfeecbdeda",
-      "..acfedbaabefb",
-      "..bcddbaabfcaa",
-      ".acbcddeefea..",
-      "0bcdaaabbca...",
-      "0ceaGHGkkla...",
-      "0cbkllmnoa....",
-      "aabccdcefa....",
-      ".cdbabbaa....."
-    ],
-    "runner.mail": [
-      "..klllkkk.",
-      ".kFGGGFFnk",
-      "kqpnmlmnok",
-      "kppqHHqlnk",
-      "klmoGqomlk",
-      "kmlmnlmnk.",
-      ".klllmmmk.",
-      "..kkkkkk.."
-    ],
-    "runner.boot": [
-      "..0000...",
-      ".0lmGn0..",
-      ".0llmk0..",
-      ".0lmmnn0.",
-      ".0llmopG0",
-      ".00000000"
-    ],
-    "runner.lift": [
-      "...00..",
-      ".00ml0.",
-      "0nmlkk0",
-      "0llklm0",
-      ".0kkmo0",
-      "..00o0.",
-      "....0.."
-    ],
-    "runner.glove": [
-      "..000.",
-      ".0qro0",
-      "0lmnq0",
-      "0kklm0",
-      ".0000."
-    ],
-    "runner.feather": [
-      "....aa...ad.",
-      "..aaffedafba",
-      ".aegiggfeba.",
-      "afihfffeda..",
-      "..abdecba...",
-      "..acba......",
-      ".aa........."
-    ],
     "gate": [
       ".......Y...Y........",
       ".......XW.WX........",
@@ -180,36 +86,104 @@
       "....WcLXXWcLXWW.....",
       "....WcWXXWWeXXW....."
     ],
-    "runner.arm.back": [
-      ".....0000.",
-      "...00gghf0",
-      "..0dfgged0",
-      ".0defeca0.",
-      "0bcdec0...",
-      "0dGc00....",
-      "0nGn0.....",
-      ".0mml0....",
-      "..00......"
+    "runner.hair": [
+      "......aaaaa.....",
+      "....abdefgha....",
+      "...acfgghhgia...",
+      "..aefhigffghha..",
+      ".aefghffedffgga.",
+      ".abgffedddfeefa.",
+      ".acfedccbcdddgba",
+      "abedccbbnfdbopa.",
+      ".acbbbammdbnrsa.",
+      ".acdbmorobprssa.",
+      ".abdanpmboqrssta",
+      "..abablmnqrrqma.",
+      "...aabklmpprra..",
+      ".....akkmnqqa...",
+      "......aklmaa....",
+      ".......kmma....."
     ],
-    "runner.arm.mid": [
+    "runner.eye": [
+      ".kaa",
+      ".skn",
+      ".saq",
+      "..oq"
+    ],
+    "runner.blink": [
+      "....",
+      "....",
+      ".kkk",
+      "..oq"
+    ],
+    "runner.collar": [
+      "..ABBCDEFFG...",
+      ".ACEFFFEEDDFGA",
+      "ACCDEEECDFFEDA",
+      ".BBCDDDEEDCBA.",
+      "..AAABBCCCBA.."
+    ],
+    "runner.jacket": [
+      "......aaabca.",
+      "....accdddfga",
+      "...acdefgefha",
+      "..abdfgffcbfa",
+      "..acdfeecadga",
+      "..adfeecaoefa",
+      ".aceedcnoafea",
+      ".acddcomoeda.",
+      ".bccanonddca.",
+      ".cbanonbcca..",
+      ".acmomccdea..",
+      ".akllmFGGka..",
+      "acbcddeccba..",
+      ".abccbbaaa...",
+      "..aaaaa......"
+    ],
+    "runner.mail": [
+      "..aaaaa..",
+      ".abcdeeca",
+      "acddfggea",
+      "acbcccGda",
+      "abbbcHcda",
+      "aabbccba.",
+      ".aabbbaa.",
+      "..aaaaa.."
+    ],
+    "runner.boot": [
+      "..00000...",
+      ".0mGpm0...",
+      ".0lnmo0...",
+      ".0llmnoo0.",
+      "0klmnooHG0",
+      "0mmnGGGoo0",
+      ".00000000."
+    ],
+    "runner.lift": [
+      "....00..",
+      "..00mo0.",
+      ".0lmnG0.",
+      "0ollnm0.",
+      "0nkkkl0.",
+      ".0mklno0",
+      "..00mmo0",
+      "....000."
+    ],
+    "runner.glove": [
       "..000.",
-      ".0fhg0",
-      "0dfgg0",
-      "0cee0.",
-      "0ddc0.",
-      "0nGH0.",
-      "0lmn00",
-      ".0mnm0",
-      "..00.."
+      ".0nGp0",
+      "0mnon0",
+      "0lmmk0",
+      ".0000."
     ],
-    "runner.arm.front": [
-      "0000......",
-      "0fgg00..00",
-      "0dghh000n0",
-      "0ceefconk0",
-      ".0cdenHn0.",
-      "..0cmoo0..",
-      "...0000..."
+    "runner.feather": [
+      "......a...aa.",
+      "...aabcaabeda",
+      "..abegghhfeda",
+      ".aegigffedda.",
+      "afggedccba...",
+      ".adaaabba....",
+      ".a..........."
     ]
   }
 }
