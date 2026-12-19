@@ -78,4 +78,4 @@
 
 - ドット絵のキャラの px 単位の具体値（頭身・顔・ポーズ・コマ）→ `docs/art-ref/px-character.md`
 - 立ち絵 1 枚から 4 方向 3 コマを機械で作る → `docs/art-ref/carve-sprite.md`
-- 画風そのもの（題材・色 3 つ・やらないこと）を決める → `docs/art-ref/visual-dict.md`
+- 画風と構図を決める → `docs/art-ref/visual-dict.md`

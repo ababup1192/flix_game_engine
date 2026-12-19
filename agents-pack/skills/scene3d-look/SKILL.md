@@ -1,16 +1,13 @@
 ---
 name: scene3d-look
 description: "3D の場面（Scene3d・glb・一人称・見下ろし・ボクセル）の見た目を決める・直す手順（カメラ・粗さ・形・光・露出・材質・3D の上の HUD）。3D の View を書く前、3D の場面が暗い・白い・のっぺりする・浮いて見えるときに使う。2D の絵には使わない。"
-sync: 2026-12-02
+sync: 2026-12-19
 ---
 
 # 3D の場面の見た目
 
-手順の表はここに置かない。engine の文書を順に引く:
-
-1. engine の `docs/art-ref/visual-dict.md` の共通の手順 1〜6（題材・色 3 つ・やらないこと・光の色と影の色・色ラフ）を埋める。
-2. 手順 7 で 3d を選び、engine の `docs/art-ref/visual-dict/3d.md` のチェックリスト（カメラ・解像度と粗さ・形・光・露出と後がけ・材質・
-   5 性質・3D の上の 2D・確かめ方）を回答にコピーして埋める。**埋め終わるまで 3D の View を書かない。**
+1. 主役の見える大きさ、カメラ位置、光の方向を決める。
+2. engine の `docs/art-ref/visual-dict/3d.md` で、形・材質・露出など必要な節を引く。
 3. 値は engine の `docs/art-ref/visual-dict/reference-3d.md` から節だけ引く:
    - 光・空・かすみの値 → 「見た目の名前 → 値の組」の「光と空気」
    - 露出・bloom・ビネット → 同じ節の「post process」
