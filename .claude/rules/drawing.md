@@ -2,6 +2,7 @@
 paths:
   - "**/*.sprite.json"
   - "**/*.pxsrc.json"
+  - "**/*.px.star"
   - "**/*.anim.json"
   - "**/*.theme.json"
   - "**/*.palette.json"
@@ -27,6 +28,10 @@ paths:
 
 ## 絵の周回
 
-比較を残す時は `bin/fge rounds snap <名前> <PNG か sprite.json> <台本>`、ドット絵の台本なら `bin/fge px snap <pxsrc か .px.star>` を使う。修正候補と止め時は出力の `next` と `stop` に従う。周回を任された場合は `--max N` を使える。
+比較を残す時は出力で選ぶ。
+- pxsrc が1本なら `bin/fge px snap <pxsrc か px.write_spec を使う .px.star>`。出力の `next` と `stop` で修正候補と止め時を確認する。
+- PNG や sprite.json を直接作る場合は `bin/fge rounds snap <名前> <PNG か sprite.json> <台本>`。保存される台本は指定した1ファイル。読み込む部品も一緒にバージョン管理する。
+
+周回を任された場合は `--max N` を使える。
 
 詳しく（5 性質の手の例と部品の一覧・機械で確かめる口・シルエットの描き出し）は engine の `docs/drawing-floor.md`。
