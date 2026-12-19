@@ -32,8 +32,12 @@ func checkFiles(engineRoot, workRoot, gatePath string, paths []string) (*checkRe
 	}
 	gate, err := loadColorGate(workRoot, gatePath)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w\n設定例は fge px help check", err)
 	}
+	return checkDocuments(engineRoot, workRoot, gate, paths, pxlib.LoadOrdered)
+}
+
+func checkDocuments(engineRoot, workRoot string, gate *colorGate, paths []string, load func(string) (*pxlib.Obj, error)) (*checkReport, error) {
 	spriteRules, err := sprite.LoadRules(engineRoot)
 	if err != nil {
 		return nil, err
@@ -46,18 +50,20 @@ func checkFiles(engineRoot, workRoot, gatePath string, paths []string) (*checkRe
 			full = filepath.Join(workRoot, p)
 		}
 		shown := filepath.ToSlash(filepath.Dir(p))
-		doc, err := pxlib.LoadOrdered(full)
+		doc, err := load(full)
 		if err != nil {
 			rep.Gate = append(rep.Gate, gateFinding{Slot: filepath.Base(p), Kind: gateUnreadable, Msg: fmt.Sprintf("%s: 読めない（%v）", p, err)})
 			continue
 		}
-		bad, known := gate.CheckDoc(workRoot, doc, filepath.Base(p))
-		for _, b := range bad {
-			b.Msg = shown + "/" + b.Msg
-			rep.Gate = append(rep.Gate, b)
-		}
-		for _, k := range known {
-			knownSet[filepath.Base(p)+"/"+k] = true
+		if gate != nil {
+			bad, known := gate.CheckDoc(workRoot, doc, filepath.Base(p))
+			for _, b := range bad {
+				b.Msg = shown + "/" + b.Msg
+				rep.Gate = append(rep.Gate, b)
+			}
+			for _, k := range known {
+				knownSet[filepath.Base(p)+"/"+k] = true
+			}
 		}
 		wrap := wrapSprites(workRoot, filepath.Base(p))
 		if sprites, _ := doc.GetOr("sprites", nil).(*pxlib.Obj); sprites != nil {
