@@ -10,7 +10,7 @@ mod TestHero {
 
     def heroX(w: World.World): Option[Float64] = World.heroAt(w) |> Option.map(p -> p#x)
 
-    /// 4×6 マスの絵を 1 体だけ持つ Doc（大きさが絵に追随することを見るため）。
+    /// 4×6 マスの絵を 1 体だけ持つ Doc（絵を替えても移動範囲が変わらないことを見るため）。
     def spritesOf(): Option[PxSpriteDoc.Doc] =
         PxSpriteDoc.fromJson("{\"version\":1,\"legend\":{\"a\":\"accent\"},\"sprites\":"
             + "{\"hero\":{\"frames\":{\"idle\":[\"aaaa\",\"aaaa\",\"aaaa\","
@@ -26,17 +26,15 @@ mod TestHero {
     def testHeroClampedInsideScreen(): Unit \ Assert =
         // 端で止まるのはルール。左上へどれだけ押しても主人公全体が画面内（と地面の上）に残る。
         let w = World.step(res(), { x = -1.0, y = -1.0 }, 1000.0, w0());
-        let box = World.heroBox(res());
-        Assert.assertEq(expected = Some((box#x / 2.0, World.minCenterY(res(), box))), World.heroAt(w) |> Option.map(p -> (p#x, p#y)))
+        Assert.assertEq(expected = Some((18.0, 108.0)), World.heroAt(w) |> Option.map(p -> (p#x, p#y)))
 
     @Test
-    def testHeroBoxFollowsTheSprite(): Unit \ Assert =
-        // 当たりの大きさは絵から導く（絵を描き替えたら可動域もついてくる）。
-        // 縦横は別に測る — 正方形とは限らない。
-        let scale = Int32.toFloat64(World.spriteScale());
-        Assert.assertEq(expected = Some((4.0 * scale, 6.0 * scale)),
-            spritesOf() |> Option.map(sprites -> World.heroBox(Res.withSprites(sprites, res())))
-                        |> Option.map(box -> (box#x, box#y)))
+    def testSpriteSizeDoesNotChangeMovement(): Unit \ Assert =
+        let walk = r -> World.step(r, { x = 1.0, y = 1.0 }, 1000.0, w0())
+            |> World.heroAt |> Option.map(p -> (p#x, p#y));
+        Assert.assertEq(expected = Some((462.0, 276.0)), walk(res()));
+        Assert.assertEq(expected = Some((462.0, 276.0)),
+            spritesOf() |> Option.flatMap(sprites -> walk(Res.withSprites(sprites, res()))))
 
     @Test
     def testHeroWalksTheDocSpeedInOneSecond(): Unit \ Assert =

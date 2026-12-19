@@ -14,7 +14,7 @@ mod Shots {
     def table(): List[(String, (Res.Res, World.World) -> World.World)] =
         ("title", (_, w) -> w) ::
         ("main", (_, w) -> World.begin(w)) ::
-        ("walk", (res, w) -> World.step(res, { x = -1.0, y = 0.0 }, 0.0, World.placeHero(res, { x = 330.0, y = 215.0 }, w))) ::
+        ("walk", (res, w) -> World.step(res, { x = -1.0, y = 0.0 }, 0.0, World.placeHero({ x = 330.0, y = 215.0 }, w))) ::
         ("quit", (_, w) -> World.askQuit(World.begin(w))) ::
         Nil
 

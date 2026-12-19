@@ -34,6 +34,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/verbnames"
 	"github.com/ababup1192/flix_game_engine/go/internal/view"
 	"github.com/ababup1192/flix_game_engine/go/internal/viewperf"
+	"github.com/ababup1192/flix_game_engine/go/internal/visualfloor"
 	"github.com/ababup1192/flix_game_engine/go/internal/yarn"
 	"github.com/ababup1192/flix_game_engine/go/internal/ztable"
 )
@@ -72,6 +73,15 @@ func cmdPrecommit(out, errOut *strings.Builder, rest []string, asJSON bool) int 
 	engineDir, _ := status.ResolveEngineDir(abs)
 	if e := plugins.VerifySelection(abs, engineDir, ""); e != nil {
 		return orAbort(errOut, 0, e)
+	}
+	initial, e := plugins.VisualInitial(abs)
+	if e != nil {
+		return orAbort(errOut, 0, e)
+	}
+	if !early && initial != "" {
+		if e = visualfloor.VerifyCommit(abs, initial); e != nil {
+			return orAbort(errOut, 0, e)
+		}
 	}
 	lints := map[string]precommit.Lint{
 		"flix-reserved": lintOf(flixreserved.Run, abs),

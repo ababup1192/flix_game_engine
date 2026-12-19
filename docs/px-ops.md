@@ -121,6 +121,7 @@
 | `px.write_spec(path, value)` | pxsrc を書く（spec の検査を当ててから。assets/ の下と作業場の外には書けない） |
 | `px.palette(path, colors, note="")` | 色票（`<名前>.palette.json`）を書き、ランプ（名前 → 色キーの列）を返す。`colors` は 名前 → `"#rrggbb"` の列（暗 → 明。色キーは `<名前>0`…）か 1 色 |
 | `op.<名前>(引数=…)` | `{名前: {引数}}` の dict を作る（引数の型・範囲をその行で確かめる）。予約語と同じ名前の引数は末尾に `_`（`op.directional(from_=1)` → `"from": 1`） |
+| `px.parts("絵.parts.json")` | 名前付き部品を読み、`legend`・`parts`・`frame(w,h,[(名前,x,y,左右反転)],base=行のリスト)` を返す。反転と base は省略可。後の部品を上に重ね、点は透明。作例は examples/hanayoi |
 | `px.write_json(path, value)` | JSON を書く（`style="python", indent=…` は Python の json.dump と同じ並び。写しの間だけ） |
 | `px.hash01(x, y, seed)`・`px.noise1(x, seed)`・`px.rng(seed)` | 種つきのゆらぎ・乱数（rng は CPython の random.Random と同じ列。写しの間だけ） |
 | `px.round(x, nd)` | Python の round（ちょうど半分は偶数へ） |

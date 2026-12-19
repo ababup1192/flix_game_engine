@@ -28,7 +28,7 @@ mod Controls {
     // WhyNot: 当たりを別に持たない。絵と同じ木（View.layers）から描く順の手前を選ぶので、窓の奥には届かない。
     pub def tapAt(res: Res.Res, cursor: Vec2.Vec2, w: World.World): World.World =
         let ctx = App.pickCtx({ x = World.width(), y = World.height() });
-        match SortingLayer.pickFrom(cursor, View.layers(ctx, View.inputOf(res, w))) {
+        match SortingLayer.pickFrom(cursor, View.layers(ctx, res, View.inputOf(w))) {
             case Some(World.Press.QuitYes) => World.answerQuit(true, w)
             case Some(World.Press.QuitNo)  => World.answerQuit(false, w)
             case None                      => w

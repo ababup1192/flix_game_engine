@@ -16,6 +16,7 @@ package px
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/ababup1192/flix_game_engine/go/internal/pxreview"
 	"github.com/ababup1192/flixlint/go/checkres"
 	"os"
 	"path/filepath"
@@ -28,6 +29,10 @@ import (
 
 const usage = `使い方: fge px build <名前>.pxsrc.json|<名前>.px.star [--json] [--no-check] [--only <code>] [--explain] [--sheet] [--time] [--png [--gif-delay ms] [--gif-scale k]]
         fge px gen <名前>.px.star
+        fge px tree|inspect|edit|undo <名前>.parts.json ...
+        fge px locate 台本.px.star sprite frame x y
+        fge px preview|atlas <名前>.sprite.json ...
+        fge px sprite-diff 旧.sprite.json 新.sprite.json [sprite]
         fge px check [--gate <名前>.colorgate.json] [--strict] <sprite.json…>
         fge px measure <sprite.json…>
         fge px relegend [--write] <sprite.json…>
@@ -43,6 +48,14 @@ const usage = `使い方: fge px build <名前>.pxsrc.json|<名前>.px.star [--j
 
 // cmdHelps は fge px help <コマンド> の説明（op でないコマンド）。
 var cmdHelps = map[string]string{
+	"tree":        "fge px tree FILE.parts.json  部品名と幅・高さ",
+	"inspect":     "fge px inspect FILE.parts.json PART  対象の行と色だけを表示",
+	"edit":        "fge px edit FILE.parts.json PART Y OLD NEW  0から数えた行を現在値と照合して置換",
+	"undo":        "fge px undo FILE.parts.json PART  その部品の直前の編集を1回戻す",
+	"locate":      "fge px locate FILE.px.star SPRITE FRAME X Y  画素を描いた一番上の部品と元の座標",
+	"preview":     "fge px preview FILE.sprite.json SPRITE [--clip idle] [--frames f0,f8,f9]  原寸・拡大・GIF",
+	"sprite-diff": "fge px sprite-diff OLD.sprite.json NEW.sprite.json [SPRITE]  変化したコマ・画素と比較画像",
+	"atlas":       "fge px atlas FILE.sprite.json  スプライトごとにPNGとコマの目次を出力",
 	"build": `fge px build <名前>.pxsrc.json|<名前>.px.star [--json] [--no-check] [--only <code>] [--explain] [--sheet] [--time] [--png [--gif-delay ms] [--gif-scale k]]
   指定を描いて target の sprite.json に書き、debug/px/<名前>/last/report.json を作る。
   終了コード: 0 合格・1 色の門か gate の外れ（書かない）・2 lint の fail だけ（near と advice は 0）。
@@ -122,6 +135,29 @@ func Run(out, errOut *strings.Builder, engineRoot, workRoot string, args []strin
 		return 2
 	}
 	verb, rest := args[0], args[1:]
+	switch verb {
+	case "tree", "inspect", "edit", "undo", "locate":
+		var result any
+		var err error
+		if verb == "locate" {
+			result, err = locate(workRoot, args)
+		} else {
+			result, err = runParts(workRoot, args)
+		}
+		if err != nil {
+			fmt.Fprintf(errOut, "px %s: %v\n", verb, err)
+			return 1
+		}
+		data, _ := json.Marshal(result)
+		fmt.Fprintln(out, string(data))
+		return 0
+	case "preview", "sprite-diff", "atlas":
+		if err := pxreview.Run(out, workRoot, args, asJSON); err != nil {
+			fmt.Fprintf(errOut, "px %s: %v\n", verb, err)
+			return 1
+		}
+		return 0
+	}
 	flags := map[string]bool{}
 	var pos []string
 	gatePath := ""
