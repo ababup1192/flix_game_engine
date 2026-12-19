@@ -89,7 +89,7 @@ func runStarter(t *testing.T, root, game, transcript, cmd string) (deny bool, re
 
 const (
 	e1FirstCat  = "cat src/Game.flix src/Main.flix src/World.flix src/Controls.flix src/Res.flix"
-	e1SecondCat = "cat src/View.flix src/ZOrder.flix src/doc/GameDoc.flix"
+	e1SecondCat = "cat src/View.flix src/StarterPreview.flix src/ZOrder.flix src/doc/GameDoc.flix"
 	e2GlobCat   = "cat src/View.flix src/doc/*.flix src/dev/*.flix src/dev/render/*.flix"
 )
 
