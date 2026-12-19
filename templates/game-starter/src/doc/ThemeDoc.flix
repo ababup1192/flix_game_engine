@@ -32,5 +32,7 @@ mod ThemeDoc {
 
     // WhyNot: 未知のキーを黒や透明にしない。マゼンタにして描き忘れが目に見えるようにする。
     pub def colorOf(doc: Doc, key: String): Color =
-        DocSpec.colorOf(spec(), rec(doc), key) |> Option.getWithDefault({ r = 1.0, g = 0.0, b = 1.0 })
+        let color = if (String.startsWith(prefix = "#", key)) Color.hex(key)
+                    else DocSpec.colorOf(spec(), rec(doc), key);
+        color |> Option.getWithDefault({ r = 1.0, g = 0.0, b = 1.0 })
 }

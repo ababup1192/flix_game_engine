@@ -40,7 +40,7 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
    1. `src/Game.flix` … App の組み立て。実機の起動（`src/Main.flix`）・flow・テストが同じ `Game.app` を使う。
    2. `src/World.flix` … 遊びの状態そのものと、次の状態を作る規則（`step`。純粋）。画面は `Screen` の enum（`Title`・`Play`）。
    3. `src/Res.flix` … 描く元（Doc と、Doc から作る仕上げ済みのドット絵・アトラス）。Doc を足すときは World でなくここに欄と `with*` を足す。
-   4. `src/View.flix` … 描く元と状態を絵に写す。場面に積んだ部品（空・遠景・地面・主役・手前の草・表紙の字）と、終了の確認の窓・静的な縁の枠。
+   4. `src/View.flix` … 場面と終了確認の窓、縁の枠を合成する。起動見本の描画は `src/StarterPreview.flix` にまとめてある。
    5. `src/ZOrder.flix` … 画面全体の層の表。新しい層はここに case を足す。
    6. `src/Controls.flix` … キーの割り当てと Doc の読み込み・読み直し。Esc で終了の確認を出す（閉じるボタンは Main の `App.withCloseRequest`）。
    7. `src/dev/Starts.flix` … 始まりの登録簿。起動（`START=`）・flow の `start`・テストが名前で場面を組む。
@@ -50,7 +50,7 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
    - `assets/*.theme.json` … 見本の基本色。`src/doc/ThemeDoc.flix` が読む。
    - `assets/player.keys.json` … キー割り当て。`src/doc/KeysDoc.flix` が読む。
    - `assets/*.game.json` … 主人公の速さと、表紙・終了の確認の文言。`src/doc/GameDoc.flix` が読む。
-   - `assets/*.sprite.json` … ドット絵（文字格子）。見本用の絵を手で打ち、動き（idle・walk・sway）は `clips` で束ねます。
+   - `assets/*.sprite.json` … ドット絵（文字格子）。`legend` はテーマの色名と `"#rrggbb"` を混ぜられます。動き（idle・walk・sway）は `clips` で束ねます。
    - `assets/*.shader.json` … 背景の塗り（画素ごとの計算）。書き方は engine の `docs/shader-doc.md`。
 
 それぞれに Studio 用の schema が並んでいて、`project.json` の `editor.resources` が宣言しています。欄を足す時は `src/doc/` の `*Doc.flix`（欄の宣言）を直し、`bin/fge task doc-schema` で schema を書き直します。
@@ -70,10 +70,16 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 - `World.Quit`・`View.quitPrompt` … 終了の確認の窓。外すと Esc と閉じるボタンは即終了になる。
 - `App.withDebug`・`App.withAnnotationContext`（`src/dev/DevHooks.flix` の `attachWindow`）・`App.onRenderRequest`（`src/Main.flix`）… 開発の道具の口。
 
+## 起動見本を自分の場面に替える
+
+`src/View.flix` の `View.layers` で `StarterPreview.scene(ctx, res, w)` を作品の描画関数に差し替え、
+`src/StarterPreview.flix` を削除します。戻り値は `ZStack.Tree[Layer, World.Press]` です。
+描画とタップ判定はこの場面を共有します。`View.inputOf` が必要な状態だけを `SceneInput.In` にまとめます。移動範囲は `World.place` で決まり、絵の寸法や倍率を変えても変わりません。
+
 ## 絵の開発ループ
 
 - **画風は最初に決めて `AGENTS.local.md` に書く**。この骨組みの見た目は一例で、
-  そのまま引き継ぐ物ではありません（好みの聞き取りは `/style-interview`、部品選びは engine の `docs/art-ref/visual-dict.md`）。
+  作品の画風は自由です。`bin/fge guide 潮灯り` で作画例の目次を引けます。
 - 見る絵は直した場面だけ `make render SHOT=<場面>`（GPU・`debug/`）、動きは動画かテープ。
 - `make render-all` で `build/shots/` に決定的な PNG を描き出し、`make reference-update` で更新、`make reference-check` で防護。
 

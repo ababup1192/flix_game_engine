@@ -47,23 +47,10 @@ mod World {
     pub def width(): Float64 = Int32.toFloat64(designWidth())
     pub def height(): Float64 = Int32.toFloat64(designHeight())
 
-    pub def spriteScale(): Int32 = 2
+    // 移動の境界はゲームの座標で定義する。絵のサイズや倍率には依存しない。
+    pub def heroBox(): Vec2.Vec2 = { x = 36.0, y = 48.0 }
 
-    pub def groundTop(): Float64 = 120.0
-
-    // WhyNot: 固定値にしない。草を描き替えたとき、右端の隙間や足が草に埋まる高さが静かにずれる。絵が読めていないときだけ 0。
-    pub def grassSize(sprites: PxSpriteDoc.Doc): Vec2.Vec2 =
-        PxSprite.sizeOf(sprites, "grass", "f0", spriteScale()) |> Option.getWithDefault(Vec2.zero())
-
-    pub def minCenterY(res: Res.Res, box: Vec2.Vec2): Float64 = groundTop() + grassSize(res#sprites)#y - box#y / 2.0
-
-    // WhyNot: sprite.json の絵の名前と別にしない。差し替える時はこの 1 項目と sprite.json の名前をそろえる（コマは clips が決める）。
-    pub def heroSprite(): String = "hero"
-
-    // WhyNot: 固定値にしない。絵だけ大きくして当たりが古いまま、という食い違いが出る。絵がまだ読めていないときだけ 16×16。
-    pub def heroBox(res: Res.Res): Vec2.Vec2 =
-        PxSprite.sizeOf(res#sprites, heroSprite(), "idle", spriteScale())
-            |> Option.getWithDefault({ x = 16.0, y = 16.0 })
+    def minCenterY(): Float64 = 108.0
 
     pub def initial(): World =
         { t = 0.0, screen = Screen.Title, quit = Quit.Playing }
@@ -96,24 +83,18 @@ mod World {
 
     pub def heroAt(w: World): Option[Vec2.Vec2] = sessionOf(w) |> Option.map(s -> { x = s#x, y = s#y })
 
-    pub def heroClip(w: World): String =
-        sessionOf(w) |> Option.map(s -> if (s#walking) "walk" else "idle") |> Option.getWithDefault("idle")
-
-    pub def heroFlipped(w: World): Bool =
-        sessionOf(w) |> Option.map(s -> s#facing == Facing.Left) |> Option.getWithDefault(false)
-
-    def place(res: Res.Res, p: Vec2.Vec2): Vec2.Vec2 =
-        let box = heroBox(res);
-        Vec2.clamp(p, { x = box#x / 2.0, y = minCenterY(res, box) }, { x = width() - box#x / 2.0, y = height() - box#y / 2.0 })
+    def place(p: Vec2.Vec2): Vec2.Vec2 =
+        let box = heroBox();
+        Vec2.clamp(p, { x = box#x / 2.0, y = minCenterY() }, { x = width() - box#x / 2.0, y = height() - box#y / 2.0 })
 
     def walked(res: Res.Res, input: Axis, dt: Float64, rec: Session): Session =
         let speed = GameDoc.rec(res#game)#heroSpeed;
-        let p = place(res, { x = rec#x + input#x * speed * dt, y = rec#y + input#y * speed * dt });
+        let p = place({ x = rec#x + input#x * speed * dt, y = rec#y + input#y * speed * dt });
         let facing = if (input#x < 0.0) Facing.Left else if (input#x > 0.0) Facing.Right else rec#facing;
         { x = p#x, y = p#y, facing = facing, walking = input#x != 0.0 or input#y != 0.0 }
 
-    pub def placeHero(res: Res.Res, p: Vec2.Vec2, w: World): World =
-        let q = place(res, p);
+    pub def placeHero(p: Vec2.Vec2, w: World): World =
+        let q = place(p);
         mapSession(rec -> { x = q#x, y = q#y | rec }, begin(w))
 
     /// 入力と経過時間から次の状態を作る（純粋）。

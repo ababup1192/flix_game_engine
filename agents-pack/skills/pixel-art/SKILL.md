@@ -14,6 +14,8 @@ sync: 2026-10-16
 | 止まったキャラ・敵 | `character.md` |
 | 小物（アイコン・道具） | `character.md` の「形を先に」「輪郭の線」 |
 | 歩き | `character.md` → `walk.md` |
+| 小さな差分アニメ | `study.px.star` の手提げ灯。台本を art/ にコピーして使う |
+| 技法を実際の台本で確かめる | `tide/README.md` から必要な部分だけ |
 | 背景・地面タイル | `background.md` |
 
 周回は `.claude/rules/drawing.md` の「絵の周回」のとおり（r2 で止める）。

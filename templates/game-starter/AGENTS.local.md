@@ -17,8 +17,11 @@ World・Doc・入力の型を変更したら関連テストも更新し、`bin/f
 
 ## 絵の道
 
+- 起動見本は `View.layers` の `StarterPreview.scene(ctx, res, w)` を作品の描画関数に替えて `src/StarterPreview.flix` を削除する。移動範囲は `World.place` で決める。
+- `sprite.json` の `legend` はテーマ色と直接指定を混ぜられる（例 `{"a":"accent","b":"#244080"}`）。
+
 - 出来た画面は `bin/fge render <場面名>` の PNG を Read で見る。画面を操作する道具（computer-use）は読み込まない。
-- 新しい主役やカードの絵には作品固有のスプライトを描く。作画手順の見本は `bin/fge px gen art/study.px.star`（輪郭・材質・差分アニメ）。px.write_spec を使う台本なら `bin/fge px build <台本>` → `bin/fge px check <sprite.json>`（色の門は `art/game.colorgate.json`・作品に合わせて色を追加できる）。sprite.json の形は `assets/` の物の先頭を見る。
+- 新しい主役やカードの絵には作品固有のスプライトを描く。作画例は `bin/fge guide 潮灯り` から必要な技法だけ参照する。px.write_spec を使う台本なら `bin/fge px build <台本>` → `bin/fge px check <sprite.json>`（色の門は `art/game.colorgate.json`・作品に合わせて色を追加できる）。sprite.json の形は `assets/` の物の先頭を見る。
 - 絵を担当（サブエージェント）へ渡す時は、自分で `/pixel-art` を読まず、依頼文に「先に /pixel-art を読む」と書く。
 
 - 完成前に `bin/fge visual-check <主要操作のrole>`。main を操作可能な場面にし、操作直後の動画と静止画を見てから visual-quality.json をコミットする。未検証では render --all と precommit が止まる。途中確認は `bin/fge render main`。

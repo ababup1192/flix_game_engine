@@ -1,4 +1,5 @@
 # 作画練習用。起動画面には使わない。左上から光を受ける金属と炎を別々に描く。
+# cp .claude/skills/pixel-art/study.px.star art/
 # bin/fge px gen art/study.px.star
 # bin/fge px check art/atelier/study.sprite.json
 shell = [

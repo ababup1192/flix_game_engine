@@ -1,0 +1,31 @@
+// Art study, 480 x 300. Only the clock is needed to play the loop.
+mod Tide {
+    use fge::{App, Fx, PxSprite, PxSpriteDoc, Render, Sway, ZStack}
+
+    def draw(res: Res.Res, t: Float64, name: String, x: Float64, y: Float64): List[Render.PlacedItem] =
+        let key = PxSpriteDoc.clipFrameAt(res#sprites, name, "idle", t) |> Option.getWithDefault("f0");
+        let pos = { x = Float64.floor(x), y = Float64.floor(y) };
+        PxSprite.drawQuad(res#sprites, res#atlas, Res.atlasName(), name, key, pos, false, 1, 0)
+
+    def wrap(a: Float64): Float64 = a - Float64.floor(a)
+
+    def petals(res: Res.Res, time: Float64): List[Render.PlacedItem] =
+        Fx.derive(47, time, (_i, rand, t) -> {
+            let phase = t + rand(2) * 8.0;
+            let x = wrap(rand(0) - t * 0.125) * 480.0 + 10.0 * Sway.wave(phase, 0.0, 0.5);
+            let y = wrap(rand(1) + t * 0.125) * 300.0 + 4.0 * Sway.wave(phase, 0.0, 0.75);
+            draw(res, phase, "petal", x, y)
+        }) |> List.flatten
+
+    pub def scene(_ctx: App.ViewCtx, res: Res.Res, world: SceneInput.In): ZStack.Tree[ZOrder.Layer, World.Press] =
+        let t = world#t;
+        let layer = (name,x,y) -> ZStack.leaf(draw(res,t,name,x,y));
+        ZStack.of(
+            layer("night",0.0,0.0)
+            :: layer("waves",0.0,182.0)
+            :: layer("gleam",233.0,196.0)
+            :: layer("pier",0.0,0.0)
+            :: layer("keeper",127.0,157.0)
+            :: layer("fish",246.0,120.0)
+            :: ZStack.leaf(petals(res,t)) :: Nil)
+}
