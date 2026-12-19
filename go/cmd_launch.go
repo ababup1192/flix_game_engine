@@ -7,7 +7,9 @@ import (
 	"strings"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/launcher"
+	"github.com/ababup1192/flix_game_engine/go/internal/plugins"
 	"github.com/ababup1192/flix_game_engine/go/internal/shape"
+	"github.com/ababup1192/flix_game_engine/go/internal/visualfloor"
 )
 
 // ゲームの根で流す作業（make の run・debug・render・render-all・check・test と、project.json の tasks）。
@@ -116,7 +118,18 @@ func runRender(l *launcher.Launcher, args []string) int {
 			fmt.Fprint(os.Stderr, launchUsage)
 			return 2
 		}
-		return l.RenderAll(vars)
+		if code := l.RenderAll(vars); code != 0 {
+			return code
+		}
+		initial, e := plugins.VisualInitial(l.Root)
+		if e == nil {
+			e = visualfloor.Verify(l.Root, initial)
+		}
+		if e != nil {
+			fmt.Fprintln(l.Stderr, e)
+			return 1
+		}
+		return 0
 	}
 	shots := rest
 	if s := vars["SHOT"]; s != "" {

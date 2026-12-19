@@ -22,6 +22,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/plugins"
 	"github.com/ababup1192/flix_game_engine/go/internal/precommit"
 	"github.com/ababup1192/flix_game_engine/go/internal/syncagents"
+	"github.com/ababup1192/flix_game_engine/go/internal/visualfloor"
 )
 
 // 既定（make new-game の TEMPLATE・W・H の既定と同じ）。
@@ -385,7 +386,15 @@ func Create(r Request, d Deps) error {
 	if err := d.SyncAgents(r.Engine, r.Game, version); err != nil {
 		return err
 	}
-	if e := plugins.StartSelection(r.Game); e != nil {
+	visualInitial := ""
+	if r.Template == DefaultTemplate {
+		stamp, e := visualfloor.Stamp(r.Game)
+		if e != nil {
+			return e
+		}
+		visualInitial = stamp
+	}
+	if e := plugins.StartTemplate(r.Game, visualInitial); e != nil {
 		return e
 	}
 	line, err := SyncFgeGo(r.Engine, r.Game, r.GOOS, r.GOARCH)

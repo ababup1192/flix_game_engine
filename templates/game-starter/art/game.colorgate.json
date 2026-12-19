@@ -1,12 +1,44 @@
 {
   "version": 2,
-  "note": "ドット絵の色の門（bin/fge px build の spec の gate と bin/fge px check が読む。書式は engine の docs/colorgate.schema.json）。破ってはいけない色の決まりだけを見る。default = files に書いていない新しい sprite.json に当てる画風。styles の game = assets/mygame.theme.json の 4 色（bg・accent・accentLight・accentDark）だけを使ってよい。いじると変わる物: テーマの色を変えると門もそれに追随する・画風を増やしたら styles に足して files で名指す。fidelity = 画風の塗りの細かさ（0 = low-bit 〜 1 = hi-bit。4 色の絵なので低め）。",
+  "note": "見本のテーマに加え、作品の陰影・材質・光源の色を colors に自由に追加・変更する。",
   "default": "game",
   "styles": {
     "game": {
-      "label": "テーマ（mygame.theme.json）の 4 色の外",
+      "label": "作品パレット外。必要な色は colors に追加",
       "from": "assets/mygame.theme.json",
-      "fidelity": 0.2
+      "fidelity": 0.75,
+      "colors": {
+        "stone1": "#171826",
+        "stone2": "#36394e",
+        "stone3": "#686c82",
+        "stone4": "#a8b0bd",
+        "stone5": "#e7eced",
+        "wood1": "#321f29",
+        "wood2": "#644034",
+        "wood3": "#a76a49",
+        "wood4": "#d69a65",
+        "wood5": "#f8d397",
+        "fire1": "#711f39",
+        "fire2": "#b43b39",
+        "fire3": "#eb693c",
+        "fire4": "#ffad46",
+        "fire5": "#fff1a1",
+        "water1": "#152d54",
+        "water2": "#205587",
+        "water3": "#3089b9",
+        "water4": "#67c7e4",
+        "water5": "#b7f3fc",
+        "leaf1": "#143636",
+        "leaf2": "#22634e",
+        "leaf3": "#469858",
+        "leaf4": "#87cd69",
+        "leaf5": "#cafa92",
+        "mist1": "#35264d",
+        "mist2": "#674582",
+        "mist3": "#9764ad",
+        "mist4": "#d693c4",
+        "mist5": "#ffe1e7"
+      }
     }
   },
   "files": {}

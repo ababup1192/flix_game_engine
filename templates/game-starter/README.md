@@ -15,6 +15,7 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 | `make debug`  | 保存即反映(watchFile)と F8 を有効にして起動 |
 | `make check`  | 型検査だけ走らせる（一番速い確認） |
 | `make test`   | テストを実行する |
+| `bin/fge visual-check <role>` | main で操作できる入力を e2e/vocab.json から選ぶ。クリックは role の代わりに x,y、20 フレームの長押しは --hold。FFmpeg が必要。debug/visual-check/ の待機と操作の動画を確認し、visual-quality.json を変更と一緒にコミットする。 |
 | `make render-all`   | 比べる全場面を `build/shots/` へ描き出す（CPU・決定的。人は見ない） |
 | `make render SHOT=main` | その場面だけ `debug/main.png` へ描き出す（GPU が既定・CPU に固定は `FGE_GPU=off`） |
 | `make reference-check`  | 描き出した絵をリファレンス画像とバイト比較する |
@@ -46,10 +47,10 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
    8. `src/dev/E2e.flix` … `e2e/*.flow` の語彙（役・問い）と指紋。手順書の書き方は engine の `engine_world/src/Flow.flix` 冒頭。
    9. `src/dev/render/SceneRender.flix` … 決定的な場面を PNG に描き出す（リファレンス画像用。描き方はエンジンの `ShotOut`。場面を足す手順は `src/dev/Shots.flix` から。API の型は engine の `docs/api-digest/engine_full.md`）。`src/dev/` は開発用（テスト・描き出し・schema の書き直し。`DevHooks` がこれらを `Game.app` へ繋ぐ）で、遊びを直す時は読まない（出荷はされる）。
 3. 色・絵・キーは `assets/` の Doc（保存即反映）をいじる:
-   - `assets/*.theme.json` … 4 色の色票。`src/doc/ThemeDoc.flix` が読む。
+   - `assets/*.theme.json` … 見本の基本色。`src/doc/ThemeDoc.flix` が読む。
    - `assets/player.keys.json` … キー割り当て。`src/doc/KeysDoc.flix` が読む。
    - `assets/*.game.json` … 主人公の速さと、表紙・終了の確認の文言。`src/doc/GameDoc.flix` が読む。
-   - `assets/*.sprite.json` … ドット絵（文字格子）。4 色だけで全部を手で打ち、動き（idle・walk・sway）は `clips` で束ねます。
+   - `assets/*.sprite.json` … ドット絵（文字格子）。見本用の絵を手で打ち、動き（idle・walk・sway）は `clips` で束ねます。
    - `assets/*.shader.json` … 背景の塗り（画素ごとの計算）。書き方は engine の `docs/shader-doc.md`。
 
 それぞれに Studio 用の schema が並んでいて、`project.json` の `editor.resources` が宣言しています。欄を足す時は `src/doc/` の `*Doc.flix`（欄の宣言）を直し、`bin/fge task doc-schema` で schema を書き直します。

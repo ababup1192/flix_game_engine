@@ -1,4 +1,3 @@
-// WhyNot: グロー・アルファ・ふち光を使わない。色は ThemeDoc の 4 色だけで、中間色が混ざると 4 色でなくなる。
 // WhyNot: この色や形を真似しない。真似するのは層に分けて各層に役割を持たせる組み方（画風はゲームごとに決める。engine の docs/art-ref/visual-dict.md）。
 // WhyNot: 押せる物の当たりの表を別に書かない。描く compose と押した物を選ぶ SortingLayer.pickFrom（Controls）が同じ木（layers）を読む。
 mod View {
@@ -154,7 +153,6 @@ mod View {
         let c = ThemeDoc.rec(theme)#bg;
         "border:${c#r},${c#g},${c#b}"
 
-    // WhyNot: アルファで場面を沈める幕を敷かない。4 色に中間色が混ざる。
     def quitPrompt(ctx: App.ViewCtx, w: In): ZStack.Tree[Layer, World.Press] =
         if (not w#askingQuit) ZStack.leaf(Nil)
         else {

@@ -40,14 +40,14 @@
       {
         "id": "theme",
         "pattern": "assets/mygame.theme.json",
-        "title": "色（4 色）",
+        "title": "見本の基本色",
         "schema": "assets/theme.schema.json",
         "role": "material"
       },
       {
         "id": "shader",
         "pattern": "assets/*.shader.json",
-        "title": "空の塗り（4 色のうち 2 色）",
+        "title": "見本の空",
         "schema": "assets/shader.schema.json",
         "role": "material"
       },
