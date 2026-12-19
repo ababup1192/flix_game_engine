@@ -1,0 +1,61 @@
+{
+  "legend": {
+    "0":"#0c091e","1":"#18102d","2":"#261b41","3":"#342954","4":"#504074","5":"#72629b","6":"#9885ba",
+    "a":"#102032","b":"#173143","c":"#23505a","d":"#297274","e":"#35a08f","f":"#4edcc2","g":"#97fff0","h":"#ddfffb","i":"#ffffef",
+    "A":"#2b1128","B":"#481b30","C":"#71263b","D":"#983743","E":"#c45142","F":"#ed804e",
+    "k":"#592538","l":"#884034","m":"#bc6534","n":"#e59a41","o":"#ffcb60","p":"#fff39b",
+    "s":"#223580","t":"#3957d6","u":"#528cff","v":"#59cfff"
+  },
+  "parts": {
+    "lock": [
+      ".......p.......",
+      "......pop......",
+      "..on.poool.no..",
+      ".onmoooonmlmno.",
+      ".nkopppmnnnkmn.",
+      "..poonnnmmnml..",
+      ".pokno00omnklm.",
+      ".onkno00omnkmm.",
+      ".onlmo00nnmkml.",
+      "..nlm0000mlml..",
+      "..mnlooonllmk..",
+      "...mnnmmmlmk...",
+      "....mlmmllk....",
+      ".....mnmlk.....",
+      "......omk......"
+    ],
+    "wing": [
+      "opppon...........",
+      "onmmno.....nop...",
+      "nmllmo....om.nm..",
+      "mllmo....on..lm..",
+      "nmon....on..mm...",
+      "ono...non....k...",
+      "om.nooon..non....",
+      "ononmmm..on..n...",
+      "nonn...oon..m....",
+      "mmnnooon....k....",
+      "mnlmmml..........",
+      "nlk.............."
+    ],
+    "star": [
+      ".......i.......",
+      "......gig......",
+      ".....ggihf.....",
+      "....ghgihff....",
+      "...ihvviggef...",
+      "..ihvvvighhef..",
+      ".ihgvuuihggeef.",
+      "ihhgggiihgggggi",
+      ".gfvviihgfffdg.",
+      "..eeviigvttde..",
+      "...eghiuvtte...",
+      "....ggguste....",
+      ".....ggutg.....",
+      "......gvg......",
+      ".......h......."
+    ],
+    "spark": ["..g..","..h..","ghihg","..h..","..g.."],
+    "fern": ["....d....","....d..c.","c...c.cd.","dc..ccd..",".dc.bc..d","..cbc.cdc","c..bccb..",".ccbb....","...ba...."]
+  }
+}

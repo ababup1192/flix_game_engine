@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ドット絵レビュー</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#efefed;--soft:#a5a8b2;--edge:#34363e;--mint:#91e3c1}
+body{margin:auto;max-width:1800px;background:#111216;color:var(--ink);font:14px/1.55 system-ui,sans-serif;padding:18px 24px}
+header,nav,footer,.row{display:flex;align-items:center;gap:10px}
+header{margin-bottom:16px}
+strong{font-size:16px}small,label{color:var(--soft);font-size:12px}
+header strong{margin-right:auto;letter-spacing:.06em}
+button,input,textarea{font:inherit;color:inherit;border:1px solid var(--edge);border-radius:8px;background:#22242b}
+button{cursor:pointer;padding:8px 14px;white-space:nowrap}
+button:hover{background:#343741}
+button:focus-visible,input:focus,textarea:focus{outline:2px solid var(--mint)}
+#copy,nav [aria-pressed=true]{color:#10251f;background:var(--mint);border-color:transparent;font-weight:650}
+nav{margin-bottom:16px}
+nav button{flex:1;padding:11px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:16px;height:max(540px,calc(100dvh - 150px))}
+section,aside{background:#1a1b21;border:1px solid var(--edge);border-radius:14px;display:flex;flex-direction:column;min-width:0}
+section{overflow:hidden}
+section .row,footer{padding:14px 16px}
+#size,#frame,#count{font:13px ui-monospace,monospace;color:var(--soft);white-space:nowrap}
+#size{margin-left:auto}
+#stage{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:safe center;flex:1;min-height:0;background:#0b0c0e;overflow:auto}
+#picture{position:relative;cursor:crosshair}
+canvas{display:block;image-rendering:pixelated}
+.dot{position:absolute;transform:translate(-50%, -125%);border:2px solid white;background:#eb4b45;border-radius:50%;font:bold 11px/18px system-ui;text-align:center;width:22px;box-shadow:0 0 0 1px #000;pointer-events:none}
+.dot::after{content:"";position:absolute;top:100%;left:50%;transform:translateX(-50%);border:5px solid transparent;border-top:7px solid white}
+.dot.below{transform:translate(-50%,25%)}
+.dot.below::after{top:auto;bottom:100%;transform:translateX(-50%) rotate(180deg)}
+#seek{min-width:40px;flex:1;accent-color:var(--mint);cursor:pointer}
+#play{width:66px}
+#hint{padding:0 16px 12px}
+aside{padding:18px;gap:12px;overflow:auto}
+#score{padding:6px;width:76px;text-align:right;margin-left:auto}
+textarea{display:block;width:100%;resize:vertical;padding:10px;background:#111216}
+#notes{min-height:94px}
+#marks{overflow:auto;flex:1;min-height:145px}
+article{margin-bottom:14px}
+article button{padding:4px 8px;font-size:12px}
+article .row{justify-content:space-between;margin-bottom:6px}
+article button:first-child{color:var(--mint);font-family:ui-monospace,monospace}
+#count{margin-left:auto}
+hr{border:none;border-top:1px solid var(--edge);width:100%}
+@media(max-width:930px){body{padding:12px}main{display:block;height:auto}section{height:70vh;min-height:460px}aside{margin-top:12px}nav{overflow:auto}header{flex-wrap:wrap}#size,header small{display:none}section .row{justify-content:space-between}#marks{max-height:380px;flex:auto}}
+@media(max-width:520px){
+ body{padding:8px}header{gap:6px}header button,footer button{padding:8px}
+ section .row,footer{padding:10px;gap:6px}section{height:auto;min-height:0}
+ #stage{flex:auto;aspect-ratio:16/9}#play{width:50px}
+ nav{gap:5px}nav button{padding:8px 5px;font-size:12px;white-space:normal}
+ #hint{font-size:11px}header small{display:block;order:1;width:100%}
+}
+</style>
+<header><strong>ドット絵レビュー</strong><small id="status" role="status">このブラウザに自動保存 · 送信なし</small>
+<button id="save">テキスト保存</button><button id="copy">まとめてコピー</button></header>
+<nav aria-label="作品"></nav>
+<main>
+<section>
+<div class="row"><strong id="focus"></strong><span id="size"></span><button id="zoom">原寸にする</button></div>
+<div id="stage"><div id="picture"><canvas></canvas><div id="pins"></div></div></div>
+<footer>
+<button id="play">再生</button><button id="prev" aria-label="1コマ戻る">◀</button><button id="next" aria-label="1コマ進む">▶</button>
+<input id="seek" type="range" min="0" value="0" aria-label="フレーム"><span id="frame"></span>
+</footer>
+<small id="hint">絵をクリックして停止・指摘を追加　　Space 再生／停止　　← → 1コマずつ</small>
+</section>
+<aside>
+<div class="row"><label for="score">評価点（任意）</label><input type="number" id="score" min="0" max="100" step="any" placeholder="—"><small>/ 100</small></div>
+<label for="notes">感想</label><textarea id="notes" placeholder="好きなところ、気になった動きなど"></textarea>
+<hr>
+<div class="row"><strong>指摘</strong><span id="count"></span></div>
+<div id="marks"></div>
+</aside>
+</main>
+<script>
+const samples = /*DATA*/[];
+const $=s=>document.querySelector(s), canvas=$('canvas'), ctx=canvas.getContext('2d');
+const key='pixel-review-v1:'+samples.map(s=>s.id+s.title).join('|');
+let reviews, storage=true;
+try { reviews=JSON.parse(localStorage.getItem(key)) } catch { storage=false }
+reviews ??= samples.map(()=>({score:'',notes:'',marks:[],frame:0}));
+let sample,review,img,timer,original=false;
+function statusText(text){
+ $('#status').textContent=text || (storage?'このブラウザに保存済み · 送信なし':'自動保存できません。テキスト保存をお使いください');
+}
+function store(){
+ try{localStorage.setItem(key,JSON.stringify(reviews))}catch{storage=false}
+ statusText();
+}
+function button(text,action){
+ const b=document.createElement('button');
+ b.textContent=text;b.onclick=action;return b;
+}
+function resize(){
+ const box=$('#stage'),{width:w,height:h,fps}=sample;
+ const fit=Math.min(box.clientWidth/w,box.clientHeight/h);
+ const scale=original?1:fit<1?fit:Math.floor(fit);
+ canvas.style.width=w*scale+'px';canvas.style.height=h*scale+'px';
+ $('#size').textContent=w+' × '+h+'　'+fps+' fps　'+Number(scale.toFixed(2))+'×';
+ $('#zoom').textContent=original?'最大にする':'原寸にする';
+ if(!timer && img.complete)draw();
+}
+function draw(){
+ const i=review.frame,f=sample.frames[i];
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ if(img.naturalWidth)ctx.drawImage(img,f.x,f.y,f.w,f.h,0,0,f.w,f.h);
+ $('#seek').value=i;
+ $('#frame').textContent='f'+i+' / f'+(sample.frames.length-1);
+ $('#pins').replaceChildren();
+ if(!timer)review.marks.forEach((m,j)=>{
+   if(m.frame!==i)return;
+   const pin=document.createElement('span');
+   pin.className=(m.y+.5)*canvas.clientHeight/sample.height<29?'dot below':'dot';pin.textContent=j+1;
+   pin.style.left=(m.x+.5)/sample.width*100+'%';
+   pin.style.top=(m.y+.5)/sample.height*100+'%';
+   $('#pins').append(pin);
+ });
+}
+function stop(){
+ clearInterval(timer);timer=null;$('#play').textContent='再生';
+}
+function play(){
+ if(timer){stop();draw();return}
+ timer=setInterval(()=>{review.frame=(review.frame+1)%sample.frames.length;draw()},1000/sample.fps);
+ $('#play').textContent='停止';draw();
+}
+function seek(n){
+ stop();review.frame=(n+sample.frames.length)%sample.frames.length;draw();
+}
+function position(m){return 'f'+m.frame+'  ('+m.x+', '+m.y+')'}
+function list(){
+ const box=$('#marks');
+ box.replaceChildren();$('#count').textContent=review.marks.length+' 件';
+ if(!review.marks.length){
+  const hint=document.createElement('small');
+  hint.textContent='絵をクリックすると、ここにフレームと原寸座標が入ります。';box.append(hint);
+ }
+ review.marks.forEach((m,i)=>{
+  const card=document.createElement('article'), row=document.createElement('div'), input=document.createElement('textarea');
+  row.className='row';
+  row.append(button((i+1)+'　'+position(m),()=>seek(m.frame)),button('削除',()=>{
+    review.marks.splice(i,1);store();list();draw();
+  }));
+  input.rows=2;input.placeholder='指摘を入力';input.value=m.text;
+  input.oninput=()=>{m.text=input.value;store()};
+  card.append(row,input);box.append(card);
+ });
+}
+function select(i){
+ stop();sample=samples[i];review=reviews[i];
+ document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+ $('#focus').textContent=sample.focus;$('#seek').max=sample.frames.length-1;
+ $('#score').value=review.score;$('#notes').value=review.notes;
+ img=new Image();img.onload=draw;img.src=sample.png;
+ canvas.width=sample.width;canvas.height=sample.height;
+ resize();list();play();
+}
+canvas.onclick=e=>{
+ const box=canvas.getBoundingClientRect();
+ const x=Math.max(0,Math.min(sample.width-1,Math.floor((e.clientX-box.left)*sample.width/box.width)));
+ const y=Math.max(0,Math.min(sample.height-1,Math.floor((e.clientY-box.top)*sample.height/box.height)));
+ stop();review.marks.push({frame:review.frame,x,y,text:''});draw();list();store();
+ $('#marks article:last-child textarea').focus();
+};
+$('#notes').oninput=e=>{review.notes=e.target.value;store()};
+$('#score').oninput=e=>{
+ const el=e.target;
+ if(el.value && !el.validity.valid)el.value=Math.min(100,Math.max(0,+el.value));
+ review.score=el.value;store();
+};
+$('#play').onclick=play;
+$('#prev').onclick=()=>seek(review.frame-1);
+$('#next').onclick=()=>seek(review.frame+1);
+$('#seek').oninput=e=>seek(+e.target.value);
+$('#zoom').onclick=()=>{original=!original;resize()};
+document.onkeydown=e=>{
+ if(e.target.matches('textarea,input[type=number]')||e.altKey||e.ctrlKey||e.metaKey)return;
+ if(e.key===' ')play();
+ else if(e.key==='ArrowLeft')seek(review.frame-1);
+ else if(e.key==='ArrowRight')seek(review.frame+1);
+ else return;
+ e.preventDefault();
+};
+function report(){
+ return samples.map((s,i)=>{
+ const r=reviews[i];
+ return [s.id+'　'+s.title+(r.score?'　'+r.score+'/100':''),r.notes,...r.marks.map((m,j)=>(j+1)+'. '+position(m)+'　'+m.text)].filter(Boolean).join('\n');
+ }).join('\n\n');
+}
+$('#copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText(report());statusText('3作品のレビューをコピーしました')}
+ catch{const field=document.createElement('textarea');field.value=report();document.body.append(field);field.select();
+ if(document.execCommand('copy')){field.remove();statusText('コピーしました')}
+ else statusText('下のテキストを選択してコピーしてください')}
+};
+$('#save').onclick=()=>{
+ const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([report()],{type:'text/plain;charset=utf-8'}));
+ link.download='pixel-review.txt';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+samples.forEach((s,i)=>$('nav').append(button(s.id+'　'+s.title,()=>select(i))));
+if(samples.length){
+ select(0);new ResizeObserver(resize).observe($('#stage'));
+ if(!storage)statusText();
+}
+</script>
+</html>
