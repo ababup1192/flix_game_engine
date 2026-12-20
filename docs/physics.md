@@ -230,6 +230,7 @@ PhysicsWorld3d.empty(PhysicsWorld3d.settings(), 1.0 / 60.0)
 
 | API | 挙動 |
 |---|---|
+| `Joint3d.fixed(a, b)` | 両体の向きとアンカーを一致させる。取り付け位置は `withAnchors` で指定する |
 | `Joint3d.distance(a, b, length)` | アンカー間を一定の距離に保つ。向きは固定しない |
 | `Joint3d.rope(a, b, maxLength)` | 最大長を超える運動だけを制限する。たるんだ状態では押し返さない |
 | `Joint3d.spring(a, b, settings)` | 自然長 (m)、バネ定数 (N/m)、減衰係数 (N·s/m) で伸縮を制御する |
@@ -264,11 +265,32 @@ PhysicsWorld3d.insertJoint(7, door, w)
 
 lower と upper はヒンジで rad、スライダーで m。speed は目標角速度 (rad/s) または目標速度 (m/s)。
 maxEffort はトルク (N·m) または力 (N) の上限。0 でモーターを切る。上限はストッパーの反力にはかからない。
-回転方向を変える場合は同じ id で設定を差し替える。軸拘束の保存には形式 4 を使う。形式 1〜3 も読み込める。
+駆動中に設定を変える場合は次のように書く。軸、上下限、アンカーはそのまま残る。
+
+```flix
+w |> PhysicsWorld3d.setMotorSpeed(7, -0.8)
+  |> PhysicsWorld3d.setMotorMaxEffort(7, 3.0)
+```
+
+速度 0 は停止を目標にする。上限 0 は駆動を切り、惰性や外力で動けるようにする。
+解除済みの id、非有限値、負の上限、可動範囲がない軸への指令は無視する。
+軸拘束の保存には形式 4 を使う。形式 1〜3 も読み込める。
+
+車体に装甲を取り付ける場合、車体側の支点を重心から 1 m ずらす例は次のとおり。
+
+```flix
+Joint3d.fixed(1, 2)
+    |> Joint3d.withAnchors({ a = Vec3.v3(1.0, 0.0, 0.0), b = Vec3.zero() })
+```
+
+固定は移動幅ゼロの `Slider` として保存・復元する。接続時の任意の相対角度は記録せず、両体を同じ向きにそろえる。
+接続した剛体同士の衝突判定も続くので、コライダーが重ならない位置に支点を置く。
 
 - `PhysicsWorld3d.setJointLength(id, length, w)` は距離・ロープ・バネの長さを変更する。巻き上げ量は固定刻みごとに速度 × 秒で決める。
 - `PhysicsWorld3d.jointReactionOf(id, w)` はこの 3 種類に限り、直近の固定刻みの軸力 (N) を返す。meanForce は各サブステップ末の力積を合計して固定刻み秒で割った値。引張が正、圧縮が負。peak はサブステップごとの絶対軸力の最大。ジョイントを追加・変更・復元した直後は未計測のため None。測定値は保存とハッシュの対象外。破断を判定してから保存する。
-- ドラッグは `physics-grab3d`、連結は `joint-builder3d`、閾値と継続時間による破断判定は `breakable3d` を利用できる。破断時はゲームで `removeJoint` を呼ぶ。過荷重が続いた時間 `elapsed` はゲームの状態として保存する。復元後の未計測時は経過時間を更新せず、次のステップを解いた後に判定を再開する。
+- `PhysicsWorld3d.jointReactions(w)` で距離・ロープ・バネの id と反力を id 昇順でまとめて取得できる。未計測の id も含む。`removeJoints(ids, w)` は `List[Int32]` で指定した接続を一括解除する。
+- ドラッグは `physics-grab3d`、連結は `joint-builder3d`、破断は [breakable3d](../plugins/breakable3d/README.md) を使える。`Breakable3d.watch` で監視を登録し、固定ステップ直後に `update` を 1 回呼ぶと、連続過負荷で破断した接続を解除して id を返す。固定・ヒンジ・スライダーの曲げやねじりは測定しない。
+- 監視中の条件と経過秒は `Breakable3d.watchOf` で取得してゲーム側で保存し、`restore` で戻す。復元直後の未計測時は経過秒を維持する。
 
 ## 鎖と吊り橋の精度
 

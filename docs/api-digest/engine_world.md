@@ -1795,6 +1795,8 @@
   `pub def hinge(a: EntityId, b: EntityId, config: Axis): Joint3d`
 - 相対姿勢を固定し、指定軸に沿った移動のみ許す。上下限はアンカーの相対変位。
   `pub def slider(a: EntityId, b: EntityId, config: Axis): Joint3d`
+- 両体の向きとアンカーを一致させる。重心をずらすには withAnchors を使う。
+  `pub def fixed(a: EntityId, b: EntityId): Joint3d`
 - 重心以外につなぐ場合は、各剛体のローカル座標で指定する。
   `pub def withAnchors(anchors: { a = Vec3.Vec3, b = Vec3.Vec3 }, joint: Joint3d): Joint3d`
 
@@ -2125,10 +2127,18 @@
   `pub def insertJoint(id: Int32, joint: Joint3d.Joint3d, w: PhysicsWorld3d): PhysicsWorld3d`
 - 直近の固定ステップの軸力 (N)。meanForce は引張が正、圧縮が負。peak はサブステップごとの絶対値の最大。
   `pub def jointReactionOf(id: Int32, w: PhysicsWorld3d): Option[{meanForce = Float64, peak = Float64}]`
+- 距離・ロープ・バネの軸力を id 昇順でまとめて読む。未計測のジョイントも None で含める。
+  `pub def jointReactions(w: PhysicsWorld3d): Vector[{id = Int32, reaction = Option[{meanForce = Float64, peak = Float64}]}]`
+- ヒンジの目標角速度 (rad/s) またはスライダーの目標速度 (m/s) を変える。負値で逆転。
+  `pub def setMotorSpeed(id: Int32, speed: Float64, w: PhysicsWorld3d): PhysicsWorld3d`
+- ヒンジのトルク上限 (N·m) またはスライダーの力の上限 (N) を変える。0 で駆動を切る。
+  `pub def setMotorMaxEffort(id: Int32, maxEffort: Float64, w: PhysicsWorld3d): PhysicsWorld3d`
 - 距離・ロープ・バネの長さを変更する。存在しない id と不正な長さは無視。
   `pub def setJointLength(id: Int32, length: Float64, w: PhysicsWorld3d): PhysicsWorld3d`
 - ジョイントを解除する。剛体の削除・置換時は、その剛体につながるジョイントも解除される。
   `pub def removeJoint(id: Int32, w: PhysicsWorld3d): PhysicsWorld3d`
+- 同時に破断したジョイントをまとめて解除する。重複や未登録の id は無視する。
+  `pub def removeJoints(ids: List[Int32], w: PhysicsWorld3d): PhysicsWorld3d`
 - 指定したジョイントの設定を返す。解除済みなら None。
   `pub def jointOf(id: Int32, w: PhysicsWorld3d): Option[Joint3d.Joint3d]`
 - 1 刻み進める（刻みは empty で決めた秒）。ゲームは呼ばない — App.addPhysics3d が遊びの時計で貯めた固定刻みで呼ぶ（lint-forbid の physics-step-direct）。

@@ -1,6 +1,6 @@
 {
   "name": "breakable3d",
-  "summary": "ジョイントの破断。荷重の絶対値と制限を超え続けた時間で判定する。Plugin.Breakable3d",
+  "summary": "距離・ロープ・バネの連続過負荷を監視し、破断したジョイントを解除して id を返す。Plugin.Breakable3d",
   "code": "copy",
   "uses": [
     "core",
@@ -8,5 +8,5 @@
   ],
   "requires": [],
   "engine": "",
-  "usage": "use Plugin.Breakable3d。ジョイントごとに Breakable3d.step({limit = 50.0, duration = 0.1}, load, dt, elapsed) を毎固定ステップ呼ぶ。初期 elapsed は 0.0。戻り値の elapsed を引き継ぎ、broken ならジョイントを外す。"
+  "usage": "use Plugin.Breakable3d。Breakable3d.empty() |> Breakable3d.watch(id, {limit = 50.0, duration = 0.1}) で登録。固定ステップ直後に Breakable3d.update(dt, world, state) を 1 回呼び、world と state を引き継ぐ。broken は今回破断した id のリスト。自前の荷重なら step で判定のみ行う。"
 }

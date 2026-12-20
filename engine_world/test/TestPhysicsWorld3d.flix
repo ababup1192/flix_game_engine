@@ -74,6 +74,57 @@ mod TestPhysicsWorld3d {
         |> PhysicsWorld3d.insert(2, RigidBody3d.dynamic(Vec3.v3(1.0, 0.0, 0.0), Collider3d.sphere(0.25)) |> RigidBody3d.withMass(1.0))
         |> PhysicsWorld3d.insertJoint(3, j)
 
+    /// 重心間隔 1 m の固定部品。直線と回転の両方に衝撃を加えても、アンカーと向きが保たれる。
+    @Test
+    def testFixedMountResistsImpulse(): Unit \ Assert =
+        let mount = Joint3d.fixed(1, 2) |> Joint3d.withAnchors({a = Vec3.v3(1.0, 0.0, 0.0), b = zero()});
+        let w = motorSpace(mount)
+            |> PhysicsWorld3d.updateBodies(List#{
+                PhysicsWorld3d.BodyUpdate.ApplyImpulse(2, Vec3.v3(2.0, 1.0, 0.0)),
+                PhysicsWorld3d.BodyUpdate.ApplyAngularImpulse(2, Vec3.v3(0.0, 0.0, 0.1))})
+            |> advance(60);
+        let body = bodyOf(2, w);
+        Assert.assertTrue(Vec3.length(Vec3.sub(body#position, Vec3.v3(1.0, 0.0, 0.0))) < 0.001 and
+            Float64.abs(body#rotation#w) > 0.99999 and Vec3.length(body#angularVelocity) < 0.001)
+
+    /// 1 kg のスライダーを逆転させ、駆動を切ると惰性で動く。最初の 1 刻みの速度は -2 N × dt / 1 kg。
+    @Test
+    def testMotorReverseAndCoast(): Unit \ Assert =
+        let rail = Joint3d.slider(1, 2, {axis = Vec3.v3(1.0, 0.0, 0.0), lower = 0.5, upper = 1.5, speed = 1.0, maxEffort = 0.0});
+        let w = motorSpace(rail) |> PhysicsWorld3d.setMotorSpeed(3, -1.0)
+            |> PhysicsWorld3d.setMotorMaxEffort(3, 2.0) |> PhysicsWorld3d.step;
+        let coast = w |> PhysicsWorld3d.setMotorMaxEffort(3, 0.0) |> PhysicsWorld3d.step;
+        Assert.assertTrue(Float64.abs(bodyOf(2, w)#linearVelocity#x + 2.0 * dt()) < 1.0e-8 and
+            Float64.abs(bodyOf(2, coast)#linearVelocity#x + 2.0 * dt()) < 1.0e-8)
+
+    /// 不正な指令、固定・ロープへの指令、解除後の指令で接続や設定を変えない。
+    @Test
+    def testMotorRejectsInvalidCommands(): Unit \ Assert =
+        let door = Joint3d.hinge(1, 2, {axis = Vec3.v3(0.0, 0.0, 1.0), lower = -1.0, upper = 1.0, speed = 1.0, maxEffort = 5.0});
+        let w = motorSpace(door) |> PhysicsWorld3d.insertJoint(1, Joint3d.fixed(1, 2))
+            |> PhysicsWorld3d.insertJoint(2, Joint3d.rope(1, 2, 2.0));
+        let after = w |> PhysicsWorld3d.setMotorMaxEffort(1, 5.0) |> PhysicsWorld3d.setMotorSpeed(2, -1.0)
+            |> PhysicsWorld3d.setMotorSpeed(3, Float64.nan()) |> PhysicsWorld3d.setMotorMaxEffort(3, -1.0);
+        let detached = after |> PhysicsWorld3d.removeJoint(3)
+            |> PhysicsWorld3d.setMotorSpeed(3, 2.0) |> PhysicsWorld3d.setMotorMaxEffort(3, 5.0);
+        Assert.assertEq(expected = (PhysicsWorld3d.stateHash(w), true),
+            (PhysicsWorld3d.stateHash(after), Option.isEmpty(PhysicsWorld3d.jointOf(3, detached))))
+
+    /// 反力は距離系だけを id 順に返す。未計測を区別し、一括解除した後も残った軸力を読める。
+    @Test
+    def testJointReactionsAndBatchRemoval(): Unit \ Assert =
+        let initial = motorSpace(Joint3d.distance(1, 2, 1.0))
+            |> PhysicsWorld3d.insertJoint(4, Joint3d.rope(1, 2, 2.0))
+            |> PhysicsWorld3d.insertJoint(1, Joint3d.rope(1, 2, 1.5));
+        let w = PhysicsWorld3d.step(initial);
+        let after = PhysicsWorld3d.removeJoints(List#{4, 1, 7, 1}, w);
+        let before = PhysicsWorld3d.jointReactions(initial);
+        let remaining = PhysicsWorld3d.jointReactions(after);
+        Assert.assertEq(expected = (Vector#{1, 3, 4}, true, Vector#{3}, Some(0.0)),
+            (Vector.map(e -> e#id, before), Option.isEmpty(Vector.get(0, before)#reaction),
+             Vector.map(e -> e#id, remaining), Option.map(r -> r#peak, Vector.get(0, remaining)#reaction)))
+
+    /// ヒンジの上限まで開いて反転する。トルクを変更しても支点と下限が保たれる。
     @Test
     def testHingeDoorMotorAndStop(): Unit \ Assert =
         let j = Joint3d.hinge(1, 2, {axis = Vec3.v3(0.0, 0.0, 1.0), lower = -0.6, upper = 0.6, speed = 1.0, maxEffort = 20.0})
@@ -81,9 +132,9 @@ mod TestPhysicsWorld3d {
         let start = motorSpace(j);
         let endWorld = advance(120, start);
         let p = bodyOf(2, endWorld)#position;
-        Assert.assertTrue(Float64.abs(p#x - Num.cos(0.6)) < 0.01 and Float64.abs(p#y - Num.sin(0.6)) < 0.01);
-        let reverse = endWorld |> PhysicsWorld3d.insertJoint(3, {kind = Joint3d.Kind.Hinge({axis = Vec3.v3(0.0, 0.0, 1.0), lower = -0.6, upper = 0.6, speed = -1.0, maxEffort = 20.0}) | j});
-        Assert.assertTrue(Float64.abs(bodyOf(2, advance(120, reverse))#position#y + Num.sin(0.6)) < 0.01)
+        let reverse = endWorld |> PhysicsWorld3d.setMotorSpeed(3, -1.0) |> PhysicsWorld3d.setMotorMaxEffort(3, 10.0);
+        Assert.assertTrue(Float64.abs(p#x - Num.cos(0.6)) < 0.01 and Float64.abs(p#y - Num.sin(0.6)) < 0.01 and
+            Float64.abs(bodyOf(2, advance(120, reverse))#position#y + Num.sin(0.6)) < 0.01)
 
     @Test
     def testSliderMotorForceAndRestore(): Unit \ Assert =

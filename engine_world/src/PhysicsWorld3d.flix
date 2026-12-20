@@ -95,6 +95,45 @@ pub mod PhysicsWorld3d {
             case Some(_) => None
         }
 
+    /// 距離・ロープ・バネの軸力を id 昇順でまとめて読む。未計測のジョイントも None で含める。
+    pub def jointReactions(w: PhysicsWorld3d): Vector[{id = Int32, reaction = Option[{meanForce = Float64, peak = Float64}]}] =
+        Vector.filter(entry -> entry#joint#length > 0.0, data(w)#joints)
+        |> Vector.map(entry -> { id = entry#id, reaction = entry#reaction })
+
+    /// ヒンジの目標角速度 (rad/s) またはスライダーの目標速度 (m/s) を変える。負値で逆転。
+    /// 可動範囲がないジョイント・対象外の id・非有限値は無視する。
+    pub def setMotorSpeed(id: Int32, speed: Float64, w: PhysicsWorld3d): PhysicsWorld3d =
+        if (not Physics.Internal.Keys.isFinite(speed)) w
+        else updateMotor(id, cfg -> { speed = speed | cfg }, w)
+
+    /// ヒンジのトルク上限 (N·m) またはスライダーの力の上限 (N) を変える。0 で駆動を切る。
+    /// 負値・非有限値・可動範囲がないジョイント・対象外の id は無視する。
+    pub def setMotorMaxEffort(id: Int32, maxEffort: Float64, w: PhysicsWorld3d): PhysicsWorld3d =
+        if (maxEffort < 0.0 or not Physics.Internal.Keys.isFinite(maxEffort)) w
+        else updateMotor(id, cfg -> { maxEffort = maxEffort | cfg }, w)
+
+    /// 接続中の体はスリープしない。再挿入せず、設定だけをその場の順序で差し替える。
+    def updateMotor(id: Int32, edit: Joint3d.Axis -> Joint3d.Axis, w: PhysicsWorld3d): PhysicsWorld3d =
+        let axis = jointOf(id, w) |> Option.flatMap(joint -> PhysicsWorld3d.Internal.Data.axisOf(joint#kind));
+        match axis {
+            case Some(cfg) if cfg#lower < cfg#upper =>
+                let next = edit(cfg);
+                // キーを押し続けて同じ指令が届く間はジョイントの配列を作り直さない。
+                if (cfg#speed == next#speed and cfg#maxEffort == next#maxEffort) w else
+                    let d = data(w);
+                    let joints = Vector.map(entry -> {
+                        if (entry#id != id) entry else
+                            let kind = match entry#joint#kind {
+                                case Joint3d.Kind.Hinge(_) => Joint3d.Kind.Hinge(next)
+                                case Joint3d.Kind.Slider(_) => Joint3d.Kind.Slider(next)
+                                case other => other
+                            };
+                            { joint = { kind = kind | entry#joint } | entry }
+                    }, d#joints);
+                    worldOf({ joints = joints | d })
+            case _ => w
+        }
+
     /// 距離・ロープ・バネの長さを変更する。存在しない id と不正な長さは無視。
     pub def setJointLength(id: Int32, length: Float64, w: PhysicsWorld3d): PhysicsWorld3d =
         let d = data(w);
@@ -106,6 +145,16 @@ pub mod PhysicsWorld3d {
     pub def removeJoint(id: Int32, w: PhysicsWorld3d): PhysicsWorld3d =
         let d = data(w);
         worldOf({ joints = Vector.filter(entry -> entry#id != id, d#joints) | d })
+
+    /// 同時に破断したジョイントをまとめて解除する。重複や未登録の id は無視する。
+    pub def removeJoints(ids: List[Int32], w: PhysicsWorld3d): PhysicsWorld3d = match ids {
+        case Nil => w
+        case id :: Nil => removeJoint(id, w)
+        case _ =>
+            let d = data(w);
+            let sorted = Sort.sortStable(ids) |> List.toVector;
+            worldOf({ joints = Vector.filter(entry -> Option.isEmpty(Physics.Internal.Keys.indexOf(entry#id, sorted)), d#joints) | d })
+    }
 
     /// 指定したジョイントの設定を返す。解除済みなら None。
     pub def jointOf(id: Int32, w: PhysicsWorld3d): Option[Joint3d.Joint3d] =

@@ -36,6 +36,11 @@ pub mod Joint3d {
     pub def slider(a: EntityId, b: EntityId, config: Axis): Joint3d =
         { kind = Kind.Slider(config) | distance(a, b, 0.0) }
 
+    /// 両体の向きとアンカーを一致させる。重心をずらすには withAnchors を使う。
+    /// 移動幅ゼロの Slider と同じ拘束なので、保存形式とソルバーも共通。
+    pub def fixed(a: EntityId, b: EntityId): Joint3d =
+        slider(a, b, { axis = Vec3.v3(1.0, 0.0, 0.0), lower = 0.0, upper = 0.0, speed = 0.0, maxEffort = 0.0 })
+
     /// 重心以外につなぐ場合は、各剛体のローカル座標で指定する。
     pub def withAnchors(anchors: { a = Vec3.Vec3, b = Vec3.Vec3 }, joint: Joint3d): Joint3d =
         { anchorA = anchors#a, anchorB = anchors#b | joint }
