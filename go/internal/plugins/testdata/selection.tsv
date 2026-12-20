@@ -38,3 +38,6 @@ stat-growth	成長する能力を個別判定
 turn-gauge	行動ゲージから次の手番を決定
 utility-ai	候補を重み付きで評価
 vitals	被弾後の無敵と体力
+breakable3d	ロープを過負荷で破断させる
+joint-builder3d	剛体を鎖や吊り橋につなぐ
+physics-grab3d	マウスで剛体を掴んで引っ張る
