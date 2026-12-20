@@ -90,6 +90,9 @@ pub mod WebLayer {
     /// 1 秒に進めるコマの上限。速い画面（120Hz・165Hz）では描き替えを間引いてこの数に近づける（遊びの速さは dt で同じ・電池のため）。
     pub def tickRate(): Float64 = 60.0
 
+    // WhyNot: 実行時の設定だけでは WebGPU のコードが wasm に残るため、export-web がゲーム別の fpkg で切り替える。
+    def buildWebGpu(): Bool = true
+
     /// 2D のゲームの入口。3D の描き手を持たないので、Scene3d の場面は描かず初回に 1 回知らせる。
     // WhyNot: 2D の入口を withProject3d に寄せて 1 本にしない — ここから Render3d へ届くと、3D を使わないゲームの wasm まで太る。
     /// 既定は WebGPU で描く（使えなければ理由を console に出して WebGL2 で描く）。頁が ?fge=webgl2 で開かれていれば WebGL2 で描く。
@@ -101,7 +104,7 @@ pub mod WebLayer {
     def withProject2d(rootDir: String, f: Unit -> a \ ef): a \ ef - Platform.Services - LoadProgress + IO + Fs.FileRead =
         let config = loadBootConfigOrBug(rootDir);
         let g = () -> recordDrawnTextures(f);
-        if (Browser.backendRequest() == "webgpu") withWebGpuOrGl((_, _) -> makeWarningRenderer(), (_, _, _) -> makeWarningScenes(), config, g)
+        if (buildWebGpu() and Browser.backendRequest() == "webgpu") withWebGpuOrGl((_, _) -> makeWarningRenderer(), (_, _, _) -> makeWarningScenes(), config, g)
         else withWeb((_, _) -> makeWarningRenderer(), config, g)
 
     /// Scene3d を描くゲームの入口。既定は 3D も WebGPU で描く（使えなければ理由を console に出して WebGL2 で描く）。頁が ?fge=webgl2 で開かれていれば WebGL2 で描く。
@@ -118,12 +121,13 @@ pub mod WebLayer {
         let shaders = WebLayer.Internal.WebShaderLibrary.provider();
         let makeRenderer = (gl, cfg) -> Render3d.GlRenderer.makeRendererWith(gl, cfg, Render3d.DrawMode.Instanced, shaders);
         let g = () -> recordSceneTextures(() -> recordDrawnTextures(f));
-        let makeScenes = (gpu, pasteLayout, imageLayout) ->
-            Render3d.WebGpuRenderer.makeScenesWithPlatformImages(
-                config, { has = (key, width, height) -> BrowserWebGpu.hasPlatformImage(key, width, height),
-                  copy = (key, texture) -> BrowserWebGpu.copyPlatformImage(gpu, key, texture) }, shaders, gpu, pasteLayout, imageLayout);
-        if (Browser.backendRequest() == "webgpu") withWebGpuOrGl(makeRenderer, makeScenes, config, g)
-        else withWeb(makeRenderer, config, g)
+        if (buildWebGpu() and Browser.backendRequest() == "webgpu") {
+            let makeScenes = (gpu, pasteLayout, imageLayout) ->
+                Render3d.WebGpuRenderer.makeScenesWithPlatformImages(
+                    config, { has = (key, width, height) -> BrowserWebGpu.hasPlatformImage(key, width, height),
+                      copy = (key, texture) -> BrowserWebGpu.copyPlatformImage(gpu, key, texture) }, shaders, gpu, pasteLayout, imageLayout);
+            withWebGpuOrGl(makeRenderer, makeScenes, config, g)
+        } else withWeb(makeRenderer, config, g)
 
     /// 頁が旗 usedAssets か net:4g で開かれていれば、2D で描いた絵の名前（スプライト・MultiMesh2d の群れ・タイルマップ・絵つきの多角形・面が読む絵）を初めて出たコマで
     /// fge-web.js に記録する（書き出しの確かめが後回しの候補を出すのに読む）。描く命令はそのまま外の handler へ渡す。

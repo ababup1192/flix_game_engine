@@ -13,6 +13,18 @@
 - 書き出しの最後にヘッドレスの Chrome で頁を開き、wasm の compile と最初の数コマで止まれば exit 1（TeaVM は通るのに真っ白になる形を止める）。
   JSO を `Object` を受ける所へ渡さず Java の類に包む。Chrome が無ければ知らせて飛ばす。飛ばすなら `--no-browser-check`（門の中身は [web-capture.md](web-capture.md) の「書き出しの門」）
 
+### WebGL2 専用の書き出し
+
+既定の `web.backend` は `"auto"`。WebGPU を優先し、使えない場合は WebGL2 に切り替える。
+ダウンロードサイズを小さくするために WebGPU を省く場合は、`project.json` の `web` に次の設定を追加して書き出す。
+
+```json
+{ "web": { "backend": "webgl2" } }
+```
+
+この設定では URL で WebGPU を指定しても WebGL2 を使う。WebGPU を使えるように戻すには、`backend` を削除するか `"auto"` にして再度書き出す。
+両方に対応したまま WebGL2 を試すには、既定の設定で書き出したページを `?fge=webgl2` で開く。
+
 ### 3D のシェーダーの記録（`web/shader-variants.json`）
 
 3D の入口（`WebLayer.withProject3d`）のゲームは、ブラウザで使うシェーダーの字を書き出しの時に作って wasm へ埋める
@@ -483,12 +495,12 @@ Worker はゲームと同じ wasm を起こし、`WebLayer.withProject3d` の入
 - 大文字と小文字は区別しない。同じ旗が 2 回あれば後の語。`fge` の鍵が 2 つある時（`?fge=a&fge=b`）は最初の 1 つだけを読む。知らない語は console に 1 行出して捨てる（止めない）
 - `fge` はクエリのどこに置いてもよい（`?talk=Lair&line=46&fge=fps`）
 - 道具（書き出しの確かめ・`web-capture --dev`）は URL を使わず、頁より先に `window.fgeDev = { capture: 6, … }` を入れる（欄は下の表の左の名前。[web-capture.md](web-capture.md)）。
-  同じ旗は `window.fgeDev` → `?fge=` → 前の鍵の順で、最初に値を持つ所を使う。`backend` だけはどこか 1 つでも `webgl2` なら WebGL2
+  同じ旗は `window.fgeDev` → `?fge=` → 前の鍵の順で、最初に値を持つ所を使う。`backend` だけは project.json の `web.backend` も含めてどこか 1 つでも `webgl2` なら WebGL2
 
 | 旗（`window.fgeDev` の欄） | `?fge=` の語 | 出る物 |
 |---|---|---|
 | `fps` | `fps` | 左上に fps・CPU の ms（中央値）・描き手（`webgpu` / `webgl2`） |
-| `backend` | `webgl2`（`gl`・`backend:webgl2` も同じ。`webgpu` は既定） | WebGPU を使わず WebGL2 で描く（既定は WebGPU。取れなければ WebGL2 に落ちるので、`fps` の描き手の欄で確かめる）。WebGPU で落ちた頁は `?fge=` に `webgl2` を足して開き直す |
+| `backend` | `webgl2`（`gl`・`backend:webgl2` も同じ） | `web.backend` が `"auto"` の時も WebGL2 で描く。実際のバックエンドは `fps` の描き手の欄で確かめる。WebGPU で落ちた頁は `?fge=` に `webgl2` を足して開き直す |
 | `net` | `4g` | 後回しの 1 本ずつを `bundle.json` の `arrivalSeconds`（4G・1.6 Mbps・往復 150 ms での見積もり・押した時から数える）まで渡さない。`window.fgeMissingSkips` も積む（上の節） |
 | `input`・`size`・`orientation` | `touch` / `mouse`・`small` / `medium` / `large`・`portrait` / `landscape` | スマホの区分・指の入力・縦の design で開く（上の節。例 `?fge=small,touch,portrait`） |
 | `sw` | `nosw`（`sw:0`） | Service Worker の登録を外し、そのキャッシュを消す。**遊ぶ人に伝える字は前と同じ `?sw=0`**（壊れた前の版の `sw.js` が読める字。ずっと読む） |

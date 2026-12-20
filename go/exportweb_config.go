@@ -118,6 +118,7 @@ func (f *exportFailure) discarding(out string) *exportFailure {
 
 // exportConfig は書き出しの前に読んで検査した物の一式（project.json の web 欄・道・後回しの計画）。
 type exportConfig struct {
+	WebGL2Only    bool
 	Paths         exportWebPaths
 	Java          string
 	Project       exportProject
@@ -232,6 +233,9 @@ func loadExportConfig(o exportWebOptions) (exportConfig, *exportFailure) {
 
 	early, err := buildWebBundle(p.Game, c.ID, proj, usesScene3dEntry(c.Entry))
 	if err != nil {
+		return c, exportFail(1, err)
+	}
+	if c.WebGL2Only, err = resolveWebGL2Only(proj.Web); err != nil {
 		return c, exportFail(1, err)
 	}
 	if c.EmbedPlan, err = planWebEmbed(early, embed); err != nil {

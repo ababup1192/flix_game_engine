@@ -483,6 +483,7 @@ func brotliWindowBits(n int) int {
 func writeExportPage(c exportConfig, a *exportAssembly, w wasmBuild) (string, *exportFailure) {
 	p, b := c.Paths, &a.Bundle
 	ewLogf("⑦ 頁")
+	b.WebGL2Only = c.WebGL2Only
 	// WhyNot: telemetry の書き出しは Service Worker を入れない — 古い版を持ったままの端末で、直した頁ではなく前の頁を測ってしまう。
 	b.Telemetry = c.Telemetry
 	b.LiveDemoBridge = c.LiveDemo

@@ -208,7 +208,7 @@ func exportWeb(out, errOut *strings.Builder, o exportWebOptions) (int, *exportFa
 	} else {
 		ewLogf("① ゲームを %s へ写す（engine_full_web %s・置き場が無いので build/engine_full_web を直に読む。make sync-engine-full-web で置き場に入る）", p.Project, p.Version)
 	}
-	if err := prepareExportProject(p); err != nil {
+	if err := prepareExportProject(p, c.WebGL2Only); err != nil {
 		return 0, exportFail(2, err)
 	}
 	if o.Telemetry {

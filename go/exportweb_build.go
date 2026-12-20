@@ -22,7 +22,7 @@ var exportWebCopyExcludes = map[string]bool{
 
 // prepareExportProject は作業フォルダの project/ を作り直し、ゲーム・WebMain・engine_full_web を置く。
 // WhyNot: ゲームのフォルダで直に組まないのは、src へ WebMain を入れ lib を差し替えるとゲームのデスクトップの組み立てが壊れるため。
-func prepareExportProject(p exportWebPaths) error {
+func prepareExportProject(p exportWebPaths, webGL2Only bool) error {
 	if err := os.RemoveAll(p.Project); err != nil {
 		return fmt.Errorf("%s を消せない: %v", p.Project, err)
 	}
@@ -35,8 +35,13 @@ func prepareExportProject(p exportWebPaths) error {
 	v := p.Version
 	pkg := filepath.Join(p.Project, "lib", "github", "ababup1192", "flix_game_engine", v)
 	ext := filepath.Join(p.Project, "lib", "external")
+	if err := os.MkdirAll(pkg, 0755); err != nil {
+		return err
+	}
+	if err := copyWebPackage(p.FullWebFpkg, filepath.Join(pkg, "flix_game_engine-"+v+".fpkg"), webGL2Only); err != nil {
+		return err
+	}
 	for src, dst := range map[string]string{
-		p.FullWebFpkg: filepath.Join(pkg, "flix_game_engine-"+v+".fpkg"),
 		p.FullWebToml: filepath.Join(pkg, "flix_game_engine-"+v+".toml"),
 		p.GlJar:       filepath.Join(ext, filepath.Base(p.GlJar)),
 		p.WebJar:      filepath.Join(ext, filepath.Base(p.WebJar)),

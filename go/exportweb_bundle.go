@@ -27,6 +27,7 @@ var exportWebDecodedImageExts = map[string]bool{".png": true, ".jpg": true, ".jp
 
 // webBundle は bundle.json の形。道は全部ゲームの根から見た `/` 区切り。
 type webBundle struct {
+	WebGL2Only    bool              `json:"webgl2Only,omitempty"`
 	ID            string            `json:"id"`
 	Title         string            `json:"title"`
 	Files         []string          `json:"files"`

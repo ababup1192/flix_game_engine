@@ -2968,6 +2968,10 @@ async function fgeBoot() {
   fgeCanvas = document.getElementById("fge-canvas");
   var bundle = JSON.parse(fgeDecoder.decode(await fgeFetchBytes("bundle.json")));
   fgeBundle = bundle;
+  if (bundle.webgl2Only) {
+    fgeWantWebGpu = false;
+    console.log("[backend] webgl2: web.backend で固定");
+  }
   Object.keys(bundle.glbImages || {}).forEach(function (glb) { fgeGlbImageIds.set(fgeNormPath(glb), bundle.glbImages[glb]); });
   document.title = bundle.title || document.title;
   fgeGameId = bundle.id || "game";
