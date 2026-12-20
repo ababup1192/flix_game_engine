@@ -100,7 +100,7 @@ mod PixelDiff {
     def pngNames(dir: String): List[String] \ IO =
         let names = (new File(dir)).list();
         if (Objects.isNull(names)) Nil
-        else Array.toList(names) |> List.filter(n -> String.endsWith(suffix = ".png", n)) |> Sort.sortStable
+        else (unsafe { Read[Global] } as IO { Array.toList(names) }) |> List.filter(n -> String.endsWith(suffix = ".png", n)) |> Sort.sortStable
 
     /// 2 つのフォルダの同じ名前の PNG を比べた 1 行（寸法が違う・読めない時もその旨の 1 行）。
     def dirLine(a: String, b: String, name: String): String \ IO =

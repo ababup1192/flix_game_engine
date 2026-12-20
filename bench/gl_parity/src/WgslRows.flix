@@ -106,7 +106,7 @@ mod WgslRows {
     /// テンプレの `*.shader.json`（読めない物は飛ばす。読めるかは render_gl の TestWgslDawn が見る）。
     def templateSpecs(): List[ShaderDoc.Spec] \ IO =
         let root = new File("../../templates");
-        let dirsOf = (dir: File) -> { let entries = dir.listFiles(); if (Objects.isNull(entries)) Nil else Array.toList(entries) };
+        let dirsOf = (dir: File) -> { let entries = dir.listFiles(); if (Objects.isNull(entries)) Nil else (unsafe { Read[Global] } as IO { Array.toList(entries) }) };
         dirsOf(root) |> List.flatMap(dir -> dirsOf(new File(dir, "assets")))
             |> List.map(f -> f.getPath())
             |> List.filter(path -> String.endsWith({ suffix = ".shader.json" }, path))
