@@ -301,6 +301,11 @@ pub mod Scene3d {
     pub def atlasMipLevelsFor(tilePx: Int32): Int32 =
         if (tilePx < 2 or Int32.remainder(tilePx, 2) != 0) 1 else 1 + atlasMipLevelsFor(tilePx / 2)
 
+    /// 指定した値だけを上書きし、他のシェーダーパラメータと PBR の設定を保持する。
+    pub def withParamValues(values: List[(String, Float64)], m: Material3d): Material3d =
+        let params = (materialFieldsOf(m))#params;
+        withParams(List.foldLeft((acc, pair) -> Scene3d.Internal.MaterialBuild.putParam(fst(pair), snd(pair), acc), params, values), m)
+
     /// spec の Param に渡す値（Unity のマテリアルの float の値を渡すのと同じ。渡さない名前は 0）。
     /// 標準の PBR 材質では金属度・粗さ・AO の強さを維持する。
     pub def withParams(p: Map[String, Float64], m: Material3d): Material3d =

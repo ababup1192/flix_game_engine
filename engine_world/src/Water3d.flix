@@ -24,6 +24,55 @@ pub mod Water3d {
         crestStart = Float64
     }
 
+    /// 画風と描画負荷を別々に指定する。既存の Settings の保存形式は変えない。
+    pub enum Style with Eq, ToString {
+        case Photoreal case Cinematic case Stylized case Toon case Pixel case LowPoly case Fantasy
+        case Lava case Mist
+    }
+
+    /// High は反射と透過の深度パス、Medium は格子、Low は通常の波だけを使う。
+    pub enum Quality with Eq, ToString { case High case Medium case Low }
+
+    /// 速度は m/s。clarity は吸収距離の倍率、whitewater・ripples・glints は各成分の倍率。
+    pub type alias Profile = { style = Style, quality = Quality, speed = Float64, clarity = Float64,
+        whitewater = Float64, ripples = Float64, glints = Float64, underwater = Bool,
+        shallow = Color, deep = Color }
+
+    pub def profile(): Profile =
+        {style=Style.Photoreal,quality=Quality.High,speed=1.32,clarity=1.0,whitewater=1.0,
+         ripples=1.0,glints=1.0,underwater=true,shallow=Color.rgb(0.91,0.965,0.948),deep=Color.rgb(0.032,0.188,0.202)}
+
+    /// ゲームの DocRow にも単独の設定ファイルにも同じスキーマを使う。
+    pub def profileSpec(): DocSpec.Spec[Profile] =
+        DocSpec.make("water-profile",List#{
+            DocField.choice("style",p -> p#style,(v,p) -> {style=v | p},s -> "${s}",
+                List#{Style.Photoreal,Style.Cinematic,Style.Stylized,Style.Toon,Style.Pixel,Style.LowPoly,Style.Fantasy,Style.Lava,Style.Mist})
+                |> DocField.label("画風") |> DocField.group("描画"),
+            DocField.choice("quality",p -> p#quality,(v,p) -> {quality=v | p},q -> "${q}",List#{Quality.High,Quality.Medium,Quality.Low})
+                |> DocField.label("品質") |> DocField.group("描画"),
+            DocField.bool("underwater",p -> p#underwater,(v,p) -> {underwater=v | p}) |> DocField.label("水中のポストエフェクト") |> DocField.group("描画"),
+            DocField.float("speed",p -> p#speed,(v,p) -> {speed=v | p}) |> DocField.range(0.0,3.0) |> DocField.label("流速（m/s）") |> DocField.group("流れ"),
+            DocField.float("whitewater",p -> p#whitewater,(v,p) -> {whitewater=v | p}) |> DocField.range(0.0,2.0) |> DocField.label("白波") |> DocField.group("流れ"),
+            DocField.float("ripples",p -> p#ripples,(v,p) -> {ripples=v | p}) |> DocField.range(0.0,2.0) |> DocField.label("さざ波") |> DocField.group("流れ"),
+            DocField.float("glints",p -> p#glints,(v,p) -> {glints=v | p}) |> DocField.range(0.0,3.0) |> DocField.label("反射光") |> DocField.group("光と色"),
+            DocField.float("clarity",p -> p#clarity,(v,p) -> {clarity=v | p}) |> DocField.range(0.1,5.0) |> DocField.label("透明度") |> DocField.group("光と色"),
+            DocField.rgb("shallow",p -> p#shallow,(v,p) -> {shallow=v | p}) |> DocField.range(0.0,1.0) |> DocField.label("浅い水") |> DocField.group("光と色"),
+            DocField.rgb("deep",p -> p#deep,(v,p) -> {deep=v | p}) |> DocField.range(0.0,1.0) |> DocField.label("深い水") |> DocField.group("光と色")
+        })
+
+    pub def loadProfile(path: String): Profile \ Fs.FileRead = DocSpec.loadOr(profileSpec(),profile(),path)
+
+    /// 1 単位を 1 m とする渓流の設定。法線マップは呼び手のテクスチャを使う。
+    pub def riverSettings(p: Profile, normal: String): Settings =
+        let cinema = p#style == Style.Cinematic;
+        let k = (if (cinema) 1.55 else 1.0)/Float64.max(0.1,p#clarity);
+        {normalTexture=normal,flowA={strength=0.52,tiling=26.24,scroll=Vec2.v2(0.017,-0.56)},
+         flowB={strength=0.41,tiling=74.88,scroll=Vec2.v2(-0.08,-1.55)},
+         crestFoam=0.09,crestStart=0.46,waves={direction=Vec2.v2(0.14,1.0) | Scene3d.waves(1.35,0.016)},
+         roughness=if (cinema) 0.045 else 0.098,refraction=0.018,shallowColor=p#shallow,
+         deepColor=if (cinema) Color.rgb(0.008,0.075,0.15) else p#deep,
+         absorption=Color.rgb(1.55*k,0.87*k,1.06*k),foamWidth=0.003,foamColor=Color.rgb(0.48,0.61,0.6) | defaults()}
+
     /// 夜の運河向けの既定値。
     /// WhyNot: absorption を赤 > 緑 > 青にして 1 m で赤 0.64・青 0.94 だけ残す — 水は赤から先に吸うので深さで青緑に寄り、1〜2 m の底が灯りの下で少し見える強さ。
     /// 強くすると夜は底が真っ黒になり、弱いと水に見えない。

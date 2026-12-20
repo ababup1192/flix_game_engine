@@ -223,6 +223,9 @@ public final class BrowserWebGpu implements WebGpu {
         return new BrowserBindGroupLayout(device.createBindGroupLayout(d));
     }
 
+    @JSBody(params = {"entry"}, script = "entry.storageTexture = {access:'write-only',format:'rgba16float',viewDimension:'2d'};")
+    private static native void storageRgba16Write(GPUDescriptor.BindGroupLayoutEntry entry);
+
     private static GPUDescriptor.BindGroupLayoutEntry layoutEntry(BindGroupLayoutDesc.Entry e) {
         GPUDescriptor.BindGroupLayoutEntry entry = GPUDescriptor.create();
         entry.setBinding(e.binding);
@@ -234,6 +237,7 @@ public final class BrowserWebGpu implements WebGpu {
                 if (e.hasDynamicOffset) b.setHasDynamicOffset(true);
                 entry.setBuffer(b);
             }
+            case STORAGE_RGBA16_WRITE -> storageRgba16Write(entry);
             case TEXTURE -> {
                 GPUDescriptor.TextureBindingLayout t = GPUDescriptor.create();
                 t.setSampleType(BrowserFormats.token(e.sampleType));

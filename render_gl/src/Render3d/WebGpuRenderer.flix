@@ -720,7 +720,8 @@ pub mod Render3d.WebGpuRenderer {
             WebGpuMaterials.uploadTextures(materials, source, registeredOf(r, host), gen, list)
         });
         rows#shadows |> List.forEach(p -> uploadRows(meshes, allocator, gen, p#list));
-        rows#carried |> List.forEach(WebGpuStatic.stage(gpu, materials, source, registeredOf(r, host), gen, scene#time))
+        rows#carried |> List.forEach(WebGpuStatic.stage(gpu, materials, source, registeredOf(r, host), gen, scene#time));
+        WebGpuMaterials.advanceGrids(materials, { encoder = host#encoder, notePass = host#notePass }, gen, scene)
     }
 
     /// 場面の pass の行と、ビルボードのある影の地図の pass の行の材質の値のバイト数（そろえの余りを含む）。

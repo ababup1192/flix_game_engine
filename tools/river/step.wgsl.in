@@ -1,0 +1,227 @@
+@group(0) @binding(0) var previous: texture_2d<f32>;
+@group(0) @binding(1) var updated: texture_storage_2d<rgba16float, write>;
+{{uniform}}
+
+@group(0) @binding(3) var channel: texture_2d<f32>;
+
+fn readCell(i: vec2i, limit: vec2i) -> vec4f {
+    if(params.x==0.){return vec4f(0.);}
+    return textureLoad(previous, clamp(i, vec2i(0), limit), 0);
+}
+
+fn sampleFlow(p: vec2f, limit: vec2i) -> vec4f {
+    let i = vec2i(floor(p));
+    let f = fract(p);
+    return mix(mix(readCell(i,limit),readCell(i+vec2i(1,0),limit),f.x),
+               mix(readCell(i+vec2i(0,1),limit),readCell(i+vec2i(1,1),limit),f.x),f.y);
+}
+
+fn bell(v: vec2f) -> f32 {
+    return exp(-dot(v,v));
+}
+
+// The second tile moves with the subsurface current. It retains air after the film breaks.
+fn history(q:vec2f,limit:vec2i)->vec4f {
+    if(params.x==0.){return vec4f(0.);}
+    let uv=clamp(q,vec2f(0.),vec2f(limit)-0.001);
+    let i=vec2i(floor(uv))+vec2i(limit.x+1,0);
+    let f=fract(uv);
+    let a=textureLoad(previous,i,0);
+    let b=textureLoad(previous,i+vec2i(1,0),0);
+    let c=textureLoad(previous,i+vec2i(0,1),0);
+    let d=textureLoad(previous,i+vec2i(1,1),0);
+    return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);
+}
+
+{{functions}}
+
+// Rotate the gradient of a stream function for small eddies shed by each rock.
+fn swirl(q:vec2f,t:f32)->vec2f {
+    let a=dot(q,vec2f(12.,4.))-5.1*t;
+    let b=dot(q,vec2f(-3.,17.))+2.2*t;
+    return vec2f(4.,-12.)*cos(a)*sin(b)+vec2f(17.,3.)*sin(a)*cos(b);
+}
+
+// Finite-depth gravity waves on top of the resolved long wave. The first two
+// coordinates travel downstream; local velocity skews the crests for a bounded time.
+fn packet(q:vec2f,t:f32)->f32 {
+    let a = dot(q,vec2f(8.1,3.1))-8.64*t;
+    let b = dot(q,vec2f(13.4,-6.9))-12.06*t;
+    let c = dot(q,vec2f(22.3,7.7))-15.2*t;
+    let d = dot(q,vec2f(31.1,-16.8))-18.6*t;
+    let e = dot(q,vec2f(-4.5,18.8))-13.7*t;
+    return .0048*sin(a+.48*sin(b))+.0032*sin(b+.53*cos(e))
+         + .0016*sin(c+.42*sin(a))+.00084*cos(d)+.0013*cos(e);
+}
+
+fn ripples(p:vec2f,t:f32,dv:vec2f,churn:f32)->f32 {
+    let travel=p.yx-vec2f(params.y*t,0.);
+    let phase=fract(t*1.21+.09*sin(p.y*3.2));
+    let q=travel+.033*vec2f(sin(2.7*travel.y+.92*t),sin(4.2*travel.x-1.2*t));
+    let f=phase-.5;
+    let g=fract(phase+.5)-.5;
+    let h=mix(packet(q-.48*f*dv.yx,t),packet(q-.48*g*dv.yx,t),smoothstep(0.,.5,abs(f)));
+    let energy=.73+.36*sin(2.6*q.x+1.8*q.y+t)*cos(3.9*q.y-.7*t)+.79*churn;
+    let fine=sin(47.*q.x+22.*q.y-18.1*t+sin(19.*q.y))*cos(18.*q.x-39.*q.y-14.3*t);
+    return (h+.00088*fine)*energy*min(abs(params.y)*1.5,1.);
+}
+
+// The hydraulic datum and the travelling perturbation stay separate.
+fn baseY(uv:vec2i)->f32{
+    let gb=textureLoad(channel,uv,0).gb;
+    return dot(gb,vec2f(256.,1.))*(255./16384.)-2.;
+}
+@compute @workgroup_size(8,8)
+fn main(@builtin(global_invocation_id) gid: vec3u) {
+    let dims = textureDimensions(previous)/vec2u(4u,1u);
+    if (any(gid.xy >= dims)) { return; }
+    let i = vec2i(gid.xy);
+    let aux = i+vec2i(i32(dims.x),0);
+    let waves = aux+vec2i(i32(dims.x),0);
+    let datum=baseY(waves);
+    textureStore(updated,waves,vec4f(datum,0.,0.,0.));
+    textureStore(updated,aux,vec4f(0.));
+    let limit = vec2i(dims)-vec2i(1);
+    let dx = {{spacing}};
+    let dt = 1./{{hz}};
+    let p = (vec2f(i)+vec2f(0.5))*dx - {{offset}};
+    let t = params.x;
+    let mean = params.y;
+    let drive = clamp(params.z,0.,3.);
+    let sourceForce = {{force}};
+    let current=vec2f(0.,mean);
+    let throat=vec2f(textureLoad(channel,waves,0).r,textureLoad(channel,waves-vec2i(0,min(i.y,{{throat}})),0).r);
+    let geo=textureLoad(channel,i,0);
+    let bed=geo.r*1.65-1.45;
+    let obstacle=geo.g;
+    let wall=smoothstep(-.078,.015,bed);
+    let tx=vec2i({{bank}},0);let tz=tx.yx;
+    let gx=textureLoad(channel,max(i-tx,vec2i(0)),0).g-textureLoad(channel,min(i+tx,limit),0).g;
+    let gz=textureLoad(channel,max(i-tz,vec2i(0)),0).g-textureLoad(channel,min(i+tz,limit),0).g;
+    let d=vec2f(gx,gz);
+    let normal=d/max(.001,length(d));
+    let wakeMask=geo.b*(1.-wall);
+    if (wall>.992) {
+        textureStore(updated,i,vec4f(0.,-current,0.));
+        return;
+    }
+    let bank=smoothstep(.01,.52,obstacle);
+    // Bound gravity wave speed for the fixed step; retain relief in deep pools.
+    let waterDepth=max(.01,-bed);
+    let depth=.045+.145*smoothstep(.02,1.45,waterDepth);
+    let ahead=textureLoad(channel,min(limit,i+vec2i(0,{{ahead}})),0).g;
+    let lipPressure=max(0.,ahead-obstacle);
+    let pool=smoothstep(.54,1.32,waterDepth)*(1.-wakeMask);
+    let riffle=1.-smoothstep(.12,.84,waterDepth);
+    let driven=min(1.,abs(mean)*1.5);
+    let axis={{axis}};
+    let upY=baseY(waves-vec2i(0,min(i.y,{{slope}})));
+    let downY=baseY(waves+vec2i(0,min(limit.y-i.y,{{slope}})));
+    let grade=max(0.,(upY-downY)*{{grade}});
+    let upstream=baseY(waves-vec2i(0,min(i.y,{{toe}})));
+    let fall=smoothstep(.065,.40,grade);
+    let toe=smoothstep(.034,.175,upstream-upY)*(1.-smoothstep(.012,.24,grade));
+    let front=sin(6.9*p.x+.61*p.y+1.9*sin(2.4*p.x+1.5*t))+.52*sin(13.2*p.x-4.7*t);
+    let sheet=sin(27.*p.x+1.5*sin(4.2*p.y-9.*t)+2.6*sin(5.1*p.x+.8*p.y-t));
+    let jet=fall*(.81+.19*front);
+    let plunge=toe*smoothstep(-1.25,.7,front+.5*sheet+.34*sin(13.*p.y-6.*t));
+    let tangent={{tangent}};
+    let core=exp(-.82*(p.x-axis)*(p.x-axis));
+    let shoal=smoothstep(.08,.86,riffle)*(.38+.62*core);
+
+    let s = readCell(i,limit);
+    let surface = vec2f(i)-(s.yz+current)*(dt/dx);
+    let point = vec2f(i)-(s.yz*.58+current)*(dt/dx);
+    let film = sampleFlow(surface,limit);
+    let old = history(vec2f(i)-(.76*current+.48*s.yz)*(dt/dx),limit);
+    let parcel = sampleFlow(point,limit);
+    // Differentiate at the backtraced position so rapid transport does not reverse diffusion.
+    let l = sampleFlow(point-vec2f(1.,0.),limit);
+    let h = sampleFlow(point+vec2f(1.,0.),limit);
+    let lo = sampleFlow(point-vec2f(0.,1.),limit);
+    let hi = sampleFlow(point+vec2f(0.,1.),limit);
+    // Explicit centred gravity waves need viscosity above (sqrt(g*depth)*dt/dx)^2/2.
+    let lap = l+h+lo+hi-4.*parcel;
+    let grad = vec2f(h.x-l.x,hi.x-lo.x)*(0.5/dx);
+    let div = (h.y-l.y+hi.z-lo.z)*(0.5/dx);
+    let boundary = vec2f(min(i,limit-i))*dx;
+    let absorb = mix(0.66,1.,smoothstep(0.,0.43,min(boundary.x,boundary.y)));
+
+    let lee = min(1.,abs(mean)/.68)*wakeMask;
+    let phase = 6.5*p.y-7.5*t+2.7*sin(2.1*p.x);
+    let eddy = vec2f(cos(phase),-.55*sin(phase))*lee*abs(mean);
+    let curls = swirl(p,t)+.42*swirl(p*1.83,t*1.9);
+    let push = eddy*1.7+sourceForce.xy*vec2f(1.6,4.6)+.077*curls*(lee+.5*old.y);
+    var v = parcel.yz + 0.186*lap.yz + dt*(push-9.81*grad);
+    v = v*(0.988*absorb)+current;
+    let shallow=1.-smoothstep(.18,1.27,-bed);
+    v.y+=mean*(.0048*throat.x+.003*core+.004*shoal-.0031*lipPressure-.002*shallow);
+    // Accelerate on the slope and release the jet into a turbulent roller at its foot.
+    v.y+=dt*driven*(6.1*grade-2.5*toe*max(0.,v.y-mean));
+    v.x+=dt*driven*(1.2*jet*sheet+2.7*plunge*sin(8.*p.x+6.*t));
+    v.x+=mean*(.010*tangent+.0018*sin(1.55*p.y+.57*p.x)+.005*normal.x*lipPressure);
+    v -= normal*dot(v,normal)*bank;
+    v *= 1.-wall;
+
+    let chop = sin(9.*p.x-6.1*t+sin(3.2*p.y+t))*sin(7.3*p.y+1.6*t);
+    let source = 0.0019*chop*abs(mean)+0.016*lee*sin(phase)+sourceForce.z*3.1;
+    let level = (parcel.x+0.186*lap.x + dt*(drive*source-depth*div))*0.987*absorb;
+    let crest = smoothstep(0.11,0.32,length(grad))*smoothstep(0.002,0.022,level);
+    // Aeration at the upstream lip and in the shear layer shed from each shoulder.
+    let lip = bank*(1.-wall);
+    let localSpeed=length(v);
+    let critical=localSpeed*localSpeed/(9.81*max(.055,waterDepth));
+    let phaseR=14.7*p.y+2.7*sin(3.1*p.x+.44*p.y)+1.25*sin(5.3*p.x+1.6*t+3.1*p.y)+.67*sin(10.4*p.x-4.2*t+4.*p.y);
+    let rapid=throat.y*(.65+.35*sin(4.7*p.x+1.1*p.y))+.45*throat.x+.76*shoal+.42*fall+.84*toe;
+    let roller=smoothstep(.46,1.39,critical+.5*lee+.42*lipPressure+rapid);
+    // Break the regular train of standing waves into packets. Backwash
+    // from the two shoulders meets the current at different angles.
+    let left=dot(p,vec2f(7.4,9.8))-4.7*t+.67*sin(6.3*p.x+3.5*t);
+    let right=dot(p,vec2f(-9.6,12.7))-7.1*t+.81*cos(4.9*p.y-6.4*t);
+    let washout=.5+.5*sin(3.8*p.x+6.2*p.y-4.4*t+.84*cos(2.5*p.x+t));
+    let train=phaseR+.54*sin(left)+.56*cos(right);
+    let ridge=(.92-.24*washout)*sin(train)+.21*sin(2.*train+.49)
+              +.25*mix(sin(left),cos(right),washout);
+    let breaking=roller*smoothstep(.51,1.09,ridge+.21*sin(12.*p.x-3.*t))*driven;
+    let standing=(.016*lipPressure+.021*ridge*(.91*roller+.51*lee+.18*riffle)-.006*lee)*driven;
+    let surge=sin(4.2*p.y-6.3*t+.82*sin(2.12*p.x+.35*p.y))+.47*cos(5.9*p.y-8.2*t-3.2*p.x);
+    let swell=(.006+.005*(1.-pool)+.006*lee+.01*rapid)*surge*driven;
+    let shelter=clamp(1.-.38*pool+.45*rapid+.42*lee+.24*riffle,.36,1.56);
+    let impact = max(0.,-dot(current,normal));
+    let shear = abs((h.z-l.z)-(hi.y-lo.y))*(0.5/dx);
+    let churn = smoothstep(0.48,3.6,shear);
+    let pulse = sin(19.*p.x-12.*t+sin(22.*p.y))*cos(27.*p.y+3.*t);
+    let tumble = .29*lip*(impact*2.1+abs(mean)*.48*abs(normal.x))
+        +churn*(.22+.58*lee)+lee*.36+1.79*breaking;
+    let interruption=smoothstep(-.62,.79,front+.48*sin(4.*p.y-t*7.+p.x*2.2));
+    let wash=driven*(5.65*plunge+.74*toe+jet*(.52+.45*sheet)*interruption+.27*fall*breaking);
+    let aerate = (tumble+crest*1.41+abs(sourceForce.y)*0.18+wash)*drive;
+    let foamUV = vec2f(p.x-.2*axis,p.y-t*mean);
+    let streak = sin(dot(foamUV,vec2f(15.,2.6))+.81*sin(17.*foamUV.y+4.*p.x))
+        +.55*cos(dot(foamUV,vec2f(29.,-6.8))+.58*sin(17.*p.x+t));
+    let injection = dt*aerate*max(0.,.88+.7*streak+.82*chop+.75*pulse);
+    // Start from a local steady aeration estimate instead of an empty pool.
+    // At t=0 there is no valid history. Subsequent frames transport the seed.
+    let seed=select(0.,injection/(injection+.019),t==0.);
+    let air = clamp((old.x*.993+injection*(1.-old.x)*.86+.58*seed)*absorb,0.,1.);
+    let turbulence = mix(old.y,max(max(lee,churn),max(plunge,fall*.66)),.061)*absorb;
+    let foam = (seed+film.w*.981+(1.-film.w)*(injection*1.56+.00175*air))*absorb;
+    let dv = mix(old.zw,v-current,.094);
+    let small = (shelter*ripples(p,t,dv,turbulence)+standing+swell+.006*breaking)*absorb*(1.-wall);
+    let total=clamp(level,-.096,.096)+small;
+    let excess=max(0.,abs(total)-.075);
+    let crestHeight=sign(total)*(min(abs(total),.075)+excess/(1.+excess/.032));
+    let folds=sin(18.*p.y-14.*t+.87*front+.48*sheet);
+    // Raise the upstream face, then break the lip into uneven tongues.
+    // Keep the overturning surface out of the pressure solve.
+    let finger=sin(22.*p.x+3.8*p.y+2.7*front-6.7*t+.8*sin(13.*p.y-11.*t));
+    let curl=smoothstep(.19,.96,folds+.31*finger);
+    let heave=plunge*(.084+.044*folds+.030*sheet+.071*curl*(.77+.27*finger))
+             +toe*(.029*front+.021*curl)+fall*(.018*sheet+.029*folds+.025*front+.031*curl)
+             +.012*breaking*(1.+.38*finger);
+    let cap=clamp(.57*plunge+.26*curl*(plunge+.52*fall)+.19*toe+.32*breaking+.08*fall*(1.+sheet)*interruption,0.,1.);
+    textureStore(updated,waves,vec4f(datum+crestHeight+heave*driven*(1.-wall),cap*driven,fall,plunge));
+    textureStore(updated,aux,vec4f(air,turbulence,dv));
+    textureStore(updated,i,vec4f(clamp(level,-0.096,0.096),
+        clamp(v-current,vec2f(-1.6),vec2f(1.6)),clamp(foam,0.,1.)));
+}

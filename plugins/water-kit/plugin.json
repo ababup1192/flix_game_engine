@@ -1,0 +1,10 @@
+{
+  "brief": "流れ・白波・水中・画風をまとめて設定",
+  "name": "water-kit",
+  "summary": "地形に沿った渓流の反射・屈折・水中と、トゥーン・溶岩・霧のマテリアル。Plugin.WaterKit",
+  "code": "copy",
+  "uses": ["core", "3d"],
+  "requires": ["water-surface"],
+  "engine": "",
+  "usage": "use Plugin.WaterKit。tools/river/build.cjs でアセットを作り、WaterKit.load と WaterKit.build を初期化時に呼ぶ。WaterKit.frame の frame と plan、post と params を App に渡す。"
+}

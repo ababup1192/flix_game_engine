@@ -27,7 +27,11 @@ pub mod Texture3d {
     /// irradiance = 正距円筒の景色として求めた拡散の光（SphericalHarmonics.fromEquirectangular）。どれも初めて読んだ時に 1 回だけ求める。
     // WhyNot: 拡散の光を環境マップ（Scene3d.EnvironmentMap）の値に持たせない — ゲームは環境マップを毎コマ作り直すので、絵（読み込みで 1 回作る）に持たせないと毎コマ求め直す。
     // WhyNot: 鍵を作る時に求めない — 縮めて捨てる絵（limitSize の元）と、描かれずに終わる絵の分まで画素を舐める。
-    type alias Texture3dRec = { width = Int32, height = Int32, source = Source, key = Lazy[Int64], hash = Lazy[String], sha = Lazy[String], name = Lazy[String],
+    /// WebGPU の固定刻みの 2D 計算。step と project は 8×8 の WGSL。ほかの描画先では元の画像を使う。
+    pub type alias ComputeGrid = { hz = Int32, step = String, resolve = String, a = Float64, b = Float64, c = Float64 }
+
+    type alias Texture3dRec = { grid = Option[ComputeGrid], gridParams = Vector[Float64], gridInputs = Vector[Float64],
+                                width = Int32, height = Int32, source = Source, key = Lazy[Int64], hash = Lazy[String], sha = Lazy[String], name = Lazy[String],
                                 irradiance = Lazy[Option[SphericalHarmonics.SphericalHarmonics]] }
 
     enum Texture3dData { case Texture3dData(Texture3dRec) }
@@ -44,7 +48,8 @@ pub mod Texture3d {
     // WhyNot: name を HashCollisionTest.maskHash を通した鍵から作らない — 名前は材質の Tex が絵を引く唯一の目印で、確かめの道が無い（絞ると別の絵を同じ名前で引く）。
     def madeWith(width: Int32, height: Int32, source: Source, irradiance: Lazy[Option[SphericalHarmonics.SphericalHarmonics]]): Texture3d =
         let key = lazy keyOf(width, height, source);
-        Texture3dData.Texture3dData({ width = width, height = height, source = source, key = key,
+        Texture3dData.Texture3dData({ grid = None, gridParams = Vector#{}, gridInputs = Vector#{},
+                                      width = width, height = height, source = source, key = key,
                                       hash = lazy ContentHash.toHex(HashCollisionTest.maskHash(force key)),
                                       sha = lazy shaOf(width, height, source),
                                       name = lazy (namePrefix() + ContentHash.toHex(force key)),
@@ -141,6 +146,50 @@ pub mod Texture3d {
 
     pub def height(t: Texture3d): Int32 = recOf(t)#height
 
+    /// 計算結果を材質から読めるようにする。初期画像の寸法が計算の解像度になる。
+    pub def withComputeGrid(grid: ComputeGrid, t: Texture3d): Texture3d =
+        attachGrid(grid, Vector#{}, t)
+
+    /// WGSL の binding 2 を array<vec4f,16> として読む時の追加値の上限。先頭は (時刻,a,b,c)。
+    pub def maxGridInputs(): Int32 = 60
+
+    def validGridInputs(values: Vector[Float64]): Bool =
+        Vector.length(values) <= maxGridInputs() and
+        not Vector.exists(v -> Float64.isNan(v) or Float64.abs(v) > 3.4028234663852886e38, values)
+
+    /// 固定値を先頭の vec4f に続けて送る。未指定の末尾は 0。固定値が違う格子は同じ画像でも別に計算する。
+    pub def withComputeGridParams(grid: ComputeGrid, values: Vector[Float64], t: Texture3d): Result[String, Texture3d] =
+        if (validGridInputs(values)) Ok(attachGrid(grid, values, t))
+        else Err("Texture3d.withComputeGridParams: 追加値は f32 の有限値で最大 ${maxGridInputs()} 個")
+
+    def attachGrid(grid: ComputeGrid, values: Vector[Float64], t: Texture3d): Texture3d =
+        let r = recOf(t);
+        let prefix = if (Vector.length(values) == 0) "" else
+            "grid|${Vector.length(values)}|" + String.unlines(Vector.toList(Vector.map(v -> "${v}", values))) + "|";
+        let spec = prefix + "${grid#hz}|${grid#a}|${grid#b}|${grid#c}|${String.length(grid#step)}|${grid#step}${grid#resolve}";
+        let key = lazy (keyOf(r#width, r#height, r#source) |> ContentHash.combineString(spec));
+        Texture3dData.Texture3dData({ grid = Some(grid), gridParams = values, gridInputs = values, key = key,
+            name = lazy (namePrefix() + ContentHash.toHex(force key)),
+            hash = lazy ContentHash.toHex(HashCollisionTest.maskHash(force key)),
+            sha = lazy keyHashOf(r#width, r#height, shaOf(r#width,r#height,r#source) + spec) | r })
+
+    /// 格子の状態を保ち、追加値を全て置き換える。次に進める全ステップで同じ値を使い、同じ時刻の描画では更新しない。
+    /// 巻き戻すと現在の入力で再計算する。過去の入力を再現する場合は呼び手が各時刻の値を渡し直す。
+    // WhyNot: 毎フレーム変わる値を鍵に含めると、同じシミュレーションを毎回初期化してしまう。
+    pub def withGridInputs(values: Vector[Float64], t: Texture3d): Result[String, Texture3d] =
+        let r = recOf(t);
+        match r#grid {
+            case None => Err("Texture3d.withGridInputs: 格子が未設定")
+            case Some(_) if not validGridInputs(values) => Err("Texture3d.withGridInputs: 追加値は f32 の有限値で最大 ${maxGridInputs()} 個")
+            case Some(_) => Ok(Texture3dData.Texture3dData({ gridInputs = values | r }))
+        }
+
+    /// 次に送る追加値。格子がない場合は空。
+    pub def gridInputsOf(t: Texture3d): Vector[Float64] = recOf(t)#gridInputs
+
+    /// 計算で更新する材質テクスチャの設定。
+    pub def computeGridOf(t: Texture3d): Option[ComputeGrid] = recOf(t)#grid
+
     /// 画素の在りか。
     pub def sourceOf(t: Texture3d): Source = recOf(t)#source
 
@@ -155,7 +204,13 @@ pub mod Texture3d {
     /// a と b が同じ中身か（寸法と在りかの種類が同じで、画素・half のビット・機種の側の絵の key が同じ）。
     pub def isSameContent(a: Texture3d, b: Texture3d): Bool =
         let (ra, rb) = (recOf(a), recOf(b));
-        ra#width == rb#width and ra#height == rb#height and (match (ra#source, rb#source) {
+        let sameGrid = match (ra#grid, rb#grid) {
+            case (None, None) => true
+            case (Some(x), Some(y)) => x#hz == y#hz and x#a == y#a and x#b == y#b and x#c == y#c and x#step == y#step and x#resolve == y#resolve and
+                                       ContentHash.isSameFloat64s(ra#gridParams, rb#gridParams)
+            case _ => false
+        };
+        sameGrid and ra#width == rb#width and ra#height == rb#height and (match (ra#source, rb#source) {
             case (Source.Argb(x), Source.Argb(y))               => ContentHash.isSameInt32s(x, y)
             case (Source.PlatformImage(x), Source.PlatformImage(y)) => x == y
             case (Source.Rgba16Float(x), Source.Rgba16Float(y)) => ContentHash.isSameInt16s(x, y)

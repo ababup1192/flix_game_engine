@@ -1788,3 +1788,13 @@ def testTexSizeInMaterialIsLevelZero(): Unit \ Assert =
                                                 textures = Map#{ "t" => Vector#{ level(4), level(2) } }, repeat = false });
     let point = { world = Vec3.zero(), normal = Vec3.zero(), uv = { x = 0.5, y = 0.5 }, color = { r = 1.0, g = 1.0, b = 1.0 }, offset = Vec3.zero() };
     Assert.assertEq(expected = 4.0, ShaderEval.evalMaterial3d(compiled, point, 0.0)#alpha)
+
+@Test
+def testFwidthSurvivesJsonRoundTrip(): Unit \ Assert =
+    let spec: ShaderDoc.Spec = { name = "footprint", cycleRate = 0.0, bindings = Nil,
+        out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid({ r = 1.0, g = 1.0, b = 1.0 }),
+                                   alpha = ShaderDoc.Field.Un({ op = ShaderDoc.UnOp.Fwidth, of = ShaderDoc.Field.Uv({axis=ShaderDoc.Axis.U}) }) }) };
+    match ShaderJson.parse(ShaderJson.toJson(spec)) {
+        case Ok(s2) => Assert.assertTrue(ShaderGen.compile(s2) == ShaderGen.compile(spec))
+        case Err(_) => Assert.assertTrue(false)
+    }

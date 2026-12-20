@@ -155,4 +155,16 @@ mod Render3d.TestWindVertex {
         let source = Render3dWgsl.materialVertexSourceOf(true, false, false, false, true);
         Assert.assertTrue(String.contains(substr = "@group(1) @binding(${Render3dWgsl.drawBinding()}) var<uniform> r3dDraw: R3dDraw;", source)
                           and String.contains(substr = "sg.uTime, r3dDraw.uWindWave, r3dDraw.uWindShape", source))
+
+    @Test
+    def testWaveGridUsesFirstLinearTexture(): Unit \ Assert =
+        let source = Render3dWgsl.materialVertexSourceOf(true,false,false,false,true);
+        let spec = (Scene3d.materialFieldsOf(Scene3d.solidMaterial(Color.rgb(0.0,0.1,0.2))))#spec;
+        Assert.assertEq(expected=source,Render3dWgsl.withWaveGrid(spec,source));
+        let g = {name="height",origin=Vec2.v2(-4.0,-3.0),size=Vec2.v2(8.0,12.0),width=1.0/3.0};
+        let water = Scene3d.WaveGrid.withGrid(g,spec);
+        Assert.assertEq(expected=List#{("height",ShaderDoc.FilterMode.Linear)},ShaderDoc.texReads(water));
+        let vertex = Render3dWgsl.withWaveGrid(water,source);
+        Assert.assertTrue(String.contains(substr="r3d_offset.y += height",vertex));
+        Assert.assertTrue(String.contains(substr="@binding(1) var r3dHeight:",vertex))
 }

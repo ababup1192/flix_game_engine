@@ -58,6 +58,7 @@ pub mod ShaderDoc {
         case Sat        // 0..1 に丸める
         case OneMinus   // 1 から引く（反転）
         case Sqrt       // 平方根。負の数は 0 として扱う（NaN の画素を出さない）
+        case Fwidth     // 画面上の隣り合う画素での変化量。GPU のフラグメント専用。単一点の CPU 評価では 0。
         case Log2       // 2 を底にした対数（明るさを stop の数にする）。2^-40 より小さい数（0 と負）は 2^-40 として扱う（-∞ の画素を出さない）
     }
 

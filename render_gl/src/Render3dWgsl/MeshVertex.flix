@@ -89,6 +89,7 @@ mod Render3dWgsl.MeshVertex {
             "    } else if (r3dDraw.uWindShape.w == 0.0) {\n" +
             "        r3d_offset = r3d_windOffset(localPosition.xyz, r3d_rest, v.aColor, sg.uTime, r3dDraw.uWindWave, r3dDraw.uWindShape);\n" +
             "    }\n" +
+            Render3dWgsl.heightPlaceholder() +
             "    world = vec4f(world.xyz + r3d_offset, world.w);\n"
          else "    let world = model * " + local#position + ";\n") +
         "    var o: R3dMaterialOut;\n" +

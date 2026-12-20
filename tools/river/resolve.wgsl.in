@@ -1,0 +1,137 @@
+@group(0) @binding(0) var previous: texture_2d<f32>;
+@group(0) @binding(1) var updated: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(2) var<uniform> params: vec4f;
+@group(0) @binding(3) var channel: texture_2d<f32>;
+fn baseLevel(p:vec2i)->f32{
+    return dot(textureLoad(channel,p+vec2i({{baseOffset}},0),0).gb,vec2f(256.,1.))*(255./16384.)-2.;
+}
+fn columns()->i32 {return 4;}
+fn density()->f32 {return {{density}};}
+fn cell(p:vec2i)->vec4f {
+    return textureLoad(previous,clamp(p,vec2i(0),vec2i(textureDimensions(previous))/vec2i(columns(),1)-1),0);
+}
+const x = vec2i(1,0);
+const z = vec2i(0,1);
+fn height(p:vec2i)->f32 {
+    let size=vec2i(textureDimensions(previous))/vec2i(columns(),1);
+    return textureLoad(previous,clamp(p,vec2i(0),size-1)+vec2i(2*size.x,0),0).r;
+}
+fn ray(p:vec2i)->vec2f {
+    // The footprint of the sun smooths the shortest ripples at the bed.
+    let narrow=vec2f(height(p-x)-height(p+x),height(p-z)-height(p+z));
+    let wide=vec2f(height(p-3*x)-height(p+3*x),height(p-3*z)-height(p+3*z))/3.;
+    let grad=mix(narrow,wide,.66);
+    let n = normalize(vec3f(grad.x,2./density(),grad.y));
+    let d = refract(normalize({{incident}}),n,1./1.333);
+    return d.xz / max(-d.y,0.1);
+}
+// Gather the rays landing in this receiver texel around the flat-water solution.
+var<workgroup> slopes: array<vec4f,256>;
+fn flux(p:vec2i, local:vec2i, depth:f32, radius:i32)->f32 {
+    let incident = normalize({{incident}});
+    let flat = refract(incident,vec3f(0.,1.,0.),1./1.333);
+    let origin = p-vec2i(round(flat.xz/(-flat.y)*(density()*depth)));
+    let start = origin-local-vec2i(4);
+    let lane = local.y*8+local.x;
+    let limit=vec2i(textureDimensions(previous))/vec2i(columns(),1)-1;
+    let receiver=baseLevel(clamp(p,vec2i(0),limit))-depth;
+    workgroupBarrier();
+    for(var k=lane; k<256; k+=64) {
+        let q=start+vec2i(k%16,k/16);
+        // Apply shadow and foam attenuation at entry, before projecting onto the bed.
+        let at=clamp(q,vec2i(0),limit);
+        let incidentLight=textureLoad(channel,at+vec2i(limit.x+1,0),0).r;
+        let throughput=(.06+.94*incidentLight)*(1.-.84*cell(at).a);
+        slopes[k]=vec4f(ray(at),height(at),throughput);
+    }
+    workgroupBarrier();
+    var energy = 0.;
+    for(var j = -radius; j<=radius; j++){
+        for(var i = -radius; i<=radius; i++){
+            let q = origin+vec2i(i,j);
+            let d=slopes[(local.y+4+j)*16+local.x+4+i];
+            let offset = vec2f(q-p)+d.xy*(density()*(max(.01,d.z-receiver)));
+            let w = max(vec2f(0.),vec2f(1.)-abs(offset));
+            energy += w.x*w.y*d.w;
+        }
+    }
+    return min(energy,6.);
+}
+// A single tap misses the shadows cast by the lip and backwash.
+// Sample both the short backwash and a taller crest upstream.
+fn crestVisibility(p:vec2i,h:f32)->f32 {
+    {{visibility}}
+}
+// Irregular centimetre-sized pockets in the foam. Stretch in the direction of the jet.
+fn cells(q:vec2f)->vec2f {
+    let uv=floor(q);
+    let f=fract(q);
+    var best=vec2f(5.);
+    for(var j=-1;j<=1;j++){
+        for(var i=-1;i<=1;i++){
+            let off=vec2f(f32(i),f32(j));
+            var n=fract((uv+off).xyx*vec3f(.1031,.11369,.13787));
+            n+=vec3f(dot(n,n.yzx+19.19));
+            let center=off+.13+.74*fract((n.xx+n.yz)*n.zy);
+            let dist=dot(center-f,center-f);
+            best=vec2f(min(best.x,dist),min(best.y,max(best.x,dist)));
+        }
+    }
+    return sqrt(best);
+}
+@compute @workgroup_size(8,8)
+fn main(@builtin(workgroup_id) group:vec3u,@builtin(global_invocation_id) gid:vec3u,@builtin(local_invocation_id) lid:vec3u) {
+    let dims=textureDimensions(previous)/vec2u(u32(columns()),1);
+    // All four tiles share a dispatch. Only the first writes the atlas.
+    // Branch uniformly before flux() reaches its workgroup barriers.
+    if(group.x * 8u >= dims.x || group.y * 8u >= dims.y) {return;}
+    let p = vec2i(gid.xy);
+    let local = vec2i(lid.xy);
+    let shallow=flux(p,local,.34,2);
+    let middle=flux(p,local,.79,3);
+    let deep=flux(p,local,1.25,4);
+    if(any(gid.xy >= dims)) {return;}
+    let env=p+vec2i(3*i32(dims.x),0);
+    let e=textureLoad(channel,env,0).rgb;
+    textureStore(updated,env,vec4f(e*e*8.,baseLevel(p)));
+    let s = cell(p);
+    let aux=p+vec2i(i32(dims.x),0);
+    let stream=textureLoad(previous,aux,0);
+    textureStore(updated,aux,stream);
+    // Retain thin filaments while sharpening the leading edge of dense foam.
+    let detail = s.a-0.25*(cell(p+x).a+cell(p-x).a+cell(p+z).a+cell(p-z).a);
+    let caps=textureLoad(previous,aux+vec2i(i32(dims.x),0),0).gba;
+    let t=params.x;
+    let pos=(vec2f(p)+.5)/density()-{{offset}};
+    let scroll=pos-vec2f(.03,1.36)*t;
+    let run=pos-vec2f(-.08,2.38)*t;
+    let warp=vec2f(sin(5.7*scroll.y+4.8*pos.x+.84*sin(pos.x*16.-t)),cos(9.*pos.x+3.3*scroll.y));
+
+    let pocket=cells((scroll+.046*warp-.12*stream.zw)*vec2f(9.,6.));
+    let ribbon=cells((run+.026*warp-.051*stream.zw)*vec2f(16.,3.7));
+    let rim=1.-smoothstep(.01,.19,pocket.y-pocket.x);
+    let lane=1.-smoothstep(.07,.38,ribbon.x);
+    let densityFoam=clamp(s.a+.84*detail+caps.x*.46+.09*stream.x,0.,1.);
+    let strand=.111*(rim-.37)+.16*(pocket.x-.41)+.12*(ribbon.x-.38);
+    let flakes=smoothstep(.15,.57,densityFoam+strand);
+    let gaps=smoothstep(.24,.58,pocket.x)*smoothstep(.25,.62,ribbon.x);
+    // Preserve transparent streaks down the chute. Dense aerated water
+    // breaks into finer trailing threads as it leaves the roller.
+    let needle=cells((run+.016*warp-.044*stream.zw)*vec2f(21.,4.6));
+    let thread=1.-smoothstep(.018,.22,needle.y-needle.x);
+    let lace=(.18*rim+.21*thread)*smoothstep(.09,.51,densityFoam);
+    let foam=clamp((.27*densityFoam+.55*flakes+lace)*(1.-caps.y*lane*.64)
+                   *(1.-.42*gaps),0.,1.);
+    // A uniform incline should not broaden the sun reflection.
+    let h = height(p);
+    let curvature = vec2f(height(p+x)+height(p-x),height(p+z)+height(p-z))-2.*h;
+    let spread = smoothstep(.012,.19,density()*length(curvature));
+    let light=textureLoad(channel,aux,0);
+    let q=(vec2f(p)+.5)/vec2f(dims);
+    let fleck=sin(143.*q.x+39.*q.y+.64*params.x)*cos(91.*q.y-25.*q.x+.47*params.x);
+    let sunlight=clamp(light.r+.32*light.r*(1.-light.r)*fleck,0.,1.);
+    let key=.019+.981*sunlight*crestVisibility(p,h);
+    let sky=mix(1.65,.045,smoothstep(.07,.92,light.g*.66+light.b*.34));
+    textureStore(updated,aux+vec2i(i32(dims.x),0),vec4f(middle,key,spread,sky));
+    textureStore(updated,p,vec4f(height(p),foam,shallow,deep));
+}

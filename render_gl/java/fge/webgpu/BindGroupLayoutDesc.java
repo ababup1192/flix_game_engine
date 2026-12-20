@@ -7,7 +7,7 @@ import java.util.List;
 /** createBindGroupLayout に渡す項目の並び。項目を足す関数は自分を返す（つないで書く）。 */
 public final class BindGroupLayoutDesc {
     /** 項目の種類。 */
-    public enum Kind { BUFFER, TEXTURE, SAMPLER }
+    public enum Kind { BUFFER, TEXTURE, SAMPLER, STORAGE_RGBA16_WRITE }
 
     /** 1 項目。種類に合わない欄は null。 */
     public static final class Entry {
@@ -69,6 +69,11 @@ public final class BindGroupLayoutDesc {
     /** texture と同じで、標本つきの texture を束ねる項目（標本の数は束ねる texture が決める）。 */
     public BindGroupLayoutDesc multisampledTexture(int binding, int visibility, TextureSampleType sampleType) {
         entries.add(new Entry(binding, visibility, Kind.TEXTURE, null, sampleType, null, false, true, false));
+        return this;
+    }
+
+    public BindGroupLayoutDesc storageRgba16Write(int binding) {
+        entries.add(new Entry(binding, ShaderStage.COMPUTE, Kind.STORAGE_RGBA16_WRITE, null, null, null, false, false, false));
         return this;
     }
 

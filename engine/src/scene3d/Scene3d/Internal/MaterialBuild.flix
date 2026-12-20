@@ -33,7 +33,7 @@ pub mod Scene3d.Internal.MaterialBuild {
 
     def withOcclusionParam(o: Option[Occlusion], params: Map[String, Float64]): Map[String, Float64] = match o {
         case None    => params
-        case Some(v) => Map.insert(pbrParamOcclusion(), v#strength, params)
+        case Some(v) => putParam(pbrParamOcclusion(), v#strength, params)
     }
 
     /// 0..1 に丸める（NaN は 0）。
@@ -64,10 +64,14 @@ pub mod Scene3d.Internal.MaterialBuild {
         };
         ShaderDoc.Shade.Rgb({ r = read(pbrParamMetallic(), ShaderDoc.TexChan.B), g = read(pbrParamRoughness(), ShaderDoc.TexChan.G), b = ao })
 
+    /// 既存の材質を保ったままシェーダーに渡す値を更新する。
+    pub def putParam(key: String, value: Float64, params: Map[String, Float64]): Map[String, Float64] =
+        Map.insert(key, value, params)
+
     /// 追加のパラメータと PBR の値を合成する。カスタムシェーダーのときは AO の強さも挿入しない。
     pub def withPbrParams(mr: Option[MetallicRoughness], ao: Option[Occlusion], params: Map[String, Float64]): Map[String, Float64] = match mr {
         case None    => params
-        case Some(v) => withOcclusionParam(ao, Map.insert(pbrParamRoughness(), v#roughness, Map.insert(pbrParamMetallic(), v#metallic, params)))
+        case Some(v) => withOcclusionParam(ao, putParam(pbrParamRoughness(), v#roughness, putParam(pbrParamMetallic(), v#metallic, params)))
     }
 
     def withoutPbrParams(params: Map[String, Float64]): Map[String, Float64] =

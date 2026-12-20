@@ -2,6 +2,7 @@
 // 答えを CPU の答えと比べて固定する（layout は明示・ブラウザの BrowserCompute と同じ API の形）。
 // 組まずに通すのは、Dawn のネイティブを配っていない機種と adapter が無い機械だけ（`[compute-dawn] SKIP:` の行を出す）。
 mod TestComputeDawn {
+    import fge.webgpu.ComputeGrid2D
     use Render3d.Internal.{Compute, Kernels}
     import fge.webgpu.BindGroupDesc
     import fge.webgpu.BindGroupLayoutDesc
@@ -16,6 +17,39 @@ mod TestComputeDawn {
     import java.nio.ByteOrder
 
     def count(): Int32 = 10000
+
+    /// 1 Hz で 2 回送信。最初の追加値を次の計算に加え、短くした入力の末尾は 0 に戻る。
+    /// 出力 (時刻, a, 積算値, resolve で加算した値) は (1,1,2,2)、half の 1 は 3c00、2 は 4000。
+    @Test
+    def testGridInputsShareStateButDoNotLeakOldValues(): Unit \ {Assert, IO} =
+        withDawn(gpu -> {
+            let code = String.unlines(
+                "@group(0) @binding(0) var src: texture_2d<f32>;" ::
+                "@group(0) @binding(1) var dst: texture_storage_2d<rgba16float,write>;" ::
+                "@group(0) @binding(2) var<uniform> p: array<vec4f,16>;" ::
+                "@compute @workgroup_size(8,8) fn main(@builtin(global_invocation_id) id: vec3u) {" ::
+                "  if(any(id.xy != vec2u(0))) { return; }" ::
+                "  let old = textureLoad(src,vec2i(0),0);" :: Nil);
+            let step = code + "let next = select(old.zw,vec2f(0.),p[0].x == 0.); " +
+                "textureStore(dst,vec2i(0),vec4f(p[0].xy,next+p[1].xy)); }";
+            let resolve = code + "textureStore(dst,vec2i(0),old+vec4f(0.,0.,0.,p[1].x)); }";
+            let grid = new ComputeGrid2D(gpu,1,1,1,step,resolve,1.0,0.0,0.0);
+            let first = gpu.createCommandEncoder("grid init");
+            discard grid.encode(first,0.0,unchecked_cast(Vector#{1.0,1.0} as Array[Float64,Global]));
+            gpu.submit(first.finish());
+            grid.afterSubmit();
+            let second = gpu.createCommandEncoder("grid advance");
+            discard grid.encode(second,1.0,unchecked_cast(Vector#{1.0} as Array[Float64,Global]));
+            let staging = gpu.createBuffer("grid read",256i64,Int32.bitwiseOr(BufferUsage.COPY_DST, BufferUsage.MAP_READ));
+            second.copyTextureToBuffer(grid.output(),0,0,0,1,1,staging,0i64,256);
+            gpu.submit(second.finish());
+            grid.afterSubmit();
+            let out = littleEndian(8);
+            gpu.readBuffer(staging,0i64,8,out);
+            grid.close();
+            staging.destroy();
+            Assert.assertEq(expected = (0x3c003c00,0x40004000), (out.getInt(0),out.getInt(4)))
+        })
 
     def sumWgsl(): String = String.unlines(
         "@group(0) @binding(0) var<storage, read> src: array<u32>;" ::

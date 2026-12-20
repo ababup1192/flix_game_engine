@@ -1600,6 +1600,21 @@
 - 2 つのセーブの字の違うキー（object を "." でつないだ道。先頭の 8 個と残りの数）。JSON でなければ字の長さだけ言う。
   `pub def diffText(before: String, after: String): String`
 
+## FlowAtlas — `engine_world/src/FlowAtlas.flix`
+- 水平に並ぶ同サイズの格子。origin と size はワールド座標。
+  `pub type alias Atlas = {name=String,origin=Vec2.Vec2,size=Vec2.Vec2,columns=Int32,rows=Int32,tiles=Int32}`
+- `pub def isValid(a: Atlas): Bool`
+- 作られた格子の外側では隣のタイルと混ぜない。
+  `pub def sampleAt(a: Atlas, tile: Int32, chan: TexChan, offset: Vec2.Vec2): Field`
+- `pub def sample(a: Atlas, tile: Int32, chan: TexChan): Field`
+- 1 セルずつ両側で読み、ワールド単位あたりの勾配を求める。
+  `pub def gradient(a: Atlas, tile: Int32, chan: TexChan): {dx=Field,dz=Field}`
+- 速度差が蓄積してテクスチャが伸び続けないよう、位相をずらした 2 組を混ぜる。
+  `pub def advect(flow: {x=Field,z=Field,first=Field,second=Field,weight=Field}, rate: Float64, field: Field): Field`
+- 単位は中心 XZ・半径が m、強さは WGSL 側で決める。
+  `pub type alias Source = {center=Vec2.Vec2,radius=Float64,strength=Float64}`
+- `pub def inputs(sources: List[Source]): Result[String, Vector[Float64]]`
+
 ## FlowField — `engine_world/src/FlowField.flix`
 - 下るマスの選び方。歩数はどちらでも 4 方向で塗る。
   `pub enum Neighbors with Eq, ToString { case Four, case Eight }`
@@ -2810,6 +2825,24 @@
   `pub def withDensity(density: Float64, b: RigidBody3d): RigidBody3d`
 - `pub def withRotation(rotation: Quat.Quat, b: RigidBody3d): RigidBody3d`
 
+## River3d — `engine_world/src/River3d.flix`
+- `pub type alias Rock = { center = Vec2.Vec2, radius = Float64 }`
+- `pub type alias Current = { origin = Vec2.Vec2, spacing = Float64, width = Int32, height = Int32, speed = Float64, rocks = List[Rock] }`
+- `pub type alias Wake = { tail = Vec2.Vec2, radius = Float64, strength = Float64, phase = Float64 }`
+- `pub type alias Grid = GridData`
+- 流れ関数の境界値を固定し、岩の外でラプラス方程式を解く。初期化時だけ呼ぶ。
+  `pub def build(c: Current, iterations: Int32): Result[String, Grid]`
+- 格子外は一様流。固体内は後流を含めて静止。
+  `pub def velocityAt(grid: Grid, p: Vec2.Vec2, wakes: List[Wake]): Vec2.Vec2`
+- 中点法。負の秒数で逆向きにたどる。
+  `pub def advect(grid: Grid, p: Vec2.Vec2, wakes: List[Wake], dt: Float64): Vec2.Vec2`
+- 放出時からの軌道を復元する。後流の位置と位相も各区間の時刻で評価する。
+  `pub def trace(grid: Grid, start: Vec2.Vec2, wakesAt: Float64 -> List[Wake], birth: Float64, age: Float64, steps: Int32): Vec2.Vec2`
+- メートル単位の世界座標で評価する。水面高度より上には投影しない。
+  `pub def caustics(level: Float64, speed: Float64): ShaderDoc.Shade`
+- 水面の法線に波紋を加える。個数が一定なら GPU のプログラムは共有できる。
+  `pub def withWakes(wakes: List[Wake], m: Scene3d.Material3d): Scene3d.Material3d`
+
 ## SaveFormat — `engine_world/src/SaveFormat.flix`
 - 版 `fromVersion` の中身を版 `fromVersion + 1` の形へ書き換える。
   `pub type alias SaveMigration = { fromVersion = Int32, migrate = Json -> Result[String, Json] }`
@@ -3853,12 +3886,65 @@
 ## Water3d — `engine_world/src/Water3d.flix`
 - 水の見た目の値。Doc（docs/water.schema.json）と同じ欄。コードで替えるときは `{ roughness = 0.1 | Water3d.defaults() }` と書く（欄を足しても壊れない）。
   `pub type alias Settings = { normalTexture = String, flowA = NormalLayer, flowB = NormalLayer, shallowColor = Color, deepColor = Color, absorption = Color, refraction = Float64, roughness = Float64, foamWidth = Float64, foamColor = Color, unitsPerMeter = Float64, waves = Scene3d.Waves, crestFoam = Float64, crestStart = Float64 }`
+- 画風と描画負荷を別々に指定する。既存の Settings の保存形式は変えない。
+  `pub enum Style with Eq, ToString { case Photoreal case Cinematic case Stylized case Toon case Pixel case LowPoly case Fantasy case Lava case Mist }`
+- High は反射と透過の深度パス、Medium は格子、Low は通常の波だけを使う。
+  `pub enum Quality with Eq, ToString { case High case Medium case Low }`
+- 速度は m/s。clarity は吸収距離の倍率、whitewater・ripples・glints は各成分の倍率。
+  `pub type alias Profile = { style = Style, quality = Quality, speed = Float64, clarity = Float64, whitewater = Float64, ripples = Float64, glints = Float64, underwater = Bool, shallow = Color, deep = Color }`
+- `pub def profile(): Profile`
+- ゲームの DocRow にも単独の設定ファイルにも同じスキーマを使う。
+  `pub def profileSpec(): DocSpec.Spec[Profile]`
+- `pub def loadProfile(path: String): Profile \ Fs.FileRead`
+- 1 単位を 1 m とする渓流の設定。法線マップは呼び手のテクスチャを使う。
+  `pub def riverSettings(p: Profile, normal: String): Settings`
 - 夜の運河向けの既定値。
   `pub def defaults(): Settings`
 - path の *.water.json を読む。ファイルが無いのは正常系で黙って defaults()。
   `pub def loadOr(path: String): Settings \ Fs.FileRead`
 - 水の板に付ける材質。底が透けて見え（屈折・深さで色が抜ける）、岸に泡が立ち、灯りと岸が画面の上の映り込みで映る。
   `pub def material(settings: Settings): Scene3d.Material3d`
+
+## Water3d.Planar — `engine_world/src/Water3d/Planar.flix`
+- 水面からの距離を反転する。上下の反転は材質の側で戻す。
+  `pub def mirror(level: Float64, cam: Camera3d.Camera3d): Camera3d.Camera3d`
+- 両方とも水面を除いた場面。reflected は目と同じ側、through は透けて見える物を渡す。
+  `pub def passes(level: Float64, reflected: Scene3d.Scene3dCmd, through: Scene3d.Scene3dCmd): Render.PassPlan`
+- 画角、レンズシフト、画面の縦横比が変わっても同じ材質を使う。
+  `pub def withView(level: Float64, scene: Scene3d.Scene3dCmd, m: Scene3d.Material3d): Scene3d.Material3d`
+- レンズ前面 9 点の投影位置（上端 0、下端 1）。一部だけ水中の時に画素ごとに媒質を判定する。
+  `pub def withPort(line: Vector[Float64], m: Scene3d.Material3d): Scene3d.Material3d`
+- 屈折率 1.333 の界面。透過側の距離には不透明な面の深度を使う。
+  `pub def material(settings: Water3d.Settings): Scene3d.Material3d`
+- X、Z 方向の水位の勾配を加える。傾きは水位差を水平距離で割った値。
+  `pub def materialWithSlope(settings: Water3d.Settings, dx: Field, dz: Field): Scene3d.Material3d`
+- 速度は平均流からの差（世界座標 / 秒）。乱流強度は 0..1。
+  `pub def materialWithFlow(settings: Water3d.Settings, dx: Field, dz: Field, flow: {vx=Field,vz=Field,turbulence=Field}): Scene3d.Material3d`
+- grid の R は世界座標の高さ。法線には合計の傾きを渡し、頂点では高さだけを足す。
+  `pub def materialWithGrid(settings: Water3d.Settings, dx: Field, dz: Field, flow: {vx=Field,vz=Field,turbulence=Field}, grid: Option[Scene3d.WaveGrid.Grid]): Scene3d.Material3d`
+- 格子 2 の GBA は日照、曲率、上半球の輝度。4 分割では格子 3 に上半球の線形 RGB を置く。
+  `pub def materialWithRiverOptics(settings: Water3d.Settings, dx: Field, dz: Field, flow: {vx=Field,vz=Field,turbulence=Field}, grid: Scene3d.WaveGrid.Grid): Scene3d.Material3d`
+- 4 枚の格子に対応する材質。高さと傾きは同じセル間隔を使う。
+  `pub def materialFor(profile: Water3d.Profile, a: FlowAtlas.Atlas, settings: Water3d.Settings): Result[String,Scene3d.Material3d]`
+
+## Water3d.Surface — `engine_world/src/Water3d/Surface.flix`
+- `pub def planar(p: Water3d.Profile): Bool`
+- `pub def submerged(p: Water3d.Profile): Bool`
+- 浅瀬と深い場所で集光の焦点を変える。底・魚などの emission に使う。
+  `pub def caustics(atlas: FlowAtlas.Atlas): Shade`
+- `pub def material(p: Water3d.Profile, atlas: FlowAtlas.Atlas, settings: Water3d.Settings): Result[String,Scene3d.Material3d]`
+
+## Water3d.Underwater — `engine_world/src/Water3d/Underwater.flix`
+- level はカメラ位置での平均水位。Gerstner 波は投影時に一度だけ足す。
+  `pub type alias View = {camera=Camera3d.Camera3d,size=Vec2.Vec2,time=Float64,level=Float64,waves=Scene3d.Waves}`
+- 独自のレンズ演出を使う場合も視野と水際の座標は同じものを使う。
+  `pub type alias Lens = {entry=Field,enabled=Field,close=Field,fast=Field,far=Field,grain=Float64,blur=Float64}`
+- `pub def params(view: View): PostStack.PostParams`
+- `pub def boundary(view: View): Vector[Float64]`
+- `pub def reflection(f: Field, tint: Float64): Field`
+- `pub def film(color: Field, tint: Float64): Field`
+- `pub def finish(t: Float64, base: PostStack.Stack): PostStack.Stack`
+- `pub def finishWith(lens: Lens,t: Float64, base: PostStack.Stack): PostStack.Stack`
 
 ## WorldHash — `engine_world/src/WorldHash.flix`
 - x の中身の SHA-256 の頭 16 字（16 進）。同じ中身なら、record の欄を組んだ順・共有の形・プロセスによらず同じ字（Map・Set の穴は頭のコメント）。

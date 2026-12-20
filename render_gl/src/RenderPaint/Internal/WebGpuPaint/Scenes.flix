@@ -86,9 +86,12 @@ pub mod RenderPaint.Internal.WebGpuPaint.Scenes {
     // WhyNot: paint を受けて中で texturesOf を開かない — 3D の描き手は板 1 枚ごとに呼び（hd2d で 1 コマ約 600 回）、そのたびに開く分の割り当てを払う（plans の frame-alloc）。
     def registeredIn(registryRef: Ref[RenderAsset.TextureRegistry, Global], targets: RenderPaint.Internal.TargetTable.Table, textureKeyRef: Ref[Map[String, String], Global],
                      name: String): Option[Scene3dRenderer.RegisteredTexture] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        // WebGPU の描画先は上が行 0。水面用に先に描いた pass だけを直接参照する。
+        let target = RenderPaint.Internal.TargetTable.isTarget(targets, name);
+        let direct = target and String.startsWith(prefix = "water3d_", name);
         Map.get(name, Ref.get(registryRef)) |> Option.map(info ->
             ({ texId = GpuHandle.textureIdInt(info#id), width = info#width, height = info#height,
-               flipped = RenderPaint.Internal.TargetTable.isTarget(targets, name),
-               version = Map.getWithDefault(name, "", Ref.get(textureKeyRef)) }: Scene3dRenderer.RegisteredTexture))
+               flipped = target and not direct,
+               version = if (direct) "water3d:target" else Map.getWithDefault(name, "", Ref.get(textureKeyRef)) }: Scene3dRenderer.RegisteredTexture))
     }
 }

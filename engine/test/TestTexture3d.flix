@@ -66,6 +66,49 @@ mod TestTexture3d {
         let decoder = ImageData.decoderOf(_ -> checked_ecast(Ok({ width = 2, height = 2, argb = Vector#{ 0 } })));
         Assert.assertTrue(Result.isErr(Texture3d.decodeUsing(decoder, Vector#{ 1i8 })))
 
+    def computeGrid(): Texture3d.ComputeGrid =
+        { hz = 60, step = "step", resolve = "resolve", a = 1.0, b = 0.0, c = 0.0 }
+
+    /// 追加値が空なら従来の材質と同じテクスチャとして読める。
+    @Test
+    def testEmptyGridParamsKeepTextureName(): Unit \ Assert =
+        let old = Texture3d.withComputeGrid(computeGrid(), quadTexture());
+        let next = Texture3d.withComputeGridParams(computeGrid(), Vector#{}, quadTexture());
+        Assert.assertEq(expected = Ok(Texture3d.name(old)), Result.map(Texture3d.name, next))
+
+    /// 初期画像が同じでも異なる固定値は履歴を共有しない。動的入力の更新は同じ状態を使う。
+    @Test
+    def testGridInputsKeepDistinctSimulations(): Unit \ Assert =
+        let first = Texture3d.withComputeGridParams(computeGrid(), Vector#{1.0}, quadTexture());
+        let second = Texture3d.withComputeGridParams(computeGrid(), Vector#{2.0}, quadTexture());
+        let checked = forM (
+            a <- first;
+            b <- second;
+            updated <- Texture3d.withGridInputs(Vector#{0.5}, a);
+            other <- Texture3d.withGridInputs(Vector#{0.5}, b)
+        ) yield (
+            Texture3d.name(a) == Texture3d.name(updated),
+            Texture3d.isSameContent(a, updated),
+            Texture3d.name(updated) != Texture3d.name(other),
+            Texture3d.contentSha256(updated) != Texture3d.contentSha256(other),
+            not Texture3d.isSameContent(updated, other),
+            Texture3d.gridInputsOf(updated)
+        );
+        Assert.assertEq(expected = Ok((true, true, true, true, true, Vector#{0.5})), checked)
+
+    /// 先頭 vec4f を除き、残り 240 バイトに収まる 60 個まで。格子以外と f32 の範囲外は拒否。
+    @Test
+    def testGridInputBounds(): Unit \ Assert =
+        let grid = Texture3d.withComputeGrid(computeGrid(), quadTexture());
+        let limit = Vector.repeat(60, 1.0);
+        let overflow = Vector.repeat(61, 1.0);
+        Assert.assertEq(expected = (true, true, true, true), (
+            Result.isOk(Texture3d.withGridInputs(limit, grid)),
+            Result.isErr(Texture3d.withComputeGridParams(computeGrid(), overflow, quadTexture())),
+            Result.isErr(Texture3d.withGridInputs(Vector#{1.0e40}, grid)),
+            Result.isErr(Texture3d.withGridInputs(Vector#{}, quadTexture()))
+        ))
+
     /// 同じ画素なら同じ鍵。
     @Test
     def testContentHashFollowsPixels(): Unit \ Assert =

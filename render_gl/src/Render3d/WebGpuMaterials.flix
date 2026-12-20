@@ -7,6 +7,7 @@
 //   計画には描き先の能力として「alpha to one が無い」と答え、cutout は discard で抜く（ブラウザの GL と同じ）。
 // WhyNot: pub を外さない — 値の binding の形（ValuesBinding）を bench/webgpu_v2 の比べが選ぶ（親の Render3d が pub でないので、別のパッケージのゲームからは見えない）。
 pub mod Render3d.WebGpuMaterials {
+    import fge.webgpu.ComputeGrid2D
     import fge.webgpu.AddressMode
     import fge.webgpu.BindGroup
     import fge.webgpu.BindGroupDesc
@@ -69,7 +70,7 @@ pub mod Render3d.WebGpuMaterials {
 
     /// GPU に置いた材質の絵 1 枚（場面の絵と、全体の登録の絵の mip つきの写し）。serial = 作った時に振る通し番号（1 から・group 1 の控えの鍵）。
     // WhyNot: 控えの鍵を絵の表の番号にしない — 番号は捨てた後に使い回し、全体の登録の絵は同じ番号のまま作り直すので、番号だけでは前の絵の group に当たる。
-    type alias GpuTexture = { texture = Texture, levels = Int32, serial = Int64 }
+    type alias GpuTexture = { borrowed = Bool, grid = Option[ComputeGrid2D], texture = Texture, levels = Int32, serial = Int64 }
 
     /// 控えた group 1 と、最後に使った画面のコマの番号。
     // WhyNot: 控えを Flix の MutMap（木）に置かない — 鍵の字の比べが木の深さぶん要り、K3 の 1,700 行で group を作るより重くなった。
@@ -218,12 +219,31 @@ pub mod Render3d.WebGpuMaterials {
         Render3d.WebGpuMipmaps.release(s#mipmaps)
     }
 
+    /// 同じ時刻の影や反射のパスでは計算を再実行しない。
+    pub def advanceGrids(m: Materials, encoding: Render3d.WebGpuMipmaps.Encoding, gen: Int64, scene: Scene3d.Scene3dCmd): Unit \ IO = unsafe { Read[Global] } as IO {
+        let MaterialsData.MaterialsData(s) = m;
+        scene#textures |> List.forEach(t -> match Texture3d.computeGridOf(t) {
+            case None => ()
+            case Some(_) =>
+                TextureTable3d.readOfHit(s#textures, gen, false, Texture3d.name(t), Texture3d.TextureUse.MaterialTexture, TextureHit.Own(t))
+                |> Option.forEach(match (slot, _) -> {
+                    let handle = TextureTable3d.numberOf(s#textures, gen, slot);
+                    Map.get(handle, Ref.get(s#store)) |> Option.forEach(g -> g#grid |> Option.forEach(grid -> {
+                        // キャッシュ内の絵は作成時の入力を持つため、現在の場面から値を渡す。
+                        let inputs = unchecked_cast(Texture3d.gridInputsOf(t) as Array[Float64, Global]);
+                        if (grid.encode(encoding#encoder(), scene#time, inputs)) encoding#notePass() else ()
+                    }))
+                })
+        })
+    }
+
     /// 2D の描き手が encoder を submit した後に呼ぶ（group 1 を手放し、値の buffer を頭から書き直せる）。
     pub def afterSubmit(m: Materials): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         Ref.get(s#groups) |> List.forEach(g -> g.release());
         Ref.put(Nil, s#groups);
         Array.put(0, 0, s#valuesUsed);
+        Map.valuesOf(Ref.get(s#store)) |> List.forEach(g -> g#grid |> Option.forEach(grid -> grid.afterSubmit()));
         Render3d.WebGpuMipmaps.afterSubmit(s#mipmaps)
     }
 
@@ -285,6 +305,11 @@ pub mod Render3d.WebGpuMaterials {
         Array.put(createValueBuffer(s#gpu, bytes), 0, s#values);
         Array.put(Array.get(0, s#valuesSerial) + 1i64, 0, s#valuesSerial);
         retireCachedGroups(m)
+    }
+
+    def storeTexture(m: Materials, handle: Int32, texture: GpuTexture): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        let MaterialsData.MaterialsData(s) = m;
+        Ref.put(Map.insert(handle, texture, Ref.get(s#store)), s#store)
     }
 
     /// 次の絵の通し番号。
@@ -366,7 +391,7 @@ pub mod Render3d.WebGpuMaterials {
         let vertex = Render3d.ShaderLibrary.optionalWgsl(s#shaders, vertexKeyOf(Render3d.ProgramKey.uvOfKind(kind), Render3d.ProgramKey.readsUv2(kind), Render3d.ProgramKey.skinnedOfKind(kind), Render3d.ProgramKey.variantOfKind(kind)#psx, Render3d.ProgramKey.windOfKind(kind), Render3d.ProgramKey.vertexTintOfKind(kind)));
         match (fragment, vertex) {
             case (Some(f), Some(vs)) => compileModule(m, spec#name, kind, wgsl, valuesDeclared(s#binding, f),
-                valuesDeclared(s#binding, Render3d.ShaderLibrary.withMotion(true,fields,vs)))
+                valuesDeclared(s#binding, Render3d.ShaderLibrary.withMotion(true,fields,Render3dWgsl.withWaveGrid(spec,vs))))
             case _                  => None
         }
 
@@ -418,7 +443,7 @@ pub mod Render3d.WebGpuMaterials {
         let valueStages = if (wind) Int32.bitwiseOr(ShaderStage.VERTEX, ShaderStage.FRAGMENT) else ShaderStage.FRAGMENT;
         discard desc.dynamicBuffer(0, valueStages, kind).dynamicBuffer(draw, valueStages, kind);
         List.range(0, texCount) |> List.forEach(k ->
-            discard desc.texture(1 + 2 * k, ShaderStage.FRAGMENT, TextureSampleType.FLOAT).sampler(2 + 2 * k, ShaderStage.FRAGMENT, SamplerBindingType.FILTERING));
+            discard desc.texture(1 + 2 * k, if (k == 0) valueStages else ShaderStage.FRAGMENT, TextureSampleType.FLOAT).sampler(2 + 2 * k, if (k == 0) valueStages else ShaderStage.FRAGMENT, SamplerBindingType.FILTERING));
         if (normalMapped) discard desc.texture(draw + 1, ShaderStage.FRAGMENT, TextureSampleType.FLOAT).sampler(draw + 2, ShaderStage.FRAGMENT, SamplerBindingType.FILTERING) else ();
         if (lightmapped) discard desc.texture(draw + 3, ShaderStage.FRAGMENT, TextureSampleType.FLOAT).sampler(draw + 4, ShaderStage.FRAGMENT, SamplerBindingType.FILTERING) else ();
         // 写しは textureLoad（距離・補間なし）と textureSampleLevel（色・Linear）の両方で読む。矩形は行ごとに変わらないので dynamic offset を持たない。
@@ -562,10 +587,16 @@ pub mod Render3d.WebGpuMaterials {
     def mipCopyTexture(m: Materials, up: TextureUploads, handle: Int32, average: Mip.Average, t: Scene3dRenderer.RegisteredTexture): Option[{ levels = Int32, bytes = Int64 }] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         (up#registered#textureById)(t#texId) |> Option.map(source -> {
-            (up#registered#noteCopy)();
-            let copy = Render3d.WebGpuMipmaps.copyOf(s#mipmaps, up#registered#encoding, "fge material mip copy ${t#texId}", source, average);
-            Ref.put(Map.insert(handle, { texture = copy#texture, levels = copy#levels, serial = nextTextureSerial(m) }, Ref.get(s#store)), s#store);
-            { levels = copy#levels, bytes = copy#bytes }
+            if (t#version == "water3d:target") {
+                // 所有者は TargetTable。毎フレーム同じ view の内容だけが更新される。
+                storeTexture(m, handle, { texture = source, levels = 1, borrowed = true, grid = None, serial = nextTextureSerial(m) });
+                { levels = 1, bytes = 0i64 }
+            } else {
+                (up#registered#noteCopy)();
+                let copy = Render3d.WebGpuMipmaps.copyOf(s#mipmaps, up#registered#encoding, "fge material mip copy ${t#texId}", source, average);
+                storeTexture(m, handle, { texture = copy#texture, levels = copy#levels, borrowed = false, grid = None, serial = nextTextureSerial(m) });
+                { levels = copy#levels, bytes = copy#bytes }
+            }
         })
     }
 
@@ -574,27 +605,40 @@ pub mod Render3d.WebGpuMaterials {
     // WhyNot: ARGB の絵の段を GPU に作らせない — WebGPU に generateMipmap は無く、CPU の描き出しと同じ Mip.build の段にそろえる（GL の CPU の段と同じ鍵）。
     def uploadTexture3d(m: Materials, up: TextureUploads, handle: Int32, average: Mip.Average, t: Texture3d.Texture3d): Option[{ levels = Int32, bytes = Int64 }] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
-        match Texture3d.sourceOf(t) {
-            case Texture3d.Source.PlatformImage(key) => uploadPlatformImage(m, up, handle, average, key, t)
-            case Texture3d.Source.Argb(pixels) =>
-                let chain = Mip.build(average, { width = Texture3d.width(t), height = Texture3d.height(t), pixels = pixels });
-                let levels = List.length(chain);
-                let texture = s#gpu.createTexture("fge material ${Texture3d.name(t)}", Texture3d.width(t), Texture3d.height(t), TextureFormat.BGRA8_UNORM,
-                                                  Int32.bitwiseOr(TextureUsage.TEXTURE_BINDING, TextureUsage.COPY_DST), levels, 1);
-                chain |> List.forEachWithIndex((level, td) -> s#gpu.writeTexture(texture, level, 0, 0, td#width, td#height, RenderTexture.argbBytes(td#pixels), 0, td#width * 4));
-                Ref.put(Map.insert(handle, { texture = texture, levels = levels, serial = nextTextureSerial(m) }, Ref.get(s#store)), s#store);
-                Some({ levels = levels, bytes = List.foldLeft((acc, td) -> acc + Int32.toInt64(td#width * td#height * 4), 0i64, chain) })
-            case Texture3d.Source.Rgba16Float(halves) =>
-                let chain = Mip.buildRgba16Float(Texture3d.width(t), Texture3d.height(t), halves);
-                let levels = List.length(chain);
-                let texture = s#gpu.createTexture("fge material ${Texture3d.name(t)}", Texture3d.width(t), Texture3d.height(t), TextureFormat.RGBA16_FLOAT,
-                                                  Int32.bitwiseOr(TextureUsage.TEXTURE_BINDING, TextureUsage.COPY_DST), levels, 1);
-                chain |> List.forEachWithIndex((level, entry) -> {
-                    let (w, h, bits) = entry;
-                    s#gpu.writeTexture(texture, level, 0, 0, w, h, halfBytes(bits), 0, w * 8)
-                });
-                Ref.put(Map.insert(handle, { texture = texture, levels = levels, serial = nextTextureSerial(m) }, Ref.get(s#store)), s#store);
-                Some({ levels = levels, bytes = List.foldLeft((acc, entry) -> { let (w, h, _) = entry; acc + Int32.toInt64(w * h * 8) }, 0i64, chain) })
+        match Texture3d.computeGridOf(t) {
+            case Some(cfg) =>
+                let w = Texture3d.width(t);
+                let h = Texture3d.height(t);
+                let (grid, stride) = match Texture3d.sourceOf(t) {
+                    case Texture3d.Source.Argb(pixels) =>
+                        (new ComputeGrid2D(s#gpu,w,h,cfg#hz,cfg#step,cfg#resolve,cfg#a,cfg#b,cfg#c,RenderTexture.argbBytes(pixels)),28i64)
+                    case _ => (new ComputeGrid2D(s#gpu,w,h,cfg#hz,cfg#step,cfg#resolve,cfg#a,cfg#b,cfg#c),24i64)
+                };
+                storeTexture(m, handle, { texture = grid.output(), levels = 1, borrowed = false, grid = Some(grid), serial = nextTextureSerial(m) });
+                Some({ levels = 1, bytes = Int32.toInt64(w * h) * stride })
+            case None =>
+                match Texture3d.sourceOf(t) {
+                    case Texture3d.Source.PlatformImage(key) => uploadPlatformImage(m, up, handle, average, key, t)
+                    case Texture3d.Source.Argb(pixels) =>
+                        let chain = Mip.build(average, { width = Texture3d.width(t), height = Texture3d.height(t), pixels = pixels });
+                        let levels = List.length(chain);
+                        let texture = s#gpu.createTexture("fge material ${Texture3d.name(t)}", Texture3d.width(t), Texture3d.height(t), TextureFormat.BGRA8_UNORM,
+                                                          Int32.bitwiseOr(TextureUsage.TEXTURE_BINDING, TextureUsage.COPY_DST), levels, 1);
+                        chain |> List.forEachWithIndex((level, td) -> s#gpu.writeTexture(texture, level, 0, 0, td#width, td#height, RenderTexture.argbBytes(td#pixels), 0, td#width * 4));
+                        storeTexture(m, handle, { texture = texture, levels = levels, borrowed = false, grid = None, serial = nextTextureSerial(m) });
+                        Some({ levels = levels, bytes = List.foldLeft((acc, td) -> acc + Int32.toInt64(td#width * td#height * 4), 0i64, chain) })
+                    case Texture3d.Source.Rgba16Float(halves) =>
+                        let chain = Mip.buildRgba16Float(Texture3d.width(t), Texture3d.height(t), halves);
+                        let levels = List.length(chain);
+                        let texture = s#gpu.createTexture("fge material ${Texture3d.name(t)}", Texture3d.width(t), Texture3d.height(t), TextureFormat.RGBA16_FLOAT,
+                                                          Int32.bitwiseOr(TextureUsage.TEXTURE_BINDING, TextureUsage.COPY_DST), levels, 1);
+                        chain |> List.forEachWithIndex((level, entry) -> {
+                            let (w, h, bits) = entry;
+                            s#gpu.writeTexture(texture, level, 0, 0, w, h, halfBytes(bits), 0, w * 8)
+                        });
+                        storeTexture(m, handle, { texture = texture, levels = levels, borrowed = false, grid = None, serial = nextTextureSerial(m) });
+                        Some({ levels = levels, bytes = List.foldLeft((acc, entry) -> { let (w, h, _) = entry; acc + Int32.toInt64(w * h * 8) }, 0i64, chain) })
+                }
         }
     }
 
@@ -629,7 +673,7 @@ pub mod Render3d.WebGpuMaterials {
             let texture = s#gpu.createTexture("fge material ${Texture3d.name(t)}", width, height, TextureFormat.RGBA8_UNORM, usage, levels, 1);
             if (images#copy(key, texture)) {
                 let bytes = Render3d.WebGpuMipmaps.buildMipLevels(s#mipmaps, up#registered#encoding, texture, levels, average);
-                Ref.put(Map.insert(handle, { texture = texture, levels = levels, serial = nextTextureSerial(m) }, Ref.get(s#store)), s#store);
+                storeTexture(m, handle, { texture = texture, levels = levels, borrowed = false, grid = None, serial = nextTextureSerial(m) });
                 Some({ levels = levels, bytes = bytes })
             } else {
                 texture.destroy();
@@ -645,7 +689,10 @@ pub mod Render3d.WebGpuMaterials {
 
     def destroyTexture(store: Ref[Map[Int32, GpuTexture], Global]): Int32 -> Unit \ IO =
         handle -> unsafe { Read[Global], Write[Global] } as IO {
-            Map.get(handle, Ref.get(store)) |> Option.forEach(g -> g#texture.destroy());
+            Map.get(handle, Ref.get(store)) |> Option.forEach(g -> match g#grid {
+                case Some(grid) => grid.close()
+                case None => if (g#borrowed) () else g#texture.destroy()
+            });
             Ref.put(Map.remove(handle, Ref.get(store)), store)
         }
 

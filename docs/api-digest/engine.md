@@ -1812,6 +1812,8 @@
   `pub def withMaxMipLevels(levels: Int32, m: Material3d): Material3d`
 - 一辺 tilePx の正方形のタイルを、tilePx の倍数の位置に詰めたアトラスで、隣のタイルを混ぜない mip のレベルの数（withMaxMipLevels へ渡す）。
   `pub def atlasMipLevelsFor(tilePx: Int32): Int32`
+- 指定した値だけを上書きし、他のシェーダーパラメータと PBR の設定を保持する。
+  `pub def withParamValues(values: List[(String, Float64)], m: Material3d): Material3d`
 - spec の Param に渡す値（Unity のマテリアルの float の値を渡すのと同じ。渡さない名前は 0）。
   `pub def withParams(p: Map[String, Float64], m: Material3d): Material3d`
 - on が真なら α が cutoutThreshold（既定 0.5）未満の画素を捨てる（深度も書かない）。
@@ -2218,6 +2220,11 @@
 - mode で group をつないだ物（combine の旗を受ける形）。mode の vertexTints が真で、材質のある物の tint が単位の中で違う時は、
   `pub def combineWith(mode: CombineMode, group: List[Scene3d.Instance3d]): Scene3d.Instance3d`
 
+## Scene3d.WaveGrid — `engine/src/scene3d/Scene3d/WaveGrid.flix`
+- `pub type alias Grid = { name = String, origin = Vec2.Vec2, size = Vec2.Vec2, width = Float64 }`
+- `pub def withGrid(g: Grid, spec: ShaderDoc.Spec): ShaderDoc.Spec`
+- `pub def gridOf(spec: ShaderDoc.Spec): Option[Grid]`
+
 ## ScreenEffects3d — `engine/src/scene3d/ScreenEffects3d.flix`
 - SSAO の値（Godot の Environment の ssao_*・Unity URP の SSAO と同じ物）。
   `pub type alias AmbientOcclusion = { radius = Float64, intensity = Float64, power = Float64, taps = Int32, thickness = Float64, scale = Float64, lightAffect = Float64, gtao = Bool }`
@@ -2562,7 +2569,7 @@
 - 2 つの場を合わせる素の計算。混ぜる意図（0..1 の重み）は Blend を使い、これは生の値の合成。
   `pub enum BinOp with Eq, ToString { case Add case Sub case Mul case Min case Max case Step case Div }`
 - 1 つの場に掛ける素の関数。
-  `pub enum UnOp with Eq, ToString { case Neg case Abs case Fract case Floor case Sin case Cos case Sat case OneMinus case Sqrt case Log2 }`
+  `pub enum UnOp with Eq, ToString { case Neg case Abs case Fract case Floor case Sin case Cos case Sat case OneMinus case Sqrt case Fwidth case Log2 }`
 - 値の場（スカラー・0..1 目安）。GPU では 1 個の float、CPU では Float64 になる。
   `pub enum Field { case Const(Float64) case Uv({ axis = Axis }) case Worley({ scale = Float64, seed = Int32, out = WorleyOut }) case Fbm({ octaves = Int32, scale = Float64, seed = Int32 }) case FbmTile({ octaves = Int32, scale = Float64, period = Vec2.Vec2, seed = Int32 }) case Smoothstep({ lo = Float64, hi = Float64, of = Field }) case Scaled({ factor = Float64, scroll = Vec2.Vec2, of = Field }) case Warp({ amount = Float64, scale = Float64, seed = Int32, of = Field }) case Mix({ a = Field, b = Field, t = Float64 }) case Blend({ a = Field, b = Field, by = Field }) case Disk({ cx = Float64, cy = Float64, radius = Float64, feather = Float64 }) case Radial({ cx = Float64, cy = Float64 }) case RadialAspect({ cx = Float64, cy = Float64, aspect = Float64 }) case Quantize({ of = Field, steps = Int32 }) case Scales({ scale = Float64, stagger = Float64 }) case Glints({ scale = Float64, rate = Float64, density = Float64, seed = Int32 }) case Ripples({ freq = Float64, amp = Float64, speed = Float64, seed = Int32 }) case Sparkle({ scale = Float64, rate = Float64, density = Float64, seed = Int32 }) case Bin({ op = BinOp, a = Field, b = Field }) case Hash1({ scale = Float64, seed = Int32, bucket = Option[Field] }) case Hash2({ scale = Float64, seed = Int32, comp = Axis, bucket = Option[Field] }) case Un({ op = UnOp, of = Field }) case Pow({ of = Field, p = Float64 }) case Time({ scale = Float64, offset = Field }) case Tiling({ tiles = Vec2.Vec2, of = Field }) case Snap({ cells = Vec2.Vec2, of = Field }) case Swirl({ cx = Float64, cy = Float64, strength = Float64, rate = Float64, of = Field }) case Angle({ cx = Float64, cy = Float64 }) case Rotate({ cx = Float64, cy = Float64, turns = Float64, rate = Float64, of = Field }) case Ref(String) case Tex({ name = String, chan = TexChan }) case Shift({ dx = Field, dy = Field, of = Field }) case TexBlur({ name = String, chan = TexChan, radius = Vec2.Vec2, taps = Int32, amount = Field }) case TexSize({ name = String, axis = Axis }) case RectSize({ axis = Axis }) case Sampler({ filter = FilterMode, of = Field }) case Param({ name = String }) case World({ axis = Axis3 }) case PositionOffset({ axis = Axis3 }) case Normal({ axis = Axis3 }) case VertexColor({ chan = TexChan }) case SceneColor({ chan = TexChan, refraction = Float64, dx = Field, dy = Field }) case SceneDepthDifference({ vertical = Bool }) case At({ u = Field, v = Field, of = Field }) case Triplanar({ scale = Float64, sharpness = Float64, of = Field }) }`
 - 面の色（rgb）。
@@ -2997,6 +3004,8 @@
   `pub enum Source with Eq, ToString { case Argb(Vector[Int32]) case PlatformImage(String) case Rgba16Float(Vector[Int16]) }`
 - 絵の画素の形式（RenderTarget.Format と同じ字）。Rgba8Unorm = 8bit の絵（ARGB と機種の側の絵）・Rgba16Float = half の絵（decodeHdr・fromRgba16Float）。
   `pub enum Format with Eq, ToString { case Rgba8Unorm case Rgba16Float }`
+- width × height・source = 画素の在りか・key = 中身の 64 bit の鍵（ContentHash。寸法と画素・PlatformImage は寸法と key の字）・
+  `pub type alias ComputeGrid = { hz = Int32, step = String, resolve = String, a = Float64, b = Float64, c = Float64 }`
 - `pub type alias Texture3d = Texture3dData`
 - 辺の上限（GL 3.3 が約束する大きさより大きいが、今の GPU なら作れる）。
   `pub def maxSide(): Int32`
@@ -3020,6 +3029,18 @@
   `pub def decodeAtUsing(decoder: ImageData.ImageDecoder, path: String, bytes: Vector[Int8]): Result[String, Texture3d] \ IO`
 - `pub def width(t: Texture3d): Int32`
 - `pub def height(t: Texture3d): Int32`
+- 計算結果を材質から読めるようにする。初期画像の寸法が計算の解像度になる。
+  `pub def withComputeGrid(grid: ComputeGrid, t: Texture3d): Texture3d`
+- WGSL の binding 2 を array<vec4f,16> として読む時の追加値の上限。先頭は (時刻,a,b,c)。
+  `pub def maxGridInputs(): Int32`
+- 固定値を先頭の vec4f に続けて送る。未指定の末尾は 0。固定値が違う格子は同じ画像でも別に計算する。
+  `pub def withComputeGridParams(grid: ComputeGrid, values: Vector[Float64], t: Texture3d): Result[String, Texture3d]`
+- 格子の状態を保ち、追加値を全て置き換える。次に進める全ステップで同じ値を使い、同じ時刻の描画では更新しない。
+  `pub def withGridInputs(values: Vector[Float64], t: Texture3d): Result[String, Texture3d]`
+- 次に送る追加値。格子がない場合は空。
+  `pub def gridInputsOf(t: Texture3d): Vector[Float64]`
+- 計算で更新する材質テクスチャの設定。
+  `pub def computeGridOf(t: Texture3d): Option[ComputeGrid]`
 - 画素の在りか。
   `pub def sourceOf(t: Texture3d): Source`
 - 中身の鍵（64 bit の 16 進 16 字・ContentHash）。同じ画素なら同じ字になる。違う画素が同じ字になることはありうるので、

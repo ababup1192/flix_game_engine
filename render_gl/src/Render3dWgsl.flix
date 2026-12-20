@@ -271,6 +271,24 @@ pub mod Render3dWgsl {
     /// psx（PS1 風の変種）なら頂点を丸め、uv つきの版は画面の上でまっすぐつなぐ uv（location 8 の vUvAffine）も出す版の materialVertexSource。
     pub def materialVertexSourceFor(uv: Bool, lightmap: Bool, skinned: Bool, psx: Bool): String = materialVertexSourceOf(uv, lightmap, skinned, psx, false)
 
+    def heightPlaceholder(): String = "/*@R3D_HEIGHT@*/\n"
+
+    pub def withWaveGrid(spec: ShaderDoc.Spec, source: String): String =
+        match Scene3d.WaveGrid.gridOf(spec) {
+            case None => source
+            case Some(g) =>
+                let code = "    if (r3d_waves) {\n" +
+                    "        let p = (r3d_rest.xz + r3d_offset.xz - vec2f(${g#origin#x},${g#origin#y})) / vec2f(${g#size#x},${g#size#y});\n" +
+                    "        let uv = clamp(p,vec2f(0.001),vec2f(0.999))*vec2f(${g#width},1.0);\n" +
+                    "        let edge = min(p,vec2f(1.0)-p);\n" +
+                    "        let height = textureSampleLevel(r3dHeight,r3dHeightSampler,uv,0.0).r;\n" +
+                    "        r3d_offset.y += height * smoothstep(0.0,0.025,min(edge.x,edge.y));\n" +
+                    "    }\n";
+                "@group(1) @binding(1) var r3dHeight: texture_2d<f32>;\n" +
+                "@group(1) @binding(2) var r3dHeightSampler: sampler;\n" +
+                String.replace(src=heightPlaceholder(),dst=code,source)
+        }
+
     /// wind なら world の頂点を風で動かす版（group 1 の sg と r3dDraw をvertex ステージでも読む）の materialVertexSourceFor。
     pub def materialVertexSourceOf(uv: Bool, lightmap: Bool, skinned: Bool, psx: Bool, wind: Bool): String =
         Render3dWgsl.MeshVertex.materialSource(uv, lightmap, skinned, psx, wind)

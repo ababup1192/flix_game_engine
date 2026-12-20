@@ -383,6 +383,11 @@ public final class DawnWebGpu implements WebGpu {
                         entry.getTexture().setSampleType(DawnFormats.sampleType(e.sampleType));
                         entry.getTexture().setMultisampled(e.multisampled ? 1 : 0);
                     }
+                    case STORAGE_RGBA16_WRITE -> {
+                        entry.getStorageTexture().setAccess(WGPUStorageTextureAccess.WriteOnly);
+                        entry.getStorageTexture().setFormat(DawnFormats.textureFormat(TextureFormat.RGBA16_FLOAT));
+                        entry.getStorageTexture().setViewDimension(WGPUTextureViewDimension._2D);
+                    }
                     case SAMPLER -> entry.getSampler().setType(DawnFormats.samplerBinding(e.samplerType));
                 }
                 entries.push_back(entry);

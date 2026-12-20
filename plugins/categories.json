@@ -41,5 +41,6 @@
   "turn-gauge": "Core",
   "utility-ai": "Core",
   "vitals": "Core",
+  "water-kit": "Kit",
   "water-surface": "Feature"
 }
