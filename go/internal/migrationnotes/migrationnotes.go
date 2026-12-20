@@ -447,7 +447,7 @@ func changedLines(hunk string) int {
 
 // followUpDiff は 1 コミットの、追随を探す場所の差分だけを返す。
 func followUpDiff(root, id string) string {
-	args := []string{"-C", root, "show", "--format=", "--unified=3", id, "--"}
+	args := []string{"-C", root, "show", "--format=", "--unified=3", "--diff-filter=d", id, "--"}
 	args = append(args, followUpDirs...)
 	stdout, err := exec.Command("git", args...).Output()
 	if err != nil {

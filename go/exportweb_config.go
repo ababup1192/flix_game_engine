@@ -129,7 +129,7 @@ type exportConfig struct {
 	// Telemetry は --telemetry の書き出しか（実機で測る版。出す版ではない）。
 	Telemetry bool
 	// LiveDemo は --with-live-editor の公開用 Live Editor デモ書き出しか（非 draft）。
-	LiveDemo bool
+	LiveDemo       bool
 	Budget         webStartupBudget
 	FrameBudget    *webFrameBudget
 	EmbedPlan      webEmbedPlan
@@ -166,7 +166,7 @@ func planShaderBake(game, entry string, draft bool) (shaderBakePlan, error) {
 	}
 	if !draft {
 		return shaderBakePlan{}, fmt.Errorf("web/shader-variants.json（3D の描き手が使ったシェーダーの記録）が無い。\n" +
-			"  次: ゲームのフォルダで make run（fge run）を流して 3D の場面を一度通し、できた web/shader-variants.json を git に入れてから書き出し直す（作業中に開くだけなら --draft）")
+			"  次: TestShaderVariants があれば --record-shaders を付けて書き出し直す。ほかは make run（fge run）で 3D の場面を一度通してから書き出し直す。できた記録を git に入れる（作業中に開くだけなら --draft）")
 	}
 	return shaderBakePlan{Bake: true, Missing: true, Variants: variants}, nil
 }
@@ -229,9 +229,6 @@ func loadExportConfig(o exportWebOptions) (exportConfig, *exportFailure) {
 		c.ID = filepath.Base(p.Game)
 	}
 	c.Entry = readWebEntry(p.Game)
-	if c.Shaders, err = planShaderBake(p.Game, c.Entry, o.Draft || o.Check); err != nil {
-		return c, exportFail(1, err)
-	}
 
 	early, err := buildWebBundle(p.Game, c.ID, proj, usesScene3dEntry(c.Entry))
 	if err != nil {
@@ -260,6 +257,14 @@ func loadExportConfig(o exportWebOptions) (exportConfig, *exportFailure) {
 	}
 	if line := scene3dEntryWarning(p.Game, c.Entry); line != "" {
 		ewLogf("%s", line)
+	}
+	if o.RecordShaders {
+		if err := recordWebShaders(p, c.Entry, runShaderTests); err != nil {
+			return c, exportFail(1, err)
+		}
+	}
+	if c.Shaders, err = planShaderBake(p.Game, c.Entry, o.Draft || o.Check); err != nil {
+		return c, exportFail(1, err)
 	}
 	return c, nil
 }

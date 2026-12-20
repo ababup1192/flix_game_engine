@@ -22,6 +22,18 @@ mod TestAppPhysics3d {
                               paceOf = w -> Clock.paceOf(if (w#paused) Clock.Run.Paused(Halt.Menu) else Clock.Run.Running) })
             |> App.addPhysics3d({ physicsOf = w -> w#physics, withPhysics = (p, w) -> { physics = p | w }, clockOf = w -> w#play })
 
+    @Test
+    def testHooksForEveryPhysicsTick(): Unit \ Assert =
+        let dt = 0.02;
+        let shift = (x, w) -> { physics = PhysicsWorld3d.updateBodies(PhysicsWorld3d.BodyUpdate.Translate(10 :: Nil, Vec3.v3(x, 0.0, 0.0)) :: Nil, w#physics) | w };
+        let app = App.make(worldWith(dt)) |> App.withFixedStep(dt)
+            |> App.addClock({ clockOf = w -> w#play, withClock = (c, w) -> { play = c | w },
+                              paceOf = _ -> Clock.paceOf(Clock.Run.Running) })
+            |> App.addPhysics3dWith({ physicsOf = w -> w#physics, withPhysics = (p, w) -> {physics = p | w}, clockOf = w -> w#play },
+               { before = (h, w) -> shift(h, w), after = (prev, w) -> shift(if (PhysicsWorld3d.stateHash(prev) != PhysicsWorld3d.stateHash(w#physics)) 1.0 else 0.0, w) });
+        let (endWorld, _) = frames(3, dt * 2.0, app, (worldWith(dt), App.freshStepState()));
+        Assert.assertTrue(Float64.abs(Vector.get(0, PhysicsWorld3d.bodies(endWorld#physics))#position#x - 6.12) < 1.0e-8)
+
     def frameOf(dt: Float64): App.Frame = { dt = dt | App.emptyFrame() }
 
     def frames(n: Int32, dt: Float64, a: App.App[World, {}], start: (World, App.StepState)): (World, App.StepState) =

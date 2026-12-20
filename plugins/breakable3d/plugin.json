@@ -1,0 +1,12 @@
+{
+  "name": "breakable3d",
+  "summary": "ジョイントの破断。荷重の絶対値と制限を超え続けた時間で判定する。Plugin.Breakable3d",
+  "code": "copy",
+  "uses": [
+    "core",
+    "3d"
+  ],
+  "requires": [],
+  "engine": "",
+  "usage": "use Plugin.Breakable3d。ジョイントごとに Breakable3d.step({limit = 50.0, duration = 0.1}, load, dt, elapsed) を毎固定ステップ呼ぶ。初期 elapsed は 0.0。戻り値の elapsed を引き継ぎ、broken ならジョイントを外す。"
+}

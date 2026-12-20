@@ -9,7 +9,9 @@ pub mod PhysicsWorld3d.Internal.Snapshot {
     def magic1(): Int8 = 87i8  // 'W'
     def magic2(): Int8 = 51i8  // '3'
     def magic3(): Int8 = 68i8  // 'D'
-    def formatVersion(): Int32 = 1
+    def formatVersion(): Int32 = 4
+
+    def jointBytes(): Int32 = 4 * 4 + 9 * 8
 
     // ── エンコード（書き込みバッファ） ──
 
@@ -72,6 +74,26 @@ pub mod PhysicsWorld3d.Internal.Snapshot {
             };
         loop(0, pos)
 
+    def writeJoints(d: Data, axes: Bool, buf: Array[Int8, r], pos: Int32): Int32 \ Read[r] + Write[r] =
+        let n = Vector.length(d#joints);
+        def loop(i: Int32, p: Int32): Int32 \ Read[r] + Write[r] =
+            if (i >= n) p
+            else {
+                let entry = Vector.get(i, d#joints);
+                let j = entry#joint;
+                let (tag, k, c) = PhysicsWorld3d.Internal.Data.jointParts(j#kind);
+                let next = p |> writeI32(entry#id, buf) |> writeI32(j#a, buf) |> writeI32(j#b, buf) |> writeI32(tag, buf)
+                    |> writeF64(j#length, buf) |> writeF64(k, buf) |> writeF64(c, buf)
+                    |> writeF64(j#anchorA#x, buf) |> writeF64(j#anchorA#y, buf) |> writeF64(j#anchorA#z, buf)
+                    |> writeF64(j#anchorB#x, buf) |> writeF64(j#anchorB#y, buf) |> writeF64(j#anchorB#z, buf);
+                let endPos = if (not axes) next else {
+                    let values = PhysicsWorld3d.Internal.Data.axisValues(j#kind);
+                    if (Vector.isEmpty(values)) next + 56 else writeFloat64Vec(values, buf, next)
+                };
+                loop(i + 1, endPos)
+            };
+        loop(0, pos |> writeFloat64Vec(d#massOverrides, buf) |> writeI32(n, buf))
+
     /// Data 全体をビッグエンディアンのバイナリバイト列へ直列化する。
     pub def toBytes(d: Data): Vector[Int8] = region rc {
         let n = Vector.length(d#ids);
@@ -90,7 +112,11 @@ pub mod PhysicsWorld3d.Internal.Snapshot {
         let bodyBytes = n * (4 + 1 + 4) + Vector.length(d#halfs) * 8 + Vector.length(d#state) * 8 + Vector.length(d#prev) * 8;
         let cacheBytes = 4 + 4 + cn * 4 + cbn * 8 + 8;
         let warmBytes = 4 + 4 + 4 + wn * 8 + fn * 4 + imn * 8;
-        let total = headerBytes + settingsBytes + metaBytes + bodyBytes + cacheBytes + warmBytes;
+        let axes = Vector.exists(e -> e#joint#length == 0.0, d#joints);
+        let props = axes or PhysicsWorld3d.Internal.Data.custom(d#properties, 0);
+        let extended = props or not Vector.isEmpty(d#joints) or Vector.exists(x -> x != 0.0, d#massOverrides);
+        let extra = if (extended) (if (props) n * 40 else n * 8) + 4 + Vector.length(d#joints) * (jointBytes() + (if (axes) 56 else 0)) else 0;
+        let total = headerBytes + settingsBytes + metaBytes + bodyBytes + cacheBytes + warmBytes + extra;
 
         let buf = Array.repeat(rc, total, 0i8);
         Array.put(magic0(), 0, buf);
@@ -99,7 +125,7 @@ pub mod PhysicsWorld3d.Internal.Snapshot {
         Array.put(magic3(), 3, buf);
         let s = d#settings;
         discard (4
-            |> writeI32(formatVersion(), buf)
+            |> writeI32(if (axes) formatVersion() else if (props) 3 else if (extended) 2 else 1, buf)
             |> writeF64(s#gravity#x, buf)
             |> writeF64(s#gravity#y, buf)
             |> writeF64(s#gravity#z, buf)
@@ -129,7 +155,9 @@ pub mod PhysicsWorld3d.Internal.Snapshot {
             |> writeI32(imn, buf)
             |> writeInt64Vec(wKeys, buf)
             |> writeInt32Vec(wFeats, buf)
-            |> writeFloat64Vec(wImps, buf));
+            |> writeFloat64Vec(wImps, buf)
+            |> (p -> if (props) writeFloat64Vec(d#properties, buf, p) else p)
+            |> endPos -> if (extended) writeJoints(d, axes, buf, endPos) else endPos);
         Array.toVector(buf)
     }
 
@@ -287,6 +315,68 @@ pub mod PhysicsWorld3d.Internal.Snapshot {
             else loop(i + 1);
         loop(0)
 
+    type alias JointEntry = PhysicsWorld3d.Internal.Data.JointEntry
+
+    def readJoint(pos: Int32, axes: Bool, bytes: Vector[Int8]): Result[String, JointEntry] =
+        forM (
+            (id, p1) <- readI32(pos, bytes);
+            (a, p2) <- readI32(p1, bytes);
+            (b, p3) <- readI32(p2, bytes);
+            (tag, p4) <- readI32(p3, bytes);
+            (values, _) <- readFiniteFloat64Vec(if (axes) 16 else 9, p4, bytes);
+            _ <- if (axes and tag < 3 and Vector.exists(v -> v != 0.0, Vector.slice(start = 9, end = 16, values))) Err("invalid axis padding") else Ok(());
+            kind <- match (tag, Vector.get(1, values), Vector.get(2, values)) {
+                case (0, 0.0, 0.0) => Ok(Joint3d.Kind.Distance)
+                case (1, 0.0, 0.0) => Ok(Joint3d.Kind.Rope)
+                case (2, k, c) => Ok(Joint3d.Kind.Spring({ stiffness = k, damping = c }))
+                case (t, 0.0, 0.0) if axes and (t == 3 or t == 4) =>
+                    let v = i -> Vector.get(i, values);
+                    let cfg = {axis = Vec3.v3(v(9), v(10), v(11)), lower = v(12), upper = v(13), speed = v(14), maxEffort = v(15)};
+                    Ok(if (t == 3) Joint3d.Kind.Hinge(cfg) else Joint3d.Kind.Slider(cfg))
+                case _ => Err("invalid 3D joint kind")
+            }
+        ) yield {
+            let anchor = i -> Vec3.v3(Vector.get(i, values), Vector.get(i + 1, values), Vector.get(i + 2, values));
+            { id = id, reaction = None, joint = { a = a, b = b, kind = kind, length = Vector.get(0, values), anchorA = anchor(3), anchorB = anchor(6) } }
+        }
+
+    def readExtras(ver: Int32, ids: Vector[Int32], dyn: Vector[Bool], asleep: Vector[Bool], pos: Int32, bytes: Vector[Int8]):
+        Result[String, (Vector[Float64], Vector[JointEntry])] =
+        let n = Vector.length(ids);
+        def validMasses(ms: Vector[Float64], i: Int32): Bool =
+            if (i >= n) true
+            else {
+                let kg = Vector.get(i, ms);
+                if (kg != 0.0 and (kg < 0.0 or not Vector.get(i, dyn) or not Physics.Internal.Keys.isFinite(1.0 / kg))) false
+                else validMasses(ms, i + 1)
+            };
+        def loop(p: Int32, acc: List[JointEntry]): Result[String, Vector[JointEntry]] =
+            if (p == Vector.length(bytes)) Ok(List.toVector(List.reverse(acc)))
+            else match readJoint(p, ver == 4, bytes) {
+                case Err(msg) => Err(msg)
+                case Ok(entry) =>
+                    let sorted = match acc {
+                        case Nil => true
+                        case prev :: _ => prev#id < entry#id
+                    };
+                    match PhysicsWorld3d.Internal.Data.jointIndices(entry#joint, ids, dyn) {
+                        case Some((a, b)) if sorted and not Vector.get(a, asleep) and not Vector.get(b, asleep) =>
+                            loop(p + jointBytes() + (if (ver == 4) 56 else 0), entry :: acc)
+                        case _ => Err("invalid 3D joint endpoints, parameters or order")
+                    }
+            };
+        if (ver == 1) {
+            if (pos == Vector.length(bytes)) Ok((Vector.map(_ -> 0.0, ids), Vector.empty()))
+            else Err("trailing bytes in snapshot")
+        } else forM (
+            (masses, p1) <- readFiniteFloat64Vec(n, pos, bytes);
+            _ <- if (validMasses(masses, 0)) Ok(()) else Err("invalid mass in snapshot");
+            (count, p2) <- readI32(p1, bytes);
+            _ <- if (Int32.toInt64(count) * Int32.toInt64(jointBytes() + (if (ver == 4) 56 else 0)) == Int32.toInt64(Vector.length(bytes) - p2)) Ok(())
+                 else Err("invalid joint count in snapshot");
+            entries <- loop(p2, Nil)
+        ) yield (masses, entries)
+
     /// バイナリバイト列から Data を検証つきで復元する。
     pub def fromBytes(bytes: Vector[Int8]): Result[String, Data] =
         if (Vector.length(bytes) < 8) Err("snapshot too short")
@@ -296,7 +386,7 @@ pub mod PhysicsWorld3d.Internal.Snapshot {
         else {
             forM (
                 (ver, p0) <- readI32(4, bytes);
-                _ <- if (ver == formatVersion()) Ok(()) else Err("unsupported PhysicsWorld3d snapshot version: ${ver}");
+                _ <- if (ver == 1 or ver == 2 or ver == 3 or ver == formatVersion()) Ok(()) else Err("unsupported PhysicsWorld3d snapshot version: ${ver}");
                 (gx, p1) <- readFiniteF64(p0, bytes);
                 (gy, p2) <- readFiniteF64(p1, bytes);
                 (gz, p3) <- readFiniteF64(p2, bytes);
@@ -337,7 +427,10 @@ pub mod PhysicsWorld3d.Internal.Snapshot {
                 (wKeys, p28) <- readInt64Vec(wn, p27, bytes);
                 (wFeats, p29) <- readInt32Vec(fn, p28, bytes);
                 (wImps, p30) <- readFiniteFloat64Vec(imn, p29, bytes);
-                _ <- if (p30 == Vector.length(bytes)) Ok(()) else Err("trailing bytes in snapshot")
+                (props, p31) <- if (ver >= 3) readFiniteFloat64Vec(Vector.length(ids) * 4, p30, bytes)
+                    else Ok((Vector.flatMap(_ -> Vector#{-1.0, -1.0, 0.0, 0.0}, ids), p30));
+                _ <- if (PhysicsWorld3d.Internal.Data.validProperties(props, 0)) Ok(()) else Err("invalid body properties");
+                (masses, joints) <- readExtras(ver, ids, isDyn, asleep, p31, bytes)
             ) yield {
                 let settings: Settings = {
                     gravity = Vec3.v3(gx, gy, gz),
@@ -350,6 +443,8 @@ pub mod PhysicsWorld3d.Internal.Snapshot {
                 let cache: Cache = (cacheIds, cacheBoxes, cacheMaxW);
                 let warm: Warm = (wKeys, wFeats, wImps);
                 {
+                    properties = props, massOverrides = masses,
+                    joints = joints,
                     ids = ids,
                     isDynamic = isDyn,
                     isSphere = isSph,

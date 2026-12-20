@@ -1,20 +1,20 @@
 // PhysicsWorld3d — 3D の剛体の物理の World（Rapier の PhysicsPipeline・Avian の物理に当たる不変の値）。
 // ゲームの World の欄に 1 つ置き、App.addPhysics3d が遊びの時計で貯めた固定刻みで step する（ゲームは step を呼ばない）。
-// 体の id はゲームの EntityId。形は箱と球。関節・凸包・mesh・CCD・カプセル・kinematic・sensor・cast は無い（最小版）。
-// 単位は m・秒・kg で、y が上（Scene3d と同じ右手系）。質量は形の体積 × 密度 1。
+// 体の id はゲームの EntityId。形は箱と球。ヒンジ・凸包・mesh・CCD・カプセル・kinematic・sensor・cast は無い（最小版）。
+// 単位は m・秒・kg で、y が上（Scene3d と同じ右手系）。既定の質量は形の体積 × 密度 1。
 // 決まり（docs/physics.md）: 同じ入力の World は JVM と wasm で同じビット・足す順によらない・巻き戻しても同じ。
-// 位置の持ち主はここだけ。ゲームの store に位置を写して 2 か所に持たない（読むのは bodies）。
+// 位置の持ち主はここだけ。ゲームの store に位置を写して 2 か所に持たない（読むのは bodyOf・bodies）。
 pub mod PhysicsWorld3d {
     use PhysicsWorld3d.Internal.Data.Data
 
-    /// 物理の World。作るのは empty、変えるのは insert・remove・step（どれも新しい World を返す）。
+    /// 物理の World。作るのは empty、変えるのは insert・remove・updateBodies・insertJoint・removeJoint・step（どれも新しい World を返す）。
     pub type alias PhysicsWorld3d = PhysicsWorld3d.Internal.Data.WorldOf
 
     /// gravity = 重力（m/s²）・solverSubsteps = 1 刻みを割る回数（soft step）・sleepLinearThreshold・sleepAngularThreshold = 眠りのしきい（m/s・rad/s）・
     /// friction・restitution = 全体で 1 組の摩擦係数と跳ね返り係数（材質の表は後の段）。
     pub type alias Settings = PhysicsWorld3d.Internal.Data.Settings
 
-    /// 読む口が返す体 1 つ（bodies）。向きは長さ 1 の四元数・角速度は rad/s（世界の軸）。
+    /// 読む口が返す体 1 つ（bodyOf・bodies）。向きは長さ 1 の四元数・角速度は rad/s（世界の軸）。
     pub type alias BodyState = { id = EntityId, bodyType = RigidBody3d.BodyType, position = Vec3.Vec3, rotation = Quat.Quat,
                                  linearVelocity = Vec3.Vec3, angularVelocity = Vec3.Vec3, isSleeping = Bool }
 
@@ -41,18 +41,26 @@ pub mod PhysicsWorld3d {
 
     // ── 足す・消す ──
 
-    /// 体を足す。重さは形の体積 × 密度 1。触れて眠っている島は起こす。同じ id がもう居れば置き換える。
+    /// 体を足す。質量未指定なら密度 1。触れて眠っている島は起こす。同じ id がもう居れば置き換える。
     /// 位置が NaN・無限大なら 0 にして、向きが使えなければ回さない向きにして 1 回言う。寸法が 0 以下か NaN・無限大なら足さない。
     /// 1 回で体の数ぶんの写しがかかる（不変の Vector）。数百個を毎フレーム足し引きせず、足すのは起動・面の切り替え・合わさった時に。
     pub def insert(id: EntityId, body: RigidBody3d.RigidBody3d, w: PhysicsWorld3d): PhysicsWorld3d =
         let d = data(w);
         let f = PhysicsWorld3d.Internal.Data.bodyFields(body);
-        if (not PhysicsWorld3d.Internal.Shape.isValid(f#shape)) worldOf(PhysicsWorld3d.Internal.Data.warnOnce(PhysicsWorld3d.Internal.Data.nonFiniteLine(), d))
+        let mass = if (f#isDynamic) f#mass else None;
+        let kg = Option.getWithDefault(0.0, mass);
+        let m = Option.getWithDefault({friction = -1.0, restitution = -1.0}, f#material);
+        let props = Vector#{m#friction, m#restitution, f#damping#linear, f#damping#angular};
+        if (((match f#material { case Some(_) => true case None => false }) and m#friction < 0.0) or Vector.exists(x -> not Physics.Internal.Keys.isFinite(x), props) or not PhysicsWorld3d.Internal.Data.validProperties(props, 0))
+            worldOf(PhysicsWorld3d.Internal.Data.warnOnce("[PhysicsWorld3d] 材質または減衰率が不正です", d))
+        else if (mass != None and (not Physics.Internal.Keys.isFinite(kg) or kg <= 0.0 or not Physics.Internal.Keys.isFinite(1.0 / kg)))
+            worldOf(PhysicsWorld3d.Internal.Data.warnOnce("[PhysicsWorld3d] 質量が不正なため剛体を追加できません", d))
+        else if (not PhysicsWorld3d.Internal.Shape.isValid(f#shape)) worldOf(PhysicsWorld3d.Internal.Data.warnOnce(PhysicsWorld3d.Internal.Data.nonFiniteLine(), d))
         else {
             let base = Physics.Internal.Keys.indexOf(id, d#ids) |> Option.map(_ -> data(remove(id, w))) |> Option.getWithDefault(d);
             let (pos, q, base1) = cleanPose(f#position, f#rotation, base);
             let (hx, hy, hz) = PhysicsWorld3d.Internal.Shape.halfOf(f#shape);
-            worldOf(PhysicsWorld3d.Internal.Step.insertBody(id, f#isDynamic, PhysicsWorld3d.Internal.Shape.isSphere(f#shape), (hx, hy, hz),
+            worldOf(PhysicsWorld3d.Internal.Step.insertBody(id, kg, props, f#isDynamic, PhysicsWorld3d.Internal.Shape.isSphere(f#shape), (hx, hy, hz),
                                                            (pos#x, pos#y, pos#z), (q#x, q#y, q#z, q#w), base1))
         }
 
@@ -75,6 +83,34 @@ pub mod PhysicsWorld3d {
     pub def remove(id: EntityId, w: PhysicsWorld3d): PhysicsWorld3d =
         worldOf(PhysicsWorld3d.Internal.Step.removeBody(id, data(w)))
 
+    /// ジョイントを追加する。同じ id は置換。不正な指定なら変更しない。
+    pub def insertJoint(id: Int32, joint: Joint3d.Joint3d, w: PhysicsWorld3d): PhysicsWorld3d =
+        worldOf(PhysicsWorld3d.Internal.Step.insertJoint(id, joint, data(w)))
+
+    /// 直近の固定ステップの軸力 (N)。meanForce は引張が正、圧縮が負。peak はサブステップごとの絶対値の最大。
+    pub def jointReactionOf(id: Int32, w: PhysicsWorld3d): Option[{meanForce = Float64, peak = Float64}] =
+        match Vector.find(e -> e#id == id, data(w)#joints) {
+            case None => None
+            case Some(entry) if entry#joint#length > 0.0 => entry#reaction
+            case Some(_) => None
+        }
+
+    /// 距離・ロープ・バネの長さを変更する。存在しない id と不正な長さは無視。
+    pub def setJointLength(id: Int32, length: Float64, w: PhysicsWorld3d): PhysicsWorld3d =
+        let d = data(w);
+        if (length <= 0.0 or not Physics.Internal.Keys.isFinite(length)) w else
+            worldOf({ joints = Vector.map(e -> if (e#id != id or e#joint#length == 0.0 or e#joint#length == length) e else
+                { reaction = None, joint = { length = length | e#joint } | e }, d#joints) | d })
+
+    /// ジョイントを解除する。剛体の削除・置換時は、その剛体につながるジョイントも解除される。
+    pub def removeJoint(id: Int32, w: PhysicsWorld3d): PhysicsWorld3d =
+        let d = data(w);
+        worldOf({ joints = Vector.filter(entry -> entry#id != id, d#joints) | d })
+
+    /// 指定したジョイントの設定を返す。解除済みなら None。
+    pub def jointOf(id: Int32, w: PhysicsWorld3d): Option[Joint3d.Joint3d] =
+        Vector.find(entry -> entry#id == id, data(w)#joints) |> Option.map(entry -> entry#joint)
+
     // ── 1 刻み ──
 
     /// 1 刻み進める（刻みは empty で決めた秒）。ゲームは呼ばない — App.addPhysics3d が遊びの時計で貯めた固定刻みで呼ぶ（lint-forbid の physics-step-direct）。
@@ -88,6 +124,179 @@ pub mod PhysicsWorld3d {
         }
 
     // ── 読む ──
+
+    /// 1 体だけ読む。存在しない id は None。
+    pub def bodyOf(id: EntityId, w: PhysicsWorld3d): Option[BodyState] =
+        let d = data(w);
+        Physics.Internal.Keys.indexOf(id, d#ids) |> Option.map(i ->
+            readBody(d#ids, d#isDynamic, d#asleep, d#state, i * PhysicsWorld3d.Internal.Data.stateStride(), i))
+
+    def readBody(ids: Vector[Int32], isDyn: Vector[Bool], asleep: Vector[Bool], st: Vector[Float64], o: Int32, i: Int32): BodyState =
+        {
+            id = Vector.get(i, ids),
+            bodyType = if (Vector.get(i, isDyn)) RigidBody3d.BodyType.Dynamic else RigidBody3d.BodyType.Fixed,
+            position = Vec3.v3(Vector.get(o, st), Vector.get(o + 1, st), Vector.get(o + 2, st)),
+            rotation = { x = Vector.get(o + 3, st), y = Vector.get(o + 4, st), z = Vector.get(o + 5, st), w = Vector.get(o + 6, st) },
+            linearVelocity = Vec3.v3(Vector.get(o + 7, st), Vector.get(o + 8, st), Vector.get(o + 9, st)),
+            angularVelocity = Vec3.v3(Vector.get(o + 10, st), Vector.get(o + 11, st), Vector.get(o + 12, st)),
+            isSleeping = Vector.get(i, asleep)
+        }
+
+    def boundsOf(i: Int32, d: PhysicsWorld3d.Internal.Data.Data): (Vec3.Vec3, Vec3.Vec3, Quat.Quat) =
+        let o = i * PhysicsWorld3d.Internal.Data.stateStride();
+        let at = k -> Vector.get(o + k, d#state);
+        let half = k -> Vector.get(i * 3 + k, d#halfs);
+        (Vec3.v3(at(0), at(1), at(2)), Vec3.v3(half(0), half(1), half(2)), {x = at(3), y = at(4), z = at(5), w = at(6)})
+
+    def boxAt(p: Vec3.Vec3, half: Vec3.Vec3, q: Quat.Quat): CollisionShape3d.Box3d =
+        { center = p | CollisionShape3d.transformBox(Quat.toMat4(q), CollisionShape3d.box3d(Vec3.zero(), half)) }
+
+    /// 球・回転箱をレイで調べる。同距離では id が小さい方を優先。
+    pub def raycast(ray: Ray3d.Ray3d, maxDistance: Float64, w: PhysicsWorld3d): Option[{id = EntityId, hit = Ray3d.RayHit}] =
+        let d = data(w);
+        Vector.range(0, Vector.length(d#ids)) |> Vector.foldLeft((best, i) -> {
+            let (p, half, q) = boundsOf(i, d);
+            let found = if (Vector.get(i, d#isSphere)) Ray3d.hitSphere(ray, maxDistance, {center = p, radius = half#x})
+                        else Ray3d.hitBox(ray, maxDistance, boxAt(p, half, q));
+            match (best, found) {
+                case (_, None) => best
+                case (Some(prev), Some(hit)) if prev#hit#distance <= hit#distance => best
+                case (_, Some(hit)) => Some({id = Vector.get(i, d#ids), hit = hit})
+            }
+        }, None)
+
+    /// 検索球の内部と重なる剛体の id を昇順で返す。接するだけの物は含めない。
+    pub def overlapSphere(center: Vec3.Vec3, radius: Float64, w: PhysicsWorld3d): Vector[EntityId] =
+        let d = data(w);
+        if (radius <= 0.0 or not Physics.Internal.Keys.isFinite(radius)) Vector.empty() else
+            Vector.range(0, Vector.length(d#ids)) |> Vector.filter(i -> {
+                let (p, half, q) = boundsOf(i, d);
+                if (Vector.get(i, d#isSphere)) Vec3.length(Vec3.sub(center, p)) < radius + half#x
+                else CollisionShape3d.sphereDepth(boxAt(p, half, q), center, radius) > 0.0
+            }) |> Vector.map(i -> Vector.get(i, d#ids))
+
+    /// 直前の解決で法線方向の力積があったペア。スリープ中の幾何的な接触は対象外。
+    pub def impacts(w: PhysicsWorld3d): Vector[{a = EntityId, b = EntityId, impulse = Float64}] =
+        let (keys, _, values) = data(w)#warm;
+        Vector.range(0, Vector.length(keys)) |> Vector.map(i -> {
+            let key = Vector.get(i, keys);
+            let o = i * 16;
+            {a = Physics.Internal.Keys.pairA(key), b = Physics.Internal.Keys.pairB(key),
+             impulse = Vector.get(o, values) + Vector.get(o + 4, values) + Vector.get(o + 8, values) + Vector.get(o + 12, values)}
+        }) |> Vector.filter(c -> c#impulse > 0.0)
+
+    /// 前後のステップで力積を受けたペアの変化。
+    pub def collisionEvents(before: PhysicsWorld3d, after: PhysicsWorld3d): {started = Vector[{a = EntityId, b = EntityId, impulse = Float64}], stopped = Vector[{a = EntityId, b = EntityId, impulse = Float64}]} =
+        let old = impacts(before);
+        let now = impacts(after);
+        let diff = (xs, ys) -> Vector.filter(c -> not Vector.exists(p -> p#a == c#a and p#b == c#b, ys), xs);
+        {started = diff(now, old), stopped = diff(old, now)}
+
+    /// SetVelocity は動体の線速度と角速度。SetPose は位置と向き、Translate は相対移動（固定体にも使える）。
+    pub enum BodyUpdate {
+        case ApplyForce(EntityId, Vec3.Vec3)
+        case ApplyImpulse(EntityId, Vec3.Vec3)
+        case ApplyTorque(EntityId, Vec3.Vec3)
+        case ApplyAngularImpulse(EntityId, Vec3.Vec3)
+        case ApplyForceAt(EntityId, {point = Vec3.Vec3, value = Vec3.Vec3})
+        case ApplyImpulseAt(EntityId, {point = Vec3.Vec3, value = Vec3.Vec3})
+        case SetVelocity(EntityId, Vec3.Vec3, Vec3.Vec3)
+        case SetPose(EntityId, Vec3.Vec3, Quat.Quat)
+        case Translate(List[EntityId], Vec3.Vec3)
+    }
+
+    /// リスト順にまとめて適用する。存在しない id と固定体への速度指定は無視。姿勢変更は補間の始点も移す。
+    pub def updateBodies(changes: List[BodyUpdate], w: PhysicsWorld3d): PhysicsWorld3d =
+        if (List.isEmpty(changes)) w else region rc {
+            let d = data(w);
+            let st = Vector.toArray(rc, d#state);
+            let prev = Vector.toArray(rc, d#prev);
+            let stride = PhysicsWorld3d.Internal.Data.stateStride();
+            let touched = MutList.empty(rc);
+            let valid = v -> Physics.Internal.Keys.isFinite(v#x) and Physics.Internal.Keys.isFinite(v#y) and Physics.Internal.Keys.isFinite(v#z);
+            let pose = (i, p, q, acc) -> {
+                let (pos, rot, next) = cleanPose(p, q, acc);
+                let o = i * stride;
+                writePose(st, o, pos, rot);
+                writePose(prev, i * 7, pos, rot);
+                Array.put(0.0, o + 13, st);
+                MutList.push(i, touched);
+                next
+            };
+            let scratch = Array.repeat(rc, PhysicsWorld3d.Internal.Data.bStride(), 0.0);
+            let push = (id, v, dt, angular, point, acc) -> match Physics.Internal.Keys.indexOf(id, d#ids) {
+                case Some(i) if Vector.get(i, d#isDynamic) =>
+                    let o = i * stride;
+                    let pos = Vec3.v3(Array.get(o, st), Array.get(o + 1, st), Array.get(o + 2, st));
+                    let j = Vec3.v3(v#x * dt, v#y * dt, v#z * dt);
+                    let t = if (angular) j else Vec3.cross(Vec3.sub(Option.getWithDefault(pos, point), pos), j);
+                    Array.put(Array.get(o + 3, st), 3, scratch);
+                    Array.put(Array.get(o + 4, st), 4, scratch);
+                    Array.put(Array.get(o + 5, st), 5, scratch);
+                    Array.put(Array.get(o + 6, st), 6, scratch);
+                    Array.put(Array.get(o + 10, st), 10, scratch);
+                    Array.put(Array.get(o + 11, st), 11, scratch);
+                    Array.put(Array.get(o + 12, st), 12, scratch);
+                    PhysicsWorld3d.Internal.Step.loadMass(d, i, scratch, 0);
+                    PhysicsWorld3d.Internal.Solver.spin(scratch, 0, 1.0, t#x, t#y, t#z);
+                    let inv = if (angular) 0.0 else Array.get(13, scratch);
+                    let vel = Vec3.v3(Array.get(o + 7, st) + j#x * inv, Array.get(o + 8, st) + j#y * inv, Array.get(o + 9, st) + j#z * inv);
+                    let spin = Vec3.v3(Array.get(10, scratch), Array.get(11, scratch), Array.get(12, scratch));
+                    if (not valid(vel) or not valid(spin)) PhysicsWorld3d.Internal.Data.warnOnce(PhysicsWorld3d.Internal.Data.nonFiniteLine(), acc)
+                    else {
+                        writeVector(st, o + 7, vel);
+                        writeVector(st, o + 10, spin);
+                        Array.put(0.0, o + 13, st);
+                        if (Vector.get(i, d#asleep)) MutList.push(i, touched) else ();
+                        acc
+                    }
+                case _ => acc
+            };
+            let updated = List.foldLeft((acc, change) -> match change {
+                case BodyUpdate.ApplyForce(id, v) => push(id, v, d#stepSeconds, false, None, acc)
+                case BodyUpdate.ApplyImpulse(id, v) => push(id, v, 1.0, false, None, acc)
+                case BodyUpdate.ApplyTorque(id, v) => push(id, v, d#stepSeconds, true, None, acc)
+                case BodyUpdate.ApplyAngularImpulse(id, v) => push(id, v, 1.0, true, None, acc)
+                case BodyUpdate.ApplyForceAt(id, v) => push(id, v#value, d#stepSeconds, false, Some(v#point), acc)
+                case BodyUpdate.ApplyImpulseAt(id, v) => push(id, v#value, 1.0, false, Some(v#point), acc)
+                case BodyUpdate.SetVelocity(id, v, spin) => match Physics.Internal.Keys.indexOf(id, d#ids) {
+                    case Some(i) if Vector.get(i, d#isDynamic) =>
+                        if (not valid(v) or not valid(spin)) PhysicsWorld3d.Internal.Data.warnOnce(PhysicsWorld3d.Internal.Data.nonFiniteLine(), acc)
+                        else {
+                            let o = i * stride;
+                            writeVector(st, o + 7, v);
+                            writeVector(st, o + 10, spin);
+                            Array.put(0.0, o + 13, st);
+                            if (Vector.get(i, d#asleep)) MutList.push(i, touched) else ();
+                            acc
+                        }
+                    case _ => acc
+                }
+                case BodyUpdate.SetPose(id, p, q) => match Physics.Internal.Keys.indexOf(id, d#ids) {
+                    case Some(i) => pose(i, p, q, acc)
+                    case None => acc
+                }
+                case BodyUpdate.Translate(ids, delta) => List.foldLeft((base, id) -> match Physics.Internal.Keys.indexOf(id, d#ids) {
+                    case None => base
+                    case Some(i) =>
+                        let o = i * stride;
+                        let p = Vec3.v3(Array.get(o, st) + delta#x, Array.get(o + 1, st) + delta#y, Array.get(o + 2, st) + delta#z);
+                        let q = { x = Array.get(o + 3, st), y = Array.get(o + 4, st), z = Array.get(o + 5, st), w = Array.get(o + 6, st) };
+                        pose(i, p, q, base)
+                }, acc, ids)
+            }, d, changes);
+            let next = { state = Array.toVector(st), prev = Array.toVector(prev) | updated };
+            worldOf(PhysicsWorld3d.Internal.Step.afterMove(d, next, MutList.toVector(touched)))
+        }
+
+    def writeVector(st: Array[Float64, r], o: Int32, v: Vec3.Vec3): Unit \ Write[r] = {
+        Array.put(v#x, o, st); Array.put(v#y, o + 1, st); Array.put(v#z, o + 2, st)
+    }
+
+    def writePose(st: Array[Float64, r], o: Int32, p: Vec3.Vec3, q: Quat.Quat): Unit \ Write[r] = {
+        writeVector(st, o, p);
+        Array.put(q#x, o + 3, st); Array.put(q#y, o + 4, st); Array.put(q#z, o + 5, st); Array.put(q#w, o + 6, st)
+    }
 
     /// 全部の体の今の状態（id の順）。Fixed の体も返す。id の集合は消えることがある（NaN の体は消す）ので、毎コマ id で引き直す。
     /// 1 回で体の数ぶんの record を作る。
@@ -115,15 +324,7 @@ pub mod PhysicsWorld3d {
         if (i >= n) ()
         else {
             let o = i * stride;
-            Array.put({
-                id = Vector.get(i, ids),
-                bodyType = if (Vector.get(i, isDyn)) RigidBody3d.BodyType.Dynamic else RigidBody3d.BodyType.Fixed,
-                position = Vec3.v3(Vector.get(o, st), Vector.get(o + 1, st), Vector.get(o + 2, st)),
-                rotation = { x = Vector.get(o + 3, st), y = Vector.get(o + 4, st), z = Vector.get(o + 5, st), w = Vector.get(o + 6, st) },
-                linearVelocity = Vec3.v3(Vector.get(o + 7, st), Vector.get(o + 8, st), Vector.get(o + 9, st)),
-                angularVelocity = Vec3.v3(Vector.get(o + 10, st), Vector.get(o + 11, st), Vector.get(o + 12, st)),
-                isSleeping = Vector.get(i, asleep)
-            }, i, out);
+            Array.put(readBody(ids, isDyn, asleep, st, o, i), i, out);
             fillBodies(ids, isDyn, asleep, st, stride, out, i + 1, n)
         }
 
@@ -152,12 +353,12 @@ pub mod PhysicsWorld3d {
             (Vec3.v3(lerp(0), lerp(1), lerp(2)), if (len > 1.0e-12) { x = qx / len, y = qy / len, z = qz / len, w = qw / len } else snd(current))
         }
 
-    /// 各体の id・位置・向き・速さ・眠りと、warm start の控えを、Float64 のビットのまま id の順に流した 64 bit の指紋（StateHash）。
+    /// 各体の id・位置・向き・速さ・眠り・質量指定、ジョイントと warm start の控えを、Float64 のビットのまま id の順に流した 64 bit の指紋（StateHash）。
     pub def stateHash(w: PhysicsWorld3d): Int64 = PhysicsWorld3d.Internal.Data.stateHash(data(w))
 
     // ── Snapshot の直列化・復元 ──
 
-    /// World 全体（設定・各体の位置/向き/速度/スリープ・warm start 履歴）をバイナリへ直列化する。
+    /// World 全体（設定・剛体の状態・質量指定・ジョイント・warm start 履歴）をバイナリへ直列化する。
     /// ネットワーク同期の途中参加・再接続やチェックポイント保存に使う。
     pub def toBytes(w: PhysicsWorld3d): Vector[Int8] = PhysicsWorld3d.Internal.Snapshot.toBytes(data(w))
 

@@ -1,0 +1,12 @@
+{
+  "name": "joint-builder3d",
+  "summary": "連続した剛体を鎖や吊り橋にするジョイント列の生成と登録。Plugin.JointBuilder3d",
+  "code": "copy",
+  "uses": [
+    "core",
+    "3d"
+  ],
+  "requires": [],
+  "engine": "",
+  "usage": "use Plugin.JointBuilder3d。JointBuilder3d.chain(firstBody, count, (a,b) -> Joint3d.distance(a,b,length)) で count 本のリンクを作り、JointBuilder3d.insert(firstJoint, links, world) で登録する。"
+}

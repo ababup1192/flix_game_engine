@@ -47,3 +47,45 @@ func TestDraftSceneGameWithoutRecordBakesTheDefaultSet(t *testing.T) {
 		t.Fatalf("reasons %q", got)
 	}
 }
+
+func TestRecordShadersBeforeWebCheck(t *testing.T) {
+	o, err := parseExportWebArgs([]string{"game", "--record-shaders", "--check"})
+	if err != nil || !o.RecordShaders || !o.Check {
+		t.Fatalf("options %+v err %v", o, err)
+	}
+	p := exportWebPaths{Game: t.TempDir()}
+	for _, dir := range []string{"test", "web"} {
+		if err := os.Mkdir(filepath.Join(p.Game, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := recordWebShaders(p, scene3dEntry, nil); err == nil {
+		t.Fatal("missing test accepted")
+	}
+	if err := os.WriteFile(filepath.Join(p.Game, "test", "TestShaderVariants.flix"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := recordWebShaders(p, "", nil); err == nil {
+		t.Fatal("2D accepted")
+	}
+	run := func(_ exportWebPaths, path string) error {
+		return os.WriteFile(path, []byte(`{"variants":[""]}`), 0o644)
+	}
+	if err := recordWebShaders(p, scene3dEntry, func(exportWebPaths, string) error { return nil }); err == nil {
+		t.Fatal("missing output accepted")
+	}
+	if err := recordWebShaders(p, scene3dEntry, func(_ exportWebPaths, path string) error {
+		return os.WriteFile(path, []byte(`{"variants":[]}`), 0o644)
+	}); err == nil {
+		t.Fatal("empty variants accepted")
+	}
+	if err := recordWebShaders(p, scene3dEntry, run); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := planShaderBake(p.Game, scene3dEntry, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := recordWebShaders(p, scene3dEntry, func(exportWebPaths, string) error { return os.ErrInvalid }); err != os.ErrInvalid {
+		t.Fatal("test failure ignored")
+	}
+}

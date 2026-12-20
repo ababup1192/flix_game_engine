@@ -8,11 +8,11 @@
 
 ### Core　計算や状態の更新に使う小さな部品
 
-[action-graph](action-graph/README.md)、[action-input](action-input/README.md)、[action-history](action-history/README.md)、[grid-move](grid-move/README.md)、[grid-pick](grid-pick/README.md)、[grid-ray](grid-ray/README.md)、[hit-stop](hit-stop/README.md)、[influence-map](influence-map/README.md)、[message-page](message-page/README.md)、[netplay-core](netplay-core/README.md)、[profile-mesh](profile-mesh/README.md)、[scene-focus](scene-focus/README.md)、[spline-sweep](spline-sweep/README.md)、[stat-growth](stat-growth/README.md)、[turn-gauge](turn-gauge/README.md)、[utility-ai](utility-ai/README.md)、[vitals](vitals/README.md)
+[action-graph](action-graph/README.md)、[action-input](action-input/README.md)、[action-history](action-history/README.md)、[grid-move](grid-move/README.md)、[grid-pick](grid-pick/README.md)、[grid-ray](grid-ray/README.md)、[hit-stop](hit-stop/README.md)、[influence-map](influence-map/README.md)、[joint-builder3d](joint-builder3d/README.md)、[message-page](message-page/README.md)、[netplay-core](netplay-core/README.md)、[physics-grab3d](physics-grab3d/README.md)、[profile-mesh](profile-mesh/README.md)、[scene-focus](scene-focus/README.md)、[spline-sweep](spline-sweep/README.md)、[stat-growth](stat-growth/README.md)、[turn-gauge](turn-gauge/README.md)、[utility-ai](utility-ai/README.md)、[vitals](vitals/README.md)
 
 ### Feature　ゲームの機能をまとめた部品
 
-[auto-skip](auto-skip/README.md)、[backdrop](backdrop/README.md)、[backlog](backlog/README.md)、[conversation](conversation/README.md)、[daylight](daylight/README.md)、[mesh-motion](mesh-motion/README.md)、[netplay-server](netplay-server/README.md)、[platformer-body](platformer-body/README.md)、[population](population/README.md)、[portraits](portraits/README.md)、[rig2d](rig2d/README.md)、[save](save/README.md)、[save-slots](save-slots/README.md)、[surface-reaction](surface-reaction/README.md)、[tactical-ai](tactical-ai/README.md)、[third-person](third-person/README.md)、[trade](trade/README.md)、[water-surface](water-surface/README.md)
+[auto-skip](auto-skip/README.md)、[backdrop](backdrop/README.md)、[backlog](backlog/README.md)、[breakable3d](breakable3d/README.md)、[conversation](conversation/README.md)、[daylight](daylight/README.md)、[mesh-motion](mesh-motion/README.md)、[netplay-server](netplay-server/README.md)、[platformer-body](platformer-body/README.md)、[population](population/README.md)、[portraits](portraits/README.md)、[rig2d](rig2d/README.md)、[save](save/README.md)、[save-slots](save-slots/README.md)、[surface-reaction](surface-reaction/README.md)、[tactical-ai](tactical-ai/README.md)、[third-person](third-person/README.md)、[trade](trade/README.md)、[water-surface](water-surface/README.md)
 
 ### Kit　複数の部品を組み合わせた実装
 
@@ -71,6 +71,9 @@
 
 ## 一覧
 
+- `breakable3d` — ジョイントの破断。荷重の絶対値と制限を超え続けた時間で判定する。
+- `joint-builder3d` — 連続した剛体を鎖や吊り橋にするジョイント列の生成と登録。
+- `physics-grab3d` — 剛体の一点を掴み、ドラッグ先へバネと減衰で引く。
 - `daylight` — 3Dの屋外照明。配色を変更でき、背景と影の設定は保持。
 - `population` — 装飾用の群れの移動と浮遊。位置、回転、縮尺、色と個体数を渡し、Viewでは時刻だけを更新。
 

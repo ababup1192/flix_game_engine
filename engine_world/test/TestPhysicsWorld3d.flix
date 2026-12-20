@@ -4,6 +4,169 @@
 
 mod TestPhysicsWorld3d {
 
+    @Test
+    def testOffCenterImpulseAndTorque(): Unit \ Assert =
+        let b = RigidBody3d.dynamic(Vec3.zero(), Collider3d.sphere(0.5)) |> RigidBody3d.withMass(2.0);
+        let w = emptyWorld() |> PhysicsWorld3d.insert(2, b) |> PhysicsWorld3d.updateBodies(
+            PhysicsWorld3d.BodyUpdate.ApplyImpulseAt(2, {point = Vec3.v3(0.0, 0.5, 0.0), value = Vec3.v3(2.0, 0.0, 0.0)}) ::
+            PhysicsWorld3d.BodyUpdate.ApplyForce(2, Vec3.v3(120.0, 0.0, 0.0)) ::
+            PhysicsWorld3d.BodyUpdate.ApplyTorque(2, Vec3.v3(0.0, 0.0, 12.0)) :: Nil);
+        Assert.assertTrue(bodyOf(2, w)#linearVelocity#x == 2.0);
+        Assert.assertTrue(Float64.abs(bodyOf(2, w)#angularVelocity#z + 4.0) < 0.0001)
+
+    @Test
+    def testDampingRestores(): Unit \ Assert =
+        let b = RigidBody3d.dynamic(Vec3.zero(), Collider3d.sphere(0.5)) |> RigidBody3d.withDamping({linear = 2.0, angular = 3.0});
+        let v = Vec3.v3(1.0, 0.0, 0.0);
+        let w = emptyWorld() |> PhysicsWorld3d.insert(2, b) |> PhysicsWorld3d.updateBodies(PhysicsWorld3d.BodyUpdate.SetVelocity(2, v, v) :: Nil);
+        match PhysicsWorld3d.fromBytes(PhysicsWorld3d.toBytes(w)) {
+            case Err(_) => Assert.assertTrue(false)
+            case Ok(r) =>
+                let next = advance(60, r);
+                let s = bodyOf(2, next);
+                Assert.assertTrue(PhysicsWorld3d.stateHash(next) == PhysicsWorld3d.stateHash(advance(60, w)));
+                Assert.assertTrue(Float64.abs(s#linearVelocity#x - 0.135) < 0.003 and Float64.abs(s#angularVelocity#x - 0.05) < 0.002)
+        }
+
+    @Test
+    def testImpactPhases(): Unit \ Assert =
+        let b = RigidBody3d.dynamic(Vec3.v3(0.0, 0.25, 0.0), Collider3d.sphere(0.25)) |> RigidBody3d.withMaterial({friction = 0.0, restitution = 0.7});
+        let w = worldWith({gravity = Vec3.zero() | PhysicsWorld3d.settings()}) |> withFloor |> PhysicsWorld3d.insert(2, b)
+            |> PhysicsWorld3d.updateBodies(PhysicsWorld3d.BodyUpdate.ApplyImpulse(2, Vec3.v3(0.0, -1.0, 0.0)) :: Nil);
+        let hit = PhysicsWorld3d.step(w);
+        Assert.assertTrue(Vector.length(PhysicsWorld3d.collisionEvents(w, hit)#started) == 1);
+        Assert.assertTrue(Vector.length(PhysicsWorld3d.collisionEvents(hit, PhysicsWorld3d.step(hit))#stopped) == 1);
+        Assert.assertTrue(Float64.abs(bodyOf(2, hit)#linearVelocity#y / bodyOf(2, w)#linearVelocity#y + 0.7) < 0.001)
+
+    @Test
+    def testSuspendedMassReaction(): Unit \ Assert =
+        let check = n -> {
+            let w = worldWith({solverSubsteps = n | PhysicsWorld3d.settings()})
+                |> PhysicsWorld3d.insert(1, RigidBody3d.fixed(Vec3.v3(0.0, 2.0, 0.0), Collider3d.sphere(0.1)))
+                |> PhysicsWorld3d.insert(2, RigidBody3d.dynamic(zero(), Collider3d.sphere(0.1)) |> RigidBody3d.withMass(2.0))
+                |> PhysicsWorld3d.insertJoint(9, Joint3d.rope(1, 2, 2.0)) |> PhysicsWorld3d.step;
+            let longer = PhysicsWorld3d.setJointLength(9, 3.0, w);
+            match (PhysicsWorld3d.jointReactionOf(9, w), PhysicsWorld3d.jointReactionOf(9, longer), PhysicsWorld3d.jointReactionOf(9, PhysicsWorld3d.step(longer))) {
+                case (Some(taut), None, Some(slack)) => Float64.abs(taut#meanForce - 19.6) < 1.0e-6 and Float64.abs(taut#peak - 19.6) < 1.0e-6 and slack#peak == 0.0
+                case _ => false
+            }
+        };
+        Assert.assertTrue(check(1) and check(4) and check(8))
+
+    @Test
+    def testQueryRotatedBoxAndSphere(): Unit \ Assert =
+        let z = Vec3.v3(0.0, 0.0, 1.0);
+        let q = Quat.fromAxisAngle(z, Num.pi() / 2.0);
+        let w = emptyWorld()
+            |> PhysicsWorld3d.insert(8, RigidBody3d.fixed(Vec3.v3(0.0, 0.0, 5.0), Collider3d.box(2.0, 0.1, 0.5)) |> RigidBody3d.withRotation(q))
+            |> PhysicsWorld3d.insert(3, RigidBody3d.dynamic(Vec3.v3(0.0, 1.0, 2.0), Collider3d.sphere(0.25)));
+        let ray = Ray3d.ray3d(Vec3.v3(0.0, 1.0, 0.0), z);
+        Assert.assertTrue(match PhysicsWorld3d.raycast(ray, 10.0, w) {
+            case Some(h) => h#id == 3 and h#hit#distance == 1.75
+            case None => false
+        });
+        Assert.assertTrue(match PhysicsWorld3d.raycast(ray, 1.0, w) { case None => true case _ => false });
+        Assert.assertTrue(Vector.toList(PhysicsWorld3d.overlapSphere(Vec3.v3(0.0, 1.0, 5.0), 0.25, w)) == 8 :: Nil)
+
+    def motorSpace(j: Joint3d.Joint3d): PhysicsWorld3d.PhysicsWorld3d =
+        worldWith({gravity = zero() | PhysicsWorld3d.settings()})
+        |> PhysicsWorld3d.insert(1, RigidBody3d.fixed(zero(), Collider3d.sphere(0.1)))
+        |> PhysicsWorld3d.insert(2, RigidBody3d.dynamic(Vec3.v3(1.0, 0.0, 0.0), Collider3d.sphere(0.25)) |> RigidBody3d.withMass(1.0))
+        |> PhysicsWorld3d.insertJoint(3, j)
+
+    @Test
+    def testHingeDoorMotorAndStop(): Unit \ Assert =
+        let j = Joint3d.hinge(1, 2, {axis = Vec3.v3(0.0, 0.0, 1.0), lower = -0.6, upper = 0.6, speed = 1.0, maxEffort = 20.0})
+                |> Joint3d.withAnchors({a = zero(), b = Vec3.v3(-1.0, 0.0, 0.0)});
+        let start = motorSpace(j);
+        let endWorld = advance(120, start);
+        let p = bodyOf(2, endWorld)#position;
+        Assert.assertTrue(Float64.abs(p#x - Num.cos(0.6)) < 0.01 and Float64.abs(p#y - Num.sin(0.6)) < 0.01);
+        let reverse = endWorld |> PhysicsWorld3d.insertJoint(3, {kind = Joint3d.Kind.Hinge({axis = Vec3.v3(0.0, 0.0, 1.0), lower = -0.6, upper = 0.6, speed = -1.0, maxEffort = 20.0}) | j});
+        Assert.assertTrue(Float64.abs(bodyOf(2, advance(120, reverse))#position#y + Num.sin(0.6)) < 0.01)
+
+    @Test
+    def testSliderMotorForceAndRestore(): Unit \ Assert =
+        let cfg = {axis = Vec3.v3(2.0, 0.0, 0.0), lower = 0.5, upper = 1.5, speed = 4.0, maxEffort = 2.0};
+        let w = motorSpace(Joint3d.slider(1, 2, cfg))
+            |> PhysicsWorld3d.updateBodies(PhysicsWorld3d.BodyUpdate.SetVelocity(2, Vec3.v3(0.0, 4.0, 0.0), Vec3.v3(3.0, 2.0, 1.0)) :: Nil)
+            |> PhysicsWorld3d.step;
+        let b = bodyOf(2, w);
+        Assert.assertTrue(Float64.abs(b#linearVelocity#x - 2.0 * dt()) < 1.0e-8);
+        Assert.assertTrue(Vec3.length(b#angularVelocity) < 1.0e-8 and Float64.abs(b#position#y) < 1.0e-8);
+        let both = w |> PhysicsWorld3d.insertJoint(4, Joint3d.rope(1, 2, 3.0));
+        match PhysicsWorld3d.fromBytes(PhysicsWorld3d.toBytes(both)) {
+            case Err(_) => Assert.assertTrue(false)
+            case Ok(restored) =>
+                Assert.assertEq(expected = PhysicsWorld3d.stateHash(both), PhysicsWorld3d.stateHash(restored));
+                let endWorld = advance(120, restored);
+                Assert.assertTrue(Float64.abs(bodyOf(2, endWorld)#position#x - 1.5) < 0.0001);
+                Assert.assertTrue(PhysicsWorld3d.stateHash(endWorld) == PhysicsWorld3d.stateHash(advance(120, both)))
+        }
+
+    @Test
+    def testMaterialMassJointSnapshot(): Unit \ Assert =
+        let body = RigidBody3d.dynamic(zero(), Collider3d.sphere(0.2))
+            |> RigidBody3d.withMass(2.0)
+            |> RigidBody3d.withMaterial({friction = 0.4, restitution = 0.25});
+        let w = emptyWorld() |> PhysicsWorld3d.insert(1, RigidBody3d.fixed(Vec3.v3(0.0, 2.0, 0.0), Collider3d.sphere(0.2)))
+            |> PhysicsWorld3d.insert(2, body) |> PhysicsWorld3d.insertJoint(3, Joint3d.distance(1, 2, 2.0)) |> PhysicsWorld3d.step;
+        match PhysicsWorld3d.fromBytes(PhysicsWorld3d.toBytes(w)) {
+            case Err(_) => Assert.assertTrue(false)
+            case Ok(restored) =>
+                Assert.assertTrue(match PhysicsWorld3d.jointReactionOf(3, restored) { case None => true case _ => false });
+                Assert.assertEq(expected = PhysicsWorld3d.stateHash(advance(5, w)), PhysicsWorld3d.stateHash(advance(5, restored)))
+        }
+
+    @Test
+    def testLongDoorStopsWithoutRadialSlip(): Unit \ Assert =
+        let j = Joint3d.hinge(1, 2, {axis = Vec3.v3(0.0, 0.0, 1.0), lower = -1.15, upper = 1.15, speed = 0.0, maxEffort = 0.0})
+                |> Joint3d.withAnchors({a = zero(), b = Vec3.v3(-3.1, 0.0, 0.0)});
+        let w = motorSpace(j) |> PhysicsWorld3d.updateBodies(
+            PhysicsWorld3d.BodyUpdate.SetPose(2, Vec3.v3(3.1, 0.0, 0.0), Quat.identity()) ::
+            PhysicsWorld3d.BodyUpdate.SetVelocity(2, Vec3.v3(0.0, 3.8, 0.0), zero()) :: Nil);
+        let last = List.foldLeft((prev, _) -> {
+            let next = PhysicsWorld3d.step(prev);
+            let p = bodyOf(2, next)#position;
+            Assert.assertTrue(Float64.abs(Vec3.length(p) - 3.1) < 0.001 and Num.atan2(p#y, p#x) < 1.151);
+            next
+        }, w, List.range(0, 120));
+        Assert.assertTrue(bodyOf(2, last)#position#y > 2.8)
+
+    @Test
+    def testHeavyChainUnderGravity(): Unit \ Assert =
+        let chain = reverse -> List.foldLeft((w, i) -> {
+            let p = Vec3.v3(0.0, -1.0 * Int32.toFloat64(i), 0.0);
+            let sphere = Collider3d.sphere(0.1);
+            if (i == 0) PhysicsWorld3d.insert(i, RigidBody3d.fixed(p, sphere), w)
+            else w |> PhysicsWorld3d.insert(i, RigidBody3d.dynamic(p, sphere) |> RigidBody3d.withMass(if (i == 100) 100.0 else 1.0))
+                   |> PhysicsWorld3d.insertJoint(if (reverse) 101 - i else i, Joint3d.distance(i - 1, i, 1.0))
+        }, emptyWorld(), List.range(0, 101));
+        let w = advance(30, chain(false));
+        let rev = advance(30, chain(true));
+        Assert.assertTrue(Float64.abs(yOf(100, w) + 100.0) < 1.0e-6);
+        Assert.assertTrue(yOf(100, w) == yOf(100, rev));
+        Assert.assertTrue(match PhysicsWorld3d.jointReactionOf(1, w) {
+            case Some(r) => Float64.abs(r#meanForce - 199.0 * 9.8) < 0.001
+            case None => false
+        })
+
+    @Test
+    def testSlackBridgeDoesNotExplode(): Unit \ Assert =
+        let bridge = List.foldLeft((w, i) -> {
+            let p = Vec3.v3(Int32.toFloat64(i) * 8.0 / 12.0, 0.0, 0.0);
+            let shape = Collider3d.sphere(0.1);
+            let b = if (i == 0 or i == 12) RigidBody3d.fixed(p, shape) else RigidBody3d.dynamic(p, shape);
+            let next = PhysicsWorld3d.insert(i, b, w);
+            if (i == 0) next else PhysicsWorld3d.insertJoint(i, Joint3d.distance(i - 1, i, 0.71), next)
+        }, emptyWorld(), List.range(0, 13));
+        let after = advance(2, bridge);
+        List.forEach(i -> {
+            let b = bodyOf(i, after);
+            let len = Vec3.length(Vec3.sub(b#position, bodyOf(i - 1, after)#position));
+            Assert.assertTrue(Float64.abs(len - 0.71) < 0.0035 and Vec3.length(b#linearVelocity) < 2.0)
+        }, List.range(1, 13))
+
     def dt(): Float64 = 1.0 / 60.0
 
     def worldWith(s: PhysicsWorld3d.Settings): PhysicsWorld3d.PhysicsWorld3d = PhysicsWorld3d.empty(s, dt())
@@ -32,6 +195,41 @@ mod TestPhysicsWorld3d {
         9.8 * h * h * n * (n + 1.0) / 2.0
 
     // ── 落ちる・載る・跳ねる ──
+
+    /// 遠くに別の動体を置いて通常の sweep にしても、左右と床に同時に触れる箱の軌道は同じ。
+    @Test
+    def testSingleDynamicContactOrder(): Unit \ Assert =
+        let wall = x -> RigidBody3d.fixed(Vec3.v3(x, 0.5, 0.0), Collider3d.box(0.25, 0.5, 0.5));
+        let one = withFloor(emptyWorld())
+            |> PhysicsWorld3d.insert(2, wall(0.74))
+            |> PhysicsWorld3d.insert(3, RigidBody3d.dynamic(Vec3.v3(0.0, 0.49, 0.0), Collider3d.box(0.5, 0.5, 0.5)))
+            |> PhysicsWorld3d.insert(4, wall(-0.74));
+        let two = PhysicsWorld3d.insert(5, RigidBody3d.dynamic(Vec3.v3(50.0, 5.0, 0.0), Collider3d.sphere(0.2)), one);
+        let path = w -> List.range(1, 12) |> List.map(n -> { let p = bodyOf(3, advance(n, w))#position; (p#x, p#y, p#z) });
+        Assert.assertEq({ expected = path(two) }, path(one))
+
+    /// 同じ id の更新は順に適用し、固定体への速度と存在しない id は無視する。
+    @Test
+    def testBodyUpdateOrder(): Unit \ Assert =
+        let w = withFloor(emptyWorld()) |> PhysicsWorld3d.insert(2, RigidBody3d.dynamic(Vec3.zero(), Collider3d.sphere(0.2)));
+        let v = Vec3.v3(1.0, 2.0, 3.0);
+        let next = PhysicsWorld3d.updateBodies(List#{
+            PhysicsWorld3d.BodyUpdate.SetPose(2, v, Quat.identity()),
+            PhysicsWorld3d.BodyUpdate.Translate(List#{1, 2, 99}, v),
+            PhysicsWorld3d.BodyUpdate.SetVelocity(1, v, v),
+            PhysicsWorld3d.BodyUpdate.SetVelocity(2, v, v)
+        }, w);
+        let b = PhysicsWorld3d.bodyOf(2, next) |> Option.getWithDefault(bodyOf(2, w));
+        let (p, _) = PhysicsWorld3d.interpolatedPoseOf(2, 0.0, next) |> Option.getWithDefault((Vec3.zero(), Quat.identity()));
+        Assert.assertEq(expected = (2.0, 4.0, 3.0, 2.0, 0.0, 1.5, 0.0),
+            (p#x, b#position#y, b#linearVelocity#z, b#angularVelocity#y, bodyOf(1, next)#linearVelocity#x, yOf(1, next), yOf(2, w)))
+
+    /// 眠った箱の下から床を動かすと箱が落ちる。
+    @Test
+    def testTranslateSupportWakesBox(): Unit \ Assert =
+        let w = advance(240, withFloor(emptyWorld()) |> PhysicsWorld3d.insert(10, RigidBody3d.dynamic(Vec3.v3(0.0, 0.3, 0.0), Collider3d.box(0.25, 0.2, 0.25))));
+        let moved = PhysicsWorld3d.updateBodies(List#{PhysicsWorld3d.BodyUpdate.Translate(List#{1}, Vec3.v3(0.0, -3.0, 0.0))}, w);
+        Assert.assertTrue(bodyOf(10, w)#isSleeping and yOf(10, advance(30, moved)) < 0.0)
 
     /// 床なしで球を 2 m から落とし 0.5 秒後の高さが、離散の式（約 1.235 m 落ちる）と 1 mm で合う。
     @Test
@@ -315,6 +513,163 @@ mod TestPhysicsWorld3d {
         let asleep = advance(240, stack);
         let removed = PhysicsWorld3d.remove(10, asleep);
         Assert.assertTrue(Float64.abs(yOf(11, advance(120, removed)) - 0.2) < 0.02)
+
+    // ── 質量とジョイント ──
+
+    /// 体積 0.5 m³、密度 2 の箱と 3 kg の球をつなぐ。合計の運動量は 4 kg·m/s。
+    @Test
+    def testDistanceJointSharesMomentumByMass(): Unit \ Assert =
+        let box = RigidBody3d.dynamic(zero(), Collider3d.box(0.5, 0.5, 0.25)) |> RigidBody3d.withDensity(2.0);
+        let ball = RigidBody3d.dynamic(Vec3.v3(0.0, 0.0, 2.0), Collider3d.sphere(0.2)) |> RigidBody3d.withMass(3.0);
+        let w = emptyWorld() |> PhysicsWorld3d.insert(2, ball) |> PhysicsWorld3d.insert(1, box)
+            |> PhysicsWorld3d.insertJoint(1, Joint3d.distance(1, 2, 2.0))
+            |> PhysicsWorld3d.updateBodies(List#{PhysicsWorld3d.BodyUpdate.SetVelocity(1, Vec3.v3(0.0, 0.0, 4.0), zero())})
+            |> PhysicsWorld3d.step;
+        Assert.assertTrue(Float64.abs(bodyOf(1, w)#linearVelocity#z - 1.0) < 1.0e-9 and Float64.abs(bodyOf(2, w)#linearVelocity#z - 1.0) < 1.0e-9)
+
+    /// 半径 0.5、質量 2 の球の慣性は 0.2。上端の水平速度を 0 にすると、中心は 2.5 m/s、回転は 5 rad/s。
+    @Test
+    def testLocalAnchorUsesWorldRotationAndInertia(): Unit \ Assert =
+        let q = Quat.fromAxisAngle(Vec3.v3(0.0, 0.0, 1.0), Num.pi() / 2.0);
+        let ball = RigidBody3d.dynamic(Vec3.v3(2.0, 0.0, 0.0), Collider3d.sphere(0.5))
+            |> RigidBody3d.withMass(2.0) |> RigidBody3d.withRotation(q);
+        let joint = Joint3d.distance(1, 2, 2.0) |> Joint3d.withAnchors({ a = zero(), b = Vec3.v3(0.5, 0.0, 0.0) });
+        let b = worldWith({ gravity = zero(), solverSubsteps = 1 | PhysicsWorld3d.settings() })
+            |> PhysicsWorld3d.insert(1, RigidBody3d.fixed(Vec3.v3(0.0, 0.5, 0.0), Collider3d.sphere(0.1)))
+            |> PhysicsWorld3d.insert(2, ball) |> PhysicsWorld3d.insertJoint(10, joint)
+            |> PhysicsWorld3d.updateBodies(List#{PhysicsWorld3d.BodyUpdate.SetVelocity(2, Vec3.v3(3.5, 0.0, 0.0), zero())})
+            |> PhysicsWorld3d.step |> bodyOf(2);
+        Assert.assertTrue(Float64.abs(b#linearVelocity#x - 2.5) < 1.0e-8 and Float64.abs(b#angularVelocity#z - 5.0) < 1.0e-8)
+
+    /// 重力 10、質量 2、バネ定数 100 で静止時は自然長 1 から mg/k = 0.2 m 伸びる。
+    @Test
+    def testDampedSpringReachesStaticExtension(): Unit \ Assert =
+        let w = worldWith({ gravity = Vec3.v3(0.0, -10.0, 0.0) | PhysicsWorld3d.settings() })
+            |> PhysicsWorld3d.insert(1, RigidBody3d.fixed(zero(), Collider3d.sphere(0.1)))
+            |> PhysicsWorld3d.insert(2, RigidBody3d.dynamic(Vec3.v3(0.0, -1.0, 0.0), Collider3d.sphere(0.2)) |> RigidBody3d.withMass(2.0))
+            |> PhysicsWorld3d.insertJoint(1, Joint3d.spring(1, 2, { restLength = 1.0, stiffness = 100.0, damping = 20.0 }));
+        Assert.assertTrue(Float64.abs(yOf(2, advance(180, w)) + 1.2) < 0.001)
+
+    /// たるんだロープでは自由落下し、長さ 2 m で止まり、支点へ向かう運動は妨げない。
+    @Test
+    def testRopeOnlyLimitsExtension(): Unit \ Assert =
+        let w = emptyWorld()
+            |> PhysicsWorld3d.insert(1, RigidBody3d.fixed(zero(), Collider3d.sphere(0.1)))
+            |> PhysicsWorld3d.insert(2, RigidBody3d.dynamic(Vec3.v3(0.0, -1.0, 0.0), Collider3d.sphere(0.2)))
+            |> PhysicsWorld3d.insertJoint(1, Joint3d.rope(1, 2, 2.0));
+        let taut = advance(60, w);
+        let up = taut |> PhysicsWorld3d.updateBodies(List#{PhysicsWorld3d.BodyUpdate.SetVelocity(2, Vec3.v3(0.0, 2.0, 0.0), zero())})
+                      |> PhysicsWorld3d.step;
+        Assert.assertTrue(Float64.abs(yOf(2, advance(10, w)) + 1.0 + discreteDrop(10)) < 1.0e-9 and
+            Float64.abs(yOf(2, taut) + 2.0) < 0.001 and yOf(2, up) > -1.98)
+
+    /// 眠った球をつないで引き上げ、支点を動かしてから解除すると床に戻る。
+    @Test
+    def testJointWakesSleepingBodyAndReleasesIt(): Unit \ Assert =
+        let rest = withFloor(emptyWorld())
+            |> PhysicsWorld3d.insert(2, RigidBody3d.dynamic(Vec3.v3(0.0, 0.2, 0.0), Collider3d.sphere(0.2)))
+            |> PhysicsWorld3d.insert(3, RigidBody3d.fixed(Vec3.v3(0.0, 2.0, 0.0), Collider3d.sphere(0.1)))
+            |> advance(120);
+        let lifted = rest |> PhysicsWorld3d.insertJoint(4, Joint3d.distance(3, 2, 1.0)) |> advance(60)
+            |> PhysicsWorld3d.updateBodies(List#{PhysicsWorld3d.BodyUpdate.Translate(List#{3}, Vec3.v3(0.0, 1.0, 0.0))})
+            |> advance(60);
+        let dropped = lifted |> PhysicsWorld3d.removeJoint(4) |> advance(120);
+        Assert.assertTrue(bodyOf(2, rest)#isSleeping and Float64.abs(yOf(2, lifted) - 2.0) < 0.001 and Float64.abs(yOf(2, dropped) - 0.2) < 0.01)
+
+    /// 床に押し付けるバネがあっても半径 0.2 の球は床を通過しない。
+    @Test
+    def testSpringAndFloorSolveTogether(): Unit \ Assert =
+        let w = withFloor(emptyWorld())
+            |> PhysicsWorld3d.insert(2, RigidBody3d.dynamic(Vec3.v3(0.0, 1.0, 0.0), Collider3d.sphere(0.2)) |> RigidBody3d.withMass(1.0))
+            |> PhysicsWorld3d.insert(3, RigidBody3d.fixed(Vec3.v3(0.0, 2.0, 0.0), Collider3d.sphere(0.1)))
+            |> PhysicsWorld3d.insertJoint(1, Joint3d.spring(3, 2, { restLength = 2.0, stiffness = 50.0, damping = 5.0 }));
+        Assert.assertTrue(Float64.abs(yOf(2, advance(180, w)) - 0.2) < 0.01)
+
+    /// 同じ id の更新で不正な指定をしても元の拘束を維持し、剛体の置換時は解除する。
+    @Test
+    def testInvalidJointDoesNotReplaceExistingJoint(): Unit \ Assert =
+        let ball = RigidBody3d.dynamic(Vec3.v3(0.0, 1.0, 0.0), Collider3d.sphere(0.2));
+        let w = withFloor(emptyWorld()) |> PhysicsWorld3d.insert(2, ball)
+            |> PhysicsWorld3d.insertJoint(5, Joint3d.rope(1, 2, 3.0))
+            |> PhysicsWorld3d.insertJoint(5, Joint3d.distance(1, 2, 2.0))
+            |> PhysicsWorld3d.insertJoint(5, Joint3d.distance(2, 2, 1.0))
+            |> PhysicsWorld3d.insertJoint(5, Joint3d.rope(1, 9, 1.0))
+            |> PhysicsWorld3d.insertJoint(5, Joint3d.spring(1, 2, { restLength = 1.0, stiffness = -1.0, damping = 1.0 }));
+        let length = world -> PhysicsWorld3d.jointOf(5, world) |> Option.map(j -> j#length);
+        Assert.assertEq(expected = (Some(2.0), None), (length(w), length(PhysicsWorld3d.insert(2, ball, w))))
+
+    /// 3 種類の拘束と質量を保存する。登録順を変えても復元しても 1 秒後に一致する。
+    @Test
+    def testJointSnapshotAndInsertionOrder(): Unit \ Assert =
+        let w = emptyWorld()
+            |> PhysicsWorld3d.insert(1, RigidBody3d.fixed(zero(), Collider3d.sphere(0.1)))
+            |> PhysicsWorld3d.insert(2, RigidBody3d.dynamic(Vec3.v3(1.0, 0.0, 0.0), Collider3d.sphere(0.2)) |> RigidBody3d.withMass(2.0))
+            |> PhysicsWorld3d.insert(3, RigidBody3d.dynamic(Vec3.v3(2.0, 0.0, 0.0), Collider3d.sphere(0.2)));
+        let rod = Joint3d.distance(1, 2, 1.0);
+        let spring = Joint3d.spring(2, 3, { restLength = 1.0, stiffness = 50.0, damping = 1.0 })
+            |> Joint3d.withAnchors({ a = Vec3.v3(0.0, 0.0, 0.1), b = zero() });
+        let rope = Joint3d.rope(1, 3, 2.0);
+        let a = w |> PhysicsWorld3d.insertJoint(1, rod) |> PhysicsWorld3d.insertJoint(3, rope) |> PhysicsWorld3d.insertJoint(2, spring) |> advance(20);
+        let b = w |> PhysicsWorld3d.insertJoint(2, spring) |> PhysicsWorld3d.insertJoint(1, rod) |> PhysicsWorld3d.insertJoint(3, rope) |> advance(20);
+        let restored = match PhysicsWorld3d.fromBytes(PhysicsWorld3d.toBytes(a)) {
+            case Ok(world) => world
+            case Err(msg) => bug!(msg)
+        };
+        let hash = world -> PhysicsWorld3d.stateHash(advance(60, world));
+        let expectedHash = hash(a);
+        Assert.assertEq(expected = (expectedHash, expectedHash), (hash(b), hash(restored)))
+
+    /// 遠くにあるロープの有無で、同じ床に積んだ箱の接触計算が変わらない。
+    @Test
+    def testDistantRopeDoesNotChangeStack(): Unit \ Assert =
+        let box = Collider3d.box(0.5, 0.5, 0.5);
+        let w = withFloor(emptyWorld())
+            |> PhysicsWorld3d.insert(2, RigidBody3d.dynamic(Vec3.v3(0.0, 0.5, 0.0), box))
+            |> PhysicsWorld3d.insert(3, RigidBody3d.dynamic(Vec3.v3(0.1, 1.5, 0.0), box))
+            |> PhysicsWorld3d.insert(4, RigidBody3d.dynamic(Vec3.v3(10.0, 2.0, 0.0), Collider3d.sphere(0.2)));
+        let linked = PhysicsWorld3d.insertJoint(5, Joint3d.rope(1, 4, 15.0), w);
+        let position = world -> {
+            let p = bodyOf(3, advance(10, world))#position;
+            (p#x, p#y, p#z)
+        };
+        Assert.assertEq(expected = position(w), position(linked))
+
+    /// 同じ半径で 1 kg と 3 kg の球が反発係数 0 で正面衝突すると両方 1 m/s になる。
+    @Test
+    def testCollisionUsesIndividualMasses(): Unit \ Assert =
+        let sphere = Collider3d.sphere(0.5);
+        let w = worldWith({ gravity = zero() | PhysicsWorld3d.settings() })
+            |> PhysicsWorld3d.insert(1, RigidBody3d.dynamic(zero(), sphere) |> RigidBody3d.withMass(1.0))
+            |> PhysicsWorld3d.insert(2, RigidBody3d.dynamic(Vec3.v3(1.0, 0.0, 0.0), sphere) |> RigidBody3d.withMass(3.0))
+            |> PhysicsWorld3d.updateBodies(List#{PhysicsWorld3d.BodyUpdate.SetVelocity(1, Vec3.v3(4.0, 0.0, 0.0), zero())})
+            |> advance(10);
+        Assert.assertTrue(Float64.abs(bodyOf(1, w)#linearVelocity#x - 1.0) < 0.001 and Float64.abs(bodyOf(2, w)#linearVelocity#x - 1.0) < 0.001)
+
+    /// 支点を含めて 4 体をつなぎ、先端を奥に打ち出しても 5 秒後に各リンクの長さは 1 m ± 1 cm。
+    @Test
+    def testDistanceChainHoldsAfterTransverseKick(): Unit \ Assert =
+        let ball = y -> RigidBody3d.dynamic(Vec3.v3(0.0, y, 0.0), Collider3d.sphere(0.2));
+        let w = emptyWorld()
+            |> PhysicsWorld3d.insert(1, RigidBody3d.fixed(zero(), Collider3d.sphere(0.1)))
+            |> PhysicsWorld3d.insert(2, ball(-1.0)) |> PhysicsWorld3d.insert(3, ball(-2.0)) |> PhysicsWorld3d.insert(4, ball(-3.0))
+            |> PhysicsWorld3d.insertJoint(1, Joint3d.distance(1, 2, 1.0))
+            |> PhysicsWorld3d.insertJoint(2, Joint3d.distance(2, 3, 1.0))
+            |> PhysicsWorld3d.insertJoint(3, Joint3d.distance(3, 4, 1.0))
+            |> PhysicsWorld3d.updateBodies(List#{PhysicsWorld3d.BodyUpdate.SetVelocity(4, Vec3.v3(1.0, 0.0, 2.0), zero())})
+            |> advance(300);
+        let pos = id -> bodyOf(id, w)#position;
+        let near = (a, b) -> Float64.abs(Vec3.length(Vec3.sub(pos(a), pos(b))) - 1.0) < 0.01;
+        Assert.assertTrue(near(1, 2) and near(2, 3) and near(3, 4))
+
+    /// 質量未指定の World は従来の形式を使い、ジョイントがある場合は途中で切れた追加データを拒否する。
+    @Test
+    def testJointSnapshotRejectsIncompleteExtension(): Unit \ Assert =
+        let w = withFloor(emptyWorld())
+            |> PhysicsWorld3d.insert(2, RigidBody3d.dynamic(Vec3.v3(0.0, 1.0, 0.0), Collider3d.sphere(0.2)));
+        let original = PhysicsWorld3d.toBytes(w);
+        let full = PhysicsWorld3d.insertJoint(1, Joint3d.distance(1, 2, 1.5), w) |> PhysicsWorld3d.toBytes;
+        let cut = Vector.take(Vector.length(full) - 1, full);
+        Assert.assertEq(expected = (1i8, 2i8, true), (Vector.get(7, original), Vector.get(7, full), Result.isErr(PhysicsWorld3d.fromBytes(cut))))
 
     /// 補間: alpha 0 は前の刻み・1 は今の刻み（落ちている球の高さ）。
     @Test

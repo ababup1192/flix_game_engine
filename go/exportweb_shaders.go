@@ -1,10 +1,49 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/ababup1192/flix_game_engine/go/internal/launcher"
 )
+
+// recordWebShaders は --record-shaders の時だけ、ゲームを写す前に場面の一覧から記録を補う。
+func recordWebShaders(p exportWebPaths, entry string, run func(exportWebPaths, string) error) error {
+	if !usesScene3dEntry(entry) || !fileExists(filepath.Join(p.Game, "test", "TestShaderVariants.flix")) {
+		return fmt.Errorf("--record-shaders には 3D の入口と test/TestShaderVariants.flix が必要です")
+	}
+	path := filepath.Join(p.Game, "web", "shader-variants.json")
+	ewLogf("ゲームのテストを流し、%s に不足分を追記します", path)
+	if err := run(p, path); err != nil {
+		return err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("テスト後にシェーダーの記録を読めません: %w", err)
+	}
+	var record struct {
+		Variants []string
+	}
+	if json.Unmarshal(data, &record) != nil || len(record.Variants) == 0 {
+		return fmt.Errorf("web/shader-variants.json の variants が空か不正です。TestShaderVariants の場面を確認してください")
+	}
+	return nil
+}
+
+func runShaderTests(p exportWebPaths, path string) error {
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	l := launcher.Launcher{Root: p.Game, Engine: p.Engine, Self: self, Stdout: os.Stderr, Stderr: os.Stderr}
+	if l.Test(map[string]string{"FLIX_GE_SHADER_VARIANTS": path, "ENGINE": p.Engine}) != 0 {
+		return fmt.Errorf("ゲームのテストが失敗しました。.test-logs/test.log と web/shader-variants.json の差分を確認してください")
+	}
+	return nil
+}
 
 // embedShaderLibrary は記録（web/shader-variants.json）から 3D のシェーダーの字の表を作り（shader-bake）、
 // 空の版の fge.web.ShaderLibraryData を表入りの class に差し替えた jar を dst に書く（fge.teavmfix.ShaderEmbed）。

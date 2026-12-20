@@ -1,4 +1,4 @@
-<!-- engine v0.143.0 / 生成: 2026-12-19 -->
+<!-- engine v0.144.0 / 生成: 2026-12-20 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -266,6 +266,8 @@
   `pub def addPhysics2d(spec: App.Internal.Physics.Spec2d[w, c], app: App[w, ef]): App[w, ef]`
 - World の欄の PhysicsWorld3d を、clockOf の遊びの時計で貯めた固定刻みで系の後に 0〜5 回 step する（addPhysics2d の 3D 版・出来事の口は無い）。
   `pub def addPhysics3d(spec: App.Internal.Physics.Spec3d[w, c], app: App[w, ef]): App[w, ef]`
+- 固定刻みごとに before(秒, World) を呼び、解いた後に after(解く直前の物理 World, World) を呼ぶ。
+  `pub def addPhysics3dWith(spec: App.Internal.Physics.Spec3d[w, c], hooks: {before = (Float64, w) -> w, after = (PhysicsWorld3d.PhysicsWorld3d, w) -> w}, app: App[w, ef]): App[w, ef]`
 - 実機のループで、次のコマの World を別のスレッドで進めながら、1 つ前の World を描いて画面へ出す（Bevy の pipelined rendering と同じ考え）。
   `pub def withPipelinedRendering(app: App[w, {}]): App[w, {}]`
 - World の欄にある遊びの時計（Clock.Clock[c]）を、App が毎フレーム 1 回だけ進めるよう宣言する。
@@ -1776,6 +1778,26 @@
 - ホイールの生 delta を「目盛り」へまとめる。マウスは 1 目盛りで ±1.0 が届くが、
   `pub def wheelSteps(carry: Float64, delta: Float64): (Int32, Float64)`
 
+## Joint3d — `engine_world/src/Joint3d.flix`
+- 両方の剛体で同じローカル軸を使う。ヒンジの単位は rad, rad/s, N·m、スライダーは m, m/s, N。
+  `pub type alias Axis = { axis = Vec3.Vec3, lower = Float64, upper = Float64, speed = Float64, maxEffort = Float64 }`
+- バネ定数は N/m、減衰係数は N·s/m。
+  `pub enum Kind { case Hinge(Axis) case Slider(Axis) case Distance case Rope case Spring({ stiffness = Float64, damping = Float64 }) }`
+- a, b は剛体の id。anchorA, anchorB は各重心を原点とするローカル座標。
+  `pub type alias Joint3d = { a = EntityId, b = EntityId, anchorA = Vec3.Vec3, anchorB = Vec3.Vec3, length = Float64, kind = Kind }`
+- 2 体の重心間を一定の長さに保つ。
+  `pub def distance(a: EntityId, b: EntityId, length: Float64): Joint3d`
+- 最大長を超える方向にだけ制限する。
+  `pub def rope(a: EntityId, b: EntityId, maxLength: Float64): Joint3d`
+- 自然長からのずれと、伸縮速度に応じて力を加える。
+  `pub def spring(a: EntityId, b: EntityId, s: { restLength = Float64, stiffness = Float64, damping = Float64 }): Joint3d`
+- アンカーを一致させ、指定軸の回転のみ許す。上下限は -π〜π、maxEffort が 0 なら自由回転。
+  `pub def hinge(a: EntityId, b: EntityId, config: Axis): Joint3d`
+- 相対姿勢を固定し、指定軸に沿った移動のみ許す。上下限はアンカーの相対変位。
+  `pub def slider(a: EntityId, b: EntityId, config: Axis): Joint3d`
+- 重心以外につなぐ場合は、各剛体のローカル座標で指定する。
+  `pub def withAnchors(anchors: { a = Vec3.Vec3, b = Vec3.Vec3 }, joint: Joint3d): Joint3d`
+
 ## Journey — `engine_world/src/Journey.flix`
 - 脚: src から dst へ speed(px/秒)で歩く(純データ)。
   `pub type alias Leg = { src = Vec2.Vec2, dst = Vec2.Vec2, speed = Float64 }`
@@ -2085,29 +2107,53 @@
   `pub def stateHash(w: PhysicsWorld2d): Int64`
 
 ## PhysicsWorld3d — `engine_world/src/PhysicsWorld3d.flix`
-- 物理の World。作るのは empty、変えるのは insert・remove・step（どれも新しい World を返す）。
+- 物理の World。作るのは empty、変えるのは insert・remove・updateBodies・insertJoint・removeJoint・step（どれも新しい World を返す）。
   `pub type alias PhysicsWorld3d = PhysicsWorld3d.Internal.Data.WorldOf`
 - gravity = 重力（m/s²）・solverSubsteps = 1 刻みを割る回数（soft step）・sleepLinearThreshold・sleepAngularThreshold = 眠りのしきい（m/s・rad/s）・
   `pub type alias Settings = PhysicsWorld3d.Internal.Data.Settings`
-- 読む口が返す体 1 つ（bodies）。向きは長さ 1 の四元数・角速度は rad/s（世界の軸）。
+- 読む口が返す体 1 つ（bodyOf・bodies）。向きは長さ 1 の四元数・角速度は rad/s（世界の軸）。
   `pub type alias BodyState = { id = EntityId, bodyType = RigidBody3d.BodyType, position = Vec3.Vec3, rotation = Quat.Quat, linearVelocity = Vec3.Vec3, angularVelocity = Vec3.Vec3, isSleeping = Bool }`
 - 既定の設定: 重力 (0, -9.8, 0)・substep 4 回・眠りのしきい 0.08 m/s・0.1 rad/s・摩擦 0.6・跳ね返り 0。
   `pub def settings(): Settings`
 - 空の World。stepSeconds は 1 刻みの秒（App.withFixedStep と同じ値。App.addPhysics3d がこの値と合っているか確かめる）。
   `pub def empty(s: Settings, stepSeconds: Float64): PhysicsWorld3d`
-- 体を足す。重さは形の体積 × 密度 1。触れて眠っている島は起こす。同じ id がもう居れば置き換える。
+- 体を足す。質量未指定なら密度 1。触れて眠っている島は起こす。同じ id がもう居れば置き換える。
   `pub def insert(id: EntityId, body: RigidBody3d.RigidBody3d, w: PhysicsWorld3d): PhysicsWorld3d`
 - 体を消す（居なければそのまま）。触れていた眠った島は起こす。
   `pub def remove(id: EntityId, w: PhysicsWorld3d): PhysicsWorld3d`
+- ジョイントを追加する。同じ id は置換。不正な指定なら変更しない。
+  `pub def insertJoint(id: Int32, joint: Joint3d.Joint3d, w: PhysicsWorld3d): PhysicsWorld3d`
+- 直近の固定ステップの軸力 (N)。meanForce は引張が正、圧縮が負。peak はサブステップごとの絶対値の最大。
+  `pub def jointReactionOf(id: Int32, w: PhysicsWorld3d): Option[{meanForce = Float64, peak = Float64}]`
+- 距離・ロープ・バネの長さを変更する。存在しない id と不正な長さは無視。
+  `pub def setJointLength(id: Int32, length: Float64, w: PhysicsWorld3d): PhysicsWorld3d`
+- ジョイントを解除する。剛体の削除・置換時は、その剛体につながるジョイントも解除される。
+  `pub def removeJoint(id: Int32, w: PhysicsWorld3d): PhysicsWorld3d`
+- 指定したジョイントの設定を返す。解除済みなら None。
+  `pub def jointOf(id: Int32, w: PhysicsWorld3d): Option[Joint3d.Joint3d]`
 - 1 刻み進める（刻みは empty で決めた秒）。ゲームは呼ばない — App.addPhysics3d が遊びの時計で貯めた固定刻みで呼ぶ（lint-forbid の physics-step-direct）。
   `pub def step(w: PhysicsWorld3d): PhysicsWorld3d`
+- 1 体だけ読む。存在しない id は None。
+  `pub def bodyOf(id: EntityId, w: PhysicsWorld3d): Option[BodyState]`
+- 球・回転箱をレイで調べる。同距離では id が小さい方を優先。
+  `pub def raycast(ray: Ray3d.Ray3d, maxDistance: Float64, w: PhysicsWorld3d): Option[{id = EntityId, hit = Ray3d.RayHit}]`
+- 検索球の内部と重なる剛体の id を昇順で返す。接するだけの物は含めない。
+  `pub def overlapSphere(center: Vec3.Vec3, radius: Float64, w: PhysicsWorld3d): Vector[EntityId]`
+- 直前の解決で法線方向の力積があったペア。スリープ中の幾何的な接触は対象外。
+  `pub def impacts(w: PhysicsWorld3d): Vector[{a = EntityId, b = EntityId, impulse = Float64}]`
+- 前後のステップで力積を受けたペアの変化。
+  `pub def collisionEvents(before: PhysicsWorld3d, after: PhysicsWorld3d): {started = Vector[{a = EntityId, b = EntityId, impulse = Float64}], stopped = Vector[{a = EntityId, b = EntityId, impulse = Float64}]}`
+- SetVelocity は動体の線速度と角速度。SetPose は位置と向き、Translate は相対移動（固定体にも使える）。
+  `pub enum BodyUpdate { case ApplyForce(EntityId, Vec3.Vec3) case ApplyImpulse(EntityId, Vec3.Vec3) case ApplyTorque(EntityId, Vec3.Vec3) case ApplyAngularImpulse(EntityId, Vec3.Vec3) case ApplyForceAt(EntityId, {point = Vec3.Vec3, value = Vec3.Vec3}) case ApplyImpulseAt(EntityId, {point = Vec3.Vec3, value = Vec3.Vec3}) case SetVelocity(EntityId, Vec3.Vec3, Vec3.Vec3) case SetPose(EntityId, Vec3.Vec3, Quat.Quat) case Translate(List[EntityId], Vec3.Vec3) }`
+- リスト順にまとめて適用する。存在しない id と固定体への速度指定は無視。姿勢変更は補間の始点も移す。
+  `pub def updateBodies(changes: List[BodyUpdate], w: PhysicsWorld3d): PhysicsWorld3d`
 - 全部の体の今の状態（id の順）。Fixed の体も返す。id の集合は消えることがある（NaN の体は消す）ので、毎コマ id で引き直す。
   `pub def bodies(w: PhysicsWorld3d): Vector[BodyState]`
 - 描く用の姿勢: 前の刻みと今の刻みの間（alpha = 0〜1・ViewCtx#physicsAlpha）。位置は線形・向きは nlerp（短い側の弧）。居なければ None。
   `pub def interpolatedPoseOf(id: EntityId, alpha: Float64, w: PhysicsWorld3d): Option[(Vec3.Vec3, Quat.Quat)]`
-- 各体の id・位置・向き・速さ・眠りと、warm start の控えを、Float64 のビットのまま id の順に流した 64 bit の指紋（StateHash）。
+- 各体の id・位置・向き・速さ・眠り・質量指定、ジョイントと warm start の控えを、Float64 のビットのまま id の順に流した 64 bit の指紋（StateHash）。
   `pub def stateHash(w: PhysicsWorld3d): Int64`
-- World 全体（設定・各体の位置/向き/速度/スリープ・warm start 履歴）をバイナリへ直列化する。
+- World 全体（設定・剛体の状態・質量指定・ジョイント・warm start 履歴）をバイナリへ直列化する。
   `pub def toBytes(w: PhysicsWorld3d): Vector[Int8]`
 - toBytes で書き出したバイナリから World を復元する。壊れたデータや未対応バージョンは Err を返す。
   `pub def fromBytes(bytes: Vector[Int8]): Result[String, PhysicsWorld3d]`
@@ -2744,6 +2790,14 @@
   `pub def dynamic(position: Vec3.Vec3, collider: Collider3d.Collider3d): RigidBody3d`
 - 動かない体（床・壁）。
   `pub def fixed(position: Vec3.Vec3, collider: Collider3d.Collider3d): RigidBody3d`
+- 摩擦係数と反発係数を指定する。両方の体が指定した場合は摩擦は幾何平均、反発は大きい方。
+  `pub def withMaterial(m: {friction = Float64, restitution = Float64}, b: RigidBody3d): RigidBody3d`
+- 線速度と角速度の減衰率（毎秒）。
+  `pub def withDamping(m: {linear = Float64, angular = Float64}, b: RigidBody3d): RigidBody3d`
+- 動体の質量を kg で指定する。慣性も質量に比例する。固定体には影響しない。
+  `pub def withMass(kg: Float64, b: RigidBody3d): RigidBody3d`
+- 密度 (kg/m³) と体積から質量を求める。withMass と併用した場合は後の指定が優先。
+  `pub def withDensity(density: Float64, b: RigidBody3d): RigidBody3d`
 - `pub def withRotation(rotation: Quat.Quat, b: RigidBody3d): RigidBody3d`
 
 ## SaveFormat — `engine_world/src/SaveFormat.flix`

@@ -1,7 +1,7 @@
 # 物理（2D の剛体・決定性の決まり）
 
 engine の剛体の物理は Flix で自前で書いた物で、物理の World は**不変の値**（`PhysicsWorld2d`）。ゲームの World の欄に 1 つ置き、
-App が固定刻みで進める。体の id は ECS の `EntityId`。3D（`PhysicsWorld3d`）も同じ形と同じ道具（`Rot2`・`Quat`・`PortableMath`・`StateHash`）で作る予定。
+App が固定刻みで進める。体の id は ECS の `EntityId`。3D は `PhysicsWorld3d` を使う。
 
 ## 決定性の決まり
 
@@ -147,3 +147,132 @@ app |> App.withFixedStep(1.0 / 60.0)
 （fall100 の 1 刻み 1.14 ms のうち、細かい当たり 354 µs・解き手 313 µs・world の頂点 158 µs・warm の控え 129 µs がこれだった。直して 0.68 ms）。
 fall100 の残りは細かい当たりと掃く所（約 210 µs）・解き手（約 190 µs）・warm の控えを作る所（約 80 µs）。
 眠った体だけの刻みは当たりも解き手も回さない（全部が眠っている時だけ。1 つでも起きていれば全部を詰めて掃く）。
+
+## 3D の体をまとめて動かす
+
+1 体だけ読むときは `PhysicsWorld3d.bodyOf(id, world)` を使う。id がなければ `None` を返す。
+複数の変更は `PhysicsWorld3d.updateBodies` にまとめて渡すと、体ごとに World 全体をコピーする手間を省ける。
+
+```flix
+use fge::PhysicsWorld3d.BodyUpdate
+
+let edits = List#{
+    BodyUpdate.SetVelocity(ballId, velocity, spin),
+    BodyUpdate.Translate(platformIds, offset),
+    BodyUpdate.SetPose(targetId, position, rotation)
+};
+PhysicsWorld3d.updateBodies(edits, world)
+```
+
+リストの先頭から順に適用する。同じ id を複数回指定するとその順で変更が重なる。
+存在しない id と固定体への速度指定は無視する。線速度は m/s、角速度は rad/s。
+`Translate` は相対移動、`SetPose` は絶対位置と回転を指定する。どちらも補間の始点も移し、移動前後に触れていた眠った体を起こす。
+固定体の移動から速度は計算しない。移動途中の衝突も検出しないので、速く動く足場などは物理の刻みごとに小さく動かす。
+
+動いている剛体が 1 体だけのときは、エンジンがその体と接触し得る候補だけを並べる。
+通常の探索と接触順をそろえるため、候補は AABB の左端の刻みと体の番号で並べる。
+
+## 3D の外力と衝突
+
+`PhysicsWorld3d.updateBodies` に `PhysicsWorld3d.BodyUpdate` のリストを渡す。世界座標で指定し、リストの順に速度へ反映する。
+固定体と未登録の id は無視する。眠っている動体は起きる。
+
+| BodyUpdate | 引数と使い方 |
+|---|---|
+| ApplyForce / ApplyTorque | (id, Vec3) で重心への力 (N) またはトルク (N·m) を固定ステップ 1 回分だけ与える。風やドラッグは毎ステップ呼ぶ |
+| ApplyImpulse / ApplyAngularImpulse | (id, Vec3) で力積 (N·s) または角力積 (N·m·s) を一度与える |
+| ApplyForceAt / ApplyImpulseAt | (id, {point = 作用点, value = 力または力積})。重心からの距離と向きに応じて回転する |
+
+`RigidBody3d.withMaterial({friction = 0.4, restitution = 0.55}, body)` は摩擦係数（非負）と反発係数（0〜1）を指定する。
+両体に指定があれば摩擦は幾何平均、反発は最大値。片方だけならその値、双方未指定なら World 設定を使う。
+`RigidBody3d.withDamping({linear = 0.1, angular = 0.2}, body)` は非負の減衰率（毎秒）。サブステップ幅 h ごとに速度を 1 + h × 減衰率で割る。
+ヒンジとスライダーがなく、材質か減衰率を変更した World はスナップショット v3 で保存する。v1 と v2 は材質未指定、減衰率 0 として読める。
+
+`PhysicsWorld3d.impacts(w)` は直近の解決で法線力積が正のペアを {a, b, impulse} で返す。
+`PhysicsWorld3d.collisionEvents(before, after)` は連続するステップの差分を started と stopped に分ける。
+接触を維持したまま力積が消える場合やスリープ時のキャッシュ保持があるため、形状の重なり検出には使わない。
+衝突音には started のうち十分に強いものを使う。
+
+## 固定ステップと検索
+
+`App.addPhysics3dWith(spec, hooks, app)` の spec は `App.addPhysics3d` と共通。
+`hooks = {before = (dt, w) -> ..., after = (prev, w) -> ...}` の両関数はゲームの World を返す。
+before は物理を進める秒数を受け、after は解く直前の PhysicsWorld3d と更新済みのゲームの World を受ける。
+1 描画フレームに 0〜5 回呼ばれる。ポーズ中は物理時計を止める。風やドラッグの連続入力は before、
+破断の判定と解除や衝突の記録は after に置く。単発の力積は最初の before で処理し、保留中の入力を消す。
+
+- `PhysicsWorld3d.raycast(ray, maxDistance, w)` は最も近い `Some({id, hit})` または None。hit は Ray3d.RayHit。内部から出るレイは Ray3d の仕様に従う。
+- `PhysicsWorld3d.overlapSphere(center, radius, w)` は検索球と体積が重なる剛体の id を昇順で返す。固定体とスリープ中の動体も含む。
+- 両方とも現在の姿勢で球と回転箱を全件走査する。物理ステップ間の軌道や描画用メッシュは調べない。
+
+## 3D の質量とジョイント
+
+`RigidBody3d.withMass(kg, body)` で動体の質量を、`withDensity(kgPerM3, body)` で密度を指定する。
+後の指定が優先で、未指定なら密度は 1 kg/m³。箱と球の慣性モーメントも指定した質量から計算する。
+動体の質量が 0 以下、非有限、または逆数が非有限なら登録しない。固定体は質量指定を無視する。
+
+次の例では 2 kg の球をバネでつるし、ロープで最大長を制限する。ゲームではこの World を
+`App.addPhysics3d` に渡して進める。
+
+```flix
+use fge::{Collider3d, Joint3d, PhysicsWorld3d, RigidBody3d, Vec3}
+
+let support = RigidBody3d.fixed(Vec3.v3(0.0, 3.0, 0.0), Collider3d.sphere(0.05));
+let ball = RigidBody3d.dynamic(Vec3.v3(0.0, 1.7, 0.0), Collider3d.sphere(0.2))
+    |> RigidBody3d.withMass(2.0);
+let spring = Joint3d.spring(1, 2, { restLength = 1.0, stiffness = 100.0, damping = 10.0 });
+PhysicsWorld3d.empty(PhysicsWorld3d.settings(), 1.0 / 60.0)
+    |> PhysicsWorld3d.insert(1, support)
+    |> PhysicsWorld3d.insert(2, ball)
+    |> PhysicsWorld3d.insertJoint(10, spring)
+    |> PhysicsWorld3d.insertJoint(11, Joint3d.rope(1, 2, 1.5))
+```
+
+| API | 挙動 |
+|---|---|
+| `Joint3d.distance(a, b, length)` | アンカー間を一定の距離に保つ。向きは固定しない |
+| `Joint3d.rope(a, b, maxLength)` | 最大長を超える運動だけを制限する。たるんだ状態では押し返さない |
+| `Joint3d.spring(a, b, settings)` | 自然長 (m)、バネ定数 (N/m)、減衰係数 (N·s/m) で伸縮を制御する |
+| `Joint3d.withAnchors({ a = offsetA, b = offsetB }, joint)` | 各重心からのオフセットを各剛体のローカル座標 (m) で指定する。既定は両方とも重心 |
+
+先に両方の剛体を登録する。ジョイントの id は剛体の id と別に管理する。
+`insertJoint` は同じ id を置き換え、`jointOf` は設定を Option で返す。`removeJoint` で解除できる。
+同じ剛体同士、固定体同士、存在しない剛体、非有限値を指定しても World は変わらない。
+距離拘束の長さ、ロープの最大長、バネの自然長とバネ定数には正の値、減衰には 0 以上を指定する。
+剛体を削除または同じ id で置換すると、関連するジョイントも解除される。支点の移動には `BodyUpdate.SetPose` を使う。
+
+ジョイントでつないだ剛体同士も衝突する。両端の動体はジョイントがある間スリープしない。
+距離や最大長は反復計算による近似で、大きな初期誤差は数ステップかけて補正する。
+長いチェーンや極端な質量比では誤差が増える。ヒンジとスライダーがなく、材質と減衰が既定のままで質量指定やジョイントを含む場合は形式 2 で保存する。
+指定のない World は形式 1 のままで、従来のデータも読み込める。
+
+
+## 3D の駆動と荷重
+
+ドアは `Joint3d.hinge` でアンカーを一致させて 1 軸の回転を許す。レールは `Joint3d.slider` で
+相対姿勢を固定して 1 軸の移動を許す。両方のローカル座標で同じ axis を使い、姿勢が同じときが基準角 0。
+スライダーは A から B へのアンカー間の変位を A の軸に投影する。下限・上限とも負の値も指定できる。
+軸は 0 でない方向を指定し、lower ≤ upper、maxEffort ≥ 0 とする。
+ヒンジの角度は −π〜π。多回転の角度は記録しない。両端を −π、π にするとストッパーなし。
+
+```flix
+let door = Joint3d.hinge(1, 2, {
+    axis = Vec3.v3(0.0, 1.0, 0.0), lower = -1.2, upper = 1.2, speed = 0.8, maxEffort = 5.0
+}) |> Joint3d.withAnchors({a = Vec3.zero(), b = Vec3.v3(-1.0, 0.0, 0.0)});
+PhysicsWorld3d.insertJoint(7, door, w)
+```
+
+lower と upper はヒンジで rad、スライダーで m。speed は目標角速度 (rad/s) または目標速度 (m/s)。
+maxEffort はトルク (N·m) または力 (N) の上限。0 でモーターを切る。上限はストッパーの反力にはかからない。
+回転方向を変える場合は同じ id で設定を差し替える。軸拘束の保存には形式 4 を使う。形式 1〜3 も読み込める。
+
+- `PhysicsWorld3d.setJointLength(id, length, w)` は距離・ロープ・バネの長さを変更する。巻き上げ量は固定刻みごとに速度 × 秒で決める。
+- `PhysicsWorld3d.jointReactionOf(id, w)` はこの 3 種類に限り、直近の固定刻みの軸力 (N) を返す。meanForce は各サブステップ末の力積を合計して固定刻み秒で割った値。引張が正、圧縮が負。peak はサブステップごとの絶対軸力の最大。ジョイントを追加・変更・復元した直後は未計測のため None。測定値は保存とハッシュの対象外。破断を判定してから保存する。
+- ドラッグは `physics-grab3d`、連結は `joint-builder3d`、閾値と継続時間による破断判定は `breakable3d` を利用できる。破断時はゲームで `removeJoint` を呼ぶ。過荷重が続いた時間 `elapsed` はゲームの状態として保存する。復元後の未計測時は経過時間を更新せず、次のステップを解いた後に判定を再開する。
+
+## 鎖と吊り橋の精度
+
+重心同士を距離拘束で一列に結び、ジョイント id を鎖の順または逆順にすると、三重対角行列を使って全リンクの力積を一括で解く。
+両端が固定のときは余った長さを位置補正で解消する。初期配置が一直線で余長があると、たわむ方向は重力や外力に依存する。
+枝分かれ、閉路、ほかの種類の拘束との混在、特異な行列では通常の反復法を使う。全節を同じ位置に置くと方向が決まらないため、初期位置を分ける。
+柔らかいバネでは数値減衰を抑え、刻みに対して硬いバネは安定性を優先して陰的に解く。旧版で調整済みのバネは減衰と破断荷重を再確認する。

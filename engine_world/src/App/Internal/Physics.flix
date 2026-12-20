@@ -29,10 +29,18 @@ pub mod App.Internal.Physics {
         App.App(App.Internal.RecFields.mapSim(g -> { physics = Some(hook) | g }, firstPhysicsOrBug(fixedStepOrBug(r))))
 
     pub def add3d(spec: Spec3d[w, c], app: App.App[w, ef]): App.App[w, ef] =
+        add3dWith(spec, { before = (_, w) -> w, after = (_, w) -> w }, app)
+
+    pub def add3dWith(spec: Spec3d[w, c], hooks: {before = (Float64, w) -> w, after = (PhysicsWorld3d.PhysicsWorld3d, w) -> w}, app: App.App[w, ef]): App.App[w, ef] =
         let r = App.rec(app);
+        let seconds = w -> PhysicsWorld3d.Internal.Data.stepSecondsOfWorld(spec#physicsOf(w));
         let hook = { dtOf = w -> Clock.dtOf(spec#clockOf(w)),
-                     stepOnce = w -> spec#withPhysics(PhysicsWorld3d.step(spec#physicsOf(w)), w),
-                     stepSecondsOf = w -> PhysicsWorld3d.Internal.Data.stepSecondsOfWorld(spec#physicsOf(w)) };
+                     stepOnce = w -> {
+                         let prepared = hooks#before(seconds(w), w);
+                         let prev = spec#physicsOf(prepared);
+                         hooks#after(prev, spec#withPhysics(PhysicsWorld3d.step(prev), prepared))
+                     },
+                     stepSecondsOf = seconds };
         App.App(App.Internal.RecFields.mapSim(g -> { physics = Some(hook) | g }, firstPhysicsOrBug(fixedStepOrBug(r))))
 
     /// withFixedStep を宣言した App の中身。無ければ止める（可変の dt で物理を進めない）。

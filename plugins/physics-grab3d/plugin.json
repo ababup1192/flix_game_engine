@@ -1,0 +1,12 @@
+{
+  "name": "physics-grab3d",
+  "summary": "剛体の一点を掴み、ドラッグ先へバネと減衰で引く。Plugin.PhysicsGrab3d",
+  "code": "copy",
+  "uses": [
+    "core",
+    "3d"
+  ],
+  "requires": [],
+  "engine": "",
+  "usage": "use Plugin.PhysicsGrab3d。押した時に PhysicsGrab3d.localPoint(point, body) を保存。毎固定ステップで PhysicsGrab3d.pull({stiffness = 80.0, damping = 12.0, maxForce = 100.0}, target, anchor, body) を PhysicsWorld3d.updateBodies のリストへ渡す。"
+}

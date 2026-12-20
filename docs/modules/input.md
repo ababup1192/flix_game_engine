@@ -10,7 +10,8 @@
 | ホイールの生 delta を目盛りにまとめる | InputMap（wheelSteps） |
 | 重なり判定・物理（2D） | Collision / Physics2D |
 | 2D の剛体を積む・転がす・押し合う（円・箱・凸多角形・摩擦・跳ね返り・眠り。JVM と wasm で同じ結果・巻き戻せる） | PhysicsWorld2d + RigidBody2d + Collider2d・App.addPhysics2d で回す（docs/physics.md） |
-| 3D の剛体（箱・球）を積む・転がす・押し合う（摩擦・跳ね返り・眠り。JVM と wasm で同じ結果・巻き戻せる） | PhysicsWorld3d + RigidBody3d + Collider3d・App.addPhysics3d で回す（読むのは bodies・描くのは interpolatedPoseOf） |
+| 3D の剛体（箱・球）を積む・転がす・押し合う（摩擦・跳ね返り・眠り。JVM と wasm で同じ結果・巻き戻せる） | PhysicsWorld3d + RigidBody3d + Collider3d・App.addPhysics3d で回す（読むのは bodyOf・bodies、描くのは interpolatedPoseOf） |
+| 3D の質量・密度、バネ・ロープ・距離拘束 | RigidBody3d.withMass / withDensity、Joint3d.spring / rope / distance と PhysicsWorld3d.insertJoint（docs/physics.md） |
 | 2D の剛体が触れた・離れた・領域に入った・出たを読む（合わさる積み物・ゴールの領域） | CollisionEvent2d・SensorEvent2d（App.addPhysics2d の onEvents で受けて Emit.Events に積む） |
 | 2D の剛体の世界へ光線を飛ばす・点の下の体を引く | PhysicsWorld2d.castRay / queryPoint |
 | 剛体の摩擦・跳ね返り・密度を名前で決め、Doc の読み直しで効かせる | PhysicsMaterial + PhysicsWorld2d.withMaterials（Doc は PhysicsDoc2d） |
@@ -47,7 +48,8 @@
 - **Scene3dCheck** — 3D の部屋の見た目（置いた物）と当たり（CollisionWorld3d）の食い違いと外への抜け穴を、ゲームのテストが 1 行で調べる。
 - **Physics2D** — 物理を「積分・検出・反射・分離」の 4 つの純関数に切り出して合成する。
 - **PhysicsWorld2d** — 2D の剛体の物理の World（不変の値・Box2D の b2World）。体の id は EntityId。
-- **PhysicsWorld3d** — 3D の剛体の物理の World（不変の値・箱と球・soft step・眠り）。体の id は EntityId。読み出しは bodies の 1 つ。
+- **PhysicsWorld3d** — 3D の剛体の物理の World（不変の値・箱と球・soft step・眠り）。体の id は EntityId。読み出しは bodyOf・bodies。
+- **Joint3d** — 2 体のローカルアンカー間の距離拘束・バネ・ロープ。
 - **RigidBody3d** — 3D の剛体の作り（Dynamic・Fixed・向きは Quat。Quat.fromAxisAngle で角度から作る）。
 - **Collider3d** — 3D の剛体の形（箱・球）。
 - **RigidBody2d** — 2D の剛体の作り（Dynamic・Kinematic・Fixed・向きは Rot2）。

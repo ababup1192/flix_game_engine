@@ -14,9 +14,10 @@ import (
 
 const exportWebUsage = `使い方: fge export-web <ゲームのフォルダ> [--out <dir>] [--check] [--id <名前>] [--font-atlas-dir <dir>]
                        [--work <dir>] [--engine <dir>] [--keep-work] [--no-browser-check] [--reuse] [--show-leaks]
-                       [--apply-deferred] [--draft] [--telemetry] [--font-atlas-scale <倍率>]
+                       [--apply-deferred] [--draft] [--telemetry] [--font-atlas-scale <倍率>] [--record-shaders]
   ゲームをブラウザ版（TeaVM の WASM GC）へ書き出す。出力の既定は <ゲーム>/build/web。
   --check           作業フォルダで flix check だけ流す（web/WebMain.flix の型検査）
+  --record-shaders  3D ゲームのテストを先に流し、TestShaderVariants で web/shader-variants.json に不足分を追記する（--check と併用可）
   --id              bundle.json の id（既定はゲームのフォルダの名前）
   --font-atlas-dir  <dir>/<フォントの名前>.fontatlas を使う（無ければ font-bake で作る）
   --work            作業フォルダ（既定 <ゲーム>/build/web-export）。中の project/ にゲームを写して組む
@@ -46,7 +47,7 @@ type exportWebOptions struct {
 	Game, Out, Work, Engine, ID, FontAtlasDir, GameURL string
 	Check, KeepWork, NoBrowserCheck, Reuse             bool
 	ShowLeaks, ApplyDeferred, Draft                    bool
-	Telemetry, LiveDemo                                bool
+	Telemetry, LiveDemo, RecordShaders                 bool
 	FontAtlasScale                                     float64 // 0 = project.json の値
 }
 
@@ -78,6 +79,10 @@ func parseExportWebArgs(args []string) (exportWebOptions, error) {
 		}
 		if a == "--check" {
 			o.Check = true
+			continue
+		}
+		if a == "--record-shaders" {
+			o.RecordShaders = true
 			continue
 		}
 		if a == "--keep-work" {

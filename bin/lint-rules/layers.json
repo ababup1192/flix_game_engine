@@ -834,6 +834,7 @@
   "engine_world/src/FlowField.flix": "framework",
   "engine_world/src/HitDoc.flix": "physics",
   "engine_world/src/InputMap.flix": "app",
+  "engine_world/src/Joint3d.flix": "physics",
   "engine_world/src/Replay.flix": "framework",
   "engine_world/src/SceneSeq.flix": "story",
   "engine_world/test/RenderStub.flix": "app",

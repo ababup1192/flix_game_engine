@@ -215,6 +215,7 @@ build_dispatcher() {
     echo "    import java.io.FileInputStream"
     echo "    import java.io.FileReader"
     echo "    import java.util.zip.ZipInputStream"
+    echo "    import java.util.Objects"
     echo ""
     echo "    pub def dispatch(): Unit \\ IO ="
     echo "        let name = System.getenv(\"FGE_ENTRY\");"
@@ -230,7 +231,7 @@ build_dispatcher() {
     echo "    def aotTrain(): Unit \\ IO ="
     echo "        let loader = ClassLoader.getSystemClassLoader();"
     echo "        let list = System.getenv(\"FGE_AOT_CLASSES\");"
-    echo "        if (Object.isNull(list)) {"
+    echo "        if (Objects.isNull(list)) {"
     echo "            let zin = new ZipInputStream(new FileInputStream(System.getProperty(\"java.class.path\")));"
     echo "            aotLoadAll(zin, loader);"
     echo "            zin.close()"
@@ -242,7 +243,7 @@ build_dispatcher() {
     echo ""
     echo "    def aotLoadListed(r: BufferedReader, loader: ClassLoader): Unit \\ IO ="
     echo "        let cn = r.readLine();"
-    echo "        if (Object.isNull(cn)) ()"
+    echo "        if (Objects.isNull(cn)) ()"
     echo "        else {"
     echo "            try { discard Class.forName(cn, false, loader) } catch { case _: Throwable => () };"
     echo "            aotLoadListed(r, loader)"
@@ -250,7 +251,7 @@ build_dispatcher() {
     echo ""
     echo "    def aotLoadAll(zin: ZipInputStream, loader: ClassLoader): Unit \\ IO ="
     echo "        let e = zin.getNextEntry();"
-    echo "        if (Object.isNull(e)) ()"
+    echo "        if (Objects.isNull(e)) ()"
     echo "        else {"
     echo "            let n = e.getName();"
     echo "            if (String.endsWith(suffix = \".class\", n) and not String.startsWith(prefix = \"META-INF\", n) and not String.contains(substr = \"-\", n)) {"
@@ -290,6 +291,8 @@ newer_than() {
 # 前に作れなかった時から、入力が何も変わっていないか（.failed.manifest には作れなかった時の指紋が入っている）。
 failed_before() {
     [ -f "$out/.failed" ] || return 1
+    # ゲームが同じでも生成する入口を直した場合は再試行する。
+    [ -f "$proj/src/$main.flix" ] && [ "$(build_dispatcher)" = "$(cat "$proj/src/$main.flix")" ] || return 1
     now=$(manifest_now)
     if [ -n "$now" ]; then
         [ "$now" = "$(cat "$out/.failed.manifest" 2>/dev/null)" ]
