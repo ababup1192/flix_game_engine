@@ -101,15 +101,15 @@ function fgeGlbWorkerBoot(init) {
   // WhyNot: brotli の道で落ちた時に止めない — 頁の fgeLoadWasm と同じく、gzip の classes.wasm で同じ物が動く。
   if (init.brotliUrl) {
     load = Promise.resolve().then(function () {
-      importScripts(init.brotliDecoderUrl);
       return fetch(init.brotliUrl);
     }).then(function (res) {
       if (!res.ok) throw new Error(init.brotliUrl + " を取れない（" + res.status + "）");
       return res.arrayBuffer();
     }).then(function (buffer) {
       var b = new Int8Array(buffer);
-      var raw = b.length >= 4 && b[0] === 0 && b[1] === 0x61 && b[2] === 0x73 && b[3] === 0x6d ? b : BrotliDecode(b);
-      return TeaVM.wasmGC.load(raw);
+      if (b.length >= 4 && b[0] === 0 && b[1] === 0x61 && b[2] === 0x73 && b[3] === 0x6d) return TeaVM.wasmGC.load(b);
+      importScripts(init.brotliDecoderUrl);
+      return TeaVM.wasmGC.load(BrotliDecode(b));
     }).catch(function () { return TeaVM.wasmGC.load(init.wasmUrl); });
   } else {
     load = TeaVM.wasmGC.load(init.wasmUrl);

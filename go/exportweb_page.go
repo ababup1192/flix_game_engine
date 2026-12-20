@@ -26,7 +26,7 @@ type webPreload struct {
 func webPreloads(b webBundle) []webPreload {
 	list := []webPreload{{"bundle.json", "fetch"}}
 	if b.WasmBrotli != "" {
-		list = append(list, webPreload{b.WasmBrotli, "fetch"}, webPreload{webBrotliDecoderFile, "script"})
+		list = append(list, webPreload{b.WasmBrotli, "fetch"})
 	} else {
 		list = append(list, webPreload{"classes.wasm", "fetch"})
 	}
@@ -346,7 +346,11 @@ func writeWebPageMeta(p exportWebPaths, b webBundle, teavmCore string) (string, 
 	if err := os.WriteFile(filepath.Join(p.Out, "bundle.json"), bundle, 0o644); err != nil {
 		return "", err
 	}
-	if err := copyFile(p.WebJS, filepath.Join(p.Out, "fge-web.js")); err != nil {
+	webJS, err := os.ReadFile(p.WebJS)
+	if err != nil {
+		return "", err
+	}
+	if err := writeWebScript(p.Out, "fge-web.js", webJS); err != nil {
 		return "", err
 	}
 	if err := copyWebGlbWorker(filepath.Dir(p.WebJS), p.Out); err != nil {
@@ -365,7 +369,7 @@ func writeWebPageMeta(p exportWebPaths, b webBundle, teavmCore string) (string, 
 	if err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(filepath.Join(p.Out, "wasm-gc-runtime.js"), runtime, 0o644); err != nil {
+	if err := writeWebScript(p.Out, "wasm-gc-runtime.js", runtime); err != nil {
 		return "", err
 	}
 	if err := writeWebServiceWorker(filepath.Dir(p.WebJS), p.Out, b.ID, b.ServiceWorker); err != nil {

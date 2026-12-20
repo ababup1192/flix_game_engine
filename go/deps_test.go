@@ -3,7 +3,8 @@ package main
 // 外部依存を決めた物だけに機械で絞る。
 // 許すのは Starlark（px の台本。BSD-3-Clause）と、それが POSIX で整数の最適化に使う x/sys と、
 // 同じ持ち主の flixlint の go/（bin/fge refactor の本体の flix-search・flix-refactor と checkres。版は flixlint を上げる時に一緒に）と、
-// export-web が wasm を詰める pure Go の brotli（MIT。組み込まれるのは brotli と brotli/matchfinder の 2 つ）。
+// export-web が wasm を詰める pure Go の brotli（MIT。組み込まれるのは brotli と brotli/matchfinder の 2 つ）と、
+// 配信用 JS の縮小に使う esbuild（MIT。go list -deps で 25 パッケージ）。
 // WhyNot: 目視の約束にしないのは、依存は 1 行の go get で静かに入るため。
 // 足すときは allowedModules に版ごと書き、go list -deps で組み込まれる物を数えて報告する。
 
@@ -23,6 +24,7 @@ var allowedModules = map[string]string{
 	"golang.org/x/sys":                  "v0.42.0",
 	"github.com/ababup1192/flixlint/go": "v0.10.0",
 	"github.com/andybalholm/brotli":     "v1.3.0",
+	"github.com/evanw/esbuild":          "v0.28.2",
 }
 
 func TestGoModRequiresOnlyAllowed(t *testing.T) {
@@ -65,7 +67,7 @@ func TestGoSumOnlyKnownModules(t *testing.T) {
 	}
 	// go.sum には Starlark のテストが使うモジュールの検査値も載る（組み込まれはしない）
 	known := map[string]bool{"go.starlark.net": true, "golang.org/x/sys": true, "github.com/ababup1192/flixlint/go": true,
-		"github.com/andybalholm/brotli": true, "github.com/google/go-cmp": true, "google.golang.org/protobuf": true}
+		"github.com/evanw/esbuild": true, "github.com/andybalholm/brotli": true, "github.com/google/go-cmp": true, "google.golang.org/protobuf": true}
 	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
 		if f := strings.Fields(line); len(f) > 0 && !known[f[0]] {
 			t.Errorf("go.sum に知らないモジュール: %s", line)

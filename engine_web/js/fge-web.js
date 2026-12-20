@@ -2867,10 +2867,14 @@ function fgeLoadWasm(bundle, wasmUrl, onBytes) {
     return TeaVM.wasmGC.load(wasmUrl);
   };
   if (!bundle.wasmBrotli) return plain();
-  return Promise.all([fgeFetchCounted(fgeVersioned(bundle.wasmBrotli), onBytes), fgeLoadScript("brotli-decode.js")]).then(function (got) {
+  return fgeFetchCounted(fgeVersioned(bundle.wasmBrotli), onBytes, function (first) {
+    // 展開済みの wasm は 0 で始まる。圧縮されたままなら受信中にデコーダーも取る。
+    if (first !== 0) return fgeLoadScript("brotli-decode.js");
+  }).then(async function (buffer) {
     var started = performance.now();
-    var bytes = new Int8Array(got[0]);
+    var bytes = new Int8Array(buffer);
     if (bytes.length >= 4 && bytes[0] === 0 && bytes[1] === 0x61 && bytes[2] === 0x73 && bytes[3] === 0x6d) return bytes;
+    if (bytes[0] === 0) await fgeLoadScript("brotli-decode.js");
     var raw = BrotliDecode(bytes);
     if (fgeDecodeTimes !== null) console.log("[loadtime] wasm の brotli を解いた " + (performance.now() - started).toFixed(0) + " ms");
     return raw;
@@ -2881,7 +2885,7 @@ function fgeLoadWasm(bundle, wasmUrl, onBytes) {
   });
 }
 // fgeFetchCounted は url を取り、届いたバイト数を順に onBytes へ渡して、全部を ArrayBuffer で返す。
-async function fgeFetchCounted(url, onBytes) {
+async function fgeFetchCounted(url, onBytes, onFirstByte) {
   var res = await fetch(url);
   if (!res.ok) throw new Error(url + " を取れない（" + res.status + "）");
   var reader = res.body.getReader();
@@ -2890,6 +2894,7 @@ async function fgeFetchCounted(url, onBytes) {
   for (;;) {
     var r = await reader.read();
     if (r.done) break;
+    if (total === 0 && r.value.byteLength) await onFirstByte(r.value[0]);
     chunks.push(r.value);
     total += r.value.byteLength;
     onBytes(r.value.byteLength);

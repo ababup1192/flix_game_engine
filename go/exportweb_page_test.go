@@ -120,9 +120,9 @@ func TestStampWebIndexFailsWithoutHeadClose(t *testing.T) {
 	}
 }
 
-func TestWebPreloadsWithBrotliFetchesBrotliAndDecoder(t *testing.T) {
+func TestWebPreloadsWithBrotliDefersDecoder(t *testing.T) {
 	got := webPreloads(webBundle{WasmBrotli: webWasmBrotliFile})
-	want := []webPreload{{"bundle.json", "fetch"}, {"classes.wasm.br", "fetch"}, {"brotli-decode.js", "script"},
+	want := []webPreload{{"bundle.json", "fetch"}, {"classes.wasm.br", "fetch"},
 		{"wasm-gc-runtime.js", "script"}, {"fge-web.js", "script"}}
 	if len(got) != len(want) {
 		t.Fatalf("preload は %v のはず: %v", want, got)

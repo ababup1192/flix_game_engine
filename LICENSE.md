@@ -22,6 +22,12 @@ SOFTWARE.
 
 ---
 
+## CLI
+
+Web 書き出し用に組み込む esbuild (https://github.com/evanw/esbuild) にも上記の MIT License が適用されます。
+
+esbuild — Copyright (c) 2020 Evan Wallace
+
 ## 同梱物 / Bundled assets
 
 `engine/src/render2d/BootFontData.flix` は起動画面のためにソースへ埋め込んだ生成物で、
