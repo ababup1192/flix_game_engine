@@ -20,16 +20,18 @@ keywords: WaterSurface, water-surface, LightVolume3d, ボリューメトリッ�
 | 3D の窓ガラス・網・水面（向こうが透ける） | `Scene3d.withAlphaBlend(true, m)`・裏からも見るなら `withDoubleSided(true, ..)`（cutout で代わりにしない・glb の `alphaMode` はそのまま当たる） |
 | 葉・金網の抜きの境を変える | `Scene3d.withAlphaCutoff(しきい値, m)`（Spec の α の式でずらさない） |
 | 光る箱・ランタンに影を落とさせない | `Scene3d.withInstanceCastShadows(false, i)`（材質を半透明にしない） |
-| 3D の法線マップを流す・重ねる（水・溶岩・川） | `Scene3d.withNormalLayers(絵の名前, { strength, tiling, scroll }, Some({ … }))`・場面の `time` を進める（毎コマ `Texture3d.from*` で作り直さない・`view-perf` が止める） |
+| 水や溶岩の表面の凹凸を流す・重ねる（3D の法線マップ） | `Scene3d.withNormalLayers(絵の名前, { strength, tiling, scroll }, Some({ … }))`・場面の `time` を進める（毎コマ `Texture3d.from*` で作り直さない・`view-perf` が止める） |
 | 3D のガラス・氷・陽炎の向こうを歪める | `ShaderDoc.Field.SceneColor({ chan, refraction, dx, dy })` を `Scene3d.withEmission` の Shade に（`Out` の色には置かない・画面全体は `PostStack.withDistortion`・engine の `docs/scene3d.md`「奥を読む」） |
 | 3D の濡れた床・水面に周りを映す | `Scene3d.withReflections(Scene3d.Reflections.ScreenSpace, m)` + `Scene3d.withMetallicRoughness`（roughness 0.3 超は辿らない・鏡の場面を自分で描いて貼らない・engine の `docs/scene3d.md`「濡れた床と水面の映り込み」） |
 | 海・湖の水面を作る（メッシュ・さざ波・反射） | `bin/fge plugin add water-surface --example`。初期化時に `WaterSurfaceExample.layer(center, size, settings)` を Scenery.build に追加。幅・奥行きは Vec2、波は `{waves = Scene3d.waves(18.0, 0.2) \| Water3d.defaults()}`。 |
 | 3D の池・運河の板を水にする（底が透け・泡・映り） | 読み込みで 1 回 `Water3d.material(Water3d.loadOr("….water.json"))` → `Scene3d.withMaterial`（値は `*.water.json`・`time` を進める・水の Spec を手で組まない・`Water3d.material` を毎コマ呼ばない） |
 | 水の値（色・濁り・屈折・粗さ・泡）をコードで替える | `Water3d.material({ roughness = 0.1 \| Water3d.defaults() })`（全部の欄を書かない・`absorption` は 1 m あたり） |
+| 渓流の白波・水中・魚の後流を描く | `bin/fge plugin add water-kit --example`。地形や岩に合わせた格子の生成は engine の `docs/river3d.md` |
+| 雲・草原・溶岩・ガラス・火の粉の画風を切り替える | `Weather3d.withWeather` で風と太陽を共有し、`Weather3d.Style` で画風を指定。シェーダーの生成は engine の `tools/fields/README.md` |
 | 海の板を波で揺らす（山に泡・太陽が映る） | Doc の `waves` と `crestFoam` + 細かい格子の板に `Water3d.material`・`Scene3d.withSkySun(Scene3d.skySun(太陽の光の向き))`（頂点を手で動かさない・波の形を毎コマ作らない・浮かぶ高さは `Scene3d.waveOffsetAt`・コードは `Scene3d.withWaves`） |
 | 3D の煙・霧の板が床に刺さる線を柔らかく | α に `ShaderDoc.Field.SceneDepthDifference({ vertical })` を `Smoothstep` に通して掛ける（Soft Particles） |
 | 3D の草原・揺れる物（草・葉・旗・突風）を最初に組む | ①プリセットを選ぶ（engine リポの `docs/presets/foliage/{unity,toon,psx}.json`・束は scale・shape・wind・color・sky・finish・screen の 7 つ）②草を `chunks × chunks` の区画に分け区画ごとに `MultiMesh3d.build` ③風の材質を全区画で 1 つ付ける。コードの片はこの節の末尾「草原の片」（engine の `engine/test/TestFoliageSample.flix` と同じ字・門で型検査） |
-| 3D の草・葉・旗を風で揺らす（MultiMesh3d も） | `Scene3d.withWind({ strength = 幅, frequency = 回数 \| Scene3d.defaultWind() }, m)`（Wind は `defaultWind()` から作る・欄を全部書かない）+ `time` を進める（塗り分けは `weight = Scene3d.WindWeight.VertexColorRed`・CPU で頂点を揺らさない） |
+| 草原に並べた草の板・葉・旗を風で揺らす（MultiMesh3d も） | `Scene3d.withWind({ strength = 幅, frequency = 回数 \| Scene3d.defaultWind() }, m)`（Wind は `defaultWind()` から作る・欄を全部書かない）+ `time` を進める（塗り分けは `weight = Scene3d.WindWeight.VertexColorRed`・CPU で頂点を揺らさない） |
 | 草原の草が揺れない・ちらつく・欠ける | `time` を進めない場面では揺れない（止めた絵は 1 コマ目のまま）・staticGroup の風の材質は StaticBatch でつながない・草は影を受けさせない（既定は受けない）・値の違う風を 1 回の draw に混ぜない（材質は全区画で 1 つ） |
 | 3D の木（樹形・葉）を色々な画風で | engine リポの `docs/presets/tree/{realistic,anime,psx_conifer}.json`（束は shape・look・wind）。`shape` の `attractorCount`・`influenceDistance`・`killDistance`・`segmentLength`・`radiusExponent` が枝の伸び方・葉は `look`・揺れは草と同じ `wind`（葉は強め・幹は `VertexColorRed` の重みで 0） |
 | カメラと主役の間の木・柱を透かす（スクリーンドア） | `Scene3d.withDitherOpacity(残す割合, i)`（staticGroup の物は `withoutItems` で instances へ・`withAlphaBlend(true, ..)` に替えて透かさない） |

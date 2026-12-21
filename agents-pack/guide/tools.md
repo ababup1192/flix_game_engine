@@ -19,6 +19,7 @@ keywords: sheet, 並べた 1 枚, contact sheet, engine-upgrade, worktree, renam
 | F8 のチケット・閉じる | `debug/annotations/` の README → `world.json`・`bin/fge tickets close` |
 | 直しが別の不具合を生んだ率 | `bin/fge tickets stats`（前の直しの候補は `suspects`） |
 | fpkg で配るライブラリの pub を替える（「索引の外にもいる」） | 同じ操作に `--allow-external`（外の使い手は直らない） |
+| 関数の宣言を探し、ファイルの中からその関数の本文だけを行番号つきで読む | 名前の一部で `bin/fge refactor search <語>` → `bin/fge refactor show <Mod.名前> --numbered` |
 | record の欄の直の読み書きを口の関数へ替える | `bin/fge refactor field-to-accessor` |
 | 欄の読みを別の引数の同じ欄へ（`w#x` → `res#x`） | `bin/fge refactor retarget-field` |
 | 関数・型 alias・enum を別の mod へ移す | `bin/fge refactor move --def Mod.f --to Mod2` |

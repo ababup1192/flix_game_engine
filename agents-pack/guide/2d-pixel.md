@@ -7,6 +7,7 @@ keywords: parts.json, 部品, アトラス, 花宵, モダンドット絵, レ�
 |---|---|
 | sprite-stacking（輪切り）でカメラを傾ける・縦につぶす | `Render.squashedY(k, Render.turned(t, 絵))`（`Render.scaled` で代わりにしない・回す前に掛かる） |
 | 灯りの反対の地面へ倒した影（ドット絵から） | `Shadow.projectedRuns`（`PxSprite.runs` を渡す） |
+| ドット絵の歩行を sprite.json に描く（歩きの方向とコマ割り） | `/pixel-art` の `walk.md` を読み、着地と踏み替えを描く。足が滑るときはコマ間の歩幅と移動速度を合わせる |
 | ドット絵を描く・直す | `/pixel-art` → pxsrc と write_spec の台本は `bin/fge px build`、JSON を直接出す台本は `bin/fge px gen` |
 | 複数のスプライトや矩形列を重ねて PNG と sprite.json に保存 | `bin/fge px compose demo.scene.json`（例は `bin/fge px help compose`）。パレット・legend・整数倍の拡大は自動。出力は `debug/px/compose/` |
 | 服や毛の面に陰影を付ける | `px compose` のシーンに `"materials":{"coat":["#92e2cb","#218686","#143c49","#102337"]},"light":[-1,-1,1]`、レイヤーに `"regions":[{"material":"coat","points":[[1,1],[9,2],[6,11],[1,8]],"cast":[1,2]}]`。同じレイヤーの奥から順に重ねる。顔の面は `"volume":0` で基本色に固定し、次のレイヤーで目や口を描ける。シーンの `"flat":true` で陰影を切って形を確認。歩行では全コマに同じ素材と光源を使い、輪郭・接地・影のちらつきを原寸で確認 |

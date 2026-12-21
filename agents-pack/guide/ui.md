@@ -6,7 +6,7 @@ keywords: ZStack, y ソート, hit, modal, UiFocus, UiTooltip, Flex.wrappedText,
 | やりたいこと | 使う道具 |
 |---|---|
 | 必ず手前に出す（確認の窓・ポーズ） | `ZStack.topLayer(層, 木)`・層は `SortingLayer` の enum |
-| 足元の y で重なり順（y ソート・木の裏に回る） | `ZStack.zIndex(Depth.orderAt(足元のy), leaf(人))` |
+| 2D の重なり順を足元の y 座標で決める（見下ろしの y ソート） | `ZStack.zIndex(Depth.orderAt(足元のy), leaf(人))` |
 | 画面ごと動かす・縮める・薄める | `ZStack.mapItems(Render.scaledAllAround(..))` |
 | 押す物を手前から選ぶ | 描く木に `ZStack.hit` / `modal` → `SortingLayer.pickFrom` |
 | UI のクリックを描いた所で当てる | `UiFocus.hitTestUiWith(atlasOf, ..)`・`UiFocusNav.targetsOfUiWith`（atlasOf は描く時と同じ） |
