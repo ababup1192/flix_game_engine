@@ -1,0 +1,9 @@
+{
+  "name": "gait-motion",
+  "summary": "3Dの27関節の歩行・小走り・しゃがみ移動・四つ這い・匍匐前進を接地とIKから生成する",
+  "code": "copy",
+  "uses": ["core", "3d"],
+  "requires": [],
+  "engine": "",
+  "usage": "Plugin.GaitMotion.makeSkin で骨格を一度作り、各フレームで Plugin.GaitMotion.sampleAt または立位から匍匐前進に移る descentAt の結果を Pose3d.compute に渡す。"
+}
