@@ -33,7 +33,7 @@ River3d.build(current,90)
 
 ## WebGPU で水位を時間積分する場合
 
-上の River3d の定常流とは別に、開発版の Texture3d.withComputeGrid で時間変化する水面を作れる。実行例は bench/river_gpu。2560×1408 の地形画像 channel.png（640×1408 の格子 4 枚を横に並べる）を用意し、次の設定で作った tex を Scene3d の textures に入れる。
+上の River3d の定常流とは別に、開発版の Texture3d.withComputeGrid で時間変化する水面を作れる。実行例は bench/river_gpu。以下は旧データでの例。2560×1408 の地形画像 channel.png（640×1408 の格子 4 枚を横に並べる）を用意し、次の設定で作った tex を Scene3d の textures に入れる。
 
 ```flix
 let tex = Texture3d.withComputeGrid({
@@ -77,3 +77,10 @@ Water3d.Planar.materialWithGrid の最後の引数に Some({name,origin,size,wid
 Water3d.Planar.materialWithRiverOptics は materialWithGrid と同じ寸法を使う。固定の視点から樹冠と岸の頂点色を上半球へ投影し、空の輝度に 1 を超える値を許す。太陽光を水面の法線と日照から求めるため標準 PBR は外す。水中の色には屈折経路の推定距離と、表面・経路の 42%・86% の日照を使う。影は実行前に固定の太陽方向で地形へ投影しておく。水面をまたぐレンズと空中の粒子には GPU の水位の読み戻しを行わない。
 
 微細波は ShaderDoc.UnOp.Fwidth で画面の 1 画素が占める距離を推定し、解像できない周波数帯を弱める。法線の変化に合わせて環境色と近傍 4 点を混ぜる。直接光には GGX、Smith の可視性と水の F0 を使う。Fwidth は GPU のフラグメントで使い、近傍画素を持たない CPU の単一点評価では 0 を返す。
+
+### WebGPU の計測と高速化
+
+- `App.withDiagnostics` を設定したゲームで `FLIX_GE_GPU_TIMER=1 FLIX_GE_FRAME_STATS=1 bin/fge run` を実行すると、GPU のタイムスタンプを利用できる環境では、格子の更新（grid:step）と表示用テクスチャの計算（grid:resolve）を別々に計測できる。fps だけを記録する場合は `FLIX_GE_FPS_EVERY_SECOND=1 bin/fge run` を使う。
+- [格子のシェーダー生成](../tools/river/README.md) で compactDispatch を有効にすると、横に並べた 4 枚に同時に書き込むシェーダーの起動数を減らせる。resolveCulling を使うときは通常カメラと反射カメラの両方を渡し、波の変位を含む高さの範囲を指定する。画面外でも流体の更新は続く。
+- `FLIX_GE_OPAQUE_FAST=1 bin/fge run` は実験用。WebGPU の不透明なマテリアルで不要な discard を省く。カットアウト、ディザフェード、グループ、マルチメッシュを含むシーンが同時に処理される場合は通常の経路を使う。ブレンドとアルファカバレッジの描画も通常のまま。画素に差が出る場合があるためデフォルトでは無効。
+- 同じ ComputeGrid2D による溶岩、雲、ガラス、草原、火の粉のサンプルと動画の生成手順は [tools/fields](../tools/fields/README.md) を参照。

@@ -71,7 +71,9 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
             if (late) encodePart(r, host, target, staged, carryOn, ScenePart.LateOpaque(copy)) else ();
             Render3d.WebGpuScreenPasses.encodeVolumes(screen, host, {format = target#format, samples = target#samples, depth = target#depth},
                 {color = onto#color, resolve = onto#resolve, viewport = onto#viewport, scissor = onto#scissor}, staged#scene, volumes);
-            encodePart(r, host, target, staged, carryOn, ScenePart.Transparent(copy))
+            // WhyNot: 半透明の行が無いときは合成済みの色と深度を再度 load/store しない。MSAA は resolve を維持する。
+            if (target#samples == 1 and Render3d.SceneList.firstAfterDecalRowOf(staged#list) == Render3d.SceneList.rowCountOf(staged#list)) ()
+            else encodePart(r, host, target, staged, carryOn, ScenePart.Transparent(copy))
         }
 
     /// encodeScene が 1 つの pass に描く行の範囲。Whole = 行の順（写しを読む行が無い pass と奥行きの書き出し）・

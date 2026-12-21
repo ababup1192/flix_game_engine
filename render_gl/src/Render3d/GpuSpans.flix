@@ -51,5 +51,9 @@ mod Render3d.GpuSpans {
     pub def shadowBoardsFrames(): Int32 \ IO =
         RenderNullable.optionalString(System.getenv("FLIX_GE_SHADOW_BOARDS_FRAMES")) |> Option.flatMap(Int32.fromString) |> Option.filter(n -> n > 0) |> Option.getWithDefault(120)
 
+    /// 不透明な描画の discard を省く実験用。GPU により境界の丸めが変わるため明示した場合だけ使う。
+    pub def opaqueFastPath(): Bool \ IO =
+        RenderNullable.optionalString(System.getenv("FLIX_GE_OPAQUE_FAST")) == Some("1")
+
     def skipText(): Option[String] \ IO = RenderNullable.optionalString(System.getenv("FLIX_GE_SKIP_3D_DRAWS"))
 }

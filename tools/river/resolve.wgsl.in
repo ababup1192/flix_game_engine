@@ -1,6 +1,6 @@
 @group(0) @binding(0) var previous: texture_2d<f32>;
 @group(0) @binding(1) var updated: texture_storage_2d<rgba16float, write>;
-@group(0) @binding(2) var<uniform> params: vec4f;
+{{resolveUniform}}
 @group(0) @binding(3) var channel: texture_2d<f32>;
 fn baseLevel(p:vec2i)->f32{
     return dot(textureLoad(channel,p+vec2i({{baseOffset}},0),0).gb,vec2f(256.,1.))*(255./16384.)-2.;
@@ -62,23 +62,7 @@ fn flux(p:vec2i, local:vec2i, depth:f32, radius:i32)->f32 {
 fn crestVisibility(p:vec2i,h:f32)->f32 {
     {{visibility}}
 }
-// Irregular centimetre-sized pockets in the foam. Stretch in the direction of the jet.
-fn cells(q:vec2f)->vec2f {
-    let uv=floor(q);
-    let f=fract(q);
-    var best=vec2f(5.);
-    for(var j=-1;j<=1;j++){
-        for(var i=-1;i<=1;i++){
-            let off=vec2f(f32(i),f32(j));
-            var n=fract((uv+off).xyx*vec3f(.1031,.11369,.13787));
-            n+=vec3f(dot(n,n.yzx+19.19));
-            let center=off+.13+.74*fract((n.xx+n.yz)*n.zy);
-            let dist=dot(center-f,center-f);
-            best=vec2f(min(best.x,dist),min(best.y,max(best.x,dist)));
-        }
-    }
-    return sqrt(best);
-}
+{{foamCells}}
 @compute @workgroup_size(8,8)
 fn main(@builtin(workgroup_id) group:vec3u,@builtin(global_invocation_id) gid:vec3u,@builtin(local_invocation_id) lid:vec3u) {
     let dims=textureDimensions(previous)/vec2u(u32(columns()),1);
@@ -87,7 +71,7 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(global_invocation_id) gid:ve
     if(group.x * 8u >= dims.x || group.y * 8u >= dims.y) {return;}
     let p = vec2i(gid.xy);
     let local = vec2i(lid.xy);
-    let shallow=flux(p,local,.34,2);
+{{resolveGuard}}    let shallow=flux(p,local,.34,2);
     let middle=flux(p,local,.79,3);
     let deep=flux(p,local,1.25,4);
     if(any(gid.xy >= dims)) {return;}

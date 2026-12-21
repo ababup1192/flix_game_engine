@@ -12,14 +12,14 @@ pub mod RenderPaint.Internal.WebGpuPaint.Scenes {
     import fge.webgpu.Texture
 
     /// ほかの描き物が無い全面の深度を最終の texture に書けた時だけ真。
-    pub def directDepth(paint: Paint, key: Int32, pass: PassSpec, texture: Texture, frame: RenderPaint.Frame): Bool \ IO =
+    pub def directDepth(paint: Paint, key: Int32, pass: PassSpec, format: RenderTarget.Format, texture: Texture, frame: RenderPaint.Frame): Bool \ IO =
         match frame#scenes {
             case cmd :: Nil if pass#samples == 1 and pass#viewport == (0, 0, pass#width, pass#height) and
                 Option.isEmpty(cmd#clip) and Option.isEmpty(frame#letterbox) and List.isEmpty(frame#sprites) and
                 List.isEmpty(frame#tileMaps) and List.isEmpty(frame#polygons) and List.isEmpty(frame#staticLayers) and
                 List.isEmpty(frame#surfaces) and List.isEmpty(frame#multiMeshes) =>
                 let PaintData.PaintData({scenes3d = scenes3d | _}) = paint;
-                (scenes3d#directDepth)(hostOf(paint), { key = key, format = RenderTarget.Format.R32Float,
+                (scenes3d#directDepth)(hostOf(paint), { key = key, format = format,
                     samples = 1, viewport = viewportOf(paint, pass), height = pass#height }, cmd, texture)
             case _ => false
         }

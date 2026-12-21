@@ -18,6 +18,7 @@
 | 水面の屈折、吸収、反射、泡を設定する | Water3d（`loadOr`・`defaults`・`material`） |
 | 流速・水位・泡の格子をワールド座標で読み、波源を渡す | FlowAtlas（`sample`・`gradient`・`advect`・`inputs`） |
 | 川の岩を回り込む流れ、魚の後流、粒子の軌道と集光模様を作る | [River3d](../river3d.md)（`build`・`velocityAt`・`advect`・`trace`・`withWakes`・`caustics`） |
+| 風、太陽、湿度を共有し、空や草原、溶岩、ガラス、火の粉の画風を切り替える | [Weather3d](../../tools/fields/README.md)（`advance`・`withDaylight`・`withWeather`） |
 | 明るい所へ入った直後に白飛びして、だんだん目が慣れる（露出を狙いへ近づける） | ExposureAdaptation（`step` で World の明るさを狙いへ寄せ、`computeExposure` を `PostStack.withExposure` へ。絵は測らない） |
 | 3D の場面の光・空・かすみ・露出・bloom の値を決める・post process の組み方・途中の Pass の絵を 1 枚描き出す | [art-ref/visual-dict/reference-3d.md](../art-ref/visual-dict/reference-3d.md)（見た目の名前 → 値の組。API は Scene3d / PostProcess / RenderTarget / HeadlessRender.renderPassImage） |
 | Scene3d のゲームをブラウザで描く | WebLayer.withProject3d（web/WebMain.flix の入口。2D の withProject は 3D を描かず 1 回知らせる・[対応表](../backend-parity.md)） |

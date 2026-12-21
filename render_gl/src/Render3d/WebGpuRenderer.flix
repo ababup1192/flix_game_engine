@@ -497,7 +497,27 @@ pub mod Render3d.WebGpuRenderer {
     @DontInline
     def resolveOrders(r: Renderer, grouped: Render3d.ScenePlan.Grouped): Vector[Int32] \ IO =
         let RendererData.RendererData({counts = counts, materials = materials | _}) = r;
-        WebGpuMaterials.resolve(materials, name -> noteMaterialBuild(counts, name, FrameDiagnostics.BuildReason.First), grouped#requests)
+        let fast = Render3d.GpuSpans.opaqueFastPath() and not List.exists(g -> {
+            let scene = g#cmd#scene;
+            not List.isEmpty(scene#multiMeshes) or not List.isEmpty(scene#groups) or not canSkipDiscard(scene#instances)
+        }, grouped#scenes);
+        let requests = if (not fast) grouped#requests else grouped#requests |> Vector.map(match (fields, kind) ->
+            if (fields#cutout or fields#blend or Render3d.ProgramKey.coverageOfKind(kind)) (fields, kind)
+            else (fields, Render3d.ProgramKey.withoutDiscard(kind)));
+        WebGpuMaterials.resolve(materials, name -> noteMaterialBuild(counts, name, FrameDiagnostics.BuildReason.First), requests)
+
+    /// 同じシェーダーの cutout と不透明な材質は問い合わせの番号を共有できる。先頭の値だけでは決められない。
+    pub def canSkipDiscard(instances: List[Scene3d.Instance3d]): Bool =
+        match instances {
+            case Nil => true
+            case i :: rest =>
+                let f = Scene3d.instanceFieldsOf(i);
+                let cutout = match f#material {
+                    case None => false
+                    case Some(m) => (Scene3d.materialFieldsOf(m))#cutout
+                };
+                if (cutout or f#ditherOpacity != 1.0) false else canSkipDiscard(rest)
+        }
 
     @DontInline
     def noteAllSkips(host: Host, grouped: Render3d.ScenePlan.Grouped): Unit \ IO = List.forEach((scene: GroupedScene) -> noteSkips(host, skipsOf(grouped#members, scene)), grouped#scenes)
@@ -721,7 +741,7 @@ pub mod Render3d.WebGpuRenderer {
         });
         rows#shadows |> List.forEach(p -> uploadRows(meshes, allocator, gen, p#list));
         rows#carried |> List.forEach(WebGpuStatic.stage(gpu, materials, source, registeredOf(r, host), gen, scene#time));
-        WebGpuMaterials.advanceGrids(materials, { encoder = host#encoder, notePass = host#notePass }, gen, scene)
+        WebGpuMaterials.advanceGrids(materials, host, gen, scene)
     }
 
     /// 場面の pass の行と、ビルボードのある影の地図の pass の行の材質の値のバイト数（そろえの余りを含む）。

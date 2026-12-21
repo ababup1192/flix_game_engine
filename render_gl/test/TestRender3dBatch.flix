@@ -57,6 +57,22 @@ mod Render3d.TestBatch {
     def testMaxMipLevelsSplits(): Unit \ Assert =
         Assert.assertTrue(keyOf(Scene3d.materialFieldsOf(solidMaterial() |> Scene3d.withMaxMipLevels(5))) != keyOf(solidFields()))
 
+    @Test
+    def testOpaqueProgramUsesSeparateCacheEntry(): Unit \ Assert =
+        let base = plainKind();
+        let solid = Render3d.ProgramKey.withoutDiscard(base);
+        let key = k -> Render3d.ProgramKey.materialKey(solidFields(), k);
+        let template = k -> Render3d.ShaderSourceKey.toKeyString(Render3d.ShaderSourceKey.MaterialFragmentTemplate(k, true));
+        Assert.assertTrue(template(base) != template(solid) and key(base) != key(solid) and key(solid) == key(Render3d.ProgramKey.withoutDiscard(solid)))
+
+    @Test
+    def testLaterCutoutAndFadingInstancesKeepDiscard(): Unit \ Assert =
+        let mesh = Scene3d.meshInstance(triangle(1.0), Mat4.identity());
+        let a = Scene3d.withMaterial(solidMaterial(), mesh);
+        let b = Scene3d.withMaterial(Scene3d.withCutout(true, solidMaterial()), mesh);
+        let eligible = Render3d.WebGpuRenderer.canSkipDiscard;
+        Assert.assertEq(expected = (true, false, false), (eligible(a :: Nil), eligible(a :: b :: Nil), eligible(a :: Scene3d.withDitherOpacity(0.5, a) :: Nil)))
+
     /// cutout の違う材質は違う鍵。
     @Test
     def testCutoutSplits(): Unit \ Assert =

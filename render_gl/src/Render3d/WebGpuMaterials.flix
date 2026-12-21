@@ -220,7 +220,7 @@ pub mod Render3d.WebGpuMaterials {
     }
 
     /// 同じ時刻の影や反射のパスでは計算を再実行しない。
-    pub def advanceGrids(m: Materials, encoding: Render3d.WebGpuMipmaps.Encoding, gen: Int64, scene: Scene3d.Scene3dCmd): Unit \ IO = unsafe { Read[Global] } as IO {
+    pub def advanceGrids(m: Materials, host: Render3d.WebGpuRenderer.Host, gen: Int64, scene: Scene3d.Scene3dCmd): Unit \ IO = unsafe { Read[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         scene#textures |> List.forEach(t -> match Texture3d.computeGridOf(t) {
             case None => ()
@@ -230,8 +230,12 @@ pub mod Render3d.WebGpuMaterials {
                     let handle = TextureTable3d.numberOf(s#textures, gen, slot);
                     Map.get(handle, Ref.get(s#store)) |> Option.forEach(g -> g#grid |> Option.forEach(grid -> {
                         // キャッシュ内の絵は作成時の入力を持つため、現在の場面から値を渡す。
-                        let inputs = unchecked_cast(Texture3d.gridInputsOf(t) as Array[Float64, Global]);
-                        if (grid.encode(encoding#encoder(), scene#time, inputs)) encoding#notePass() else ()
+                        if (not grid.needsUpdate(scene#time)) () else {
+                            let inputs = unchecked_cast(Texture3d.gridInputsOf(t) as Array[Float64, Global]);
+                            host#stamp(grid.stepTimer(), "grid:step");
+                            host#stamp(grid.resolveTimer(), "grid:resolve");
+                            if (grid.encode(host#encoder(), scene#time, inputs)) host#notePass() else ()
+                        }
                     }))
                 })
         })

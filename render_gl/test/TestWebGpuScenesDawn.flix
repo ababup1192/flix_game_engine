@@ -28,15 +28,22 @@ mod RenderPaint.Internal.WebGpuPaint.Scenes.TestScenesDawn {
     /// 同じ色の深度を全面へ直接出せる。位置がずれる時や別の場面がある時は貼り付けに戻る。
     @Test
     def testFullDepthOnly(): Unit \ {Assert, IO} =
+        checkDepth(RenderTarget.Format.R32Float, TextureFormat.R32_FLOAT)
+
+    @Test
+    def testFullHdrDepthOnly(): Unit \ {Assert, IO} =
+        checkDepth(RenderTarget.Format.Rgba16Float, TextureFormat.RGBA16_FLOAT)
+
+    def checkDepth(format: RenderTarget.Format, gpuFormat: TextureFormat): Unit \ {Assert, IO} =
         match WebGpuDevice.runDawn(() -> WebGpuDevice.requestDevice()) {
             case Err(why) => Assert.assertTrue(isSkippable(why))
             case Ok(gpu) =>
                 let paint = RenderPaint.Internal.WebGpuPaint.create(gpu, { designWidth = 64, designHeight = 64, clearColor = Color.rgb(0.0, 0.0, 0.0), width = 64, height = 64,
                     scene3d = Render3d.WebGpuRenderer.makeScenes });
-                let texture = gpu.createTexture("depth output", 64, 64, TextureFormat.R32_FLOAT, TextureUsage.RENDER_ATTACHMENT, 1, 1);
+                let texture = gpu.createTexture("depth output", 64, 64, gpuFormat, TextureUsage.RENDER_ATTACHMENT, 1, 1);
                 let color = scene();
                 let depth = { scene = { output = Scene3d.Output.Depth({ near = 1.0, range = 99.0 }) | color#scene } | color };
-                let draw = cmds -> RenderPaint.Internal.WebGpuPaint.Scenes.directDepth(paint, 1, screen(), texture, { scenes = cmds | RenderPaint.emptyFrame() });
+                let draw = cmds -> RenderPaint.Internal.WebGpuPaint.Scenes.directDepth(paint, 1, screen(), format, texture, { scenes = cmds | RenderPaint.emptyFrame() });
                 let missing = draw(depth :: Nil);
                 discard prepare(paint, 0, target(), screen(), color :: Nil);
                 let shifted = draw({ at = Vec2.v2(1.0, 0.0) | depth } :: Nil);

@@ -686,7 +686,8 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         let {drawCounts = drawCounts, texWarnLog = texWarnLog | _} = diagnosticsOf(paint);
         // WhyNot: 画面の形式を描き先に問わない — 画面は中間の texture（RGBA8）へ描き、present で画面の形式へ写す。
         let format = RenderList.targetFormatOf(pass) |> Option.getWithDefault(RenderTarget.Format.Rgba8Unorm);
-        if (format == RenderTarget.Format.R32Float and Option.isEmpty(msaa) and Scenes.directDepth(paint, stencilKey, pass, texture, frame)) ()
+        if ((format == RenderTarget.Format.R32Float or format == RenderTarget.Format.Rgba16Float)
+            and Option.isEmpty(msaa) and Scenes.directDepth(paint, stencilKey, pass, format, texture, frame)) ()
         else
         let {polygons = polygons, scenes = sceneCmds, sprites = sprites, staticLayers = staticLayers, surfaces = surfaceCmds, multiMeshes = multiMeshCmds, tileMaps = tileMaps | _} = frame;
         let staticRanges = RenderStatic.resolve(VertexBuffers.webGpuStaticAllocator(paint), staticCache, staticLayers);

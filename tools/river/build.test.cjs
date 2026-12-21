@@ -61,6 +61,39 @@ test('a custom force replaces dynamic inputs and the sun can be vertically above
     resolve.includes('vec2i(512,0)'), resolve.includes('lift=')], [0,150,false,true,true,false])
 })
 
+test('compact dispatch only adds the atlas hint to both kernels, even for partial groups', () => {
+  const options = {size:[3,5], density:9}
+  const full = shaders(layout(options))
+  const compact = shaders(layout({...options, compactDispatch:true}))
+  const prefix = '// fge:dispatch-columns=4\n'
+  assert.deepEqual(compact, {step:prefix+full.step, resolve:prefix+full.resolve})
+})
+
+test('camera culling keeps time integration unchanged and accounts for both views', () => {
+  const motion = {force:'vec3f(0.)'}
+  const options = {origin:[3,-10], density:16, motion}
+  const full = shaders(layout(options), motion)
+  const config = layout({...options, resolveCulling:{y:[-3,1],margin:.5}})
+  const {step,resolve} = shaders(config,motion)
+  assert.deepEqual([
+    config.wakeSlots, step === full.step, full.resolve.includes('mat4x4f'), resolve.includes('{{'),
+    resolve.includes('direct: mat4x4f, mirror: mat4x4f'),
+    resolve.includes('/density()-vec2f(-3.0,10.0)'),
+    resolve.includes('center=vec3f(centerXZ.x,-1.0,centerXZ.y)'),
+    resolve.includes('extent=vec3f(0.75,2.0,0.75)'),
+    resolve.includes('!edge && !intersectsClipXY(frame.direct,center,extent) && !intersectsClipXY(frame.mirror,center,extent)')
+  ], [0,true,false,false,true,true,true,true,true])
+})
+
+test('camera uniforms cannot overwrite dynamic wake slots', () =>
+  assert.throws(() => layout({resolveCulling:{y:[-3,1]}}), /motion.force/))
+test('reject an inverted world-space height range', () =>
+  assert.throws(() => layout({motion:{force:'vec3f(0.)'}, resolveCulling:{y:[2,-1]}}), /resolveCulling.y/))
+test('reject a negative culling margin', () =>
+  assert.throws(() => layout({motion:{force:'vec3f(0.)'}, resolveCulling:{y:[-2,1],margin:-1}}), /margin/))
+test('reject a string instead of a dispatch flag', () =>
+  assert.throws(() => layout({compactDispatch:'false'}), /boolean/))
+
 test('reject fractional grid extents', () =>
   assert.throws(() => layout({size:[2,2.1]}), /whole cells/))
 test('reject a time step too large for the grid', () =>

@@ -148,6 +148,20 @@
       "why": ".claude/rules/error-handling.md は芯だけなので、詳しい所はここを引く"
     },
     {
+      "src": "tools/river",
+      "dest": "tools/river",
+      "why": "渓流の格子とシェーダーを生成する。谷のマテリアルも移流、波、泡の WGSL を使う"
+    },
+    {
+      "src": "tools/fields",
+      "dest": "tools/fields",
+      "why": "Weather3d の気象パラメータと画風を受け取るシェーダーの生成に使う"
+    },
+    {
+      "src": "docs/river3d.md",
+      "dest": "docs/river3d.md"
+    },
+    {
       "src": "docs/scene3d.md",
       "dest": "docs/scene3d.md",
       "why": "早見表・skills・art-ref が指す分野の文書（3D・ブラウザ版・ノベル・音・セーブ・性能など）。無いと zip や Studio から入れたゲームで指す先が切れる。bin/fge check-refs が配る文書の指す docs を bundleRequired と突き合わせる"

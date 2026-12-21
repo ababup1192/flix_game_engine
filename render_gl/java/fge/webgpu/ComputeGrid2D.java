@@ -7,7 +7,9 @@ import java.util.ArrayList;
 /** 8×8 の WGSL kernel を固定刻みで実行。出力は材質の bind group に保持できる。 */
 public final class ComputeGrid2D implements AutoCloseable {
     private final WebGpu gpu;
-    private final int width, height, hz;
+    private final int width, height, hz, stepGroups, resolveGroups;
+    private final RenderPassDesc stepTime = new RenderPassDesc("grid:step");
+    private final RenderPassDesc resolveTime = new RenderPassDesc("grid:resolve");
     private final float a,b,c;
     private final Texture[] state = new Texture[2];
     private Texture result, input;
@@ -20,6 +22,20 @@ public final class ComputeGrid2D implements AutoCloseable {
     private static final int EXTRA_VALUES = STRIDE / Float.BYTES - 4;
     private final ArrayList<Page> pages = new ArrayList<>();
     private int used;
+    private final ByteBuffer uniforms = ByteBuffer.allocateDirect(COUNT*STRIDE).order(ByteOrder.LITTLE_ENDIAN);
+
+    // 各 invocation が全列に書く atlas のみ。一般のシェーダーは従来通り全 texel を起動する。
+    private static int groupsX(int width, String source) {
+        String prefix = "// fge:dispatch-columns=";
+        int columns = 1;
+        if (source.startsWith(prefix)) {
+            int end = source.indexOf('\n');
+            columns = Integer.parseInt(source.substring(prefix.length(), end < 0 ? source.length() : end).trim());
+            if (columns < 1 || width % columns != 0)
+                throw new IllegalArgumentException("grid atlas columns must divide texture width");
+        }
+        return (width / columns - 1) / 8 + 1;
+    }
 
     // 同一 submit 内で既に積んだ計算の時刻を上書きしない。
     private final class Page {
@@ -47,6 +63,8 @@ public final class ComputeGrid2D implements AutoCloseable {
     public ComputeGrid2D(WebGpu gpu, int width, int height, int hz, String kernel, String project,
                          double a, double b, double c, ByteBuffer bgra) {
         if (width < 1 || height < 1 || hz < 1 || hz > 1000) throw new IllegalArgumentException("grid size or frequency");
+        stepGroups=groupsX(width,kernel);
+        resolveGroups=groupsX(width,project);
         this.gpu=gpu; this.width=width; this.height=height; this.hz=hz;
         this.a=(float)a; this.b=(float)b; this.c=(float)c;
         try {
@@ -76,6 +94,14 @@ public final class ComputeGrid2D implements AutoCloseable {
     public Texture output() { return result; }
     public int currentTick() { return tick; }
 
+    private int targetTick(double seconds) {
+        if (!Double.isFinite(seconds) || seconds*hz >= Integer.MAX_VALUE) throw new IllegalArgumentException("grid time");
+        return (int)Math.floor(Math.max(0,seconds)*hz+1e-7);
+    }
+    public boolean needsUpdate(double seconds) { return targetTick(seconds)!=tick; }
+    public RenderPassDesc stepTimer() { return stepTime; }
+    public RenderPassDesc resolveTimer() { return resolveTime; }
+
     // 時刻0の呼び出しは初期化。kernel は履歴を読まず全セルを初期値に戻す。
     public boolean encode(CommandEncoder encoder,double seconds) {
         return encode(encoder,seconds,EMPTY);
@@ -87,8 +113,7 @@ public final class ComputeGrid2D implements AutoCloseable {
         if (inputs.length > EXTRA_VALUES) throw new IllegalArgumentException("grid uniform limit");
         for (double inputValue : inputs)
             if (!Float.isFinite((float)inputValue)) throw new IllegalArgumentException("grid uniform must fit f32");
-        if (!Double.isFinite(seconds) || seconds*hz >= Integer.MAX_VALUE) throw new IllegalArgumentException("grid time");
-        int target=(int)Math.floor(Math.max(0,seconds)*hz+1e-7);
+        int target=targetTick(seconds);
         if (target==tick) return false;
         if (target<tick) tick=-1;
         // Late activation or a long seek: start with the kernel's reset tick,
@@ -96,7 +121,7 @@ public final class ComputeGrid2D implements AutoCloseable {
         // and seeks within the original budget still run every step.
         boolean restart=(long)target-tick>4096;
         if (restart) tick=target-hz-1;
-        ComputePass pass=encoder.beginComputePass("grid",null,0,0);
+        ComputePass pass=encoder.beginComputePass("grid:step",stepTime.timestamps(),stepTime.timestampBegin(),stepTime.timestampEnd());
         try {
             pass.setPipeline(step);
             while (tick<target) {
@@ -105,25 +130,36 @@ public final class ComputeGrid2D implements AutoCloseable {
                 Page page=pages.get(pageIndex);
                 int n=Math.min(COUNT-first,target-tick);
                 // 入力が短くなった時に、再利用するスロットの末尾に以前の値を残さない。
-                ByteBuffer bytes=ByteBuffer.allocateDirect(n*STRIDE).order(ByteOrder.LITTLE_ENDIAN);
+                ByteBuffer bytes=uniforms.clear();
                 for(int j=0;j<n;j++) {
                     bytes.position(j*STRIDE);
                     bytes.putFloat(restart && j==0 ? 0f : (float)(tick+1+j)/hz).putFloat(a).putFloat(b).putFloat(c);
                     for (double inputValue : inputs) bytes.putFloat((float)inputValue);
+                    while (bytes.position()<(j+1)*STRIDE) bytes.putFloat(0f);
                 }
                 restart=false;
                 bytes.rewind();
-                gpu.writeBuffer(page.buffer,first*STRIDE,bytes,0,bytes.capacity());
+                gpu.writeBuffer(page.buffer,first*STRIDE,bytes,0,n*STRIDE);
                 for(int j=0;j<n;j++) {
                     pass.setBindGroup(0,page.group(tick&1,first+j,false));
-                    pass.dispatchWorkgroups((width+7)/8,(height+7)/8,1);
+                    pass.dispatchWorkgroups(stepGroups,(height+7)/8,1);
                     tick++; used++;
                 }
             }
+            // 通常は同じ pass に収める。計測時だけ別々の timestamp を取る。
+            if (stepTime.timestamps()!=null || resolveTime.timestamps()!=null) {
+                pass.end();
+                pass=null;
+                pass=encoder.beginComputePass("grid:resolve",resolveTime.timestamps(),resolveTime.timestampBegin(),resolveTime.timestampEnd());
+            }
             pass.setPipeline(resolve);
             pass.setBindGroup(0,pages.get((used-1)/COUNT).group(tick&1,(used-1)%COUNT,true));
-            pass.dispatchWorkgroups((width+7)/8,(height+7)/8,1);
-        } finally { pass.end(); }
+            pass.dispatchWorkgroups(resolveGroups,(height+7)/8,1);
+        } finally {
+            stepTime.timestampWrites(null,0,0);
+            resolveTime.timestampWrites(null,0,0);
+            if (pass!=null) pass.end();
+        }
         return true;
     }
     public void afterSubmit() {

@@ -1,4 +1,4 @@
-<!-- engine v0.144.0 / 生成: 2026-12-20 -->
+<!-- engine v0.145.0 / 生成: 2026-12-21 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -3945,6 +3945,39 @@
 - `pub def film(color: Field, tint: Float64): Field`
 - `pub def finish(t: Float64, base: PostStack.Stack): PostStack.Stack`
 - `pub def finishWith(lens: Lens,t: Float64, base: PostStack.Stack): PostStack.Stack`
+
+## Weather3d — `engine_world/src/Weather3d.flix`
+- `pub enum Style with Eq { case Photoreal, Cinematic, Anime, Stylized, Faceted, Pixel }`
+- `pub enum Quality with Eq { case High, Fast }`
+- wind と travel は地面の XZ。単位は m/s と m。cloud と humidity は 0〜1。
+  `pub type alias Weather = { wind = Vec2.Vec2, travel = Vec2.Vec2, cloud = Float64, humidity = Float64, celsius = Float64, sun = Vec3.Vec3, power = Float64 }`
+- 草の接触位置と半径（m）。strength は 0〜1。
+  `pub type alias Contact = { center = Vec2.Vec2, radius = Float64, strength = Float64 }`
+- シーンで共有する天候と別に、材質ごとに選べる設定。
+  `pub type alias Settings = { style = Style, quality = Quality, exposure = Float64, contact = Option[Contact], heat = Float64, viscosity = Float64, ior = Float64, dispersion = Float64 }`
+- `pub def defaults(): Weather`
+- `pub def settings(): Settings`
+- 一日の進みは 0〜1。東の向きを +X から +Z へ回す角度はラジアン。
+  `pub def withDaylight(day: Float64, heading: Float64, w: Weather): Weather`
+- 風速を変えても、それまでに運ばれた距離は変えない。delta は秒。
+  `pub def advance(delta: Float64, w: Weather): Weather`
+- Scene3d の平行光源は光が進む向き、空のシェーダーは太陽を見る向き。
+  `pub def lightOf(w: Weather): Scene3d.DirectionalLight`
+- 既存の草や葉の材質に Scene3d.withWind で設定する。
+  `pub def windOf(w: Weather, weight: Scene3d.WindWeight): Scene3d.Wind`
+- ベースの水質と流速、反射の設定を残し、風によるさざ波と直射光の強さだけを変える。
+  `pub def waterFor(w: Weather, s: Settings, base: Water3d.Profile): Water3d.Profile`
+- 任意のメッシュ向け。厚み（m）は材質ごとの近似値。画面上の歪みは 1 m あたりの UV 変位。
+  `pub def glassFor(w: Weather, s: Settings, thickness: Float64, distortion: Float64, base: Surface3d.Settings): Scene3d.Material3d`
+- 溶岩と火の粉と同じ冷却量を周囲の照明に使う。
+  `pub def heatLight(w: Weather, s: Settings, center: Vec3.Vec3, radius: Float64): Scene3d.PointLight`
+- `pub type alias Ember = { position = Vec3.Vec3, velocity = Vec3.Vec3, life = Float64 }`
+- 3D の火の粉を秒単位で更新。地面の高さはゲームが地形から与える。地面か寿命で消える。
+  `pub def advanceEmber(delta: Float64, ground: Float64, w: Weather, s: Settings, e: Ember): Option[Ember]`
+- tools/fields/common.wgsl の FieldFrame。先頭が 0 の未設定と無風を区別する。
+  `pub def inputsOf(w: Weather, s: Settings): Vector[Float64]`
+- tools/fields の格子専用。追加 uniform はすべて置き換える。
+  `pub def withWeather(w: Weather, s: Settings, t: Texture3d.Texture3d): Result[String, Texture3d.Texture3d]`
 
 ## WorldHash — `engine_world/src/WorldHash.flix`
 - x の中身の SHA-256 の頭 16 字（16 進）。同じ中身なら、record の欄を組んだ順・共有の形・プロセスによらず同じ字（Map・Set の穴は頭のコメント）。

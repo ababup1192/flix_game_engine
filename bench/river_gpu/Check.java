@@ -7,8 +7,12 @@ import java.util.Arrays;
 
 public class Check {
     static float[] frame(WebGpu gpu, ComputeGrid2D g,int w,int h,double time,boolean changed) {
+        return frame(gpu,g,w,h,time,changed,new double[0]);
+    }
+    static float[] frame(WebGpu gpu,ComputeGrid2D g,int w,int h,double time,boolean changed,double[] inputs) {
         var e=gpu.createCommandEncoder("river");
-        if(g.encode(e,time)!=changed) throw new AssertionError("tick");
+        if(g.needsUpdate(time)!=changed || g.encode(e,time,inputs)!=changed || g.needsUpdate(time))
+            throw new AssertionError("tick");
         int stride=(w*8+255)&~255, size=stride*h;
         var b=gpu.createBuffer("read",size,BufferUsage.MAP_READ|BufferUsage.COPY_DST);
         e.copyTextureToBuffer(g.output(),0,0,0,w,h,b,0,stride);
@@ -91,12 +95,51 @@ public class Check {
                 throw new AssertionError("channel");
         }
     }
+    static void checkVisibility(WebGpu gpu,Path dir)throws Exception {
+        String step=Files.readString(dir.resolve("step.wgsl"));
+        String resolve=Files.readString(dir.resolve("resolve.wgsl"));
+        var image=javax.imageio.ImageIO.read(dir.resolve("channel.png").toFile());
+        int w=image.getWidth(),h=image.getHeight(),n=w/4;
+        var input=ByteBuffer.allocateDirect(w*h*4).order(ByteOrder.LITTLE_ENDIAN);
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++)input.putInt(image.getRGB(x,y));
+        input.flip();
+        String marker="// fge:dispatch-columns=4\n";
+        if(!step.startsWith(marker)||!resolve.startsWith(marker))throw new AssertionError("dispatch marker");
+        double[] hidden=new double[32];
+        for(int i:new int[]{0,16}){
+            hidden[i]=hidden[i+5]=hidden[i+10]=hidden[i+15]=1;
+            hidden[i+12]=100;
+        }
+        double[] mirrorOnly=hidden.clone();
+        mirrorOnly[28]=0;
+        try(var reference=new ComputeGrid2D(gpu,w,h,90,step.substring(marker.length()),resolve.substring(marker.length()),1,1,1,input.duplicate());
+            var grid=new ComputeGrid2D(gpu,w,h,90,step,resolve,1,1,1,input.duplicate())) {
+            int probe=4*(w*(h/2)+n/2);
+            for(int i=0;i<4;i++){
+                double t=i/90.;
+                var all=frame(gpu,reference,w,h,t,true);
+                var actual=frame(gpu,grid,w,h,t,true,i==1?hidden:i==2?mirrorOnly:new double[0]);
+                if(i==0||i==3){
+                    if(!Arrays.equals(all,actual))throw new AssertionError("dispatch or stale inputs");
+                }else{
+                    if(all[probe+2]<=0 || actual[probe+2]!=(i==1?0:all[probe+2]))throw new AssertionError("view union");
+                    for(int y=0;y<h;y++)for(int x=0;x<n;x++){
+                        int p=4*(w*y+x);
+                        if(all[p]!=actual[p] || all[p+4*n+2]!=actual[p+4*n+2] || all[p+12*n+3]!=actual[p+12*n+3])
+                            throw new AssertionError("height or flow lost");
+                    }
+                }
+            }
+        }
+        System.out.println("grid: full, outside both views, mirror only, restored inputs OK");
+    }
     public static void main(String[] args)throws Exception{
         var dir=Path.of("bench/river_gpu");
         var step=Files.readString(dir.resolve("step.wgsl"));
         var resolve=Files.readString(dir.resolve("resolve.wgsl"));
         var gpu=DawnWebGpu.open("");
         try {
+            if(System.getenv("RIVER_VISIBILITY")!=null) checkVisibility(gpu,Path.of(System.getenv("RIVER_VISIBILITY")));
             if(System.getenv("RIVER_CHANNEL")!=null) checkChannel(gpu,step,resolve,Path.of(System.getenv("RIVER_CHANNEL")));
             try(var still=new ComputeGrid2D(gpu,768,384,90,step,resolve,0,1,0)){
                 var initial=frame(gpu,still,768,384,0,true);

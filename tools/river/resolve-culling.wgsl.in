@@ -1,0 +1,17 @@
+    let params=frame.params;
+    // The whole workgroup must take the same path before the barriers in flux().
+    let centerXZ=(vec2f(group.xy*8u)+4.)/density()-{{offset}};
+    let center=vec3f(centerXZ.x,{{centerY}},centerXZ.y);
+    let extent=vec3f({{extentXZ}},{{extentY}},{{extentXZ}});
+    // Samples outside the atlas clamp to its edges, including partial workgroups.
+    let edge=any(group.xy==vec2u(0)) || any((group.xy+1u)*8u>=dims);
+    if (!edge && !intersectsClipXY(frame.direct,center,extent) && !intersectsClipXY(frame.mirror,center,extent)) {
+        let stride=vec2i(i32(dims.x),0);
+        let env=p+3*stride;
+        let e=textureLoad(channel,env,0).rgb;
+        textureStore(updated,env,vec4f(e*e*8.,baseLevel(p)));
+        textureStore(updated,p,vec4f(height(p),0.,0.,0.));
+        textureStore(updated,p+stride,textureLoad(previous,p+stride,0));
+        textureStore(updated,p+2*stride,vec4f(0.));
+        return;
+    }

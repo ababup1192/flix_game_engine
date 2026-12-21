@@ -3,7 +3,13 @@
 set -eu
 cd "$(dirname "$0")/../.."
 classes=$(mktemp -d)
-trap 'rm -f "$classes/Check.class" "$classes/Bake.class"; rmdir "$classes"' EXIT
+fixture="$classes/visibility"
+node -e 'require("./tools/river/build.cjs").build(process.argv[1], {
+  origin:[-2,-2], size:[4,4], density:16, motion:{force:"vec3f(0.)"},
+  compactDispatch:true, resolveCulling:{y:[-2,1]}
+})' "$fixture"
+export RIVER_VISIBILITY="$fixture"
+trap 'rm -f "$fixture/"{channel.png,capillaries.png,manifest.json,step.wgsl,resolve.wgsl}; rmdir "$fixture"; rm -f "$classes/Check.class" "$classes/Bake.class"; rmdir "$classes"' EXIT
 cp="$classes:build/gl-jar/deps/*:lib/external/*"
 cache=${FGE_MAVEN_CACHE:-lib/cache}
 while IFS= read -r jar; do cp="$cp:$jar"; done < <(find -L "$cache" -name '*desktop-jni*.jar')

@@ -27,7 +27,21 @@ function layout(options={}) {
     throw Error('size * density must give whole cells within [8,8]..[2048,8192]')
   }
   if (Math.max(...origin.map(Math.abs), ...sun.map(Math.abs)) > 1e5) throw Error('origin or sun is out of range')
-  return {version:1, origin, size, cells, density, hz, sun, wakeSlots: options.motion?.force ? 0 : 15}
+  const config = {version:1, origin, size, cells, density, hz, sun, wakeSlots: options.motion?.force ? 0 : 15}
+  if (options.compactDispatch !== undefined && typeof options.compactDispatch !== 'boolean') {
+    throw Error('compactDispatch must be a boolean')
+  }
+  if (options.compactDispatch) config.compactDispatch = true
+  if (options.resolveCulling !== undefined && options.resolveCulling !== false) {
+    // The camera matrices overlap the first eight wake slots in the shared uniform.
+    if (config.wakeSlots) throw Error('resolveCulling requires motion.force instead of dynamic wake slots')
+    const y = pair(options.resolveCulling?.y, 'resolveCulling.y')
+    const margin = options.resolveCulling.margin ?? .32
+    if (y[0] >= y[1] || y[0] < -1e5 || y[1] > 1e5) throw Error('resolveCulling.y must span an increasing range within ±100000 m')
+    if (!Number.isFinite(margin) || margin < 0 || margin > 1e5) throw Error('resolveCulling.margin must be in [0,100000] m')
+    config.resolveCulling = {y, margin}
+  }
+  return config
 }
 
 const uniforms = `struct Inputs {
@@ -64,11 +78,19 @@ function visibility(x, z, density) {
     'return 1.-.84*smoothstep(-.012,.026,max(tap0,max(tap1,tap2)));'].join('\n    ')
 }
 
+function shared(name) {
+  return fs.readFileSync(path.join(__dirname, name + '.wgsl'), 'utf8').trimEnd()
+}
 function shaders(config, motion={}) {
-  const {origin, size, cells, density, hz, sun:[x,z], wakeSlots} = config
+  const {origin, size, cells, density, hz, sun:[x,z], wakeSlots, resolveCulling} = config
+  const header = config.compactDispatch ? '// fge:dispatch-columns=4\n' : ''
+  const scalarUniform = '@group(0) @binding(2) var<uniform> params: vec4f;'
   const units = n => Math.max(1, Math.round(n * density / 64))
   const params = {
-    uniform: wakeSlots ? uniforms : '@group(0) @binding(2) var<uniform> params: vec4f;',
+    advection: shared('advection'), packet: shared('packet'), foamCells: shared('foamCells'),
+    uniform: wakeSlots ? uniforms : scalarUniform,
+    resolveUniform: scalarUniform,
+    resolveGuard: '',
     functions: [motion.functions, wakeSlots ? wakes : ''].filter(Boolean).join('\n'),
     force: motion.force || 'wakes(p)',
     axis: motion.axis ?? decimal(origin[0] + size[0]/2),
@@ -85,8 +107,19 @@ function shaders(config, motion={}) {
       if (!Object.hasOwn(params, key)) throw Error('Unknown WGSL parameter ' + key)
       return params[key]
     })
+  if (resolveCulling) {
+    const {y:[low,high], margin} = resolveCulling
+    params.centerY = decimal((low+high)/2)
+    params.extentY = decimal((high-low)/2)
+    params.extentXZ = decimal(4/density + Math.max(margin, 4/density))
+    params.resolveUniform = fs.readFileSync(path.join(__dirname, 'clip.wgsl'), 'utf8') +
+      'struct Frame { params: vec4f, direct: mat4x4f, mirror: mat4x4f }\n' +
+      '@group(0) @binding(2) var<uniform> frame: Frame;'
+    params.resolveGuard = shader('resolve-culling')
+  }
   const step = shader('step')
-  return {step: wakeSlots ? step.replaceAll('params.', 'inputs.head.') : step, resolve: shader('resolve')}
+  return {step: header + (wakeSlots ? step.replaceAll('params.', 'inputs.head.') : step),
+    resolve: header + shader('resolve')}
 }
 
 function build(outDir, options={}) {

@@ -1,5 +1,5 @@
 [package]
-version     = "0.144.0"
+version     = "0.145.0"
 flix        = "0.82.2"
 repository  = "github:ababup1192/flix_engine_tools"
 

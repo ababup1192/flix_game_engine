@@ -218,6 +218,15 @@ pub mod Render3d.ProgramKey {
 
     pub def codeOfKind(k: ProgramKind): Int32 = packedCode(k)
 
+    // WhyNot: batch を分けない。WebGPU が全インスタンスを確認した後、シェーダーのキャッシュだけを分ける。
+    def noDiscardBit(): Int32 = 67108864
+
+    pub def withoutDiscard(k: ProgramKind): ProgramKind =
+        let ProgramKind.ProgramKind(flags, variant) = k;
+        ProgramKind.ProgramKind(Int32.bitwiseOr(flags, noDiscardBit()), variant)
+
+    pub def skipsDiscard(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), noDiscardBit()) != 0
+
     pub def skinnedOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 1) != 0
     pub def uvOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 2) != 0
     pub def normalMapOfKind(k: ProgramKind): Bool = Int32.bitwiseAnd(packedCode(k), 4) != 0
@@ -258,6 +267,7 @@ pub mod Render3d.ProgramKey {
         "3d" + (if (Render3d.ProgramKey.skinnedOfKind(kind)) "+skin" else "") + (if (Render3d.ProgramKey.uvOfKind(kind)) "+uv" else "") + (if (Render3d.ProgramKey.normalMapOfKind(kind)) "+nm" else "") + (if (Render3d.ProgramKey.lightmapOfKind(kind)) "+lm" else "")
             + (if (Render3d.ProgramKey.blendOfKind(kind)) "+bl" else "") + (if (Render3d.ProgramKey.doubleSidedOfKind(kind)) "+ds" else "") + (if (Render3d.ProgramKey.coverageOfKind(kind)) "+cov" else "")
             + (if (Render3d.ProgramKey.metallicRoughnessOfKind(kind)) "+mr" else "") + (if (Render3d.ProgramKey.screenAoOnBlendOfKind(kind)) "+ab" else "") + (if (Render3d.ProgramKey.materialOcclusionOfKind(kind)) "+occ" else "") + (if (Render3d.ProgramKey.windOfKind(kind)) "+wind" else "") + (if (Render3d.ProgramKey.normalLayersOfKind(kind)) "+nl" else "") + (if (Render3d.ProgramKey.opaqueCopyOfKind(kind)) "+oc" else "") + (if (Render3d.ProgramKey.screenReflectionsOfKind(kind)) "+sr" else "") + (if (Render3d.ProgramKey.thinSheetOfKind(kind)) "+ts" else "") + (if (Render3d.ProgramKey.transmissionFresnelOfKind(kind)) "+tf" else "") + (if (Render3d.ProgramKey.clearcoatOfKind(kind)) "+cc" else "") + (if (Render3d.ProgramKey.bumpFieldOfKind(kind)) "+bf" else "") + (if (Render3d.ProgramKey.vertexTintOfKind(kind)) "+vt" else "")
+            + (if (skipsDiscard(kind)) "+solid" else "")
             + variantKeyOf(Render3d.ProgramKey.variantOfKind(kind))
             + ":" + Int64.toString(force m#shaderHash)
             + (if (Render3d.ProgramKey.windOfKind(kind)) motionKey(m) else "")

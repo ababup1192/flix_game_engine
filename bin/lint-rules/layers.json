@@ -838,6 +838,7 @@
   "engine_world/src/Joint3d.flix": "physics",
   "engine_world/src/Replay.flix": "framework",
   "engine_world/src/River3d.flix": "drawing",
+  "engine_world/src/Weather3d.flix": "drawing",
   "engine_world/src/SceneSeq.flix": "story",
   "engine_world/test/RenderStub.flix": "app",
   "engine_world/test/TestAllocMeter.flix": "framework",
@@ -852,6 +853,7 @@
   "engine_world/test/TestRenderScene3d.flix": "app",
   "engine_world/test/TestReplay.flix": "framework",
   "engine_world/test/TestRiver3d.flix": "drawing",
+  "engine_world/test/TestWeather3d.flix": "drawing",
   "engine_world/test/TestSceneSeq.flix": "story",
   "engine_world/test/TestUiDoc.flix": "app",
   "render_gl/src/Audio.flix": "renderer:desktop",
@@ -1004,6 +1006,7 @@
   "Water3d.Surface.caustics": "川底や魚の材質に格子の集光を適用するゲーム向け API",
   "Water3d.Underwater.finish": "WaterKit が入水時のポストエフェクトに使用",
   "Water3d.Underwater.params": "WaterKit が入水時のカメラ情報を渡すために使用",
+  "Weather3d.glassFor": "ゲーム側の任意のメッシュに気象と屈折率を反映したガラス材質を適用する API",
   "Water3d.loadProfile": "ゲームが水の画風と品質の設定を読み込む API"
  },
  "stage2Moves": {},

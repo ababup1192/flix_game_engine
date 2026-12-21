@@ -861,7 +861,8 @@ pub mod Render3dShaders {
         let intensity = ShaderAst.varying(Float.Float, emissionIntensityVarying());
         // WhyNot: cutout かどうかを別の旗で読まない — cutout でない材質の uCutout は 0 で、α < 0 は起きない（Scene3d.Backend.cutoutUniformOf）。
         let threshold = u(Float.Float, R3dUniform.Cutout);
-        let cutout = if (Render3d.ProgramKey.coverageOfKind(surface)) Nil else ifInline(lt(alpha, threshold), ShaderAst.discard_()) :: Nil;
+        let solid = Render3d.ProgramKey.skipsDiscard(surface);
+        let cutout = if (solid or Render3d.ProgramKey.coverageOfKind(surface)) Nil else ifInline(lt(alpha, threshold), ShaderAst.discard_()) :: Nil;
         let depthOut = ShaderAst.ifBlock(ShaderAst.eq(u(Int.Int, R3dUniform.DepthOut), i(1)), depthGrayOut(world, true));
         let (declFacing, facing) = let_("facingNormal", ternary(ShaderAst.frontFacing(), outward, neg(outward)));
         let faceNormal = if (Render3d.ProgramKey.doubleSidedOfKind(surface)) facing else outward;
@@ -946,7 +947,7 @@ pub mod Render3dShaders {
         let facingStatements = if (Render3d.ProgramKey.doubleSidedOfKind(surface)) declFacing :: Nil else Nil;
         let beforeEval = if (Render3d.ProgramKey.opaqueCopyOfKind(surface)) facingStatements ::: (declN :: Nil) ::: copyArgumentStatements(world, faceNormal, n, isNormalMapped(surface)) else Nil;
         let afterEval = if (Render3d.ProgramKey.opaqueCopyOfKind(surface)) Nil else facingStatements ::: bumpDecls;
-        (ditherDiscard() :: materialNames(surface)) ::: uvSetup ::: beforeEval ::: (materialEval(pom, Render3d.ProgramKey.metallicRoughnessOfKind(surface), occluded, Render3d.ProgramKey.opaqueCopyOfKind(surface), Render3d.ProgramKey.bumpFieldOfKind(surface)) :: Nil) ::: cutout ::: (depthOut :: Nil) :::
+        (if (solid) Nil else ditherDiscard() :: Nil) ::: materialNames(surface) ::: uvSetup ::: beforeEval ::: (materialEval(pom, Render3d.ProgramKey.metallicRoughnessOfKind(surface), occluded, Render3d.ProgramKey.opaqueCopyOfKind(surface), Render3d.ProgramKey.bumpFieldOfKind(surface)) :: Nil) ::: cutout ::: (depthOut :: Nil) :::
         afterEval ::: shadowsBeforeLight(feature, { point = world, shift = faceNormal, normal = n, screenAo = not Render3d.ProgramKey.blendOfKind(surface) or Render3d.ProgramKey.screenAoOnBlendOfKind(surface),
                                                                                         uv2 = if (Render3d.ProgramKey.variantOfKind(surface)#bakedShadows) Some(ShaderAst.varying(Vec2.Vec2, uv2Varying())) else None }) :::
         occlusionStatements :::
