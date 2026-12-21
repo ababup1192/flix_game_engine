@@ -1,3 +1,5 @@
+// assets/water に格子を生成し、初期化時に WaterKitExample.load() の Ok の値を保存する。
+// 毎フレーム、保存した値と水面を追加する前のシーンを Plugin.WaterKit.frame に渡す。
 mod WaterKitExample {
     use Plugin.WaterKit
     use fge::{LoadProgress, Water3d}

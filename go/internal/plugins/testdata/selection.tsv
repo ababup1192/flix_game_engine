@@ -41,3 +41,5 @@ vitals	被弾後の無敵と体力
 breakable3d	ロープを過負荷で破断させる
 joint-builder3d	剛体を鎖や吊り橋につなぐ
 physics-grab3d	マウスで剛体を掴んで引っ張る
+water-kit	渓流の白波と水中の屈折をまとめて設定する
+gait-motion	歩行からしゃがみ移動と四つ這いに切り替える

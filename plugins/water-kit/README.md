@@ -4,7 +4,9 @@
 
 ## 導入
 
-ゲーム側で `bin/fge plugin add water-kit` を実行する。依存する water-surface も入る。エンジンのルートから次を実行する。GAME はゲームの絶対パスにする。
+ゲーム側で `bin/fge plugin add water-kit` を実行する。依存する water-surface も入る。接続例も一緒に導入する場合は、ゲーム側で `bin/fge plugin add water-kit --example` を実行する。
+
+エンジンのルートから次を実行する。GAME はゲームの絶対パスにする。
 
 ```sh
 node tools/river/build.cjs "$GAME/assets/water" tools/river/examples/stream.cjs
