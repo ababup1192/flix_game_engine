@@ -1,0 +1,15 @@
+{
+  "name": "assembly-kit",
+  "brief": "装備の選択・パーツ単体と内部表示・詳細パネル・性能比較ゲージ",
+  "summary": "装備の選択・パーツ単体と内部表示・詳細パネル・性能比較ゲージ。Plugin.AssemblyKit",
+  "code": "copy",
+  "uses": [
+    "core",
+    "3d"
+  ],
+  "requires": [
+    "studio3d"
+  ],
+  "engine": "",
+  "usage": "AssemblyKit.selectSlot で部品を選び、visible で表示を絞り、gauge で基準値と比較します。"
+}

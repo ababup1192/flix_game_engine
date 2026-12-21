@@ -13,31 +13,45 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/ababup1192/flix_game_engine/go/internal/capturesize"
 )
 
 // Options は引数を解いた物。
 type Options struct {
-	Flow string // ゲームの根からの flow のパス
-	Out  string // 空なら debug/video/<名前>.mp4
-	FPS  int
-	CPU  bool
-	Keep bool
+	Quality    string
+	MaxFrames  int
+	Flow       string // ゲームの根からの flow のパス
+	Out        string // 空なら debug/video/<名前>.mp4
+	FPS        int
+	CPU        bool
+	Keep       bool
+	Resolution capturesize.Size
 }
 
 // DefaultFPS は mp4 のコマの速さ（FlowVideo の既定と同じ）。
 const DefaultFPS = 30
 
 // Usage は引数の誤りの時に出す 1 行。
-const Usage = "使い方: bin/fge video <flow> [--out <mp4>] [--fps N] [--cpu] [--keep]   （ゲームのフォルダで）"
+const Usage = "使い方: bin/fge video <flow> [--out <mp4>] [--fps N] [--resolution WxH] [--quality draft|standard|high] [--duration 秒] [--cpu] [--keep]   （ゲームのフォルダで。解像度は設計サイズの整数倍で各辺8192までの偶数。--duration は出力の上限秒数で、flow の fps が出力 fps の整数倍のときに使用可）"
 
 // Parse は引数を解く。
 func Parse(args []string) (Options, error) {
-	o := Options{FPS: DefaultFPS}
+	size, args, err := capturesize.Split(args)
+	if err != nil {
+		return Options{}, err
+	}
+	if size.Width%2 != 0 || size.Height%2 != 0 {
+		return Options{}, fmt.Errorf("--resolution は動画の幅・高さを両方とも偶数にしてください")
+	}
+	var duration float64
+	o := Options{FPS: DefaultFPS, Resolution: size}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		value := func() (string, error) {
@@ -58,6 +72,24 @@ func Parse(args []string) (Options, error) {
 				return o, err
 			}
 			o.Out = v
+		case a == "--quality":
+			v, err := value()
+			if err != nil {
+				return o, err
+			}
+			if v != "draft" && v != "standard" && v != "high" {
+				return o, errors.New("--quality は draft / standard / high から選んでください")
+			}
+			o.Quality = v
+		case a == "--duration":
+			v, err := value()
+			if err != nil {
+				return o, err
+			}
+			duration, err = strconv.ParseFloat(v, 64)
+			if err != nil || !(duration > 0) || math.IsInf(duration, 0) {
+				return o, errors.New("--duration は正の秒数で指定してください")
+			}
 		case a == "--fps":
 			v, err := value()
 			if err != nil {
@@ -75,6 +107,13 @@ func Parse(args []string) (Options, error) {
 		default:
 			return o, errors.New("flow は 1 つだけ")
 		}
+	}
+	if duration > 0 {
+		frames := math.Floor(duration*float64(o.FPS) + 1e-9)
+		if frames < 1 || frames > math.MaxInt32 {
+			return o, errors.New("--duration が出力できるフレーム数の範囲外です")
+		}
+		o.MaxFrames = int(frames)
 	}
 	if o.Flow == "" {
 		return o, errors.New("flow が無い")
@@ -125,6 +164,11 @@ func Run(o Options, d Deps) int {
 		fmt.Fprintln(d.Err, "video: src/ に pub def play() を持つ FlowVideo が無い。雛形 2D・3D の src/dev/render/FlowVideo.flix を写す")
 		return 2
 	}
+	scale, err := o.Resolution.Scale(d.Root)
+	if err != nil {
+		fmt.Fprintln(d.Err, "video:", err)
+		return 2
+	}
 	ffmpeg, err := d.Resolve(d.Root, d.Engine)
 	if err != nil {
 		fmt.Fprintln(d.Err, "video: ffmpeg: "+err.Error())
@@ -148,6 +192,15 @@ func Run(o Options, d Deps) int {
 		"FFMPEG=" + ffmpeg,
 		"JAVA_TOOL_OPTIONS=-Djava.awt.headless=true",
 		"FLIX_CMD=" + filepath.Join(d.Engine, "bin", "flix"),
+	}
+	if scale != "" {
+		env = append(env, capturesize.Env+"="+scale)
+	}
+	if o.MaxFrames > 0 {
+		env = append(env, "FLOW_MAX_FRAMES="+strconv.Itoa(o.MaxFrames))
+	}
+	if o.Quality != "" {
+		env = append(env, "FLOW_QUALITY="+o.Quality)
 	}
 	if o.CPU {
 		env = append(env, "FGE_GPU=off")

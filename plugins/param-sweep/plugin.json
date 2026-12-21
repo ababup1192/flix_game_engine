@@ -1,0 +1,12 @@
+{
+  "name": "param-sweep",
+  "brief": "パラメータ総当たり、シミュレーションの組み合わせ検証とCSV出力",
+  "summary": "パラメータ総当たり、シミュレーションの組み合わせ検証とCSV出力。Plugin.ParamSweep",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [],
+  "engine": "",
+  "usage": "ParamSweep.fold で試行ごとに集計し、ParamSweep.csvRow で1行ずつ書き出します。"
+}

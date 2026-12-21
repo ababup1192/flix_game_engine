@@ -1,0 +1,10 @@
+{
+  "name": "drivetrain",
+  "brief": "直流モーター・電池・ギヤ比とタイヤの力積を固定ステップで計算",
+  "summary": "モーターの発熱、電池の電圧降下、ギヤの反射慣性、タイヤの接地と空転をまとめて計算。Plugin.Drivetrain",
+  "code": "copy",
+  "uses": ["core"],
+  "requires": [],
+  "engine": "",
+  "usage": "use Plugin.Drivetrain。固定更新で Drivetrain.step(config, input, dt, state) を呼び、結果の state と impulse を車体に反映します。"
+}

@@ -919,9 +919,10 @@ pub mod VideoOut {
                 };
                 let fresh = run { App.freshWorld(app, design) } with Fs.FileRead.runWithIO;
                 let generated = App.buildFrame(app, design, App.viewCtxOf(atlas, design), fresh, toItems)#generated;
-                let base = { design = design, scale = spec#scale, background = clear, texturePath = textures,
+                let scale = CaptureSize.scale(Flow.Cli.getEnvOr(env, "FGE_CAPTURE_SCALE", ""), designW, designH, spec#scale);
+                let base = { design = design, scale = scale, background = clear, texturePath = textures,
                              fontTtf = ttf, fontAtlas = atlas,
-                             outDir = out, frameW = designW * spec#scale, frameH = designH * spec#scale | HeadlessRender.defaults() };
+                             outDir = out, frameW = designW * scale, frameH = designH * scale | HeadlessRender.defaults() };
                 let cfg = { generated = generated | spec#cfg(base) };
                 let (sceneOf, passes, bare) = match spec#scene {
                     case Some(f) => (f, None, None)
@@ -942,7 +943,8 @@ pub mod VideoOut {
                 let table = { title = spec#title, probes = probes |> List.map(row -> row#name), probeRows = probes | Tape.emptyTable() };
                 let flowPath = Map.getWithDefault("FLOW", "", env);
                 match Flow.Cut.clipOf(env) {
-                    case Some(clip) => clipCode(settings, video, passes, bare, app, flowPath, clip)
+                    case Some(clip) => clipCode(settings, video, passes, bare, app, flowPath, clip,
+                        Flow.Cli.getEnvOr(env, "FLOW_QUALITY", ""), Int32.fromString(Flow.Cli.getEnvOr(env, "FLOW_MAX_FRAMES", "")))
                     case None       =>
                         match writeTapeWith(settings, video, app, table, flowPath, passes, bare) {
                             case Ok(None)      => println("rendered: ${out}"); 0
@@ -958,25 +960,47 @@ pub mod VideoOut {
     /// 先頭の `[video] clip →` の行は、入口の Go が「この engine は FLOW_CLIP を知っている」と確かめる印。
     // WhyNot: 区間を切る道を writeTape に混ぜない — テープの頁は全フレームを秒で引く。
     // WhyNot: mp4 を最後の名前で直に書かない — 途中で落ちた・GPU から SoftRaster へ移った時に壊れた動画を残さないため .part.mp4 に書き、ffmpeg が 0 で終わってから改名する。
-    def clipCode(settings: Settings, video: Video[w], passes: PassesOf[w], bare: BareOf[w], app: App.App[w, ef], flowPath: String, clip: Flow.Cut.ClipSpec): Int32 \ ef + IO =
+    def clipCode(settings: Settings, video: Video[w], passes: PassesOf[w], bare: BareOf[w], app: App.App[w, ef], flowPath: String, clip: Flow.Cut.ClipSpec, quality: String, maxFrames: Option[Int32]): Int32 \ ef + IO =
         println("[video] clip → ${clip#path}");
         match flowTake(app, video#soft#design, flowPath, clip#fps) {
             case Err(why) => println("FAIL ${why}"); 1
-            case Ok(take) =>
+            case Ok(raw) if Option.nonEmpty(maxFrames) and
+                    raw#playFps != Int32.toFloat64(clip#fps) * Int32.toFloat64(Flow.Cut.strideOf(raw#playFps, clip#fps)) =>
+                println("FAIL --duration 使用時は flow の fps が --fps の整数倍になるよう指定してください"); 2
+            case Ok(raw) =>
+                let crf = match quality {
+                    case "high" => "16"
+                    case "draft" => "28"
+                    case _ => "20"
+                };
+                // WhyNot: 倍速区間とフレーム間引きを適用した後で秒数を数える。flow の検査は最後まで行う。
+                let take = match maxFrames {
+                    case Some(n) if n > 0 =>
+                        // 区間ごとにフレーム数を切り上げると短い区間の連続で音とずれる。
+                        let stride = Flow.Cut.strideOf(raw#playFps, clip#fps);
+                        let heard = if (n > List.length(raw#heard) / stride) raw#heard else List.take(n * stride, raw#heard);
+                        let painted = List.zipWithIndex(heard) |> List.filterMap(pair -> {
+                            let (i, (played, _, _)) = pair;
+                            if (Int32.modulo(i, stride) == 0) Some(played#step#after) else None
+                        });
+                        let segments = List.foldLeft((m, t) -> { let (_, _, k) = t; Int32.max(m, k + 1) }, 0, heard);
+                        { painted = painted, heard = heard, segments = segments | raw }
+                    case _ => raw
+                };
                 let out = video#outDir;
                 let part = partPathOf(clip#path);
                 discard (new File(out)).mkdirs();
                 discard (new File(clip#path)).getAbsoluteFile().getParentFile().mkdirs();
                 discard (new File(part)).delete();
-                let seconds = Int32.toFloat64(List.length(take#played)) / take#playFps;
-                if (take#whole) println("[video] in_/out_ が無いので全体（${Float64.toString(seconds)} 秒）を撮る") else ();
+                let seconds = Int32.toFloat64(List.length(take#painted)) / Int32.toFloat64(clip#fps);
+                if (take#whole) println("[video] in_/out_ が無いので先頭から（${Float64.toString(seconds)} 秒）を撮る") else ();
                 writeAudio("${out}/audio.f64", take#playFps, app, take#heard);
-                let withClip = { fps = clip#fps, encoders = clipEncoder(out, clip, part) :: Nil | video };
+                let withClip = { fps = clip#fps, encoders = clipEncoder(out, clip, part, crf) :: Nil | video };
                 let painter = writeFramesWith(settings, withClip, passes, bare, take#painted);
                 let code = match painter {
                     case Painter.Gl => 0
                     case Painter.KeysOnly => 2
-                    case _ => bundleClip(settings#ffmpeg, out, clip, part, List.length(take#painted))
+                    case _ => bundleClip(settings#ffmpeg, out, clip, part, crf, List.length(take#painted))
                 };
                 if (code == 0 and (new File(part)).isFile()) {
                     discard Files.move(Paths.get(part), Paths.get(clip#path), StandardCopyOption.REPLACE_EXISTING);
@@ -993,19 +1017,19 @@ pub mod VideoOut {
         if (String.endsWith(suffix = ".mp4", mp4)) "${String.dropRight(4, mp4)}.part.mp4" else "${mp4}.part.mp4"
 
     /// GPU の画素を ffmpeg へ直に流して mp4 まで書く 1 本。映像は出力の旗に -vf を入れない（startOne が -vf vflip を出力の前に置く。後ろの -vf が勝つと上下が逆になる）。
-    def clipEncoder(out: String, clip: Flow.Cut.ClipSpec, part: String): Encoder =
+    def clipEncoder(out: String, clip: Flow.Cut.ClipSpec, part: String, crf: String): Encoder =
         { rate = Int32.toString(clip#fps),
           inputs = "-f" :: "f64be" :: "-ar" :: "44100" :: "-ac" :: "2" :: "-i" :: "${out}/audio.f64" :: Nil,
-          outputs = "-c:v" :: "libx264" :: "-preset" :: "medium" :: "-crf" :: "20" :: "-pix_fmt" :: "yuv420p"
+          outputs = "-c:v" :: "libx264" :: "-preset" :: "medium" :: "-crf" :: crf :: "-pix_fmt" :: "yuv420p"
                     :: "-c:a" :: "aac" :: "-b:a" :: "160k" :: "-shortest" :: "-movflags" :: "+faststart" :: part :: Nil }
 
     /// SoftRaster の連番 PNG（f0000.png …）と音を mp4 に束ねる。縦の design は奇数のままなので crop で偶数にそろえる（yuv420p の H.264 の決まり）。
-    def bundleClip(ffmpeg: String, out: String, clip: Flow.Cut.ClipSpec, part: String, frames: Int32): Int32 \ IO =
+    def bundleClip(ffmpeg: String, out: String, clip: Flow.Cut.ClipSpec, part: String, crf: String, frames: Int32): Int32 \ IO =
         if (frames <= 0) 2
         else {
             let args = ffmpeg :: "-y" :: "-loglevel" :: "error" :: "-framerate" :: Int32.toString(clip#fps) :: "-i" :: "${out}/f%04d.png"
                 :: "-f" :: "f64be" :: "-ar" :: "44100" :: "-ac" :: "2" :: "-i" :: "${out}/audio.f64"
-                :: "-vf" :: "crop=trunc(iw/2)*2:trunc(ih/2)*2" :: "-c:v" :: "libx264" :: "-preset" :: "medium" :: "-crf" :: "20" :: "-pix_fmt" :: "yuv420p"
+                :: "-vf" :: "crop=trunc(iw/2)*2:trunc(ih/2)*2" :: "-c:v" :: "libx264" :: "-preset" :: "medium" :: "-crf" :: crf :: "-pix_fmt" :: "yuv420p"
                 :: "-c:a" :: "aac" :: "-b:a" :: "160k" :: "-shortest" :: "-movflags" :: "+faststart" :: part :: Nil;
             try {
                 region rc {

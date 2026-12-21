@@ -1,0 +1,13 @@
+{
+  "name": "studio3d",
+  "brief": "スタジオ照明と6種のPBR素材、指定矩形に収める3Dモデル鑑賞カメラ",
+  "summary": "スタジオ照明と6種のPBR素材、指定矩形に収める3Dモデル鑑賞カメラ。Plugin.Studio3d",
+  "code": "copy",
+  "uses": [
+    "core",
+    "3d"
+  ],
+  "requires": [],
+  "engine": "",
+  "usage": "Studio3d.subject で境界球を保存し、Studio3d.camera へ表示領域と角度を渡します。Studio3d.lighting で照明を設定。"
+}

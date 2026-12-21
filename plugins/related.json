@@ -1,4 +1,10 @@
 {
+  "drivetrain": [
+    {"name":"param-sweep","when":"モーターやギヤ比の組み合わせごとに加速を比較する"}
+  ],
+  "studio3d": [
+    {"name":"assembly-kit","when":"装備を選び、パーツ単体や内部の表示と性能の比較を切り替える"}
+  ],
   "platformer-body": [
     {"name":"action-graph","when":"壁蹴り・ダッシュなどが競合する、技の持続時間や中断条件がある"},
     {"name":"action-input","when":"着地や能力回復の直前に押した操作と方向を受け付ける"}

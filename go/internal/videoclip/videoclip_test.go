@@ -269,3 +269,66 @@ func TestParseNeedsAFlow(t *testing.T) {
 		t.Fatal("a flow is required")
 	}
 }
+
+func TestVideoResolutionSetsRasterScale(t *testing.T) {
+	root, engine := fixture(t)
+	write(t, filepath.Join(root, "project.json"), `{"designWidth":480,"designHeight":300}`)
+	f := ok(root)
+	o, err := Parse([]string{"e2e/a.flow", "--resolution", "1920x1200", "--fps", "60"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	if code := Run(o, f.deps(root, engine, &out, &errOut)); code != 0 {
+		t.Fatal(errOut.String())
+	}
+	if got := envOf(f.calls[0], "FGE_CAPTURE_SCALE"); got != "4" {
+		t.Fatalf("scale = %q", got)
+	}
+}
+
+func TestVideoResolutionRejectsOddDimensions(t *testing.T) {
+	for _, s := range []string{"641x480", "640x481"} {
+		if _, err := Parse([]string{"e2e/a.flow", "--resolution", s}); err == nil {
+			t.Errorf("accepted %s", s)
+		}
+	}
+}
+
+func TestVideoResolutionRejectsInvalidScaleBeforeLaunch(t *testing.T) {
+	root, engine := fixture(t)
+	write(t, filepath.Join(root, "project.json"), `{"designWidth":480,"designHeight":300}`)
+	f := ok(root)
+	o, err := Parse([]string{"e2e/a.flow", "--resolution", "1920x1080"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	if code := Run(o, f.deps(root, engine, &out, &errOut)); code != 2 || len(f.calls) != 0 {
+		t.Fatalf("code %d, calls %d", code, len(f.calls))
+	}
+}
+
+func TestCaptureLimits(t *testing.T) {
+	for _, args := range [][]string{{"--duration", "NaN"}, {"--duration", "+Inf"}, {"--duration", "0.001"}, {"--duration", "1e20"}, {"--quality", "abc"}} {
+		if _, err := Parse(append([]string{"a.flow"}, args...)); err == nil {
+			t.Errorf("accepted %v", args)
+		}
+	}
+}
+
+func TestCaptureOptionsReachEngine(t *testing.T) {
+	root, engine := fixture(t)
+	f := ok(root)
+	o, err := Parse([]string{"e2e/a.flow", "--duration", "0.29", "--quality", "high", "--fps", "100"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	if Run(o, f.deps(root, engine, &out, &errOut)) != 0 {
+		t.Fatal(errOut.String())
+	}
+	if got := envOf(f.calls[0], "FLOW_MAX_FRAMES") + "/" + envOf(f.calls[0], "FLOW_QUALITY"); got != "29/high" {
+		t.Fatal(got)
+	}
+}

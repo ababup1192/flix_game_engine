@@ -12,8 +12,12 @@ import (
 
 func init() {
 	register("video",
-		"flow の mark in_<名前> ～ out_<名前> の区間を音付きの mp4 にする（video <flow> [--out <mp4>] [--fps N] [--cpu] [--keep]。既定は debug/video/<名前>.mp4。in_<名前>@4 は 4 倍速・組が無ければ全体）",
+		"flow の mark in_<名前> ～ out_<名前> の区間を音付きの mp4 にする（video <flow> [--out <mp4>] [--fps N] [--resolution WxH] [--quality draft|standard|high] [--duration 秒] [--cpu] [--keep]。既定は debug/video/<名前>.mp4。in_<名前>@4 は 4 倍速・組が無ければ全体）",
 		func(out, errOut *strings.Builder, rest []string, _ bool) int {
+			if hasFlag(rest, "--help") || hasFlag(rest, "-h") {
+				out.WriteString(videoclip.Usage + "\n")
+				return 0
+			}
 			opts, err := videoclip.Parse(rest)
 			if err != nil {
 				errOut.WriteString("video: " + err.Error() + "\n" + videoclip.Usage + "\n")

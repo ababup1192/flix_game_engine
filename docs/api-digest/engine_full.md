@@ -1,9 +1,12 @@
-<!-- engine v0.145.0 / 生成: 2026-12-21 -->
+<!-- engine v0.146.0 / 生成: 2026-12-21 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_full
 
 `engine_full/src/full` 配下の `pub def` / `pub enum` / `pub type alias` の一覧。索引は [api-digest.md](../api-digest.md)。
+
+## CaptureSize — `engine_full/src/full/ShotOut.flix`
+- `pub def scale(raw: String, w: Int32, h: Int32, fallback: Int32): Int32`
 
 ## GpuShot — `engine_full/src/full/GpuShot.flix`
 - 塗る物の選び方（環境変数 FGE_GPU）。Auto = GPU を試し、駄目なら SoftRaster（1 行知らせる）・
@@ -40,7 +43,7 @@
 - loadApp = App の組み立て（Doc を読むので FileRead）・scale = 描き出しの倍率（窓の大きさ = design × 倍率）・
   `pub type alias Spec[w: Type] = { loadApp = Unit -> App.App[w, {}] \ Fs.FileRead + IO, scale = Int32, cfg = HeadlessRender.RenderConfig -> HeadlessRender.RenderConfig }`
 - 場面を全部 build/shots/ へ書き（既定は GPU 優先、使えなければ / FGE_GPU=off なら CPU）、書いた PNG のパス列を返す。走行中のゲームへの POST /render（App.onRenderRequest）もこれを呼ぶ。
-  `pub def writeAll(spec: Spec[w]): List[String] \ IO`
+  `pub def writeAll(defaults: Spec[w]): List[String] \ IO`
 - SHOT で指した場面だけを debug/ へ書く入口（スナップショットを汚さない）。終了コードで終わる。
   `pub def oneMain(spec: Spec[w]): Unit \ IO`
 - 場面を全部 build/shots/ へ書く入口。

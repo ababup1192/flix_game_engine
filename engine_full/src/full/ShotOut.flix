@@ -23,16 +23,17 @@ pub mod ShotOut {
     type alias Loaded[w: Type] = { app = App.App[w, {}], designW = Int32, designH = Int32, ttf = String, clear = Color, textures = Map[String, String] }
 
     /// 場面を全部 build/shots/ へ書き（既定は GPU 優先、使えなければ / FGE_GPU=off なら CPU）、書いた PNG のパス列を返す。走行中のゲームへの POST /render（App.onRenderRequest）もこれを呼ぶ。
-    pub def writeAll(spec: Spec[w]): List[String] \ IO =
+    pub def writeAll(defaults: Spec[w]): List[String] \ IO =
         let env = App.Headless.envOf(App.Headless.requestFromProcess());
         let mode = GpuShot.modeOf(env);
         GpuShot.connect(mode);
         let outDir = HeadlessRender.shotsDir();
-        match load(spec) {
+        match load(defaults) {
             case Err(why) =>
                 println("[render] ${why}");
                 Nil
             case Ok(loaded) =>
+                let spec = { scale = CaptureSize.scale(Flow.Cli.getEnvOr(env, "FGE_CAPTURE_SCALE", ""), loaded#designW, loaded#designH, defaults#scale) | defaults };
                 discard (new File(outDir)).mkdirs();
                 let shots = worldsOf(loaded, _ -> true);
                 let painted = GpuShot.renderShots(mode, spec#scale, loaded#app,
@@ -56,14 +57,15 @@ pub mod ShotOut {
         discard writeAll(spec);
         App.Headless.exitWith(0)
 
-    def oneCode(spec: Spec[w], env: Map[String, String]): Int32 \ IO =
+    def oneCode(defaults: Spec[w], env: Map[String, String]): Int32 \ IO =
         let mode = GpuShot.modeOf(env);
         GpuShot.connect(mode);
-        match load(spec) {
+        match load(defaults) {
             case Err(why) =>
                 println("[render] ${why}");
                 1
             case Ok(loaded) =>
+                let spec = { scale = CaptureSize.scale(Flow.Cli.getEnvOr(env, "FGE_CAPTURE_SCALE", ""), loaded#designW, loaded#designH, defaults#scale) | defaults };
                 let names = App.shotNames(loaded#app);
                 let wanted = Map.getWithDefault("SHOT", "", env) |> String.splitOn(substr = " ")
                     |> List.map(String.trim) |> List.filter(n -> not String.isEmpty(n));
@@ -171,4 +173,13 @@ pub mod ShotOut {
                     }
             }
         } with Fs.FileRead.runWithIO
+}
+
+mod CaptureSize {
+    // WhyNot: headless から直接倍率を指定しても確保する画素数が CLI の上限を超えないようにする。
+    pub def scale(raw: String, w: Int32, h: Int32, fallback: Int32): Int32 =
+        match Int32.fromString(raw) {
+            case Some(n) if w > 0 and h > 0 and n > 0 and n <= 8192 / Int32.max(w, h) => n
+            case _ => fallback
+        }
 }

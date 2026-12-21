@@ -43,3 +43,7 @@ joint-builder3d	剛体を鎖や吊り橋につなぐ
 physics-grab3d	マウスで剛体を掴んで引っ張る
 water-kit	渓流の白波と水中の屈折をまとめて設定する
 gait-motion	歩行からしゃがみ移動と四つ這いに切り替える
+assembly-kit	パーツ単体の選択と性能比較ゲージ
+drivetrain	直流モーターと電池からギヤ比と接地力積を計算
+studio3d	3Dモデル鑑賞用のスタジオ照明とPBR素材
+param-sweep	パラメータ総当たりとCSV出力
