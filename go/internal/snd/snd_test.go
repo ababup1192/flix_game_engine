@@ -43,6 +43,9 @@ func gateOf(br *buildResult, name string) *finding {
 // どの op の例も読めて鳴る（docs に載せる例が壊れていない）。
 func TestOpExamplesRender(t *testing.T) {
 	for _, d := range allOps() {
+		if d.Name == "external" {
+			continue
+		} // ゲーム別の登録が必要な例は TestExternalLibrary で検査する。
 		voice := `{"ops": [` + d.Example + `]}`
 		if !d.source() {
 			voice = `{"ops": [{"pulse": {"hz": 440, "ms": 50}}, ` + d.Example + `]}`

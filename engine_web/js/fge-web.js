@@ -2286,8 +2286,44 @@ function fgeImageType(path) {
   var ext = (/\.([a-z0-9]+)$/i.exec(path) || [])[1];
   return { webp: "image/webp", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" }[(ext || "").toLowerCase()] || "";
 }
+// 起動中の同じパックは共有する。後回しの音は個別パックで、中断された通信を次の試行に引き継がない。
+var fgeBootAudioPacks = new Map();
+var fgeBootSoundBuffers = new Map();
+async function fgeDecodePackedAudio(entry, signal) {
+  if (!entry || typeof entry.path !== "string" || !/^audio(?:-fallback)?(?:-[0-9]+)?\.pack$/.test(entry.path) ||
+      !Number.isSafeInteger(entry.offset) || entry.offset < 8 || !Number.isSafeInteger(entry.length) || entry.length <= 0) {
+    throw new Error("音のパック情報が不正です");
+  }
+  var path = "assets/" + entry.path;
+  var pending = !signal && fgeBootAudioPacks.get(path);
+  if (!pending) {
+    pending = fgeFetchBytes(path, signal);
+    if (!signal) fgeBootAudioPacks.set(path, pending);
+  }
+  var bytes = await pending;
+  if (signal && signal.aborted) throw new Error("音の読み込みを中止しました");
+  if (String.fromCharCode.apply(null, bytes.subarray(0, 8)) !== "FGEAUD01") throw new Error("音のパックの形式に対応していません");
+  if (entry.offset > bytes.length - entry.length) throw new Error("音がパックの範囲外です");
+  // decodeAudioData は渡したバッファを切り離すため subarray で他の音と共有できない。
+  return fgeAudio.ctx.decodeAudioData(bytes.slice(entry.offset, entry.offset + entry.length).buffer);
+}
+async function fgeDecodePackEntry(entry, signal) {
+  try {
+    return await fgeDecodePackedAudio(entry, signal);
+  } catch (e) {
+    if (!entry || !entry.fallback || (signal && signal.aborted)) throw e;
+    return fgeDecodePackedAudio(entry.fallback, signal);
+  }
+}
 // WhyNot: 解けない音で起動を止めない — 古い Safari は Opus を解けない。元の wav があれば取り直し、それも駄目ならその音だけ黙らせる。
 async function fgeDecodeSound(s, signal) {
+  var packs = fgeBundle && fgeBundle.audioPacks;
+  if (packs && Object.prototype.hasOwnProperty.call(packs, s.path)) {
+    if (signal) return fgeDecodePackEntry(packs[s.path], signal);
+    if (!fgeBootSoundBuffers.has(s.path)) fgeBootSoundBuffers.set(s.path, fgeDecodePackEntry(packs[s.path]));
+    return fgeBootSoundBuffers.get(s.path);
+  }
+  if (s.path.startsWith("build/licensed-audio/")) throw new Error("音のパック情報がありません");
   try {
     return await fgeAudio.ctx.decodeAudioData((await fgeFetchAsset(s.path, signal)).buffer);
   } catch (e) {
@@ -3053,6 +3089,8 @@ async function fgeBoot() {
     fgeBootLoad.done = ++done;
     fgeBootProgress();
   });
+  fgeBootAudioPacks.clear();
+  fgeBootSoundBuffers.clear();
   // WhyNot: files にもある絵を取り直さない — 同じ URL を 2 回運ぶ。readBytes のために生のバイトが表に残るメモリは、3D の入口の速さを問わない範囲として受ける。
   await fgeEachLimited(images, 6, async function (path) {
     var kept = fgeAssets.get(fgeNormPath(path));

@@ -257,6 +257,9 @@ func webServedPaths(b *webBundle) map[string]bool {
 	}
 	for _, rel := range b.copyList() {
 		used["assets/"+b.served(rel)] = true
+		if f := b.AudioPacks[rel].Fallback; f != nil {
+			used["assets/"+f.Path] = true
+		}
 	}
 	return used
 }
@@ -309,6 +312,9 @@ func runWebCheck(dir string, browser bool, cond webMeasureConditions) (webCheckR
 	res := webCheckResult{Dir: dir}
 	b, err := loadWebBundle(dir)
 	if err != nil {
+		return res, err
+	}
+	if err := validateAudioPacks(dir, &b); err != nil {
 		return res, err
 	}
 	if browser {

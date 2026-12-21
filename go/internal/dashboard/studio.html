@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sound Studio · Flix_GE</title>
+<style>
+:root{color-scheme:dark;--a:#67e8d8;--b:#c5a2ff;--ink:#f4f6fa;--muted:#a5afc0;--line:#29303b;--accent:var(--a)}
+*{box-sizing:border-box;min-width:0}
+body{background:#0a0d12;color:var(--ink);font:14px/1.5 system-ui,sans-serif;margin:0}
+button,input,select{font:inherit;color:inherit;accent-color:var(--accent)}
+button,select,input[type=search],input[type=number]{background:#171c25;border:1px solid #333c4a;padding:8px 13px;border-radius:8px}
+button,select,input[type=range]{cursor:pointer}
+button:hover:not(:disabled),select:hover{border-color:var(--accent);color:var(--accent)}
+button:disabled{opacity:.45;cursor:wait}
+button.primary,button.primary:hover:not(:disabled){color:#081016;background:var(--accent);border-color:transparent;font-weight:700}
+header,.row,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{padding:16px 3vw;background:#0f131a;border-bottom:1px solid var(--line)}
+header strong{font-size:20px;letter-spacing:-.5px}
+.mute,small,footer,label{color:var(--muted)}
+.mono,output{font:12px ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.push{margin-left:auto}
+main{display:grid;grid-template-columns:248px 1fr;max-width:1370px;margin:auto;padding:26px 3vw;gap:3vw}
+aside{display:flex;flex-direction:column;gap:10px;height:calc(100dvh - 130px)}
+nav{overflow:auto;scrollbar-width:thin;padding-right:5px}
+nav button{display:flex;gap:10px;align-items:center;text-align:left;width:100%;background:transparent;border-color:transparent;padding:9px}
+nav button.active{background:#1b3035;color:var(--a);border-color:#25575c}
+nav b{margin-left:auto}
+h3{font-size:12px;color:var(--muted);margin:16px 8px 6px}
+h1{font-size:28px;margin:2px 0 12px}
+#cards{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:17px 0}
+article{border:1px solid var(--line);border-radius:16px;padding:18px;background:#121720}
+article.picked{border-color:var(--accent)}
+article[data-side=b]{--accent:var(--b)}
+article strong{font-size:21px;color:var(--accent)}
+article label{display:grid;grid-template-columns:68px 1fr 58px;align-items:center;gap:8px;font-size:13px;margin:12px 0}
+output{text-align:right;color:var(--ink)}
+.wave{position:relative;overflow:hidden;margin:14px 0 6px;border-radius:8px;background:linear-gradient(#ffffff08 1px,transparent 1px),linear-gradient(90deg,#ffffff08 1px,transparent 1px),#090d13;background-size:24px 24px}
+canvas{display:block;width:100%;height:106px}
+i{display:none;position:absolute;top:0;bottom:0;width:2px;background:white}
+.playing i{display:block}
+.playing .wave{outline:1px solid var(--accent)}
+.pick{width:100%;color:var(--accent);border-color:var(--accent);margin-top:16px;font-weight:600}
+.picked .pick{background:var(--accent);color:#0a0d12!important}
+hr{border:none;border-top:1px solid var(--line);margin:16px 0}
+summary{cursor:pointer;color:var(--muted);font-size:13px;margin-bottom:8px}article button{font-size:13px;padding:7px 11px}
+footer{font-size:12px;margin-top:18px}
+#status{color:var(--muted);font-size:13px}
+@media(max-width:1030px){main{grid-template-columns:190px 1fr;gap:16px;padding:16px}article{padding:13px}}
+@media(max-width:890px){main{display:block}aside{height:auto;display:grid;grid-template-columns:1fr 1fr;margin-bottom:20px}nav{grid-column:1/-1;max-height:135px}nav h3{display:none}nav button{display:inline-flex;width:auto}header .mute{display:none}}
+@media(max-width:620px){#cards{grid-template-columns:1fr}header{gap:6px}header strong{font-size:17px}h1{font-size:24px}}
+.offline :is(.controls,.reset,.shuffle,article label,article hr,article details,#mode){display:none!important}
+#mode{font-weight:600}
+#mode option{background:#171c25}
+</style>
+<header>
+<svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="#67e8d8" stroke-width="3" stroke-linecap="round"><path d="M3 13v4m6-10v16m6-20v24m6-17v10m6-7v4"/></svg>
+<strong>Sound Studio</strong><select id="mode" aria-label="音源"><option value="hybrid">録音＋合成</option><option value="synth">従来の合成</option></select>
+<a style="color:var(--a)" href="/_studio/four">8種類の4案を比較</a><span class="push mono" id="count"></span><input hidden type="file" id="file" accept=".json"><button id="import" disabled>選定を読込 ↑</button><button id="export" disabled>選定結果を保存 ↓</button>
+</header>
+<main>
+<aside>
+<input type="search" id="search" placeholder="効果音を検索" aria-label="効果音を検索">
+<select id="filter" aria-label="絞り込み"><option>すべて</option><option>未選定</option><option>採用済み</option><option>両方不採用</option></select>
+<nav></nav>
+</aside>
+<section>
+<div class="mono mute" id="group"></div>
+<div class="row"><h1></h1><button class="push" id="prev" aria-label="前の音">←</button><button id="next">次の音 →</button><button id="advance" data-ready>▶ 次を試聴</button></div>
+<div class="row">
+<button class="primary" id="pair" data-ready>▶　A → B 連続再生</button><button id="stop">■ 停止</button>
+<label class="row push">試聴音量 <input id="volume" type="range" min="0" max="100" value="32"><output></output></label>
+</div>
+<div id="cards"></div>
+<div class="row">
+<button id="reject" data-ready>両方不採用</button><button id="clear">選定を解除</button>
+<span class="push" role="status" id="status"></span>
+</div>
+<footer>試聴は 1 で A、2 で B、← → で前後のペアを試聴、スペースで連続再生・停止。選定結果とその時の設定はこのブラウザに保存されます。調整後は再選定してください。</footer>
+<details style="margin-top:12px;color:var(--muted);font-size:12px"><summary>音源クレジット・素材一覧</summary>
+<p>Kenney Impact Sounds と Freesound の CC0 素材を抜粋・加工。FSD50K は E. Fonseca, X. Favory, J. Pons, F. Font, X. Serra によるデータセットです。<a style="color:var(--a)" href="https://doi.org/10.5281/zenodo.4060432" target="_blank" rel="noopener">FSD50K</a> · <a style="color:var(--a)" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · <a style="color:var(--a)" href="/_api/studio/samples.csv" download>素材一覧 CSV ↓</a></p></details>
+</section>
+</main>
+<template>
+<article>
+<div class="row"><strong></strong><button class="primary play" data-ready>▶ 再生</button><button class="push reset">初期値</button></div>
+<div class="wave"><canvas width="960" height="220"></canvas><i></i></div>
+<div class="row mono mute"><span class="time"></span><span class="push loud"></span></div>
+<hr>
+<div class="controls"></div><details><summary>EQ・コンプレッサー</summary><div class="effects"></div></details>
+<div class="row"><label style="display:flex;margin:0">Seed <input type="number" min="1" max="9999" value="1"></label><button class="shuffle push">ランダム</button></div>
+<hr>
+<div class="row"><button class="wav" data-ready>WAV ↓</button><button class="star" data-ready>.snd.star ↓</button></div>
+<button class="pick" data-ready></button>
+</article>
+</template>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), sides=['a','b'], cards={};
+const bank=window.studioBank;
+const hybrid=!!bank||location.hash!=='#synth';
+document.body.classList.toggle('offline',!!bank);
+$('#mode').value=hybrid?'hybrid':'synth';
+$('#mode').onchange=e=>{location.hash=e.target.value};
+window.onhashchange=()=>location.reload();
+const prefix=hybrid?'hybrid-':'';
+const storageKey=hybrid?'flix.soundStudio.hybrid.v1'+(bank?'.offline':''):'flix.soundStudio.v1';
+const defaults=()=>({seed:1,pitch:1,brightness:.5,duration:1,reverb:.08,bass:0,presence:0,compression:0,...(hybrid?{mix:.8}:{})});
+let catalog=[], selected={}, current, params, result, timer, pending, audio, generation=0, autoPlay=false, context, engine, gain, buffers;
+const statusText=t=>$('#status').textContent=t;
+try{selected=JSON.parse(localStorage.getItem(storageKey))||{}}catch{statusText('保存データを読み込めません')}
+function download(file,blob){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download=file;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+function visible(){
+  const q=$('#search').value.trim().toLowerCase();
+  return catalog.filter(p=>{
+    const vote=selected[p.id]?.choice;
+    return [true,!vote,vote==='A'||vote==='B',vote==='none'][$('#filter').selectedIndex] &&
+      [p.name,p.group,p.id].some(v=>v.toLowerCase().includes(q));
+  });
+}
+function list(){
+  const nav=$('nav'),scroll=nav.scrollTop;
+  nav.replaceChildren();
+  let group;
+  for(const p of visible()){
+    if(group!==p.group){
+      group=p.group;
+      const title=document.createElement('h3');title.textContent=group;nav.append(title);
+    }
+    const b=document.createElement('button'), mark=document.createElement('b');
+    const choice=selected[p.id]?.choice;
+    mark.textContent=choice==='none'?'×':choice||'';
+    mark.style.color=choice==='B'?'var(--b)':choice==='A'?'var(--a)':'var(--muted)';
+    b.append(p.name,mark);b.classList.toggle('active',p===current);
+    b.onclick=()=>load(p);nav.append(b);
+  }
+  if(!nav.childElementCount)nav.textContent='該当する音がありません';
+  nav.scrollTop=scroll;
+  $('#count').textContent='選定 '+catalog.filter(p=>selected[p.id]).length+' / '+catalog.length;
+}
+function step(n,listen=false){
+  const items=visible();
+  if(!items.length)return statusText('絞り込み条件を変更してください');
+  const idx=catalog.indexOf(current);
+  if(listen)unlock();
+  load(items.filter(p=>(catalog.indexOf(p)-idx)*n>0).at(n>0?0:-1)||items.at(n>0?0:-1),listen);
+}
+function load(p,listen=false){
+  current=p;
+  const vote=selected[p.id];
+  params={...(hybrid?{hybrid:true}:{}),id:p.id,a:{...defaults(),...vote?.a},b:{...defaults(),...vote?.b}};
+  $('h1').textContent=p.name;
+  $('#group').textContent=p.group+'   /   '+p.id;
+  list();$('nav .active')?.scrollIntoView({block:'nearest'});
+  for(const s of sides)sync(s);
+  schedule(0,listen);
+}
+function chosen(){
+  const v=selected[current.id];
+  for(const s of sides){
+    const active=v?.choice===s.toUpperCase()&&sides.every(k=>JSON.stringify(v[k])===JSON.stringify(params[k]));
+    cards[s].classList.toggle('picked',active);
+    cards[s].querySelector('.pick').textContent=active?'✓ '+v.choice+' を採用済み':s.toUpperCase()+' を採用';
+  }
+  $('#reject').textContent=v?.choice==='none'?'✓ 両方不採用':'両方不採用';
+  $('#clear').disabled=!v;
+}
+function vote(choice){
+  if(!current)return;
+  if(choice)selected[current.id]=structuredClone({...params,choice,name:current.name});
+  else delete selected[current.id];
+  list();chosen();
+  try{localStorage.setItem(storageKey,JSON.stringify(selected));statusText(choice?'選定を保存しました':'選定を解除しました')}
+  catch{statusText('ブラウザ保存不可。選定結果をファイルに保存してください')}
+}
+function stop(){
+  autoPlay=false;
+  if(audio){
+    for(const node of audio){node.onended=null;node.stop();node.disconnect()}
+    audio=null;
+  }
+  for(const s of sides)cards[s]?.classList.remove('playing');
+}
+function unlock(){
+  if(!engine){
+    engine=new AudioContext();
+    gain=engine.createGain();
+    gain.connect(engine.destination);
+  }
+  engine.resume().catch(()=>statusText('オーディオを開始できません'));
+  gain.gain.value=volume.value/100;
+}
+function play(s,both=false){
+  if(!result)return;
+  stop();unlock();
+  const nodes=audio=[];
+  let start=engine.currentTime+.018;
+  for(const side of both?sides:[s]){
+    const node=engine.createBufferSource();
+    node.buffer=buffers[sides.indexOf(side)];
+    node.connect(gain);
+    const at=start, card=cards[side], line=card.querySelector('i');
+    node.start(at);
+    nodes.push(node);
+    start+=node.buffer.duration+.45;
+    function tick(){
+      if(audio!==nodes)return;
+      const elapsed=(engine.currentTime-at)/node.buffer.duration;
+      card.classList.toggle('playing',elapsed>=0&&elapsed<1);
+      if(elapsed>=1)return;
+      line.style.left=Math.max(0,elapsed*100)+'%';
+      requestAnimationFrame(tick);
+    }
+    tick();
+  }
+  nodes.at(-1).onended=()=>{if(audio===nodes)stop()};
+}
+function draw(s,buffer,lufs){
+  const card=cards[s],canvas=card.querySelector('canvas'),ctx=canvas.getContext('2d');
+  const data=buffer.getChannelData(0);
+  ctx.clearRect(0,0,960,220);ctx.fillStyle=getComputedStyle(card).getPropertyValue('--accent');
+  for(let i=0;i<240;i++){
+    let peak=0;
+    for(let j=Math.floor(i*data.length/240);j<(i+1)*data.length/240;j++)peak=Math.max(peak,Math.abs(data[j]));
+    const h=Math.max(1,Math.sqrt(peak)*108);
+    ctx.fillRect(i*4,110-h,3,2*h);
+  }
+  card.querySelector('.time').textContent=buffer.duration.toFixed(2)+' s';
+  card.querySelector('.loud').textContent=lufs.toFixed(1)+' LUFS';
+}
+const bytes=wav=>Uint8Array.from(atob(wav),c=>c.charCodeAt(0));
+function ready(ok){
+  document.querySelectorAll('[data-ready]').forEach(b=>b.disabled=!ok);
+}
+function schedule(delay=220,listen=false){
+  stop();pending?.abort();clearTimeout(timer);result=null;ready(false);chosen();
+  autoPlay=listen;
+  const token=++generation;
+  statusText('合成中…');
+  for(const card of Object.values(cards)){
+    card.querySelector('canvas').getContext('2d').clearRect(0,0,960,220);
+    card.querySelector('.time').textContent='—';
+    card.querySelector('.loud').textContent='—';
+  }
+  timer=setTimeout(async()=>{
+    pending=new AbortController();
+    try{
+      let pair=bank?.pairs[params.id];
+      if(!bank){
+      const res=await fetch('/_api/studio/render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(params),signal:pending.signal});
+      if(!res.ok)throw Error(await res.text());
+      pair=await res.json();
+      }
+      context??=new OfflineAudioContext(2,1,48000);
+      const decoded=await Promise.all(sides.map(s=>context.decodeAudioData(bytes(pair[s].wav).buffer)));
+      if(token!==generation)return;
+      buffers=decoded;
+      sides.forEach((s,i)=>draw(s,buffers[i],pair[s].lufs));
+      result=pair;ready(true);statusText(bank?'オフライン試聴版':'試聴できます');
+      if(autoPlay)play('a',true);
+    }catch(e){if(token===generation)statusText('合成エラー　'+e.message)}
+  },delay);
+}
+function sync(s){
+  const card=cards[s];
+  for(const input of card.querySelectorAll('input')){
+    input.value=params[s][input.name];
+    if(input.type==='range')input.nextElementSibling.textContent=Number(input.min)<0?input.value+' dB':input.name==='pitch'||input.name==='duration'?Number(input.value).toFixed(2)+'×':Math.round(input.value*100)+'%';
+  }
+}
+function setup(s){
+  const card=cards[s]=$('template').content.firstElementChild.cloneNode(true);
+  card.dataset.side=s;$('#cards').append(card);
+  const q=selector=>card.querySelector(selector);
+  q('strong').textContent=s.toUpperCase();
+  q('.play').onclick=()=>play(s);
+  q('.pick').onclick=()=>vote(s.toUpperCase());
+  q('.reset').onclick=()=>{params[s]=defaults();sync(s);schedule()};
+  q('.shuffle').onclick=()=>{params[s].seed=1+Math.floor(Math.random()*9999);sync(s);schedule()};
+  const seed=q('input');seed.name='seed';
+  seed.onchange=()=>{params[s].seed=Math.min(9999,Math.max(1,Math.round(Number(seed.value))));sync(s);schedule()};
+  for(const [name,label,min,max] of [...(hybrid?[['mix','録音比率',0,1]]:[]),['pitch','ピッチ',.7,1.4],['brightness','明るさ',0,1],['duration','長さ',.6,1.5],['reverb','リバーブ',0,.4],['bass','175 Hz',-9,9],['presence','3.2 kHz',-9,9],['compression','圧縮',0,1]]){
+    const row=document.createElement('label'),slider=document.createElement('input');
+    Object.assign(slider,{name,type:'range',min,max,step:min<0?.5:.01});
+    slider.oninput=()=>{params[s][name]=Number(slider.value);sync(s);schedule()};
+    row.append(label,slider,document.createElement('output'));q(['bass','presence','compression'].includes(name)?'.effects':'.controls').append(row);
+  }
+  q('.wav').onclick=()=>download(prefix+current.id+'-'+s+'.wav',new Blob([bytes(result[s].wav)],{type:'audio/wav'}));
+  q('.star').onclick=()=>download(prefix+current.id+'-'+s+'.snd.star',new Blob([result[s].star],{type:'text/plain'}));
+}
+$('#advance').onclick=()=>step(1,true);
+$('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);
+$('#filter').onchange=$('#search').oninput=list;
+$('#pair').onclick=()=>play('a',true);$('#stop').onclick=stop;
+$('#reject').onclick=()=>vote('none');$('#clear').onclick=()=>vote(null);
+$('#export').onclick=()=>download(prefix+'sound-selection.json',new Blob([JSON.stringify(selected,null,2)],{type:'application/json'}));
+const volume=$('#volume');
+volume.oninput=()=>{if(gain)gain.gain.value=volume.value/100;volume.nextElementSibling.textContent=volume.value+'%'};volume.oninput();
+document.addEventListener('keydown',e=>{
+  if(e.repeat||e.altKey||e.metaKey||e.ctrlKey||e.target.matches('input,select')||!result)return;
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();step(e.key==='ArrowRight'?1:-1,true)}
+  if(e.key==='1'||e.key==='2')play(e.key==='1'?'a':'b');
+  if(e.code==='Space'&&!e.target.matches('button')){e.preventDefault();if(audio)stop();else play('a',true)}
+  if(e.key==='Escape')stop();
+});
+ready(false);
+function readSelection(obj){
+  if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('選定ファイルではありません');
+  const entries={};
+  for(const [id,v] of Object.entries(obj)){
+    const preset=catalog.find(p=>p.id===id);
+    if(!preset||v?.id!==id||!!v.hybrid!==hybrid||!['A','B','none'].includes(v.choice))
+      throw Error('音源と選定ファイルの種類を確認してください');
+    const item=entries[id]={...(hybrid?{hybrid:true}:{}),id,name:preset.name,choice:v.choice};
+    for(const side of sides){
+      item[side]=defaults();
+      for(const input of cards[side].querySelectorAll('input')){
+        const value=v[side]?.[input.name];
+        if(!Number.isFinite(value)||value<Number(input.min)||value>Number(input.max)||(input.name==='seed'&&!Number.isInteger(value)))
+          throw Error('設定値が範囲外です');
+        if(bank&&value!==item[side][input.name])throw Error('編集済みの音は Dashboard 版で読み込んでください');
+        item[side][input.name]=value;
+      }
+    }
+  }
+  return entries;
+}
+$('#import').onclick=()=>$('#file').click();
+$('#file').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';
+  if(!file)return;
+  try{
+    if(file.size>1000000)throw Error('ファイルが大きすぎます');
+    const incoming=readSelection(JSON.parse(await file.text()));
+    const ids=Object.keys(incoming);
+    if(!ids.length)throw Error('選定結果が空です');
+    if(ids.some(id=>selected[id])&&!confirm('重複する音の選定を読み込んだ内容に置き換えますか？'))return;
+    selected={...selected,...incoming};
+    load(current);
+    try{localStorage.setItem(storageKey,JSON.stringify(selected))}catch{alert('ブラウザには保存できません。選定結果をファイルに保存してください')}
+  }catch(error){statusText('読込エラー　'+error.message)}
+};
+(bank?Promise.resolve(bank.catalog):fetch(hybrid?'/_api/studio/hybrid':'/_api/studio/catalog').then(r=>r.json())).then(data=>{
+  if(!data.length)throw Error('プリセットがありません');
+  catalog=data;sides.forEach(setup);
+  try{selected=readSelection(selected)}catch{selected={};alert('保存済みの選定を復元できませんでした')}
+  $('#import').disabled=$('#export').disabled=false;
+  load(data[0]);
+}).catch(e=>statusText('読み込みエラー　'+e.message));
+</script>
+</html>

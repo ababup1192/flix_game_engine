@@ -549,7 +549,7 @@ dialog .symbol,.icon-btn .symbol{width:19px;height:19px;flex:none}
 
   const renderWorkspace = (st) => {
     const installation = installPanel(st);
-    return [installation || (!creating && guide(st)), notice(st), !st.shortcut && shortcut(st), st.newest && gamesPanel(st), h('p',{class:'hint',style:'overflow-wrap:anywhere'},tr('ゲームの保存先　','Game folder: '),st.workspaceDir)];
+    return [installation || (!creating && guide(st)), notice(st), !st.shortcut && shortcut(st), h('a',{class:'btn ghost',href:'/_studio'},tr('♫ サウンドスタジオ','♫ Sound Studio')), st.newest && gamesPanel(st), h('p',{class:'hint',style:'overflow-wrap:anywhere'},tr('ゲームの保存先　','Game folder: '),st.workspaceDir)];
   };
 
   const renderGame = (st) => {

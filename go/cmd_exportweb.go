@@ -197,7 +197,7 @@ func exportWeb(out, errOut *strings.Builder, o exportWebOptions) (int, *exportFa
 	p := c.Paths
 	fingerprint := ""
 	// WhyNot: --apply-deferred で使い回さない — 候補は書き出しの最後のブラウザの確かめで出すので、使い回すと出せない。
-	if o.Reuse && !o.Check && !o.ApplyDeferred {
+	if o.Reuse && !hasLicensedAudio(c.Project.Sounds) && !o.Check && !o.ApplyDeferred {
 		var reused bool
 		if fingerprint, reused, fail = reuseExport(out, o, c); fail != nil || reused {
 			return 0, fail

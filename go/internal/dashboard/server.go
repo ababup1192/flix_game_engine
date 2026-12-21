@@ -102,6 +102,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	path := r.URL.Path
 	switch {
+	case path == "/_studio/four":
+		servePage(w, fourPage)
+	case path == "/_studio":
+		servePage(w, studioPage)
+	case strings.HasPrefix(path, "/_api/studio/"):
+		serveStudio(w, r)
 	case path == "/_api/crest.jpg":
 		w.Header().Set("Content-Type", "image/jpeg")
 		w.Header().Set("Cache-Control", "private, max-age=86400")

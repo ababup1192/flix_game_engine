@@ -30,6 +30,92 @@
         "oneOf": [
           {
             "additionalProperties": false,
+            "description": "音源の長さに収まる ADSR。短い音では各区間を同比率で短縮",
+            "maxProperties": 1,
+            "minProperties": 1,
+            "properties": {
+              "adsr": {
+                "additionalProperties": false,
+                "properties": {
+                  "attack_ms": {
+                    "default": 3,
+                    "description": "立ち上がり（ms）",
+                    "maximum": 60000,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "decay_ms": {
+                    "default": 30,
+                    "description": "減衰（ms）",
+                    "maximum": 60000,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "release_ms": {
+                    "default": 40,
+                    "description": "余韻（ms）",
+                    "maximum": 60000,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "sustain": {
+                    "default": 0.6,
+                    "description": "持続レベル",
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "左右共通のピークで動作するコンプレッサー。自動ゲインなし",
+            "maxProperties": 1,
+            "minProperties": 1,
+            "properties": {
+              "compressor": {
+                "additionalProperties": false,
+                "properties": {
+                  "attack_ms": {
+                    "default": 3,
+                    "description": "反応時間（ms）",
+                    "maximum": 2000,
+                    "minimum": 0.01,
+                    "type": "number"
+                  },
+                  "ratio": {
+                    "default": 4,
+                    "description": "圧縮比",
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "number"
+                  },
+                  "release_ms": {
+                    "default": 80,
+                    "description": "復帰時間（ms）",
+                    "maximum": 10000,
+                    "minimum": 0.01,
+                    "type": "number"
+                  },
+                  "threshold_db": {
+                    "default": -18,
+                    "description": "圧縮開始レベル（dBFS）",
+                    "maximum": 0,
+                    "minimum": -96,
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
             "description": "帰還つきのディレイ（ms ごとに feedback 倍で返る。pingpong で左右に交互に返す・帰還の道で lowpass）を wet だけ足す",
             "maxProperties": 1,
             "minProperties": 1,
@@ -116,6 +202,42 @@
           },
           {
             "additionalProperties": false,
+            "description": "ピーキング EQ。中心周波数を指定した dB だけ増減",
+            "maxProperties": 1,
+            "minProperties": 1,
+            "properties": {
+              "eq": {
+                "additionalProperties": false,
+                "properties": {
+                  "db": {
+                    "default": 0,
+                    "description": "ゲイン（dB）",
+                    "maximum": 24,
+                    "minimum": -24,
+                    "type": "number"
+                  },
+                  "hz": {
+                    "default": 440,
+                    "description": "周波数（Hz）",
+                    "maximum": 20000,
+                    "minimum": 1,
+                    "type": "number"
+                  },
+                  "q": {
+                    "default": 1,
+                    "description": "大きいほど狭い帯域",
+                    "maximum": 32,
+                    "minimum": 0.05,
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
             "description": "頭を 1 倍・終わりを 0 倍へ直線で先細らせる（times 回重ねると急になる）",
             "maxProperties": 1,
             "minProperties": 1,
@@ -184,6 +306,42 @@
                 "required": [
                   "by"
                 ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "左右連動の先読みリミッター。短いピークに向けてゲインを下げ、指定した時間で戻す。サンプル間のピークは後段の normalize で制限する",
+            "maxProperties": 1,
+            "minProperties": 1,
+            "properties": {
+              "limiter": {
+                "additionalProperties": false,
+                "properties": {
+                  "ceiling_db": {
+                    "default": -3,
+                    "description": "サンプルピークの上限（dBFS）",
+                    "maximum": 0,
+                    "minimum": -36,
+                    "type": "number"
+                  },
+                  "lookahead_ms": {
+                    "default": 2,
+                    "description": "先読み（ms）",
+                    "maximum": 20,
+                    "minimum": 0.1,
+                    "type": "number"
+                  },
+                  "release_ms": {
+                    "default": 32,
+                    "description": "ゲインの回復（ms）",
+                    "maximum": 500,
+                    "minimum": 1,
+                    "type": "number"
+                  }
+                },
                 "type": "object"
               }
             },
@@ -416,6 +574,35 @@
               }
             },
             "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "トランジェントシェイパー。左右の定位を保ち、アタックと持続部分のゲインを分ける",
+            "maxProperties": 1,
+            "minProperties": 1,
+            "properties": {
+              "transient": {
+                "additionalProperties": false,
+                "properties": {
+                  "attack": {
+                    "default": 0,
+                    "description": "アタック（dB）",
+                    "maximum": 12,
+                    "minimum": -12,
+                    "type": "number"
+                  },
+                  "sustain": {
+                    "default": 0,
+                    "description": "持続部分（dB）",
+                    "maximum": 12,
+                    "minimum": -12,
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
           }
         ]
       },
@@ -475,6 +662,229 @@
               "oneOf": [
                 {
                   "additionalProperties": false,
+                  "description": "シードを指定できるピンク・ブラウン・ホワイトノイズ",
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "colored": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "amp": {
+                          "default": 0.5,
+                          "description": "振幅（0〜1）",
+                          "maximum": 4,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "kind": {
+                          "default": "pink",
+                          "description": "スペクトル",
+                          "enum": [
+                            "pink",
+                            "brown",
+                            "white"
+                          ]
+                        },
+                        "ms": {
+                          "description": "長さ（ミリ秒）",
+                          "maximum": 600000,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "seed": {
+                          "default": 1,
+                          "description": "乱数シード",
+                          "maximum": 2147483647,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "ms"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "snd library でゲームに登録した外部 WAV。出力先は build/licensed-audio/ 限定",
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "external": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "amp": {
+                          "default": 0.5,
+                          "description": "振幅（0〜1）",
+                          "maximum": 4,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "id": {
+                          "description": "登録済み外部 WAV の ID",
+                          "type": "string"
+                        },
+                        "ms": {
+                          "default": 500,
+                          "description": "出力の長さ（ms）",
+                          "maximum": 10000,
+                          "minimum": 1,
+                          "type": "number"
+                        },
+                        "reverse": {
+                          "default": false,
+                          "description": "逆再生",
+                          "type": "boolean"
+                        },
+                        "speed": {
+                          "default": 1,
+                          "description": "再生速度の倍率",
+                          "maximum": 4,
+                          "minimum": 0.25,
+                          "type": "number"
+                        },
+                        "start_ms": {
+                          "default": 0,
+                          "description": "先頭からの位置（逆再生では末尾から、ms）",
+                          "maximum": 600000,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "内蔵素材の小区間を窓関数で滑らかにつなぎ、時間とピッチを変えて重ねる",
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "grains": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "amp": {
+                          "default": 0.5,
+                          "description": "振幅（0〜1）",
+                          "maximum": 4,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "density": {
+                          "default": 30,
+                          "description": "毎秒の粒数",
+                          "maximum": 150,
+                          "minimum": 1,
+                          "type": "number"
+                        },
+                        "grain_ms": {
+                          "default": 65,
+                          "description": "粒の長さ（ms）",
+                          "maximum": 200,
+                          "minimum": 5,
+                          "type": "number"
+                        },
+                        "id": {
+                          "description": "内蔵素材の ID",
+                          "type": "string"
+                        },
+                        "ms": {
+                          "default": 500,
+                          "description": "出力の長さ（ms）",
+                          "maximum": 10000,
+                          "minimum": 1,
+                          "type": "number"
+                        },
+                        "seed": {
+                          "default": 1,
+                          "description": "シード",
+                          "maximum": 9999,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "speed": {
+                          "default": 1,
+                          "description": "再生速度の倍率",
+                          "maximum": 4,
+                          "minimum": 0.25,
+                          "type": "number"
+                        },
+                        "spread": {
+                          "default": 0.5,
+                          "description": "配置と速度のばらつき",
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "材質ごとの共振周波数と減衰で打撃音を合成。hz は基本周波数",
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "modal": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "amp": {
+                          "default": 0.5,
+                          "description": "振幅（0〜1）",
+                          "maximum": 4,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "hz": {
+                          "default": 440,
+                          "description": "周波数（Hz）",
+                          "maximum": 20000,
+                          "minimum": 1,
+                          "type": "number"
+                        },
+                        "material": {
+                          "default": "wood",
+                          "description": "材質",
+                          "enum": [
+                            "wood",
+                            "steel",
+                            "glass",
+                            "stone",
+                            "ceramic",
+                            "rubber"
+                          ]
+                        },
+                        "ms": {
+                          "description": "長さ（ミリ秒）",
+                          "maximum": 600000,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "ms"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
                   "description": "雑音を ms ミリ秒。kind = hash（番号のハッシュの白色雑音）・lfsr15 / lfsr7（ゲームボーイの雑音。hz 回/秒で回す）",
                   "maxProperties": 1,
                   "minProperties": 1,
@@ -516,6 +926,75 @@
                           "maximum": 1048576,
                           "minimum": 1,
                           "type": "number"
+                        }
+                      },
+                      "required": [
+                        "ms"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "正弦波・三角波・ノコギリ波・矩形波・FM。to_hz まで指数で滑る。FM は高域で変調を抑える",
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "osc": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "amp": {
+                          "default": 0.5,
+                          "description": "振幅（0〜1）",
+                          "maximum": 4,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "hz": {
+                          "default": 440,
+                          "description": "周波数（Hz）",
+                          "maximum": 20000,
+                          "minimum": 1,
+                          "type": "number"
+                        },
+                        "index": {
+                          "default": 1,
+                          "description": "FM の変調指数",
+                          "maximum": 16,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "ms": {
+                          "description": "長さ（ミリ秒）",
+                          "maximum": 600000,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "ratio": {
+                          "default": 2,
+                          "description": "FM の変調周波数比",
+                          "maximum": 16,
+                          "minimum": 0.01,
+                          "type": "number"
+                        },
+                        "to_hz": {
+                          "description": "終了周波数（Hz）",
+                          "maximum": 20000,
+                          "minimum": 1,
+                          "type": "number"
+                        },
+                        "wave": {
+                          "default": "sine",
+                          "description": "波形",
+                          "enum": [
+                            "sine",
+                            "triangle",
+                            "saw",
+                            "square",
+                            "fm"
+                          ]
                         }
                       },
                       "required": [
@@ -608,6 +1087,61 @@
                 },
                 {
                   "additionalProperties": false,
+                  "description": "内蔵素材を速度・開始位置・方向を指定して鳴らす。素材の終端以降は無音",
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "sample": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "amp": {
+                          "default": 0.5,
+                          "description": "振幅（0〜1）",
+                          "maximum": 4,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "id": {
+                          "description": "内蔵素材の ID",
+                          "type": "string"
+                        },
+                        "ms": {
+                          "default": 500,
+                          "description": "出力の長さ（ms）",
+                          "maximum": 10000,
+                          "minimum": 1,
+                          "type": "number"
+                        },
+                        "reverse": {
+                          "default": false,
+                          "description": "逆再生",
+                          "type": "boolean"
+                        },
+                        "speed": {
+                          "default": 1,
+                          "description": "再生速度の倍率",
+                          "maximum": 4,
+                          "minimum": 0.25,
+                          "type": "number"
+                        },
+                        "start_ms": {
+                          "default": 0,
+                          "description": "先頭からの位置（逆再生では末尾から、ms）",
+                          "maximum": 600000,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
                   "description": "譜面（*.chip.json）を楽器（譜面の中か *.instrument.json）で鳴らす。左右に振って混ぜ、ループ点があれば頭 + 輪の 1 本と smpl のループの頭を作る",
                   "maxProperties": 1,
                   "minProperties": 1,
@@ -627,6 +1161,92 @@
                       "required": [
                         "chip"
                       ],
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "音源の長さに収まる ADSR。短い音では各区間を同比率で短縮",
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "adsr": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "attack_ms": {
+                          "default": 3,
+                          "description": "立ち上がり（ms）",
+                          "maximum": 60000,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "decay_ms": {
+                          "default": 30,
+                          "description": "減衰（ms）",
+                          "maximum": 60000,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "release_ms": {
+                          "default": 40,
+                          "description": "余韻（ms）",
+                          "maximum": 60000,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "sustain": {
+                          "default": 0.6,
+                          "description": "持続レベル",
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "左右共通のピークで動作するコンプレッサー。自動ゲインなし",
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "compressor": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "attack_ms": {
+                          "default": 3,
+                          "description": "反応時間（ms）",
+                          "maximum": 2000,
+                          "minimum": 0.01,
+                          "type": "number"
+                        },
+                        "ratio": {
+                          "default": 4,
+                          "description": "圧縮比",
+                          "maximum": 100,
+                          "minimum": 1,
+                          "type": "number"
+                        },
+                        "release_ms": {
+                          "default": 80,
+                          "description": "復帰時間（ms）",
+                          "maximum": 10000,
+                          "minimum": 0.01,
+                          "type": "number"
+                        },
+                        "threshold_db": {
+                          "default": -18,
+                          "description": "圧縮開始レベル（dBFS）",
+                          "maximum": 0,
+                          "minimum": -96,
+                          "type": "number"
+                        }
+                      },
                       "type": "object"
                     }
                   },
@@ -720,6 +1340,42 @@
                 },
                 {
                   "additionalProperties": false,
+                  "description": "ピーキング EQ。中心周波数を指定した dB だけ増減",
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "eq": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "db": {
+                          "default": 0,
+                          "description": "ゲイン（dB）",
+                          "maximum": 24,
+                          "minimum": -24,
+                          "type": "number"
+                        },
+                        "hz": {
+                          "default": 440,
+                          "description": "周波数（Hz）",
+                          "maximum": 20000,
+                          "minimum": 1,
+                          "type": "number"
+                        },
+                        "q": {
+                          "default": 1,
+                          "description": "大きいほど狭い帯域",
+                          "maximum": 32,
+                          "minimum": 0.05,
+                          "type": "number"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
                   "description": "頭を 1 倍・終わりを 0 倍へ直線で先細らせる（times 回重ねると急になる）",
                   "maxProperties": 1,
                   "minProperties": 1,
@@ -788,6 +1444,42 @@
                       "required": [
                         "by"
                       ],
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "左右連動の先読みリミッター。短いピークに向けてゲインを下げ、指定した時間で戻す。サンプル間のピークは後段の normalize で制限する",
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "limiter": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "ceiling_db": {
+                          "default": -3,
+                          "description": "サンプルピークの上限（dBFS）",
+                          "maximum": 0,
+                          "minimum": -36,
+                          "type": "number"
+                        },
+                        "lookahead_ms": {
+                          "default": 2,
+                          "description": "先読み（ms）",
+                          "maximum": 20,
+                          "minimum": 0.1,
+                          "type": "number"
+                        },
+                        "release_ms": {
+                          "default": 32,
+                          "description": "ゲインの回復（ms）",
+                          "maximum": 500,
+                          "minimum": 1,
+                          "type": "number"
+                        }
+                      },
                       "type": "object"
                     }
                   },
@@ -1016,6 +1708,35 @@
                       "required": [
                         "hz"
                       ],
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "トランジェントシェイパー。左右の定位を保ち、アタックと持続部分のゲインを分ける",
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "transient": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "attack": {
+                          "default": 0,
+                          "description": "アタック（dB）",
+                          "maximum": 12,
+                          "minimum": -12,
+                          "type": "number"
+                        },
+                        "sustain": {
+                          "default": 0,
+                          "description": "持続部分（dB）",
+                          "maximum": 12,
+                          "minimum": -12,
+                          "type": "number"
+                        }
+                      },
                       "type": "object"
                     }
                   },

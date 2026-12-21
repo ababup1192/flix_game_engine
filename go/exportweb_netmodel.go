@@ -28,7 +28,9 @@ func webStartupSizeOf(sizes *webSizeTable, b *webBundle) webStartupSize {
 		if deferred[rel] {
 			continue
 		}
-		s.StartCount++
+		if r, ok := b.AudioPacks[rel]; !ok || r.Offset == 8 {
+			s.StartCount++
+		}
 		s.StartBytes += sizes.assetRaw(b, rel)
 	}
 	return s
@@ -69,10 +71,16 @@ func (t *webSizeTable) exists(rel string) bool { return fileExists(t.path(rel)) 
 
 // assetRaw と assetWire は束の論理の道 rel の、配る形（assets/ の下）の大きさ。
 func (t *webSizeTable) assetRaw(b *webBundle, rel string) int64 {
+	if r, ok := b.AudioPacks[rel]; ok {
+		return r.size()
+	}
 	return t.rawOf("assets/" + b.served(rel))
 }
 
 func (t *webSizeTable) assetWire(b *webBundle, rel string) int64 {
+	if r, ok := b.AudioPacks[rel]; ok {
+		return r.size()
+	}
 	return t.wireOf("assets/" + b.served(rel))
 }
 

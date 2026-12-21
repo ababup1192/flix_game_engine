@@ -233,7 +233,7 @@ func transcodeWebAssets(out string, b *webBundle, atlases []string, c webCompres
 		before[rel] = fileSize(exportAssetPath(out, rel))
 	}
 	for _, s := range b.Sounds {
-		before[s.Path] = fileSize(exportAssetPath(out, s.Path))
+		before[s.Path] = fileSize(exportAssetPath(b.assetRoot(out, s.Path), s.Path))
 	}
 	taken := map[string]bool{}
 	for _, rel := range b.copyList() {
@@ -267,7 +267,7 @@ func transcodeWebAssets(out string, b *webBundle, atlases []string, c webCompres
 			os.Remove(j.dst)
 			continue
 		}
-		b.Transcoded[j.rel] = servedRel(out, j.dst)
+		b.Transcoded[j.rel] = servedRel(b.assetRoot(out, j.rel), j.dst)
 		if isSound[j.rel] {
 			// WhyNot: 元の wav を消さない — 古い Safari が Opus を解けない時に、頁がこれを取り直して鳴らす。
 			r.FallbackBytes += before[j.rel]
@@ -295,7 +295,7 @@ func transcodeWebAssets(out string, b *webBundle, atlases []string, c webCompres
 		var p webSizePair
 		for _, rel := range rels {
 			p.Before += before[rel]
-			p.After += fileSize(exportAssetPath(out, b.served(rel)))
+			p.After += fileSize(exportAssetPath(b.assetRoot(out, rel), b.served(rel)))
 		}
 		return p
 	}
@@ -458,7 +458,7 @@ func planWebSounds(out string, b *webBundle, c webCompress, enc webEncoders, tak
 		compressible++
 		kbps := c.AudioBitrateKbps
 		if isWav {
-			data, err := os.ReadFile(exportAssetPath(out, s.Path))
+			data, err := os.ReadFile(exportAssetPath(b.assetRoot(out, s.Path), s.Path))
 			if err != nil {
 				notes = append(notes, fmt.Sprintf("%s を読めない — 元のまま配る（%v）", s.Path, err))
 				continue
@@ -494,7 +494,7 @@ func planWebSounds(out string, b *webBundle, c webCompress, enc webEncoders, tak
 		taken[target] = true
 		ffmpeg := enc.FFmpeg
 		rateKbps := kbps
-		jobs = append(jobs, webJob{rel: s.Path, src: exportAssetPath(out, s.Path), dst: exportAssetPath(out, target),
+		jobs = append(jobs, webJob{rel: s.Path, src: exportAssetPath(b.assetRoot(out, s.Path), s.Path), dst: exportAssetPath(b.assetRoot(out, s.Path), target),
 			encode: func(src, dst string) error { return runQuiet(ffmpeg, opusArgs(src, dst, rateKbps)...) }})
 	}
 	for _, g := range c.UncompressedAudio {

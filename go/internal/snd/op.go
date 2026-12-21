@@ -53,6 +53,7 @@ type sourceOut struct {
 
 // rctx は書き出しの設定。
 type rctx struct {
+	external map[string]string
 	rate     float64
 	workRoot string
 	files    map[string][]byte // 台本が書いた物（write_chip の譜面）。ディスクより先に引く

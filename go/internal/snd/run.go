@@ -27,6 +27,8 @@ import (
 
 const usage = `使い方: bin/fge snd <口> ...   音の指定（*.sndsrc.json・台本 *.snd.star）を鳴らして検査する（ゲームのルートで流す）
 
+  snd library add <ID> <WAV> --allow-web   完成 Web ゲームへの利用を確認した外部 WAV（PCM16 mono/stereo）をゲーム単位で登録。原音はゲーム外に保管。
+  snd library list / remove <ID>    ID 一覧・登録解除。op.external の出力先は //build/licensed-audio/<ID>.wav。
   snd example                   調え済みの台本の見本（効果音 2・曲 1）を出す。> art/sound.snd.star で使える
   snd build <x.snd.star か x.sndsrc.json>... [--check]
       鳴らして検査し、gate を通れば target の WAV を書く（--check は検査だけ。既定はステレオ・"channels": "mono" で 1 本）。
@@ -58,6 +60,12 @@ func Run(out, errOut *strings.Builder, engineRoot, workRoot string, args []strin
 	}
 	rest := args[1:]
 	switch args[0] {
+	case "library":
+		if err := cmdLibrary(out, workRoot, rest, asJSON); err != nil {
+			fmt.Fprintln(errOut, err)
+			return 1
+		}
+		return 0
 	case "example":
 		out.WriteString(exampleScript)
 		return 0
@@ -296,6 +304,16 @@ func cmdSnap(out, errOut *strings.Builder, engineRoot, workRoot string, args []s
 		errOut.WriteString("snd snap: 台本か sndsrc を 1 つ渡す\n")
 		return 2
 	}
+	specs, _, ok := specsOf(errOut, workRoot, paths)
+	if !ok {
+		return 1
+	}
+	for _, s := range specs {
+		if usesExternal(s) {
+			errOut.WriteString("snd snap は外部音源を保存できません。snd build を使ってください\n")
+			return 1
+		}
+	}
 	results, _, buildCode, ok := buildPaths(errOut, engineRoot, workRoot, paths, false)
 	if !ok {
 		return 1
@@ -306,7 +324,7 @@ func cmdSnap(out, errOut *strings.Builder, engineRoot, workRoot string, args []s
 	if buildCode == 1 {
 		return 1 // gate で WAV を書かなかった（周に積む物が無い）
 	}
-	specs, _, _ := specsOf(errOut, workRoot, paths)
+
 	var clips [][][]float64
 	rate, nc := 0, 1
 	for _, s := range specs {

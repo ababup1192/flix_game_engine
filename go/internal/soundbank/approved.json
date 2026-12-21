@@ -1,0 +1,338 @@
+[
+  {
+    "id": "coin",
+    "name": "コイン",
+    "source": "synth",
+    "choice": "A",
+    "wav_sha256": "7376513ff6820d1835ff0a481118515d414101799195fd486bc62cccb5c6f0d4",
+    "star_sha256": "822dbf82d8317a3fe7a6336c79f7af2028cc3203d52bff867229564640b131b3"
+  },
+  {
+    "id": "treasure",
+    "name": "宝箱",
+    "source": "synth",
+    "choice": "A",
+    "wav_sha256": "948b70339382ad9e3e3aecae3e967824e3719eaa08662454b71cc830fdce8026",
+    "star_sha256": "453b9c4202d9a3dbbeadede6b676e9f5c446f252de2784fedccab29a8b5cee53"
+  },
+  {
+    "id": "level_up",
+    "name": "レベルアップ",
+    "source": "synth",
+    "choice": "A",
+    "wav_sha256": "3a792d9b9c8d8bc095689918e1582b51852e5bb78aee96e488beb6fc04d04a0e",
+    "star_sha256": "31d932a9aeb9d8679a5b0a17103dc7126d6b7ab93719b8af183e9005c75f3100"
+  },
+  {
+    "id": "gem",
+    "name": "宝石",
+    "source": "synth",
+    "choice": "B",
+    "wav_sha256": "3109e012f05034f38dc4a3295f072934cc299494295d1a0451fe71a740e94eb3",
+    "star_sha256": "e7632b5f0cf953af5b6f5ecba86a7437f68b0a3cfadbd7268c132b104a933fb0"
+  },
+  {
+    "id": "quest",
+    "name": "クエスト達成",
+    "source": "synth",
+    "choice": "A",
+    "wav_sha256": "694762da522b1d35be27dea55320f6c4daba3d038b393b2c856a1cf646e28838",
+    "star_sha256": "55af7d44feb486a168336e32c66f47e0b936901b149fb8ad2ad5d440f31e67dd"
+  },
+  {
+    "id": "confirm",
+    "name": "決定",
+    "source": "synth",
+    "choice": "B",
+    "wav_sha256": "e90289c2220f992cac1d99c1bf4db9d428452f94bcb84a6f50c078e1c33ac18b",
+    "star_sha256": "b5d52635ffb7d9b9598acfbe85c8bb9f7fe36b1262e6de518db0ea1cccb9855e"
+  },
+  {
+    "id": "cancel",
+    "name": "キャンセル",
+    "source": "synth",
+    "choice": "B",
+    "wav_sha256": "8138e9aed7c27b4b15fdbc602e639fafb29911c5f8834289580eec9f0b6fd981",
+    "star_sha256": "8d54cfd63a7acd9c91d93d6f75309d0b106302fa77756b25a507237f2f826a8f"
+  },
+  {
+    "id": "cursor",
+    "name": "カーソル移動",
+    "source": "hybrid",
+    "choice": "A",
+    "wav_sha256": "7d4d5c9134eaad724527a3cdb2cf149233aeede930531d85e8689dcb5389c8fd",
+    "star_sha256": "7ac765fa9ee82ea5a6729606e65e6f4ffbc4d966ac624d6585bcd8d19be7f201"
+  },
+  {
+    "id": "error",
+    "name": "エラー",
+    "source": "synth",
+    "choice": "B",
+    "wav_sha256": "14fb8674297634c936d4dd453fa0e90b75c7fa44f347454996d798095ace79e0",
+    "star_sha256": "d9815bee52e522237465ad98b91662e2d886b679c3922767bd505f61af26f8ad"
+  },
+  {
+    "id": "notify",
+    "name": "通知",
+    "source": "synth",
+    "choice": "B",
+    "wav_sha256": "efed66ff526e9a7c8e1d4ec6d8b819146615b47fd255bd1dd4854763484b6e3a",
+    "star_sha256": "1e48d405aa59dae1a790e530a1f4c279a6def673787cb52165a644580744518c"
+  },
+  {
+    "id": "jump",
+    "name": "ジャンプ",
+    "source": "synth",
+    "choice": "B",
+    "wav_sha256": "b2b94646ae052b3ea9fa792bab24e2fa82f2483ac43a82bbe1a131b83d77e167",
+    "star_sha256": "faa005536764dff05720cd581a2263f57bd1f99c625d78c362b43f259f50b32b"
+  },
+  {
+    "id": "land",
+    "name": "着地",
+    "source": "synth",
+    "choice": "B",
+    "wav_sha256": "b652e485cd67720c7e25f831ad716d5ce996053c60a0e4c94ef94790150c9bf6",
+    "star_sha256": "a094403c4b4b69c9d65023b3531d8180ef9b85eeb86325c231d50fc2703b9e8f"
+  },
+  {
+    "id": "dash",
+    "name": "ダッシュ",
+    "source": "synth",
+    "choice": "B",
+    "wav_sha256": "62a8882b5a87d08c561616d2edf66635bea6849620fedf843278b5b89b8f6114",
+    "star_sha256": "6e29311320aa9b84fb2741854945ea3b27541b8565b0aa918a9d956b228f97ef"
+  },
+  {
+    "id": "bounce",
+    "name": "バネ",
+    "source": "synth",
+    "choice": "B",
+    "wav_sha256": "74cac486ba99366febc7b674a8ff522588b6763c64b039457c25533aace3a3c3",
+    "star_sha256": "fc36f2def472c8de6fc22151ea1f0501c68aa3537937497f18d10f190832570c"
+  },
+  {
+    "id": "fly",
+    "name": "滑空",
+    "source": "synth",
+    "choice": "B",
+    "wav_sha256": "6d4a4df53f89b2058cb49b520cd9af7817b3595bc1b714084cc25c4766851e15",
+    "star_sha256": "e27566114e0f2e7291f7f9e5c83466a1046fb09c7dc0a0bbb5122996a1ed5aec"
+  },
+  {
+    "id": "sword",
+    "name": "剣の一閃",
+    "source": "synth",
+    "choice": "A",
+    "wav_sha256": "a94fb1d32d4cd9b4428b08d56b4cef83e59d52b4585d9d1f471175092509c268",
+    "star_sha256": "c73806b609e9cd6eeb53128bbf724de825f195e2aed84ca5bb2d47785bd728e3"
+  },
+  {
+    "id": "punch",
+    "name": "パンチ",
+    "source": "synth",
+    "choice": "A",
+    "wav_sha256": "8093d1218e4e10d9af85f689f4542a4949d5d8c1245fe960afece6305caa44ae",
+    "star_sha256": "fef23f1bd3331e5bc2f3ca4f16f98ddf01c0c111ce9b1a4f45eb80a06aed8f4c"
+  },
+  {
+    "id": "guard",
+    "name": "ガード",
+    "source": "synth",
+    "choice": "A",
+    "wav_sha256": "32d9df978ba1c8efe7291c44cf58ef7bd8080719f7b4387ed31c9dadb375a280",
+    "star_sha256": "dbc195190038f5b4bcd6cd7c0b726fc9f7b7c36cbaf64225af6c03ebd991f905"
+  },
+  {
+    "id": "crit",
+    "name": "クリティカル",
+    "source": "synth",
+    "choice": "B",
+    "wav_sha256": "ad17e62a457e82725b2530376236f6edbc905436f1a2599b8fa0a0439b342a87",
+    "star_sha256": "766fa4cee235bd05364e8b64b07c769109e9606593e654b9c274faca0536b22e"
+  },
+  {
+    "id": "bow",
+    "name": "弓矢",
+    "source": "hybrid",
+    "choice": "A",
+    "wav_sha256": "4189355d2834f47e5510f6b14c721e80f800961fedd4b74452b01fd769a1c3e6",
+    "star_sha256": "0590000320761e0d33407980323b79d7fd866a9aded856aa1432728ba8a9185c"
+  },
+  {
+    "id": "heal",
+    "name": "回復",
+    "source": "synth",
+    "choice": "A",
+    "wav_sha256": "6458c8b6d951aa3f9aec33aada8c43f7397c9678cc1428b21ba02078e50f7655",
+    "star_sha256": "a9ecdb260e8e3b9349e4fe40586ca5726ceb72a6a23d439621be5dec56e94adb"
+  },
+  {
+    "id": "fire",
+    "name": "火球",
+    "source": "synth",
+    "choice": "A",
+    "wav_sha256": "3f4d3fd7a186cedf21f8e06ce6a1bec4387b2e0f4902f15d3e729774381b4d9a",
+    "star_sha256": "965eb0e279ccdc8401e48e9c490cbc20c0d7bd4860e0fb0b45ba77e217aa4019"
+  },
+  {
+    "id": "thunder",
+    "name": "落雷",
+    "source": "synth",
+    "choice": "A",
+    "wav_sha256": "159f62ab895e9c92a698ff66dbbd8422b676687484dc49fbadadfe23ba762a88",
+    "star_sha256": "7934f19cca2dddab64471692e30654d4642051775c5b901a83c33d1649c1f1f1"
+  },
+  {
+    "id": "summon",
+    "name": "召喚",
+    "source": "synth",
+    "choice": "B",
+    "wav_sha256": "a220738361bec0d724da35107fd8a37f40f0e1636276ce9d55c09f52ac0e33e7",
+    "star_sha256": "fdd81ce81f52eedb71d18fae37bca169e6453ad0d0cf896bfdf83da6b6948903"
+  },
+  {
+    "id": "laser",
+    "name": "レーザー",
+    "source": "synth",
+    "choice": "A",
+    "wav_sha256": "d21d868b74270e0aa9057ce1c7f53a5eb127a53f21a47417ef8c466b5f65cdd9",
+    "star_sha256": "0cf1f6c02160053d17d92aa1fe14003817e0020c68da9a3a004fb430a9b8c3b1"
+  },
+  {
+    "id": "warp",
+    "name": "ワープ",
+    "source": "synth",
+    "choice": "B",
+    "wav_sha256": "2b7911484c828fd3dbabfcda8ee2ba986b7927f30ddd34468121a70250e4bf34",
+    "star_sha256": "4fdb2a9ad22069908a7b8cc7f704adc360da03ab1f485606f7b4f3945e276077"
+  },
+  {
+    "id": "charge",
+    "name": "チャージ",
+    "source": "synth",
+    "choice": "B",
+    "wav_sha256": "45d532f01e173fe574d63d020a676ebdc93829cd75d0b9fcb17c7b92f9ae7faa",
+    "star_sha256": "b3f39679e23f8f60bc3f798698c97c956d2fb69e87008384e83b3cd42dcf126d"
+  },
+  {
+    "id": "robot",
+    "name": "ロボットの声",
+    "source": "synth",
+    "choice": "B",
+    "wav_sha256": "64a2d58838cf75d70242ace149214530d8515354b88db5d3a982ecafa3bceb63",
+    "star_sha256": "3c097da5875fa984d1816e6a9b287864e90eaefbc18f1fa9f44e6a2e2a1f6746"
+  },
+  {
+    "id": "wood",
+    "name": "木箱の破壊",
+    "source": "hybrid",
+    "choice": "B",
+    "wav_sha256": "dd97a72dddc49331d80b6f7fbd85c9bb0a1ff0bc4feebe0ed29885a41feb720d",
+    "star_sha256": "fe699e647010c49c777e6472fb12238e2d1dd1f63b8b8373f723b399a3f53715"
+  },
+  {
+    "id": "glass",
+    "name": "ガラスの破片",
+    "source": "hybrid",
+    "choice": "B",
+    "wav_sha256": "a41f3e047357400a8c9bc7904be6b1b6bac788573f32e2d929763a7fd9cefa87",
+    "star_sha256": "ef0ee6a49c488c8a8996525ca4730abf6b8843bf191f42d09298239e02531b3d"
+  },
+  {
+    "id": "pot",
+    "name": "壺の破損",
+    "source": "hybrid",
+    "choice": "B",
+    "wav_sha256": "c30a7f68c4fd12d14f4aae1d351281adf8e8eb0c31315229c5beb8954b0be9f6",
+    "star_sha256": "2cccd7de4476ff4a97bc6220bfe338e0f11f05663284ba4b44c85b39894976db"
+  },
+  {
+    "id": "gravel",
+    "name": "砂利",
+    "source": "hybrid",
+    "choice": "B",
+    "wav_sha256": "06c30d1a748606c73978867e5346052237550b97a7dfc7f000e364979159719e",
+    "star_sha256": "ea73fcbbb95d339481d18094234e8171067f67af239fe2ad3212c7493218ae3d"
+  },
+  {
+    "id": "plank",
+    "name": "板張り",
+    "source": "hybrid",
+    "choice": "B",
+    "wav_sha256": "da862c8f395520dbbd00e5c2eb86f3d9fc2b0c87959b5ba7c0e91e5552ea944a",
+    "star_sha256": "588f1d04c37853c16956934c4abba1666cc1544ccbdbbe1db86fbe39ff2ce5c6"
+  },
+  {
+    "id": "water",
+    "name": "水たまり",
+    "source": "hybrid",
+    "choice": "B",
+    "wav_sha256": "d19f2a36f179deaa12b138d57b0411a242330e3430c5a8bb14078f0d99db5b35",
+    "star_sha256": "2424eb228675f08f75546f6c480db575674b74c9e80cf95d77ef066081238b23"
+  },
+  {
+    "id": "snow",
+    "name": "雪道",
+    "source": "hybrid",
+    "choice": "A",
+    "wav_sha256": "b03e5764bbf4a94e9bae1984f31de569d4edf2b9108076e7f83dfe97b60e1827",
+    "star_sha256": "0f671593f92916467c429efa22229d7a79c237890a59f97a6e5fb76052dd21c7"
+  },
+  {
+    "id": "rain",
+    "name": "雨",
+    "source": "hybrid",
+    "choice": "B",
+    "wav_sha256": "bf0d2b5452030a2efbe8841b562dcdecdfac74dacacb9e171e331619647c8d06",
+    "star_sha256": "02abea658c263095a5e584a16411ef1e067b771ddafedadfbfde5d5a5d6ffd27"
+  },
+  {
+    "id": "wind",
+    "name": "風",
+    "source": "synth",
+    "choice": "B",
+    "wav_sha256": "9b362071f75b3e30d5e938d8980ed5577d91ae3425367db4419896953bd9dd7a",
+    "star_sha256": "f315a64ed8dd9e778c1332bf603400275b84056bb1b86f0902b4c6e48e5b53ad"
+  },
+  {
+    "id": "campfire",
+    "name": "焚き火",
+    "source": "hybrid",
+    "choice": "B",
+    "wav_sha256": "3b1331c0150d115ea39a287036ef0c7fca9b8412b9b22688dc06f7ee09ba2082",
+    "star_sha256": "8aa2d2433635417817fb6e4a231c14be747f580a8948114d4e6128860e33c117"
+  },
+  {
+    "id": "drop",
+    "name": "水滴",
+    "source": "hybrid",
+    "choice": "A",
+    "wav_sha256": "c558748714703bc360332aaeeb22c266ee2a0a10a3bbab26d5532f8a3b5c091e",
+    "star_sha256": "6b0eb7478e50d6a0a4761d5a7a3ea2d5bc17984da5b2b6fdd3c951338a4a4964"
+  },
+  {
+    "id": "bird",
+    "name": "小鳥",
+    "source": "hybrid",
+    "choice": "A",
+    "wav_sha256": "864ed893c1986651e57a19346f6f3569ab9e6d3f22f9f6e050fe2332da4963a8",
+    "star_sha256": "20559b7466d1a524b9119f4fdf04217298307687634c361fe15a9ae15b5a7706"
+  },
+  {
+    "id": "shot",
+    "name": "銃声",
+    "source": "hybrid",
+    "choice": "A",
+    "wav_sha256": "5eba70d2277995a6c0dbed0f7befbbc3251d53a2e87d406ac54e32140e311584",
+    "star_sha256": "11864a5b6b32e3c02f1be308e68c7a7bb70897243329805b7a49ec8c3a3f66ed"
+  },
+  {
+    "id": "shell",
+    "name": "薬莢",
+    "source": "hybrid",
+    "choice": "B",
+    "wav_sha256": "4278f2fc15dc19052f94e5ebc739cd38b35afb65696d6c16953b77faaa2b4f2c",
+    "star_sha256": "6b2ecc646150adf1fb1bb9325962d1ceaf2d298c0def7a03bcda11c05d7030de"
+  }
+]

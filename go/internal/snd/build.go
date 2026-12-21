@@ -56,6 +56,15 @@ func finite(f float64) float64 {
 }
 
 func buildSpec(engineRoot, workRoot string, s *spec, opt buildOptions) (*buildResult, error) {
+	var sources map[string]string
+	if usesExternal(s) {
+		if _, err := licensedPath(workRoot, s.Target, false); err != nil {
+			return nil, err
+		}
+		sources = map[string]string{}
+	} else if strings.HasPrefix(filepath.ToSlash(filepath.Clean(s.Target)), externalDir) {
+		return nil, fmt.Errorf("build/licensed-audio/ は外部音源専用です")
+	}
 	rules, err := loadRules(engineRoot)
 	if err != nil {
 		return nil, err
@@ -68,7 +77,7 @@ func buildSpec(engineRoot, workRoot string, s *spec, opt buildOptions) (*buildRe
 	if lu, ok := rules.Loudness[s.Kind]; ok {
 		kindLUFS = lu.Target
 	}
-	r := newRenderer(&rctx{rate: float64(s.Rate), workRoot: workRoot, files: s.Files, kindLUFS: kindLUFS, truePeak: rules.TruePeakDBTP}, s)
+	r := newRenderer(&rctx{external: sources, rate: float64(s.Rate), workRoot: workRoot, files: s.Files, kindLUFS: kindLUFS, truePeak: rules.TruePeakDBTP}, s)
 	res, err := r.render(nil)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %v", s.Path, err)
@@ -94,6 +103,16 @@ func buildSpec(engineRoot, workRoot string, s *spec, opt buildOptions) (*buildRe
 	br.Check = roundOfFindings(br.Findings, fmtRules, prevKeys)
 	br.Check.Summary.Applied = map[string]checklevel.Applied{specName(s.Path): checkres.AppliedOf(appliedOf(s, res, st, rules), prevApplied(reportPath, specName(s.Path)), false)}
 	if opt.NoWrite {
+		return br, nil
+	}
+	// 外部素材の波形や試聴用 WAV が debug/ から共有されないようにする。
+	if sources != nil {
+		if !gateFailed(br.Findings) {
+			if err := saveExternal(workRoot, s.Target, wav, sources); err != nil {
+				return nil, err
+			}
+			br.Wrote = true
+		}
 		return br, nil
 	}
 	dir := filepath.Join(workRoot, "debug", "snd", specName(s.Path))

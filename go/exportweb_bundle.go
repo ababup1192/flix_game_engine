@@ -27,6 +27,8 @@ var exportWebDecodedImageExts = map[string]bool{".png": true, ".jpg": true, ".jp
 
 // webBundle は bundle.json の形。道は全部ゲームの根から見た `/` 区切り。
 type webBundle struct {
+	AudioPacks    map[string]webAudioRange `json:"audioPacks,omitempty"`
+	audioStage    string
 	WebGL2Only    bool              `json:"webgl2Only,omitempty"`
 	ID            string            `json:"id"`
 	Title         string            `json:"title"`
@@ -105,6 +107,9 @@ func (b webBundle) copyList() []string {
 
 // served は論理の道を配る道へ（変換していなければそのまま）。
 func (b *webBundle) served(rel string) string {
+	if r, ok := b.AudioPacks[rel]; ok {
+		return r.Path
+	}
 	if s, ok := b.Transcoded[rel]; ok {
 		return s
 	}
@@ -169,7 +174,7 @@ func buildWebBundle(game, id string, pr exportProject, readsImages bool) (webBun
 		}
 	}
 	sort.Strings(b.Files)
-	return b, nil
+	return b, checkPrivateAudio(game, &b)
 }
 
 // checkAssetPath は project.json の道を `/` 区切りの形にそろえ、ゲームの中に実在するかを見る。
@@ -334,6 +339,9 @@ func assembleWebBundle(o exportWebOptions, c exportConfig) (exportAssembly, *exp
 	}
 	splash.AfterTap = &afterTap
 	for _, rel := range b.copyList() {
+		if licensedAudio(rel) {
+			continue
+		}
 		if err := copyFile(assetSourceOf(p.Game, c.ShaderTrees, rel), exportAssetPath(p.Out, rel)); err != nil {
 			return a, exportFailf(1, "fge export-web: 素材を写せない: %v\n", err)
 		}
@@ -349,7 +357,10 @@ func assembleWebBundle(o exportWebOptions, c exportConfig) (exportAssembly, *exp
 
 	ewLogf("⑥ 素材を小さくする（絵は WebP・音は Opus・アトラスは画素を WebP か gzip）")
 	enc := findWebEncoders(p.Engine, c.Compress)
-	report := transcodeWebAssets(p.Out, &b, atlases, c.Compress, enc)
+	report, err := transcodeAndPackAudio(p.Game, p.Out, &b, atlases, c.Compress, enc, deferredSet)
+	if err != nil {
+		return a, exportFail(1, err)
+	}
 	report.Notes = append(report.Notes, c.LosslessNotes...)
 	report.AutoLossyLines = buildWebAutoLossySummary(report.Verdicts, c.Compress.Auto, c.Compress.LossyImages, prevLossless)
 	logWebAutoLossy(report.Verdicts)
