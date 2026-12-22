@@ -37,11 +37,11 @@ mod Render3d.TestPointShadowVariants {
 
     @Test
     def testDefaultGlslIsUnchanged(): Unit \ Assert =
-        Assert.assertEq(expected = "67ca15e3c9016846c4eaa9baf9b5a30c0e37830d2c0a0ab3c6a14a0f6697f8fe", sha256(defaultGlsl()))
+        Assert.assertEq(expected = "8e619a606466d09e4340489b74e0ad70cc87b6a5ae7b48f8140cc5dd3c77c024", sha256(defaultGlsl()))
 
     @Test
     def testDefaultWgslIsUnchanged(): Unit \ Assert =
-        Assert.assertEq(expected = "8a7e75b61876c77adb26105db38f181bbe8b7f8f4bb663f84ec0a8c823f2c526", sha256(defaultWgsl()))
+        Assert.assertEq(expected = "73f7455d6bc9f5de4c41cc281771fbe5f67cb45ef24909499f25dc9b7c40c386", sha256(defaultWgsl()))
 
     @Test
     def testParallaxRequiresNormalUvAndOpaque(): Unit \ Assert =

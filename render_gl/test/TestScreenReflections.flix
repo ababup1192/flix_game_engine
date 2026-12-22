@@ -112,6 +112,17 @@ mod Render3d.TestScreenReflections {
         Assert.assertEq(expected = Set#{ "@ssr-no-pbr:wet" }, Set.filter(k -> String.startsWith(prefix = "@ssr-no-pbr", k), Ref.get(p#sceneWarnedRef)))
     }
 
+    /// 法線マップを使う PBR だけが粗さを補正する。
+    @Test
+    def testSpecularFilterRequiresNormalMap(): Unit \ Assert =
+        let m = wet();
+        let kind = Render3d.TestKind.pack({ uv = true, normalMap = true | Render3d.TestKind.unpack(kindOf(m)) });
+        let gl = Render3dGlsl.materialFragmentSource(ShaderGen.compile3dOpaqueCopy(m#spec, m#emission, m#metallicRoughnessShade, false, true, true), kind);
+        let wg = Render3dWgsl.materialFragmentSource(ShaderGen.Wgsl.compile3dOpaqueCopy(m#spec, m#emission, m#metallicRoughnessShade, false, 1, true, true), kind);
+        Assert.assertEq(expected = (true, true, false),
+            (String.contains(substr = "dFdx(n)", gl), String.contains(substr = "dpdx(n)", wg),
+             String.contains(substr = "filteredMetalRough", wgslFragment(m))))
+
     /// WGSL は camera の binding（r3dCamera）を frag に宣言し、textureLoad と textureSampleLevel だけで写しを読む（textureSample は使わない）。
     @Test
     def testWgslDeclaresTheCameraAndReadsWithoutImplicitDerivatives(): Unit \ Assert =

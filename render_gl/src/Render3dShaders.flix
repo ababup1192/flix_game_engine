@@ -2,6 +2,7 @@
 // 式の約束（色の空間・法線マップ・PS1 風の丸め）は Render3d.flix の頭と Render3dGlsl の doc。CPU の描き手（SoftRaster3d）が 3 本目で、gl-parity が同じ値かを確かめる。
 pub mod Render3dShaders {
     use Render3dShaders.MaterialEval.{materialEval, parallaxUv}
+    use Render3dShaders.SpecularFilter.{specularFilter}
     use ShaderAst.{Expr, Definition, Float, Vec2, Vec3, Vec4, IVec2, Int, Boolean, Tex, DepthTex, Mat4, Body, Layout}
     use Render3d.Uniforms.R3dUniform
     use ShaderAst.{f, i, add, sub, mul, div, addS, mulS, divS, lt, le, or_, neg, paren, ternary, at,
@@ -895,7 +896,8 @@ pub mod Render3dShaders {
         let shade =
             if (Render3d.ProgramKey.metallicRoughnessOfKind(surface)) {
                 let (declBase, base) = let_("base", mul(toLinear3(ShaderAst.rgb(albedo)), tint));
-                let metalRough = if (occluded) ShaderAst.ref(Vec3.Vec3, "metalRough") else ShaderAst.vec3FromVec2(ShaderAst.ref(Vec2.Vec2, "metalRough"), f("0.0"));
+                let rawMr = if (occluded) ShaderAst.ref(Vec3.Vec3, "metalRough") else ShaderAst.vec3FromVec2(ShaderAst.ref(Vec2.Vec2, "metalRough"), f("0.0"));
+                let (filterDecls, metalRough) = if (isNormalMapped(surface)) specularFilter(rawMr) else (Nil, rawMr);
                 let (declEnv, env) = var_("envColor", ShaderAst.vec3Splat(f("0.0")));
                 let readEnv = ifInline(ShaderAst.eq(u(Int.Int, R3dUniform.EnvOn), i(1)),
                                        assign(env, call(Vec3.Vec3, environmentColorAt(), arg(world) :: arg(n) :: arg(base) :: arg(metalRough) :: Nil)));
@@ -937,7 +939,7 @@ pub mod Render3dShaders {
                 let (declKeep, keep) = let_("trKeep", sub(f("1.0"), fresnel));
                 let transmitDecls = if (Render3d.ProgramKey.transmissionFresnelOfKind(surface)) declToEye :: declView :: declOm :: declOm2 :: declKeep :: Nil else Nil;
                 let intensityOut = if (Render3d.ProgramKey.transmissionFresnelOfKind(surface)) mul(intensity, keep) else intensity;
-                declBase :: declEnv :: readEnv :: (ssrDecls ::: (declLit :: Nil)) ::: clearcoatDecls ::: transmitDecls :::
+                filterDecls ::: (declBase :: declEnv :: readEnv :: Nil) ::: (ssrDecls ::: (declLit :: Nil)) ::: clearcoatDecls ::: transmitDecls :::
                 toScreen(call(Vec3.Vec3, surfaceOutLit(), arg(litOut) :: arg(emission) :: arg(intensityOut) :: arg(world) :: Nil)) :: Nil
             }
             else
