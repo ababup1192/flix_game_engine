@@ -556,7 +556,7 @@ pub mod Render3d.WebGpuMaterials {
             case (Some((slot, _)), Some(TextureHit.Own(t))) =>
                 discard TextureTable3d.ensure(s#textures, destroyTexture(s#store), up#gen, slot, "", handle -> { noteTextureMade(m); uploadTexture3d(m, up, handle, average, t) })
             case (Some((slot, _)), Some(TextureHit.Registered(t))) =>
-                discard TextureTable3d.ensure(s#textures, destroyTexture(s#store), up#gen, slot, "${t#texId}:${t#version}", handle -> { noteTextureMade(m); mipCopyTexture(m, up, handle, average, t) })
+                discard TextureTable3d.ensure(s#textures, destroyTexture(s#store), up#gen, slot, "${t#texId}:${t#version}", handle -> { noteTextureMade(m); mipCopyTexture(m, up, name, handle, average, t) })
             case _ => ()
         }
 
@@ -587,12 +587,17 @@ pub mod Render3d.WebGpuMaterials {
             |> Option.map(g -> (g#texture, g#levels))
     }
 
-    /// 2D の描き手の絵 t の mip つきの写し（平均の仕方 average）を GPU で作り、番号 handle で控える（レンダーターゲットは写さず、その texture を借りて控える。2D の描き手が絵を持っていなければ None）。
+    /// 2D の描き手の絵 t（名前 name）の mip つきの写し（平均の仕方 average）を GPU で作り、番号 handle で控える（レンダーターゲットは写さず、その texture を借りて控える。2D の描き手が絵を持っていないか、R32Float のレンダーターゲットなら None）。
     // WhyNot: レンダーターゲットの mip つきの写しを毎コマ作らない — 絵の大きさの分だけ GPU の手間が増え、レベル 0 だけを読む GL と絵が変わる。
     // WhyNot: レンダーターゲットでない絵を mip のレベル 1 つのまま借りて貼らない — 遠くの面がレベルを選べず、mip つきの写しを読む GL より細かくちらつく。
-    def mipCopyTexture(m: Materials, up: TextureUploads, handle: Int32, average: Mip.Average, t: Scene3dRenderer.RegisteredTexture): Option[{ levels = Int32, bytes = Int64 }] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def mipCopyTexture(m: Materials, up: TextureUploads, name: String, handle: Int32, average: Mip.Average, t: Scene3dRenderer.RegisteredTexture): Option[{ levels = Int32, bytes = Int64 }] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
-        (up#registered#textureById)(t#texId) |> Option.map(source -> {
+        (up#registered#textureById)(t#texId) |> Option.filter(source -> {
+            // WhyNot: R32Float のレンダーターゲットを貼らない — 補間できない形式は材質の絵の枠（Linear も選べる）に入らず、group の誤りでそのコマの絵が全部消える。
+            let isUnreadable = t#renderTarget and RenderPaint.Internal.WebGpuPipelines.isR32Float(source);
+            if (isUnreadable) warnOnce(m, "@r32-target:${name}", () -> Log.warn("scene3d: WebGPU の材質は R32Float の Pass '${name}' を読めない — 0（黒・透明）で読む（RenderTarget.withHdr の Rgba16Float にする）")) else ();
+            not isUnreadable
+        }) |> Option.map(source -> {
             if (t#renderTarget) {
                 // 所有者は TargetTable。毎フレーム同じ view の内容だけが更新される。
                 storeTexture(m, handle, { texture = source, levels = 1, borrowed = true, grid = None, serial = nextTextureSerial(m) });
