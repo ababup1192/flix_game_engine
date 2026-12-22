@@ -3,3 +3,9 @@
 - 測った数字は plans/fge-unify.md の 0 節。測りの道具: obake-chosa のコピー（scratchpad/obake・元は触らない）、PvRender に時計を足した。
 - 描画は決定的: 同じ範囲 2 回・続けて描く、どちらも 24 コマの差 0。
 - 区間 H.264 + `-c copy`: 360 コマ、SSIM 0.976220（一括 0.976223）、時刻のずれ 0。
+- 1 段目の結果（obake-chosa のコピー・M5 Pro）: PV 仕上げ 18 秒分 今 77.0 秒 → 新 48.9 秒。全編の下書き 今 約 88 秒 → 54 秒。全編の仕上げは 349 秒（別のセッションが同時に GPU を使っていた回なので、前との比べには使わない）。
+- 画素: ffv1 で新旧 24 コマの差 0。H.264 は元の絵に対する SSIM が今 0.9727・新 0.9732、大きさはどちらも 57 MB。音の長さも同じ。
+- flow の動画は前後で同じハッシュ（game-starter の title.flow・tape.flow）。
+- 止め方: Ctrl-C・fge を kill -9・ffmpeg を kill -9 の後、どれも残る java と ffmpeg は 0（HEADLESS_RESIDENT=1 の環境で）。
+- 2 段目: master.sh と同じ手順を tasks の steps に書き、WAV のハッシュが一致。bake_all.sh の順と並列も steps で流れる。
+- 段 3 の設計は plans/fge-unify-make.md。第 1 版 72 点 → 第 2 版で反映。

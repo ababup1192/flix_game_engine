@@ -13,7 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,6 +23,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/shellrun"
 	"github.com/ababup1192/flix_game_engine/go/internal/shotsdir"
 	"github.com/ababup1192/flix_game_engine/go/internal/status"
+	"github.com/ababup1192/flix_game_engine/go/internal/toolfind"
 )
 
 // Launcher は 1 つのゲームの根で流す物。
@@ -124,6 +125,26 @@ func (l *Launcher) Headless(entry string, vars map[string]string) int {
 	return l.headless(entry, false, merge(HeadlessVars(), vars))
 }
 
+// BuildHeadlessJar は描き出しの入口の jar を新しくするだけで流さない（bin/headless-run --build-only）。
+func (l *Launcher) BuildHeadlessJar() int {
+	cmd, err := shellrun.Command(l.script("headless-run"), "--build-only")
+	if err != nil {
+		fmt.Fprintln(l.Stderr, err)
+		return 2
+	}
+	return shellrun.Run(l.wire(cmd), "bin/headless-run")
+}
+
+// HeadlessCommand は入口 entry を流す形だけを作る（標準入出力と環境は呼ぶ側が決める）。
+func (l *Launcher) HeadlessCommand(entry string) (*exec.Cmd, error) {
+	cmd, err := shellrun.Command(l.script("headless-run"), entry)
+	if err != nil {
+		return nil, err
+	}
+	cmd.Dir = l.Root
+	return cmd, nil
+}
+
 // Play はゲームをウィンドウありで起こす（make run・debug と同じ: 描き出しの jar から main を流し、jar を作れない時は flix run で続ける）。
 // shot が空でなければ、その場面の World から F8 で止めた状態で開く。
 func (l *Launcher) Play(shot string, debug bool, vars map[string]string) int {
@@ -159,12 +180,14 @@ func (l *Launcher) shaderVariantsPath() (string, bool) {
 	return abs, true
 }
 
-// Render は場面を 1 枚ずつ debug/<場面>.png へ描き出す（make render SHOT=）。
+// Render は場面を 1 枚ずつ debug/<場面>.png へ GPU で描き出す（make render SHOT=）。GPU が使えなければ止める。
+//
+// WhyNot: GPU が使えない時に CPU で描かない — 絵が別物になり、それを見て直すと本番と合わない。CPU が要る時は人が FGE_GPU=off と書く。
 func (l *Launcher) Render(shots []string, vars map[string]string) int {
 	if code := l.RunPrebuild(); code != 0 {
 		return code
 	}
-	code := l.Headless("SceneRender.one", merge(map[string]string{"SHOT": strings.Join(shots, " ")}, vars))
+	code := l.Headless("SceneRender.one", merge(viewVars(shots), vars))
 	if code != 0 {
 		return code
 	}
@@ -175,6 +198,15 @@ func (l *Launcher) Render(shots []string, vars map[string]string) int {
 		fmt.Fprintln(l.Stderr, SheetNote(path, names))
 	}
 	return code
+}
+
+// viewVars は見る 1 枚を描く時の環境変数。FGE_GPU を人が決めていなければ GPU だけにする。
+func viewVars(shots []string) map[string]string {
+	vars := map[string]string{"SHOT": strings.Join(shots, " ")}
+	if os.Getenv("FGE_GPU") == "" {
+		vars["FGE_GPU"] = "on"
+	}
+	return vars
 }
 
 // RenderAll は比べる全場面を build/shots/ へ描き出し、成否にかかわらずヘッドレスのゲームの常駐を止める（make render-all）。
@@ -251,6 +283,9 @@ func (l *Launcher) Task(name string, vars map[string]string) int {
 		}
 		return l.Headless(t.Entry, env)
 	}
+	if len(t.Steps) > 0 {
+		return l.runSteps(name, t.Steps, env)
+	}
 	cmd, err := l.taskCommand(t.Cmd)
 	if err != nil {
 		fmt.Fprintln(l.Stderr, err)
@@ -260,10 +295,15 @@ func (l *Launcher) Task(name string, vars map[string]string) int {
 	return shellrun.Run(l.wire(cmd), t.Cmd[0])
 }
 
-// taskCommand は cmd の並びを起こす形。python3 は macOS と Linux では engine の bin/py3（make の PYTHON3 と同じ）を通す。
+// taskCommand は cmd の並びを起こす形。先頭が外のツールの名前（blender・ffmpeg・ffprobe・python3）なら、OS ごとの場所を探して置き換える。
 func (l *Launcher) taskCommand(argv []string) (*exec.Cmd, error) {
-	if argv[0] == "python3" && runtime.GOOS != "windows" && shellrun.IsRunnable(l.script("py3")) {
-		return shellrun.Command(l.script("py3"), argv[1:]...)
+	if toolfind.Known(argv[0]) {
+		head, err := toolfind.Native().Find(argv[0], l.Root, l.Engine)
+		if err != nil {
+			return nil, err
+		}
+		full := append(slices.Clone(head), argv[1:]...)
+		return exec.Command(full[0], full[1:]...), nil
 	}
 	return exec.Command(argv[0], argv[1:]...), nil
 }

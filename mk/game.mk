@@ -208,7 +208,7 @@ render-all: $(PALETTE) ## | 比べる全場面を build/shots/ へ（CPU・決�
 # 見る 1 枚を debug/<場面>.png へ GPU で塗る（FGE_GPU=off で CPU）。build/shots/ は render-all だけが書く。
 # SHOTS を決めていないゲームは project.json の shots を読む（help の一覧と使い方に出す）。
 SHOTS ?= $(shell fge=bin/fge; "$$fge" --list 2>/dev/null | grep -qx headless || fge="$(ENGINE)/bin/fge"; "$$fge" render --list 2>/dev/null)
-render: ## SHOT=<場面> | GPU で塗る見る 1 枚を debug/<場面>.png へ（FGE_GPU=off で CPU・場面の名前は一覧の最後）
+render: ## SHOT=<場面> | GPU で塗る見る 1 枚を debug/<場面>.png へ（GPU が使えなければ止まる・FGE_GPU=off で CPU・場面の名前は一覧の最後）
 	@if [ -z "$(SHOT)" ]; then \
 		echo "usage: make render SHOT=<場面>   GPU で塗る見る 1 枚を debug/<場面>.png へ（FGE_GPU=off で CPU）"; \
 		$(if $(word 2,$(SHOTS)),echo "       make render SHOT=\"$(word 1,$(SHOTS)) $(word 2,$(SHOTS))\"  何枚か";) \

@@ -181,6 +181,10 @@
       "dest": "docs/headless-render-recipe.md"
     },
     {
+      "src": "docs/timeline-video.md",
+      "dest": "docs/timeline-video.md"
+    },
+    {
       "src": "docs/novel.md",
       "dest": "docs/novel.md"
     },

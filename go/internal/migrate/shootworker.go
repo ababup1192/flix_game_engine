@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/resident"
+
+	"github.com/ababup1192/flix_game_engine/go/internal/shellrun"
 )
 
 // 常駐で流す（plans/novel-migrate-scale.md の E1）: 並べる本数ぶんの JVM を App.Headless の待ち受け（E2e.serveHeadless）で起こし、
@@ -59,7 +61,11 @@ func startWorker(run string, base []string, log string, entries []string) (*shoo
 		}
 		env = append(env, kv)
 	}
-	cmd := exec.Command("bash", "-c", run+" "+serveEntry())
+	cmd, err := shellrun.Shell(run + " " + serveEntry())
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
 	cmd.Env = append(env, "HEADLESS_PORT=0")
 	cmd.Stdout, cmd.Stderr = f, f
 	if err := cmd.Start(); err != nil {

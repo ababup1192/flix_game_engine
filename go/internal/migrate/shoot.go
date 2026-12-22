@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/rendercache"
+	"github.com/ababup1192/flix_game_engine/go/internal/shellrun"
 )
 
 // 1 本の flow を撮る JVM の見積もり（長いノベルの flow 1 本で CPU は平均 5 コア。plans/novel-migrate-scale.md の M2）。本数はコアの数だけで決め、上限は shootMaxJobs。
@@ -344,7 +345,11 @@ func runShoot(args []string, stdout, stderr io.Writer) int {
 
 	if strings.Contains(a.run, "headless-run") {
 		// jar が古い時に、並べた全部が作り直しの鍵を待って並ぶより先に 1 回作る。
-		build := exec.Command("bash", "-c", a.run+" --build-only")
+		build, err := shellrun.Shell(a.run + " --build-only")
+		if err != nil {
+			fmt.Fprintln(stderr, "migrate shoot:", err)
+			return 2
+		}
 		build.Env, build.Stdout, build.Stderr = base, stdout, stderr
 		if err := build.Run(); err != nil {
 			fmt.Fprintln(stderr, "migrate shoot: jar を作れない:", err)
@@ -557,7 +562,13 @@ func runShootJob(run string, base []string, job *shootJob) {
 		job.Code = 2
 		return
 	}
-	cmd := exec.Command("bash", "-c", run+" "+job.entry)
+	cmd, err := shellrun.Shell(run + " " + job.entry)
+	if err != nil {
+		fmt.Fprintln(logf, "migrate shoot:", err)
+		logf.Close()
+		job.Code = 2
+		return
+	}
 	cmd.Env = append(append([]string{}, base...), job.env...)
 	cmd.Stdout, cmd.Stderr = logf, logf
 	if err := cmd.Run(); err != nil {

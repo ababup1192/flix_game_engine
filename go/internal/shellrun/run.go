@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+
+	"github.com/ababup1192/flix_game_engine/go/internal/proctree"
 )
 
 // Run は cmd を起こして終わるまで待ち、終了コードを返す。Windows ではプロセスの木を Job Object（KILL_ON_JOB_CLOSE）に入れ、
@@ -15,7 +17,7 @@ func Run(cmd *exec.Cmd, name string) int {
 		fmt.Fprintf(os.Stderr, "%s を起動できません: %v\n", name, err)
 		return 2
 	}
-	release := attachKillOnClose(cmd.Process)
+	release := proctree.KillOnClose(cmd.Process)
 	defer release()
 	if err := cmd.Wait(); err != nil {
 		var ee *exec.ExitError

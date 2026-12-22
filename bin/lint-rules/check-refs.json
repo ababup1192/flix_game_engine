@@ -35,6 +35,7 @@
     "tools/river/build.cjs",
     "docs/web-export.md",
     "docs/headless-render-recipe.md",
+    "docs/timeline-video.md",
     "docs/novel.md",
     "docs/startup.md",
     "docs/performance.md",

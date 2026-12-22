@@ -22,8 +22,9 @@ import (
 const launchUsage = `使い方（ゲームの根で）:
   bin/fge run [SHOT=<場面>] [K=V…]        ゲームを起動する（SHOT は描き出しの 1 枚と同じ World から F8 で止めた状態で開く）
   bin/fge debug [K=V…]                    保存即反映（watchFile）と F8 を有効にして起動する
-  bin/fge render <場面>… [--resolution WxH] [K=V…]           見る 1 枚ずつ debug/<場面>.png へ GPU で塗る（FGE_GPU=off で CPU）
+  bin/fge render <場面>… [--resolution WxH] [K=V…]           見る 1 枚ずつ debug/<場面>.png へ GPU で塗る（GPU が使えなければ止まる。FGE_GPU=off と書いた時だけ CPU）
                                           2 場面以上は並べた 1 枚 debug/sheet.png も書く（左上の番号が並び順）
+  bin/fge render --at <秒>,<秒>… [--video <名前>] [--resolution WxH] [K=V…]   project.json の videos の、その時刻の絵を debug/at/ へ GPU で塗る
   bin/fge render --all [--resolution WxH] [K=V…]             比べる全場面を build/shots/ へ描き出す（CPU・決定的）
     --resolution WxH は project.json の設計サイズの整数倍（例 1920x1200、各辺8192まで）
   bin/fge render --list                   場面の名前（project.json の shots）
@@ -124,6 +125,17 @@ func runRender(l *launcher.Launcher, args []string) int {
 	if scale != "" {
 		vars[capturesize.Env] = scale
 	}
+	if times, name, rest, ok, err := splitAt(rest); err != nil {
+		fmt.Fprintln(l.Stderr, "render:", err)
+		return 2
+	} else if ok {
+		if len(rest) > 0 {
+			fmt.Fprint(os.Stderr, launchUsage)
+			return 2
+		}
+		delete(vars, capturesize.Env)
+		return renderAt(l, name, times, size, vars)
+	}
 	switch {
 	case hasFlag(rest, "--list"):
 		fmt.Println(strings.Join(l.Project.Shots, " "))
@@ -152,7 +164,8 @@ func runRender(l *launcher.Launcher, args []string) int {
 		delete(vars, "SHOT")
 	}
 	if len(shots) == 0 {
-		fmt.Fprintln(os.Stderr, "使い方: bin/fge render <場面>…   見る 1 枚ずつ debug/<場面>.png へ GPU で塗る（FGE_GPU=off で CPU）")
+		fmt.Fprintln(os.Stderr, "使い方: bin/fge render <場面>…   見る 1 枚ずつ debug/<場面>.png へ GPU で塗る（GPU が使えなければ止まる）")
+		fmt.Fprintln(os.Stderr, "        bin/fge render --at 4.5,9.2   時刻だけで決まる映像の、その時刻の絵を debug/at/ へ")
 		fmt.Fprintln(os.Stderr, "        bin/fge render --all     比べる全場面を build/shots/ へ描き出す")
 		if len(l.Project.Shots) > 0 {
 			fmt.Fprintf(os.Stderr, "  場面: %s\n", strings.Join(l.Project.Shots, " "))

@@ -30,6 +30,7 @@ Maven へ取りに行く**ので、flix は `bin/flix`・`bin/fge`・make から
 - **性能（3 つの門・どこまで直すか・残っている二乗の一覧）**: [docs/performance.md](performance.md)
 - engine_world の「やりたいこと → モジュール」逆引き: `make module Q=<語>` で 1 行ずつ引く（分野の目次は [docs/module-index.md](module-index.md)・本文は `docs/modules/<分野>.md`）
 - **API の型・引数はソースを grep する前に** [docs/api-digest.md](api-digest.md)（全 pub 宣言の生成物）を引く
+- 時刻だけで決まる動画（PV）・Blender や Python を呼ぶ手順の書き方: [docs/timeline-video.md](timeline-video.md)
 - headless の描き出しを新しい場所で組むときの写経元: [docs/headless-render-recipe.md](headless-render-recipe.md)
 - 音の付け方（効果音づくり・鳴らす配線・音の下限チェックリスト・外から持ってくる BGM と効果音のフリー素材の候補（ノベル・RPG・ファミコン風）と規約）: [docs/audio.md](audio.md)
 - 時計（遊び・物語・実時間を型で分ける・ポーズ・ヒットストップ・止まる誤りと止まらない誤り）: [docs/clock.md](clock.md)

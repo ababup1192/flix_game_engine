@@ -172,3 +172,12 @@ func TestNotFoundSaysHowToInstall(t *testing.T) {
 		t.Fatal("探した所が空")
 	}
 }
+
+func TestWindowsLooksWhereInstallersPut(t *testing.T) {
+	env := map[string]string{"LocalAppData": "L", "USERPROFILE": "U", "ProgramData": "D"}
+	got := osBins("windows", func(k string) string { return env[k] })
+	want := []string{filepath.Join("L", "Microsoft", "WinGet", "Links"), filepath.Join("U", "scoop", "shims"), filepath.Join("D", "chocolatey", "bin")}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("got %v", got)
+	}
+}

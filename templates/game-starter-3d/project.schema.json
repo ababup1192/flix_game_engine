@@ -17,14 +17,30 @@
     },
     "tasks": {
       "kind": "map",
-      "label": "ゲーム固有の作業（bin/fge task <名前> [K=V…]）。entry か cmd のどちらか 1 つ",
+      "label": "ゲーム固有の作業（bin/fge task <名前> [K=V…]）。entry・cmd・steps のどれか 1 つ",
       "order": 94,
       "fields": {
         "about":  { "type": "text", "label": "何をする作業か（一覧に出す 1 行）", "order": 1 },
         "entry":  { "type": "text", "label": "ヘッドレスで流す入口（Mod.関数）", "order": 2 },
         "cmd":    { "type": { "list": "text" }, "label": "コマンドの並び（entry の代わり）", "order": 3 },
         "env":    { "type": "json", "label": "環境変数の既定（K=V の引数が上書きする）", "order": 4 },
-        "window": { "type": "bool", "label": "entry をウィンドウありで流す", "order": 5, "default": false }
+        "window": { "type": "bool", "label": "entry をウィンドウありで流す", "order": 5, "default": false },
+        "steps":  { "type": "json", "label": "順に流す手順の並び（1 つは cmd・entry・task・steps・parallel のどれか・log で出力をファイルへ・${名前} は env の値）", "order": 6 }
+      }
+    },
+    "videos": {
+      "kind": "map",
+      "label": "時刻だけで絵が決まる動画（bin/fge video <名前>。flow の動画はここに書かない）",
+      "order": 95,
+      "fields": {
+        "entry":   { "type": "text", "label": "TimelineVideo.main を呼ぶ入口（Mod.関数）", "order": 1, "required": true },
+        "about":   { "type": "text", "label": "何の動画か（一覧に出す 1 行）", "order": 2 },
+        "fps":     { "type": "int", "label": "1 秒のコマ数", "order": 3, "min": 1, "max": 120 },
+        "size":    { "type": "text", "label": "大きさ（幅x高さ。無ければ設計サイズ）", "order": 4 },
+        "samples": { "type": "int", "label": "1 コマに重ねる枚数（2 以上で動きのぼけが付く）", "order": 5, "min": 1, "max": 64 },
+        "quality": { "type": { "enum": ["draft", "standard", "high"] }, "label": "画質の既定", "order": 6 },
+        "audio":   { "type": "text", "label": "付ける音のファイル（ゲームの根からの相対）", "order": 7 },
+        "inputs":  { "type": { "list": "text" }, "label": "assets/ のほかに絵が読むファイル（変わったら撮り直す）", "order": 8 }
       }
     },
 
