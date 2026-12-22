@@ -23,11 +23,10 @@ func cmdViewPerf(out, errOut *strings.Builder, rest []string, _ bool) int {
 }
 
 // refreshSpansIndex は pkgDir の索引（build/refactor/spans-resolved.tsv）を、ソースが新しければ作り直す。
-// 何も探さない問いを流すだけで、refactor が索引の鍵を見て必要な時だけ java を起こす。
+// search は宣言だけを更新できる。呼び出しを読むため、resolved 本体の鍵を照合する。
 func refreshSpansIndex(pkgDir string) error {
 	var o, e strings.Builder
-	// WhyNot: 終了コード 1 を誤りにしない — 探す名前が無いので 0 件で 1 を返すのが普通の答え。
-	if code := cmdRefactorRun(&o, &e, pkgDir, []string{"search", "ViewPerfIndexProbe"}); code > 1 {
+	if code := cmdRefactorRun(&o, &e, pkgDir, []string{"index", "--stage", "resolved"}); code != 0 {
 		msg := strings.TrimSpace(e.String())
 		if len(msg) > 300 {
 			msg = msg[len(msg)-300:]

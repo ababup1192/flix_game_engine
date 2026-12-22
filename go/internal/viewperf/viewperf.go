@@ -43,7 +43,7 @@ var LocalPath = filepath.Join("bin", "lint-rules", "view-perf.local.json")
 // SpansPath はパッケージのルートからの、索引の置き場。
 var SpansPath = filepath.Join("build", "refactor", "spans-resolved.tsv")
 
-// Refresh は索引が無い・ソースより古い時に作り直す口（bin/fge の側が refactor を起こして差し込む）。
+// Refresh はソースの鍵を照合して必要なら索引を作り直す口（bin/fge の側が refactor を起こして差し込む）。
 // WhyNot: この package で refactor を呼ばないのは、refactor の本体が main package にあり、ここから見えないため。
 // nil なら作り直さない (テスト)。
 var Refresh func(pkgDir string) error
@@ -414,26 +414,16 @@ func newestFlix(dir string) time.Time {
 	if info, err := os.Stat(filepath.Join(dir, "flix.toml")); err == nil {
 		newest = info.ModTime()
 	}
-	_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			switch d.Name() {
-			case "build", "lib", ".git", "node_modules":
-				if p != dir {
-					return filepath.SkipDir
+	for _, sub := range []string{"src", "test"} {
+		_ = filepath.WalkDir(filepath.Join(dir, sub), func(_ string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && strings.HasSuffix(d.Name(), ".flix") {
+				if info, err := d.Info(); err == nil && info.ModTime().After(newest) {
+					newest = info.ModTime()
 				}
 			}
 			return nil
-		}
-		if strings.HasSuffix(d.Name(), ".flix") {
-			if info, err := d.Info(); err == nil && info.ModTime().After(newest) {
-				newest = info.ModTime()
-			}
-		}
-		return nil
-	})
+		})
+	}
 	return newest
 }
 
@@ -441,30 +431,29 @@ func newestFlix(dir string) time.Time {
 // noRefresh なら古い索引を作り直さず（JVM を起こさず）理由を返す。
 func ensureSpans(dir string, noRefresh bool) (string, string) {
 	p := filepath.Join(dir, SpansPath)
-	info, err := os.Stat(p)
-	fresh := err == nil && !info.ModTime().Before(newestFlix(dir))
-	if fresh {
+	// 削除・更新時刻を保った差し替えは時刻では分からない。通常は index に
+	// 内容の照合を任せる。同じ中身を保存し直しただけなら TSV の時刻は変わらない。
+	if !noRefresh && Refresh != nil {
+		if err := Refresh(dir); err != nil {
+			return "", err.Error()
+		}
+		if !exists(p) {
+			return "", "索引を作れませんでした"
+		}
 		return p, ""
 	}
+	info, err := os.Stat(p)
+	if err == nil && !info.ModTime().Before(newestFlix(dir)) {
+		return p, ""
+	}
+	reason := "索引が古いので作り直さない"
+	if err != nil {
+		reason = "索引がありません"
+	}
 	if noRefresh {
-		if err == nil {
-			return "", "索引が古いので作り直さない（--no-refresh）"
-		}
-		return "", "索引がありません（--no-refresh）"
+		reason += "（--no-refresh）"
 	}
-	if Refresh == nil {
-		if err == nil {
-			return p, ""
-		}
-		return "", "索引がありません"
-	}
-	if err := Refresh(dir); err != nil {
-		return "", err.Error()
-	}
-	if !exists(p) {
-		return "", "索引を作れませんでした"
-	}
-	return p, ""
+	return "", reason
 }
 
 // ── ステージした差分 ──

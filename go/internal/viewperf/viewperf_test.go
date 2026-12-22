@@ -357,3 +357,36 @@ func TestPlacementWarnsOnlyInsideViewCallback(t *testing.T) {
 		t.Fatalf("配置の再構築だけ知らせる: %v", hits)
 	}
 }
+
+func TestResolvedIndexCheckedEvenWhenSourceTimeIsPreserved(t *testing.T) {
+	root := writeGame(t)
+	orig := Refresh
+	defer func() { Refresh = orig }()
+	// 索引は時刻だけなら新しい。照合が失敗した時に前の答えを使わない。
+	Refresh = func(string) error { return os.ErrInvalid }
+	if path, why := ensureSpans(root, false); path != "" || why == "" {
+		t.Fatalf("前の索引を返した: %q %q", path, why)
+	}
+}
+
+func TestNoRefreshIgnoresBackupsButRejectsStaleSource(t *testing.T) {
+	t.Chdir(writeGame(t))
+	newer := time.Now().Add(time.Hour)
+	touch := func(file string) {
+		t.Helper()
+		if err := os.Chtimes(file, newer, newer); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(t, ".", "debug/pre120/View.flix", "")
+	touch("debug/pre120/View.flix")
+	if path, why := ensureSpans(".", true); path == "" {
+		t.Fatalf("バックアップを検査に含めた: %s", why)
+	}
+	touch("src/Game.flix")
+	for _, noRefresh := range []bool{true, false} {
+		if path, why := ensureSpans(".", noRefresh); path != "" || why == "" {
+			t.Fatalf("古い索引を返した: noRefresh=%v %q %q", noRefresh, path, why)
+		}
+	}
+}
