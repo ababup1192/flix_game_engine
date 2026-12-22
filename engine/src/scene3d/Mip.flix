@@ -87,17 +87,42 @@ pub mod Mip {
     def halveArray(rc: Region[r], tables: Tables[r], w: Int32, h: Int32, src: Array[Int32, r]): Array[Int32, r] \ Read[r] + Write[r] =
         let (nw, nh) = halfSize(w, h);
         let out = Array.empty(rc, nw * nh);
-        halveRows(tables, { w = w, h = h, nw = nw, nh = nh }, src, out, 0);
-        out
+        let size = { w = w, h = h, nw = nw, nh = nh };
+        fillRows(nw, nh, out, (start, end) -> halveRows(tables, size, src, out, start, end))
 
-    def halveRows(tables: Tables[r], size: { w = Int32, h = Int32, nw = Int32, nh = Int32 }, src: Array[Int32, r], out: Array[Int32, r], j: Int32): Unit \ Read[r] + Write[r] =
-        if (j >= size#nh) ()
+    /// 1 段の画素がこの数より少なければ、行を分けずに 1 本で縮める。
+    // WhyNot: 小さい段まで分けない — 糸を立てて待ち合わせる費用が、縮める計算を超える。
+    def parallelTexels(): Int32 = 65536
+
+    /// nh 行を fill(始まり, 終わりの次) で全部埋めた out。大きい段は行の範囲に分けて同時に埋める（範囲ごとに書く行が別なので、画素は 1 本で埋めた時と同じ）。
+    // WhyNot: 1 本の糸だけで縮めない — 2048² の絵が何十枚もある 3D のゲームでは、起動の先作りの時間の半分以上がここになる。
+    // WhyNot: 埋めた行の数を捨てない — 純粋と見なした式は、値を使わないとコンパイラーが消してよい。
+    // WhyNot: par の最後に区間を置かない — 末尾の式はほかの結果を待った後で評価される（MultiMesh3d の mapOrdered と同じ）。
+    def fillRows(nw: Int32, nh: Int32, out: Array[a, r], fill: (Int32, Int32) -> Unit \ Read[r] + Write[r]): Array[a, r] \ Read[r] + Write[r] =
+        if (nw * nh < parallelTexels() or nh < 8 or not MultiMesh3d.Internal.Parallel.enabled()) { fill(0, nh); out }
+        else {
+            let part = k -> {
+                let start = k * nh / 8;
+                let end = (k + 1) * nh / 8;
+                unchecked_cast({ fill(start, end); end - start } as _ \ {})
+            };
+            let filled = par (a <- part(0); b <- part(1); c <- part(2); d <- part(3); e <- part(4); f <- part(5); g <- part(6); h <- part(7); _ <- ())
+                yield a + b + c + d + e + f + g + h;
+            filledOrBug(filled, nh, out)
+        }
+
+    /// 埋めた行の数 filled が nh とそろった out。
+    def filledOrBug(filled: Int32, nh: Int32, out: Array[a, r]): Array[a, r] =
+        if (filled == nh) out else bug!("Mip.fillRows: 埋めた行の数が合わない")
+
+    def halveRows(tables: Tables[r], size: { w = Int32, h = Int32, nw = Int32, nh = Int32 }, src: Array[Int32, r], out: Array[Int32, r], j: Int32, end: Int32): Unit \ Read[r] + Write[r] =
+        if (j >= end) ()
         else {
             let row0 = Int32.min(2 * j, size#h - 1) * size#w;
             let row1 = Int32.min(2 * j + 1, size#h - 1) * size#w;
             let cols = { w = size#w, row0 = row0, row1 = row1, nw = size#nw, outRow = j * size#nw };
             halveCols(tables#srgb, { toLinear = tables#toLinear, edges = tables#edges, starts = tables#starts }, cols, src, out, 0);
-            halveRows(tables, size, src, out, j + 1)
+            halveRows(tables, size, src, out, j + 1, end)
         }
 
     // WhyNot: 画素ごとにレコードのフィールドを引かず、平均の仕方を関数で渡さない — フィールドは名前で探し、関数の値は呼ぶたびに
@@ -163,17 +188,17 @@ pub mod Mip {
     def halveHalfAll(rc: Region[r], w: Int32, h: Int32, src: Array[Int16, r]): List[(Int32, Int32, Vector[Int16])] \ Read[r] + Write[r] =
         let (nw, nh) = halfSize(w, h);
         let out = Array.empty(rc, nw * nh * 4);
-        halveHalfRows(w, h, nw, nh, src, out, 0);
-        let level = (nw, nh, Array.toVector(out));
+        let filled = fillRows(nw, nh, out, (start, end) -> halveHalfRows(w, h, nw, src, out, start, end));
+        let level = (nw, nh, Array.toVector(filled));
         if (isLastLevel(nw, nh)) level :: Nil else level :: halveHalfAll(rc, nw, nh, out)
 
-    def halveHalfRows(w: Int32, h: Int32, nw: Int32, nh: Int32, src: Array[Int16, r], out: Array[Int16, r], j: Int32): Unit \ Read[r] + Write[r] =
-        if (j >= nh) ()
+    def halveHalfRows(w: Int32, h: Int32, nw: Int32, src: Array[Int16, r], out: Array[Int16, r], j: Int32, end: Int32): Unit \ Read[r] + Write[r] =
+        if (j >= end) ()
         else {
             let row0 = Int32.min(2 * j, h - 1) * w;
             let row1 = Int32.min(2 * j + 1, h - 1) * w;
             halveHalfCols(w, row0, row1, nw, j * nw, src, out, 0);
-            halveHalfRows(w, h, nw, nh, src, out, j + 1)
+            halveHalfRows(w, h, nw, src, out, j + 1, end)
         }
 
     def halveHalfCols(w: Int32, row0: Int32, row1: Int32, nw: Int32, outRow: Int32, src: Array[Int16, r], out: Array[Int16, r], i: Int32): Unit \ Read[r] + Write[r] =

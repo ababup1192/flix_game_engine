@@ -16,12 +16,25 @@ mod LwjglLoad {
 
     /// f を流し、LoadProgress の知らせを onReport へ渡す。runTasks は pool で回し、imageDecoder は stb_image の物。
     pub def handleWith(onReport: (String, Int32, Int32) -> Unit \ ef1, f: Unit -> a \ ef): a \ (ef - LoadProgress) + ef1 + IO =
+        handlePulsing(onReport, () -> checked_ecast(()), f)
+
+    /// handleWith の、本体のスレッドで絵や glb を 1 つ解くたびに pulse も呼ぶ版（区切りを知らせない読み込みでも、起動画面が進みウィンドウが応答する）。
+    pub def handlePulsing(onReport: (String, Int32, Int32) -> Unit \ ef1, pulse: Unit -> Unit \ IO, f: Unit -> a \ ef): a \ (ef - LoadProgress) + ef1 + IO =
         run f() with handler LoadProgress {
             def report(phase, done, total, k) = { onReport(phase, done, total); k(()) }
             def runTasks(phase, tasks, k) = { runOnPool(onReport, phase, tasks); k(()) }
-            def imageDecoder(k) = k(stbDecoder())
+            def imageDecoder(k) = k(pulsingDecoder(pulse, stbDecoder()))
             def downloads(k) = k(LoadProgress.localDownloads())
         }
+
+    /// decoder の、作ったスレッドで使うたびに pulse を呼ぶ版。
+    // WhyNot: どのスレッドでも呼ばない — イベントの poll と描画は本体のスレッドでしかできず、並列の仕事の間は runOnPool が知らせる。
+    // WhyNot: decode だけで呼ばない — 絵を持たない glb は decode を通らない。versionedKey は Model3d.decode が glb ごとに引く。
+    def pulsingDecoder(pulse: Unit -> Unit \ IO, decoder: ImageData.ImageDecoder): ImageData.ImageDecoder \ IO =
+        let owner = Thread.currentThread().threadId();
+        let tick = () -> if (Thread.currentThread().threadId() == owner) pulse() else ();
+        { decode = bytes -> { let decoded = (decoder#decode)(bytes); tick(); decoded },
+          versionedKey = path -> { tick(); (decoder#versionedKey)(path) } | decoder }
 
     /// PNG / JPEG を stb_image で画素に戻すデコーダー（スレッドをまたいで使える）。
     pub def stbDecoder(): ImageData.ImageDecoder = ImageData.decoderOf(decodeStb)

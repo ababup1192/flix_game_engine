@@ -62,4 +62,27 @@ mod TestLwjglLoad {
     def testDownloadsHasNothingLeftToFetch(): Unit \ {Assert, IO} =
         let missing = LwjglLoad.handleWith((_, _, _) -> (), () -> (LoadProgress.downloads()#missing)());
         Assert.assertEq(expected = Set.empty(), missing)
+
+    /// 区切りを知らせない読み込みでも、絵か glb を 1 つ解くたびに pulse が来る。
+    @Test
+    def testPulsesForEachDecodeOnTheOwnerThread(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
+        let count = Ref.fresh(Global, 0);
+        LwjglLoad.handlePulsing((_, _, _) -> (), () -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(count) + 1, count) }, () -> {
+            let decoder = LoadProgress.imageDecoder();
+            discard (decoder#decode)(Vector#{});
+            discard (decoder#versionedKey)("a.glb")
+        });
+        Assert.assertEq(expected = 2, Ref.get(count))
+    }
+
+    /// 並列の仕事の中で解いた分は pulse を呼ばない。
+    @Test
+    def testDoesNotPulseFromTheWorkerThreads(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
+        let count = Ref.fresh(Global, 0);
+        LwjglLoad.handlePulsing((_, _, _) -> (), () -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Ref.get(count) + 1, count) }, () -> {
+            let decoder = LoadProgress.imageDecoder();
+            discard LoadProgress.parMapWithProgress("x", _ -> { discard (decoder#versionedKey)("a.glb"); 0 }, 1 :: 2 :: 3 :: Nil)
+        });
+        Assert.assertEq(expected = 0, Ref.get(count))
+    }
 }

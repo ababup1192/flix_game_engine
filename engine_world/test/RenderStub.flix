@@ -47,6 +47,31 @@ mod RenderStub {
         (held, List.reverse(Ref.get(log)))
     }
 
+    /// 起動の World の先作り（bootPlanOf → preloadBoot）を流し、最初のコマの TileCache と、描き手が受けた頼みの並びを返す。
+    /// progress = 描き手が preload3dWithin に返す進み具合。
+    @DontInline
+    pub def boot(app: App[Int32, {}], world: Int32, progress: Scene3d.PreloadProgress, report: (Int32, Int32) -> Unit \ IO):
+            (App.Internal.Paint.TileCache, List[RenderOp]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        let log = Ref.fresh(Global, Nil);
+        let cache = run {
+            App.Internal.Paint.preloadBoot(App.Internal.Paint.bootPlanOf(app, design(), Display.desktop(design()), world), report)
+        } with handler Platform.Draw3d {
+            def drawScene3d(_cmd, k) = k(())
+            def preload3d(_cmd, k) = k(progress)
+            def preload3dWithin(cmd, budgetMs, k) = { Ref.put(RenderOp.PreloadWithin(cmd#key, budgetMs) :: Ref.get(log), log); k(progress) }
+        } with handler Platform.GpuResources {
+            def initTileBuffer(_instances, _k) = bug!("unused")
+            def updateTileBuffer(_vaoId, _instances, _k) = bug!("unused")
+            def ensureTexture(_name, _key, _w, _h, _argb, k) = k(())
+            def dropTexture(_name, k) = k(())
+            def ensureGlyphs(_textureName, _codepoints, k) = k(())
+            def getFontAtlas(_name, k) = k(atlas())
+            def getTextureInfo(_name, k) = k(None)
+            def buildProgram(_spec, k) = k(GpuHandle.wrapShaderProgram(0))
+        };
+        (cache, List.reverse(Ref.get(log)))
+    }
+
     pub def atlas(): FontAtlas =
         { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0, lineGap = 0.0, glyphs = Map.empty() }
 

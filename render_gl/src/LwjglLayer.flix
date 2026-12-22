@@ -1127,7 +1127,17 @@ pub mod LwjglLayer {
     def handleLoadProgress(load: { looping = Array[Bool, Global], splash = (String, Int32, Int32) -> Unit \ IO,
                                    polledAt = Array[Int64, Global], devices = LwjglInput.Devices },
                            f: Unit -> a \ ef): a \ (ef - LoadProgress) + IO =
-        LwjglLoad.handleWith(showLoadProgress(load), f)
+        let last = unsafe { Read[Global], Write[Global] } as IO { Ref.fresh(Global, ("preparing game...", 0, 0)) };
+        let note = (phase: String, done: Int32, total: Int32) -> unsafe { Read[Global], Write[Global] } as IO {
+            Ref.put((phase, done, total), last);
+            showLoadProgress(load, phase, done, total)
+        };
+        // WhyNot: pulse で別の字を出さない — 区切りを知らせるゲームの「何本目」が、間の 1 枚ごとに本数不明の表示へ戻る。
+        let pulse = () -> unsafe { Read[Global], Write[Global] } as IO {
+            let (phase, done, total) = Ref.get(last);
+            showLoadProgress(load, phase, done, total)
+        };
+        LwjglLoad.handlePulsing(note, pulse, f)
 
     // WhyNot: ループが回り始めた後は何もしない — コマの途中で poll すると、リサイズの callback が
     // 描いている途中の RenderTarget を開いたまま描き直しと swap をしうる。

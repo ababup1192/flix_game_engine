@@ -148,6 +148,8 @@ group が無いゲームは出ない。届くまでの見込みが `minSeconds` 
 
 ### 最初のコマの前に先に作る（`withPreload3d`）
 
+- 宣言を書かなくても、起動の World の View に映る 3D は起動画面の間に engine が作る（`App.withAutoPreload3d(App.AutoPreload3d.Off)` なら宣言だけ）。宣言が要るのは、最初の画面に映らない物も起動の間に作りたい時だけ
+
 3D のゲームが `App.withPreload3d` で宣言した形・絵・材質・集まりは、起動画面の間（`App.launch` の中で、最初のコマを描く前）に engine が済むまで作る。作る間は `LoadProgress.report("preload3d", 済んだ数, 全部の数)` で起動画面のゲージが進み、手を返す（ゲームは何も書かない）。
 - 最初のコマの重さ（宣言した物の材質・形・集まりを払う分）が起動画面の間へ移る。押してから最初のコマまでは延び、最初のコマの後に黒で覆う間（`autoPreload3d` の Cover）が短くなる。CPU の総量は減らない
 - 撮る文脈（`FLIX_GE_FRAME_SHOT`・`FLIX_GE_FIXED_DT`・ブラウザの `capture:<n>`）と 3D を作らない描き手では何もしない。`?fge=preloadahead`（PC は `FLIX_GE_PRELOAD_AHEAD=1`）は、撮る道でもこの前の先作りだけを通す（ループの中の先作りは偽のまま）

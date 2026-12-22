@@ -687,6 +687,81 @@ pub mod App.Internal.Paint {
         if (progress#done >= progress#total or n >= 1000) progress
         else preloadUntilDone(c, Platform.Draw3d.preload3dWithin(c, preloadBeforeLoopBudgetMs()), report, n + 1)
 
+    /// 起動の World の最初のコマに映る 3D（bootPlanOf の答え）。cmd = 先に作る宣言・declaredKey = ゲームの宣言（withPreload3d）の key・
+    /// extras = 集まりの後に上げる、集まりでない物の組（1 組が 1 回の頼み）・prepared = 自動の表（AutoPreload3d.Off なら None）。
+    pub type alias BootPlan = { cmd = Option[Scene3d.PreloadCmd], declaredKey = Option[GameEngine.StaticKey],
+                                extras = List[List[Scene3d.Instance3d]], textures = List[Texture3d.Texture3d], variants = List[Scene3d.PreloadVariant], scenes = List[Scene3d.Scene3dCmd],
+                                prepared = Option[App.Internal.AutoPreload.Prepared] }
+
+    /// 起動の World の 1 コマを組むだけ組んで（描かない）、起動画面の間に先に作る物を拾う。
+    // WhyNot: 宣言（withPreload3d）だけを先に作らない — 宣言の無いゲームは、起動画面が消えてから最初の場面が出るまで黒い画面が続く。
+    // WhyNot: launchFrom へインライン展開させない — preloadAndCover と同じ理由（JVM の 1 メソッドの上限）。
+    @DontInline
+    pub def bootPlanOf(app: App[w, ef], design: Vec2.Vec2, display: Display.Display, world: w): BootPlan \ (ef + Platform.GpuResources) =
+        let cache = freshTileCache();
+        let declared = preloadCmd(app, cache#gen, world);
+        let declaredOnly = { cmd = declared, declaredKey = Option.map(cmd -> cmd#key, declared), extras = Nil, textures = Nil, variants = Nil, scenes = Nil, prepared = None };
+        if (App.Internal.RecFields.lookOf(App.rec(app))#autoPreload3d == App.AutoPreload3d.Off) declaredOnly
+        else match buildPainted(app, WarnSink.quiet(), None, design, display, world, plainLook(Nil), cache) {
+            case None        => declaredOnly
+            case Some(frame) =>
+                let scenes = App.Internal.AutoPreload.scenesOfPlan(frame#plan) ::: App.Internal.AutoPreload.scenesOf(frame#items);
+                let prepared = App.Internal.AutoPreload.prepare(declared, cache#gen, scenes, cache#autoPreload);
+                { cmd = prepared#cmd, extras = scenes |> List.flatMap(perFrameItemsOf) |> chunksOf(bootExtraChunks()), textures = scenes |> List.flatMap(s -> s#textures),
+                  variants = scenes |> List.filterMap(colorVariantOf), scenes = scenes, prepared = Some(prepared) | declaredOnly }
+        }
+
+    /// 場面のうち、集まりの先作りが作らない物: instances と、集まりの中の半透明か骨つきの物。
+    // WhyNot: 集まりの物を外して数えない — 描き手は集まりの半透明の物（ガラスや瓶）を毎コマ描く側へ回すので、材質の program が最初のコマにまとめて組まれて止まる。
+    def perFrameItemsOf(scene: Scene3d.Scene3dCmd): List[Scene3d.Instance3d] =
+        scene#instances ::: (scene#groups |> List.flatMap(Scene3d.groupInstancesOf) |> List.filter(i -> {
+            let fields = Scene3d.instanceFieldsOf(i);
+            Scene3d.Backend.isBlendedFields(fields) or Option.nonEmpty(fields#pose)
+        }))
+
+    def colorVariantOf(scene: Scene3d.Scene3dCmd): Option[Scene3d.PreloadVariant] = match scene#output {
+        case Scene3d.Output.Color    => Some(Scene3d.preloadVariantOf(scene))
+        case Scene3d.Output.Depth(_) => None
+    }
+
+    /// 集まりでない物を上げる頼みの数の上限。
+    // WhyNot: 1 回で全部上げない — 上げは途中で手を返さないので、人や小物の多い場面で起動画面が止まる。
+    // WhyNot: もっと細かく分けない — 描き手は頼みの key が 300 コマの内に 30 回替わると知らせを出し、遊び始めの自動の先作りも key を 20 回まで替える。
+    def bootExtraChunks(): Int32 = 6
+
+    /// xs を順のまま、多くても n 個の組に分けた物。
+    pub def chunksOf(n: Int32, xs: List[a]): List[List[a]] = match xs {
+        case Nil => Nil
+        case _   =>
+            let size = (List.length(xs) + n - 1) / n;
+            List.range(0, n) |> List.map(i -> xs |> List.drop(i * size) |> List.take(size)) |> List.filter(c -> not List.isEmpty(c))
+    }
+
+    /// 最初のコマの前に plan の物を作り、最初のコマの TileCache を返す。1 回ごとに report(済んだ数, 全部の数) を呼ぶ。
+    /// 撮る文脈と先に作らない描き手は、最初の答えが total 0 なので 1 回で抜け、何も持ち越さない。
+    // WhyNot: 集まりが無い（total 0）からと extras を飛ばさない — instances だけの 3D のゲームで、材質の program が最初のコマにまとめて組まれて止まる。
+    //   先に作らない描き手は extras の頼みも何もせずに返す。
+    pub def preloadBoot(plan: BootPlan, report: (Int32, Int32) -> Unit \ efR): TileCache \ (efR + Platform.Draw3d) =
+        let extraCount = List.length(plan#extras);
+        let (key, grouped) = preloadBeforeLoop(plan#cmd, (done, total) -> report(done, total + extraCount));
+        plan#extras |> List.forEachWithIndex((i, instances) -> {
+            discard Platform.Draw3d.preload3dWithin(extraCmdOf(plan, i, instances), preloadBeforeLoopBudgetMs());
+            report(grouped#done + i + 1, grouped#total + extraCount)
+        });
+        // WhyNot: extras の key のまま抜けない — 最初のコマが元の key で頼み、控えの集まりを引き直す分がそのコマに乗る。
+        let progress = if (extraCount == 0 or grouped#total <= 0) grouped else snd(preloadBeforeLoop(plan#cmd, (_, _) -> ()));
+        match plan#prepared {
+            case Some(prepared) if grouped#total > 0 =>
+                { autoPreload = App.Internal.AutoPreload.settle(false, progress, prepared)#state | freshTileCacheWith((plan#declaredKey, progress)) }
+            case _ => freshTileCacheWith((key, progress))
+        }
+
+    /// extras の i 番の組を上げる頼み。scenes は描き先の形式と変種を選ぶためだけに渡す。
+    // WhyNot: 集まり（groups）を載せない — 作り終えた集まりを、組ごとに場面の数だけ引き直す。
+    def extraCmdOf(plan: BootPlan, i: Int32, instances: List[Scene3d.Instance3d]): Scene3d.PreloadCmd =
+        let base = plan#cmd |> Option.map(c -> c#key) |> Option.getWithDefault("auto");
+        { key = "${base}|boot:${i}", instances = () -> instances, textures = () -> plan#textures, variants = plan#variants, groups = () -> Nil, scenes = () -> plan#scenes }
+
     /// frame の 3D の場面（本編と Pass）から名前 strip の集まりを外し、cover なら design 全体を覆う黒を足した物。
     def coveredFrame(design: Vec2.Vec2, strip: Set[String], cover: Bool, frame: Built): Built =
         let stripped = if (Set.isEmpty(strip)) frame

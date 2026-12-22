@@ -242,4 +242,70 @@ mod TestAutoPreload3d {
     def testNoGroupsSendsNoRequest(): Unit \ {Assert, IO} =
         let (shots, _) = runFrames(viewing(_ -> placed(Nil) :: Nil), plain(1, notYet()) :: Nil);
         Assert.assertEq(expected = Some((None, false)), shots |> List.head |> Option.map(s -> (s#preloaded, s#covered)))
+
+    // ── 最初のコマの前の先作り（bootPlanOf → preloadBoot） ──
+
+    /// 起動の先作りを progress で流した後の最初のコマ（描き手は済んだと答える）。
+    def shotAfterBoot(app: App[Int32, {}], progress: Scene3d.PreloadProgress): Shot \ IO =
+        let (cache, _) = RenderStub.boot(app, 1, progress, (_, _) -> ());
+        snd(oneFrame(app, WarnSink.quiet(), 1, progress, cache))
+
+    def keysOf(ops: List[RenderStub.RenderOp]): List[String] = ops |> List.filterMap(op -> match op {
+        case RenderStub.RenderOp.PreloadWithin(key, _) => Some(key)
+        case RenderStub.RenderOp.Preload(key, _, _)    => Some(key)
+        case _                                         => None
+    })
+
+    /// 宣言が無くても、起動の間に済んだ集まりは最初のコマから黒なしで描く。
+    @Test
+    def testBootBuildsTheFirstSceneSoTheFirstFrameIsNotCovered(): Unit \ {Assert, IO} =
+        let g = Scene3d.staticGroup("a", Nil);
+        let shot = shotAfterBoot(showing(g), finished());
+        Assert.assertEq(expected = (false, ("a" :: Nil) :: Nil), (shot#covered, shot#drawn))
+
+    /// 起動の最後の頼みと最初のコマの頼みは同じ key（描き手は組み直さない）。
+    @Test
+    def testFirstFrameAsksWithTheBootKey(): Unit \ {Assert, IO} =
+        let app = showing(Scene3d.staticGroup("a", Nil));
+        let (cache, ops) = RenderStub.boot(app, 1, finished(), (_, _) -> ());
+        let (_, frameOps) = RenderStub.frame(app, Display.desktop(design()), 1, cache, finished(), WarnSink.quiet());
+        Assert.assertEq(expected = List.last(keysOf(ops)), List.head(keysOf(frameOps)))
+
+    /// 集まりでない物も分けて上げ、ゲージは減らずに満ちる。
+    @Test
+    def testBootReportsTheExtrasUpToTheTotal(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
+        let box = Scene3d.meshInstance(Mesh3d.fromPolygons(Nil), Mat4.identity());
+        let scene = { instances = box :: box :: Nil | sceneWith(Scene3d.staticGroup("a", Nil) :: Nil) };
+        let seen = Ref.fresh(Global, Nil);
+        discard RenderStub.boot(viewing(_ -> Render.scene3d(Vec2.zero(), scene) :: Nil), 1, finished(), (done, total) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put((done, total) :: Ref.get(seen), seen) });
+        Assert.assertEq(expected = (1, 3) :: (2, 3) :: (3, 3) :: Nil, List.reverse(Ref.get(seen)))
+    }
+
+    /// 先に作らない描き手（撮る文脈）は 1 回聞いて抜ける。
+    @Test
+    def testBootAsksOnceWhenTheRendererDoesNotPreload(): Unit \ {Assert, IO} =
+        let (_, ops) = RenderStub.boot(showing(Scene3d.staticGroup("a", Nil)), 1, Scene3d.noPreload(), (_, _) -> ());
+        Assert.assertEq(expected = 1, List.length(ops))
+
+    /// Off のゲームは、起動の間も自動では何も作らない。
+    @Test
+    def testBootLeavesOffAppsAlone(): Unit \ {Assert, IO} =
+        let app = showing(Scene3d.staticGroup("a", Nil)) |> App.withAutoPreload3d(App.AutoPreload3d.Off);
+        Assert.assertEq(expected = Nil, snd(RenderStub.boot(app, 1, finished(), (_, _) -> ())))
+
+    /// 集まりの中の半透明の物も、集まりとは別に先に上げる。
+    @Test
+    def testBootUploadsTheBlendedItemsOfAGroup(): Unit \ {Assert, IO} =
+        let glass = Scene3d.meshInstance(Mesh3d.fromPolygons(Nil), Mat4.identity())
+            |> Scene3d.withMaterial(Scene3d.solidMaterial(Color.rgb(1.0, 1.0, 1.0)) |> Scene3d.withAlphaBlend(true));
+        let (_, ops) = RenderStub.boot(showing(Scene3d.staticGroup("a", ("glass", glass) :: Nil)), 1, finished(), (_, _) -> ());
+        Assert.assertEq(expected = 3, List.length(ops))
+
+    /// 集まりの無い 3D のゲームでも、instances を起動の間に上げる。
+    @Test
+    def testBootUploadsInstancesWithoutAnyGroup(): Unit \ {Assert, IO} =
+        let box = Scene3d.meshInstance(Mesh3d.fromPolygons(Nil), Mat4.identity());
+        let scene = { instances = box :: Nil | sceneWith(Nil) };
+        let (_, ops) = RenderStub.boot(viewing(_ -> Render.scene3d(Vec2.zero(), scene) :: Nil), 1, Scene3d.noPreload(), (_, _) -> ());
+        Assert.assertEq(expected = "auto|boot:0" :: Nil, keysOf(ops))
 }

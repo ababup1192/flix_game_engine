@@ -181,4 +181,26 @@ mod TestMip {
         def rawMeanOf(shift: Int32, a: Int32, b: Int32, c: Int32, d: Int32): Int32 =
             Int32.leftShift((channelOf(shift, a) + channelOf(shift, b) + channelOf(shift, c) + channelOf(shift, d) + 2) / 4, shift)
     }
+
+    def scrambled(i: Int32): Int32 = i * 1103515245 + 12345
+
+    /// 4 つの ARGB の成分ごとの (和 + 2) / 4。
+    def meanOf(a: Int32, b: Int32, c: Int32, d: Int32): Int32 =
+        (24 :: 16 :: 8 :: 0 :: Nil) |> List.foldLeft((acc, shift) -> {
+            let channel = x -> Int32.bitwiseAnd(Int32.rightShift(x, shift), 255);
+            Int32.bitwiseOr(acc, Int32.leftShift((channel(a) + channel(b) + channel(c) + channel(d) + 2) / 4, shift))
+        }, 0)
+
+    /// 行を分けて同時に縮める大きさの絵（1030 × 1031・8 で割り切れない行）でも、どの行も 2 × 2 の平均になる。
+    @Test
+    def testLargeImageAveragesEveryRow(): Unit \ Assert =
+        let (w, h) = (1030, 1031);
+        let pixels = Vector.range(0, w * h) |> Vector.map(scrambled);
+        let at = (x, y) -> Vector.get(y * w + x, pixels);
+        let expected = Vector.range(0, (w / 2) * (h / 2)) |> Vector.map(i -> {
+            let (x, y) = (2 * Int32.modulo(i, w / 2), 2 * (i / (w / 2)));
+            meanOf(at(x, y), at(x + 1, y), at(x, y + 1), at(x + 1, y + 1))
+        });
+        let level1 = Mip.build(Mip.Average.Raw, tex(w, h, pixels)) |> List.drop(1) |> List.head |> Option.map(t -> t#pixels);
+        Assert.assertTrue(level1 == Some(expected))
 }

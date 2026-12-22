@@ -28,7 +28,7 @@ keywords: placeMany, 一括配置, 自動配置, 固定物, lod, LOD, Cross-fade
 | `@material-rebuild-hint` が出る（F3 の `remade materials`） | 材質は読み込みで 1 回作り Resources に・毎コマの数は `Scene3d.withParams`・1 体ごとは `withTint`・`withDitherOpacity`（View で `Scene3d.material` と ShaderDoc の木を組まない） |
 | 太陽の影でカメラを動かすたびに `@shadow-cache-miss-hint` | `{ snapCells = 4 \| Scene3d.directionalShadow() }`・動かない物は `staticGroup` へ（影の distance を自前で丸めない） |
 | ブラウザ版で物が描かれず `web/shader-variants.json に無い` | `make run` でその 3D の場面を一度通し `web/shader-variants.json` を git に入れて書き出し直す・遊ばずに出る場面は `test/TestShaderVariants.flix`（`ShaderVariants.missingFrom`）を写す |
-| 押してから最初のコマが重い・最初の数秒が黒い | `App.withPreload3d` に groups・scenes・instances・variants・textures を宣言（ゲームは待ちを書かない・engine の `docs/startup.md`「最初のコマの前に先に作る」） |
+| 押してから最初のコマが重い・最初の数秒が黒い | 最初の画面に映る物は engine が起動画面の間に作るので何も書かない。後の場面の物も起動で作るなら `App.withPreload3d` に groups・scenes・instances・variants・textures を宣言（ゲームは待ちを書かない・engine の `docs/startup.md`「最初のコマの前に先に作る」） |
 | ブラウザ版で後から届く glb でコマが止まる | 何もしなくてよい（`web.deferred` の glb は Web Worker で解く・コードは変えない） |
 | 後回しの 3D の部屋をタイトルの後に区切って読む | `BackgroundLoad.start` + `App.withBackgroundLoad` + `App.withDecodeBudget`（暗転の `Covered` で解く・engine の `docs/startup.md`「ループの中で区切って読む」） |
 | 置いた物の重い所を読む（staticGroup へ入れる物・止まったコマ） | `wasm.diag.scene3d.instances` の `looseBatchable` が多ければ `Scene3d.staticGroup` へ・最後のコマは `GET /diag`（PC は `curl localhost:<DEBUG_HTTP_PORT>/diag`・頁は `{"op":"rd","raw":"GET /diag"}`） |

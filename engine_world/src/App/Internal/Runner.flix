@@ -69,7 +69,7 @@ pub mod App.Internal.Runner {
                    downloads: Option[LoadProgress.AssetDownloads], report: (Int32, Int32) -> Unit \ efR,
                    tools: App.Internal.DevTools.State): (App.Internal.DevTools.State, w) \ (ef + efTools + efR + Platform.Services + Fs.FileRead + Fs.FileWrite + IO) =
         let flags = flagsOf(app);
-        let preloaded = App.Internal.Paint.preloadBeforeLoop(App.Internal.Paint.preloadCmd(app, 0, world0), report);
+        let preloaded = App.Internal.Paint.preloadBoot(App.Internal.Paint.bootPlanOf(app, design, Platform.Window.getDisplay(), world0), report);
         let assets = if (flags#pipelined) None else Option.map(assetWatchOf, downloads);
         // 窓の宣言（withFullscreen）は最初のコマを描く前に当てる（起動した拍からその窓で見せる）。
         applyFullscreenOf(app, world0);
@@ -84,14 +84,14 @@ pub mod App.Internal.Runner {
     /// カーソルの「前の位置」はまだ無い（None）ので、最初のフレームの mouseMoved は false。
     /// 固定ステップの状態（持ち越し秒と未消費エッジ）は空から始める。
     def initialState(app: App[w, ef], flags: Flags, design: Vec2.Vec2, world0: w, haltedNow: Bool, started: App.Internal.DevTools.State,
-                     assets: Option[AssetWatch], preloaded: (Option[GameEngine.StaticKey], Scene3d.PreloadProgress)): LoopState[w] \ (Platform.Input + IO) =
+                     assets: Option[AssetWatch], preloaded: App.Internal.Paint.TileCache): LoopState[w] \ (Platform.Input + IO) =
         { design = design, world = world0, flags = flags, prevKeys = InputEvent.currentKeys(),
           prevMouseButtons = mouseButtonsHeld(),
           prevCursor = None, anno = { paused = haltedNow | Annotate.initial() }, history = Nil,
           rewind = App.Internal.RewindHistory.empty(),
           stepState = App.freshStepState(),
           audio = AudioState.AudioState(Nil, AudioMixer.initial(), { oneShot = Set.empty(), looped = Set.empty() }),
-          tileCache = App.Internal.Paint.freshTileCacheWith(preloaded),
+          tileCache = preloaded,
           glyphSeen = None, budgetWarned = false,
           warnOnce = WarnSink.deduplicating(WarnSink.printing()),
           cursorShown = App.CursorLook.State.Stale, captureShown = None,
