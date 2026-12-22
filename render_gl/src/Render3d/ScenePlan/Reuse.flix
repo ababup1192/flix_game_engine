@@ -30,7 +30,7 @@ pub mod Render3d.ScenePlan.Reuse {
         key != ReuseKey.Bypass and key == saved
 
     pub def layoutKey(mode: ReuseMode, drawMode: DrawMode, n: Int32, variant: ShaderVariant, coverage: Bool, policy: ReflectionPolicy): ReuseKey =
-        if (n < 16 or n > 16384 or drawMode != DrawMode.Instanced) ReuseKey.Bypass
+        if (n < 4 or n > 16384 or drawMode != DrawMode.Instanced) ReuseKey.Bypass
         else reuseKey(mode, variant, coverage, policy)
 
     // 群れそのものが同じ時だけ head を借りる。材質を再利用するには描画条件も一致させる。

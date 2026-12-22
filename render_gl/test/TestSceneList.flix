@@ -430,9 +430,9 @@ mod Render3d.TestSceneList {
         let p = { colorLayout = { stats = Some(stats) | base#colorLayout } | base };
         let mesh = triangle(1.0);
         let a = on(mesh, materialOf(0.1));
-        let rest = List.map(_ -> a, List.range(0, 15));
-        discard frameOf(p, sceneOf(rest) :: Nil);
+        discard frameOf(p, sceneOf(List#{a, a, a}) :: Nil);
         Assert.assertTrue(Option.isEmpty(Ref.get(p#colorLayout#previous)));
+        let rest = List.map(_ -> a, List.range(0, 15));
         let scene = last -> sceneOf(List.append(rest, last :: Nil));
         discard frameOf(p, scene(a) :: Nil);
         let moved = Scene3d.withParent(Mat4.translate(Vec3.v3(200.0, 0.0, 0.0)), a);
@@ -447,6 +447,120 @@ mod Render3d.TestSceneList {
         discard frameOf(p, { lightUnits = Scene3d.LightUnits.Physical | larger } :: Nil);
         let c = Ref.get(stats);
         Assert.assertEq(expected = (1, 1, 1, 1, 1, 1), (c#hits, c#bypass, c#cold, c#conditions, c#resized, c#members))
+    }
+
+    /// 姿勢の変化では分類を使い回して今の姿勢で描き、骨なしへの切り替えでは分け直す。
+    @Test
+    def testAnimatedLayoutUsesCurrentPose(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
+        let base = freshPlanner(Render3d.DrawMode.Instanced);
+        let stats = Ref.fresh(Global, { hits = 0, bypass = 0, cold = 0, conditions = 0, resized = 0, members = 0 });
+        let p = { colorLayout = { stats = Some(stats) | base#colorLayout } | base };
+        let actor = on(Render3d.FakeGl.skinnedTriangle(), materialOf(0.1));
+        let a = on(triangle(1.0), materialOf(0.2));
+        let rest = List.map(_ -> a, List.range(0, 6));
+        let frame = item -> frameOf(p, sceneOf(item :: rest) :: Nil);
+        discard frame(Scene3d.withPose(poseAt(0.1), actor));
+        let now = poseAt(0.2);
+        let animated = frame(Scene3d.withPose(now, actor));
+        let current = match MutList.get(0, animated#members)#pose {
+            case Some(v) => new WeakReference(unchecked_cast(now as Object)).refersTo(unchecked_cast(v as Object))
+            case None => false
+        };
+        let plain = frame(actor);
+        Assert.assertEq(expected = (1, 1, true, true), (Ref.get(stats)#hits, Ref.get(stats)#members, current, Option.isEmpty(MutList.get(0, plain#members)#pose)))
+    }
+
+    /// 小さな場面で末尾の形が変わり続けても、分類の保存を休んだ後でまた再利用できる。
+    @Test
+    def testSmallLayoutRecoversAfterRepeatedMisses(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
+        let base = freshPlanner(Render3d.DrawMode.Instanced);
+        let stats = Ref.fresh(Global, { hits = 0, bypass = 0, cold = 0, conditions = 0, resized = 0, members = 0 });
+        let p = { colorLayout = { stats = Some(stats) | base#colorLayout } | base };
+        let off = { reuseMode = Render3d.ScenePlan.Reuse.ReuseMode.Rebuild | freshPlanner(Render3d.DrawMode.Instanced) };
+        let a = Scene3d.meshInstance(triangle(1.0), Mat4.identity());
+        let b = Scene3d.meshInstance(triangle(2.0), Mat4.identity());
+        let scene = last -> sceneOf(List#{a, a, a, last}) :: Nil;
+        let check = last -> {
+            let expectedFrame = signatureOfFrame(frameOf(off, scene(last)));
+            Assert.assertEq(expected = expectedFrame, signatureOfFrame(frameOf(p, scene(last))))
+        };
+        List.forEach(check, List#{a, b, a, b});
+        let paused = Option.isEmpty(Ref.get(p#colorLayout#previous));
+        List.forEach(_ -> check(a), List.range(0, 35));
+        Assert.assertTrue(paused and Ref.get(stats)#hits > 0)
+    }
+
+    /// 小さな場面を先に描いても大きな場面の再利用を妨げない。
+    @Test
+    def testLargeLayoutKeepsPriority(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
+        let base = freshPlanner(Render3d.DrawMode.Instanced);
+        let stats = Ref.fresh(Global, { hits = 0, bypass = 0, cold = 0, conditions = 0, resized = 0, members = 0 });
+        let p = { colorLayout = { stats = Some(stats) | base#colorLayout } | base };
+        let a = Scene3d.meshInstance(triangle(1.0), Mat4.identity());
+        let scene = n -> sceneOf(List.map(_ -> a, List.range(0, n)));
+        let scenes = List#{scene(7), scene(16)};
+        discard frameOf(p, scenes);
+        discard frameOf(p, scenes);
+        let kept = Ref.get(p#colorLayout#previous) |> Option.map(saved -> Array.length(saved#draws));
+        Assert.assertEq(expected = (2, Some(16)), (Ref.get(stats)#hits, kept))
+    }
+
+    /// 泡の増減・種類の交替・消滅と復帰で、色と影の並び・今回の位置と色・材質番号は再分類と同じ。
+    @Test
+    def testRepeatedMeshesReuseLayoutWhenCountChanges(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
+        let base = freshPlanner(Render3d.DrawMode.Instanced);
+        let reference = { reuseMode = Render3d.ScenePlan.Reuse.ReuseMode.Rebuild | freshPlanner(Render3d.DrawMode.Instanced) };
+        let counters = () -> Ref.fresh(Global, { hits = 0, bypass = 0, cold = 0, conditions = 0, resized = 0, members = 0 });
+        let color = counters();
+        let shadow = counters();
+        let p = { colorLayout = { stats = Some(color) | base#colorLayout }, shadowLayout = { stats = Some(shadow) | base#shadowLayout } | base };
+        let mesh = triangle(0.5);
+        let a = on(mesh, materialOf(0.1));
+        let b = Scene3d.meshInstance(triangle(0.4), Mat4.identity());
+        let actor = on(Render3d.FakeGl.skinnedTriangle(), materialOf(0.2));
+        let spot = Render3d.FakeGl.shadowSpot();
+        let before = sceneOf(on(mesh, materialOf(0.8)) :: Nil);
+        let far = Scene3d.withParent(Mat4.translate(Vec3.v3(200.0, 0.0, 0.0)), a);
+        let green = Scene3d.withTint(Color.rgb(0.0, 1.0, 0.0), b);
+        let frames = List#{List#{a}, List#{green, far}, List#{a, green}, List#{b}, List#{a}, List#{a}};
+        List.forEachWithIndex((i, tail) -> {
+            let guest = Scene3d.withPose(poseAt(Int32.toFloat64(i) / 10.0), actor);
+            let scene = { spotLights = spot :: Nil | sceneOf(guest :: a :: b :: tail) };
+            let scenes = if (Int32.modulo(i, 2) == 0) scene :: Nil else List#{before, scene};
+            let expectedFrame = frameOf(reference, scenes);
+            let actual = frameOf(p, scenes);
+            Assert.assertEq(expected = signatureOfFrame(expectedFrame), signatureOfFrame(actual));
+            List.forEach(j -> {
+                let expectedFields = MutList.get(j, expectedFrame#members)#fields;
+                let fields = MutList.get(j, actual#members)#fields;
+                Assert.assertTrue(new WeakReference(unchecked_cast(expectedFields as Object)).refersTo(unchecked_cast(fields as Object)))
+            }, List.range(0, MutList.size(expectedFrame#members)))
+        }, frames);
+        Assert.assertEq(expected = (5, 5), (Ref.get(color)#hits, Ref.get(shadow)#hits))
+    }
+
+    /// 先頭が消えたり、初めて出る位置が早まったり、半透明の物が増えたりしたら分け直す。
+    @Test
+    def testChangedHeadsAndSeparateDrawsRebuild(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
+        let a = on(triangle(1.0), materialOf(0.1));
+        let b = on(triangle(0.5), materialOf(0.2));
+        let glass = on(triangle(0.2), Scene3d.withAlphaBlend(true, materialOf(0.3)));
+        let cases = List#{
+            (List#{a, a, a, a, b}, List#{a, a, a, a}),
+            (List#{a, a, b, a}, List#{a, b, b, a}),
+            (List#{a, glass, b, a}, List#{a, glass, b, a, glass}),
+            (List#{a, a, b, a}, List#{a, a, b, a, on(triangle(1.0), materialOf(0.1))})
+        };
+        List.forEach(pair -> {
+            let base = freshPlanner(Render3d.DrawMode.Instanced);
+            let stats = Ref.fresh(Global, { hits = 0, bypass = 0, cold = 0, conditions = 0, resized = 0, members = 0 });
+            let p = { colorLayout = { stats = Some(stats) | base#colorLayout } | base };
+            discard frameOf(p, sceneOf(fst(pair)) :: Nil);
+            let scene = sceneOf(snd(pair));
+            let actual = frameOf(p, scene :: Nil);
+            let fresh = grouped(cmdOf(scene) :: Nil);
+            Assert.assertEq(expected = (0, signatureOfFrame(fresh)), (Ref.get(stats)#hits, signatureOfFrame(actual)))
+        }, cases)
     }
 
     @Test

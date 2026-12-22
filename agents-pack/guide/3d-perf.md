@@ -9,6 +9,7 @@ keywords: placeMany, 一括配置, 自動配置, 固定物, lod, LOD, Cross-fade
 | 3D の固定物（建物・柱・格子・照明）を大量に一括配置する | 読み込み時に `let addStreet = Scene3d.placeMany(prototype, rows)` を 1 回だけ作り、View で `scene \|> addStreet`。rows は `{ kind, at }` の List、prototype は種類から `{ mesh, material }` を返す関数。個別・staticGroup・MultiMesh は自動選択。回転や個別の名前が要る場合は `Scene3d.staticGroup` |
 | 車体の動きに子のドアや座席を追従させる | `child \|> Scene3d.withParent(parentMatrix)`。材質や影の指定はそのまま |
 | 3D の群れ（群れ 3D）・3D で数が多い物の置き方を選ぶ（人 500 体・弾・草・町・敵） | 固定物は `Scene3d.placeMany`。同じ形を繰り返し動かす・往復させる・流すなら `bin/fge plugin add population --example`。個別に影を落とす物や骨のある物は `instances`。独自の動きは次の行へ |
+| 同じ形を大量に動かす（120 fps） | 単位メッシュを共有し、行列と色を更新。JVM では `FLIX_GE_SAME_SHAPE_HINT_COUNT=1000` で候補を探し、`MultiMesh3d.build` と比較 |
 | 初期値と時刻で 3D の粒・群れを動かす（GPU アニメーション） | 起動時に `MultiMesh3d.animated(rc, setup, motion)` でモードごとの動きを作る。`motion` は `item(s -> s#speed)` などの個体値と `frame(f -> f#time)` などの共通値を選び、モードから `position`・`rotation`・`scale` の式を返す関数を作る。View では共通値だけ渡す。例は engine の `docs/scene3d.md` と `plugins/population/src/Plugin/Population.flix` |
 | 3D の海で同じ形の魚の群れを泳がせる（動く物と動かない物を分けて描く） | 魚は `MultiMesh3d.build(mesh, n, worldOf)` でまとめ、毎コマ `MultiMesh3d.withTransforms` で位置と向きを更新。岩や珊瑚は読み込み時に `Scene3d.staticGroup` で固定。ブラウザの fps は `?fge=fps` で確認 |
 | MultiMesh3d の移動・回転・拡縮だけ変える | 色と材質は初回に設定し、`群れ |> MultiMesh3d.withTransforms(i -> Mat4.trs(位置, 回転, 倍率))`。回転はラジアンの Vec3。一部だけなら `群れ |> MultiMesh3d.withTransformsIn({start = 10, end = 20}, worldOf)` で元の添字 10〜19 だけ計算する。静止中は同じ群れを再利用。 |

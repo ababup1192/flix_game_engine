@@ -55,6 +55,42 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 
 それぞれに Studio 用の schema が並んでいて、`project.json` の `editor.resources` が宣言しています。欄を足す時は `src/doc/` の `*Doc.flix`（欄の宣言）を直し、`bin/fge task doc-schema` で schema を書き直します。
 
+## 動く箱でメッシュを共有する
+
+`Level.build` は起動時に `Scenery.build` を呼び、返ってきた関数を `SceneView.sceneOf` が毎フレーム実行します。
+同じ形の物は、白い単位メッシュと材質を関数の外で 1 回だけ作ります。次の例は大きさと色が違う箱を 2 個、広場で回します。
+`src/Scenery.flix` の mod 内に `use fge::{Color, Mat4, Mesh3d, Mesh3dShapes, Vec3}` を追加し、空の `build` を置き換えてください。
+
+```flix
+pub def build(): List[Scene3d.Scene3dCmd -> Scene3d.Scene3dCmd] =
+    let white = Surface.neutral();
+    let cube = Mesh3dShapes.box(Vec3.v3(1.0, 1.0, 1.0), white) |> Mesh3d.fromPolygons;
+    let metal = Surface.make(white, Surface.Finish.Metal(0.4), 0.0);
+    let layer = (scene: Scene3d.Scene3dCmd) -> {
+        let rotation = Vec3.v3(0.0, scene#time, 0.0);
+        let box = (center: Vec3.Vec3, size: Vec3.Vec3, tint: Color) ->
+            Scene3d.meshInstance(cube, Mat4.trs(center, rotation, size))
+                |> Scene3d.withMaterial(metal)
+                |> Scene3d.withTint(tint);
+        let orange = box(Vec3.v3(-2.6, 1.4, 0.0), Vec3.v3(0.6, 0.4, 0.6), Color.rgb(1.0, 0.5, 0.1));
+        let blue = box(Vec3.v3(-2.6, 2.0, 0.0), Vec3.v3(0.4, 0.5, 0.4), Color.rgb(0.1, 0.6, 1.0));
+        { instances = orange :: blue :: scene#instances | scene }
+    };
+    layer :: Nil
+```
+
+円柱なら `Mesh3dShapes.cylinder(1.0, 1.0, 1.0, 16, white)` で半径 1・高さ 1 の形を作り、倍率を `Vec3.v3(半径, 高さ, 半径)` にします。
+分割数の違う形は別々に作ります。毎フレームのメッシュ生成は `bin/fge view-perf --all` で確認できます。
+
+### 物理を固定ステップで動かす場合
+
+剛体の姿勢は `View.frame` で読み、メッシュと材質は `Res` に持たせます。
+例えば `App.withFixedStep` で 60 Hz に設定し、固定更新ごとに物理も必ず 1 回進める構成なら、
+`View.frame` の `_ctx` を `ctx` に変え、`PhysicsWorld3d.interpolatedPoseOf(id, ctx#fixedAlpha, physics)` で前回と今回の姿勢の間を描けます。
+物理が独自に時間を貯めて進む構成では、その端数に対応する `ctx#physicsAlpha` を使います。
+`Some((position, rotation))` なら `Mat4.mul(Mat4.translate(position), Mat4.mul(Quat.toMat4(rotation), Mat4.scale(size)))` が箱の行列です。
+`None` ならその剛体を描きません。補間した値は描画専用で、物理の状態には書き戻しません。
+
 ## 音
 
 最初から効果音 2 つ（始める・終了の確認）と曲 1 本が鳴ります。台本は `art/sound.snd.star`（足すのは 1 行）、WAV は `atelier/`、名前と鳴らす所は `src/Sound.flix`。

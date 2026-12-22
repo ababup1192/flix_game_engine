@@ -15,11 +15,14 @@ mod SceneBench {
 
     import java.lang.System
 
+    use fge::{Camera3d, Mat4, Mesh3d, Mesh3dShapes, MultiMesh3d, Vec2, Vec3}
+
     /// 描く場面。
     pub enum Scene {
         case Room(Room.Kit)
         case PsxRoom(PsxRoom.Kit, String)
         case Field(Field.Kit)
+        case Factory(Bool, Int32 -> List[Render.PlacedItem])
         case Orb
         case Study(Study.Kit)
         case Lamps(Lighting.Config)
@@ -49,6 +52,8 @@ mod SceneBench {
             case Scene.Room(_)    => List.append(head, ("scene", BenchRun.quoted("room")) :: Nil)
             case Scene.PsxRoom(_, look) => List.append(head, ("scene", BenchRun.quoted("room")) :: ("psx", BenchRun.quoted(look)) :: Nil)
             case Scene.Field(kit) => List.append(head, ("scene", BenchRun.quoted("field")) :: Field.knobFields(kit#config))
+            case Scene.Factory(multi, _) =>
+                List.append(head, ("scene", BenchRun.quoted("factory")) :: ("n", "1174") :: ("shadow", "1") :: ("multi", if (multi) "1" else "0") :: Nil)
             case Scene.Orb        => List.append(head, ("scene", BenchRun.quoted("orb")) :: Nil)
             case Scene.Study(_)   => List.append(head, ("scene", BenchRun.quoted("study")) :: Nil)
             case Scene.First(kit) => List.append(head, ("scene", BenchRun.quoted("first")) :: Field.knobFields(kit#field#config))
@@ -75,11 +80,56 @@ mod SceneBench {
         case Scene.Room(kit)  => Room.items(kit, yawAt(w#t))
         case Scene.PsxRoom(kit, look) => PsxRoom.items(kit, PsxRoom.lookOf(look), yawAt(w#t))
         case Scene.Field(kit) => Field.items(kit, w#t)
+        case Scene.Factory(_, draw) => draw(w#progress#frameInSegment)
         case Scene.Orb        => Orb.items(0.0)
         case Scene.Study(kit) => Study.items(kit)
         case Scene.Lamps(cfg) => Lighting.lampsItems(cfg, w#t)
         case Scene.First(kit) => First.items(kit, w#first#frame, w#first#model, w#t)
     }
+
+    /// Factory Lab の部品数で描画だけを比較する。共有メッシュと床は起動時に作り、行列と色は毎フレーム同じ手順で用意する。
+    def factoryScene(multi: Bool): Scene =
+        let white = Color.rgb(1.0, 1.0, 1.0);
+        let box = Mesh3dShapes.box(Vec3.v3(1.0, 1.0, 1.0), white) |> Mesh3d.fromPolygons;
+        let cylinder = sides -> Mesh3dShapes.cylinder(1.0, 1.0, 1.0, sides, white) |> Mesh3d.fromPolygons;
+        let axle = Mat4.rotateZ(1.5707963267948966);
+        let batches =
+            { mesh = box, first = 152, count = 1021, shape = Mat4.scale(Vec3.v3(1.3, 1.6, 1.1)) } ::
+            { mesh = cylinder(16), first = 68, count = 84, shape = Mat4.mul(axle, Mat4.scale(Vec3.v3(0.5, 1.7, 0.5))) } ::
+            { mesh = cylinder(24), first = 0, count = 68, shape = Mat4.mul(axle, Mat4.scale(Vec3.v3(0.9, 0.4, 0.9))) } :: Nil;
+        let floorMesh = Mesh3dShapes.box(Vec3.v3(72.0, 1.0, 74.0), Color.rgb(0.36, 0.40, 0.43)) |> Mesh3d.fromPolygons;
+        let ground = Scene3d.meshInstance(floorMesh, Mat4.translate(Vec3.v3(0.0, -0.5, 0.0)));
+        let camera = { far = 180.0 | Camera3d.camera(Vec3.v3(0.0, 57.0, -48.0), 0.0, 0.98, 1.04) };
+        let sun = { shadow = Some(Scene3d.directionalShadow()) | Scene3d.directionalLight(Vec3.v3(-0.45, -1.0, 0.35)) };
+        let base = { directionalLight = Some(sun),
+                     environment = { ambient = Color.rgb(0.38, 0.40, 0.46), hemisphere = 0.3, toonSteps = 0, fog = None, background = None }
+                     | Scene3d.scene(camera, Field.design()) };
+        // WhyNot: 実時間で動かすと、同じフレーム番号の画素を比較できない。
+        Scene.Factory(multi, frame -> {
+            let angle = Int32.toFloat64(frame) / 120.0;
+            let parts = batches |> List.map(batch -> {
+                let rows = Vector.range(batch#first, batch#first + batch#count) |> Vector.map(index -> {
+                    let x = Int32.toFloat64(Int32.modulo(index, 34)) * 2.0 - 33.0;
+                    let z = Int32.toFloat64(index / 34) * 2.0 - 34.0;
+                    let rotation = Mat4.rotateY(angle + Int32.toFloat64(index) * 2.39996);
+                    let world = Mat4.mul(Mat4.translate(Vec3.v3(x, 1.0, z)), Mat4.mul(rotation, batch#shape));
+                    let tint = if (Int32.modulo(index, 3) == 0) Color.rgb(0.92, 0.52, 0.10) else Color.rgb(0.35, 0.63, 0.77);
+                    { world = world, tint = tint }
+                });
+                { mesh = batch#mesh, rows = rows }
+            });
+            let scene = if (multi) {
+                let meshes = parts |> List.map(part ->
+                    MultiMesh3d.build(part#mesh, Vector.length(part#rows), i -> Vector.get(i, part#rows)#world)
+                        |> MultiMesh3d.withColors(i -> Vector.get(i, part#rows)#tint));
+                { instances = ground :: Nil, multiMeshes = meshes | base }
+            } else {
+                let instances = parts |> List.flatMap(part -> part#rows |> Vector.toList |> List.map(row ->
+                    Scene3d.meshInstance(part#mesh, row#world) |> Scene3d.withTint(row#tint)));
+                { instances = ground :: instances | base }
+            };
+            Render.scene3d(Vec2.zero(), scene) :: Nil
+        })
 
     /// 夜の街灯の場面のつまみ（shadows = 影を落とす灯りの数・0 で影なし・mapsize・pcf）。
     def lampsConfigOf(knobs: Map[String, String]): Lighting.Config =
@@ -144,6 +194,7 @@ mod SceneBench {
     def loadScene(knobs: Map[String, String]): Result[String, Scene] \ Fs.FileRead + IO =
         if (Option.nonEmpty(First.modeOf(knobs))) firstOf(knobs)
         else if (isField(knobs)) Ok(Scene.Field(Field.kitOf(Field.configOf(knobs))))
+        else if (Map.get("scene", knobs) == Some("factory")) Ok(factoryScene(Map.get("multi", knobs) == Some("1")))
         else if (Map.get("scene", knobs) == Some("orb")) Ok(Scene.Orb)
         else if (Map.get("scene", knobs) == Some("lamps")) Ok(Scene.Lamps(lampsConfigOf(knobs)))
         else if (Map.get("scene", knobs) == Some("study")) Study.load(Map.getWithDefault("models", "../../build/polyhaven-glb", knobs)) |> Result.map(Scene.Study)

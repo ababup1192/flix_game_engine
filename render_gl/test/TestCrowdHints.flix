@@ -11,7 +11,10 @@ mod Render3d.TestCrowdHints {
 
     // 場面 scene を frames 回続けて計画して、そのあいだに出た知らせの字。
     def saidOver(frames: Int32, scene: Scene3d.Scene3dCmd): String \ IO =
-        let planner = freshPlanner(Render3d.DrawMode.Instanced);
+        saidWithThreshold(Render3d.ScenePlan.sameShapeHintCount(), frames, scene)
+
+    def saidWithThreshold(threshold: Int32, frames: Int32, scene: Scene3d.Scene3dCmd): String \ IO =
+        let planner = { sameShapeThreshold = threshold | freshPlanner(Render3d.DrawMode.Instanced) };
         stderrOf(() -> List.range(0, frames) |> List.forEach(_ -> {
             discard groupScenes(planner, caps(), 1, cmdOf(scene) :: Nil);
             noteStaticGroupHint(planner, Render3d.StaticRows.itemCountOf(scene), scene)
@@ -36,6 +39,18 @@ mod Render3d.TestCrowdHints {
     @Test
     def testSameShapeCrowdRingsSameShapeHint(): Unit \ {Assert, IO} =
         Assert.assertTrue(has("同じ形と材質の物が 2000 体 instances にある", saidOver(staticHintScenes(), sceneOf(placedOf(2000, 1)))))
+
+    /// 個別に指定した数に達した候補だけが対象。場面全体の個数では判定しない。
+    @Test
+    def testFactoryShapeHint(): Unit \ {Assert, IO} =
+        let single = sceneOf(placedOf(1021, 1));
+        let split = sceneOf(placedOf(1021, 2));
+        let hint = "同じ形と材質の物が";
+        Assert.assertEq(expected = (2000, false, false, true),
+            (Render3d.ScenePlan.sameShapeHintCount(),
+             has(hint, saidWithThreshold(1000, staticHintScenes(), split)),
+             has(hint, saidWithThreshold(1000, staticHintScenes() - 1, single)),
+             has(hint, saidWithThreshold(1000, staticHintScenes(), single))))
 
     /// 同じ形の物が 2,000 体に届かなければ、同じ形の知らせは鳴らない。
     @Test

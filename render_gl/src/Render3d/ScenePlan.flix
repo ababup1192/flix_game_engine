@@ -1,6 +1,7 @@
 // Render3d.ScenePlan — 3D の描き手（Render3d）の、prepare の中で場面を描く物へ分ける所（計画の側。GL を呼ばない）。描く順（半透明の物の遠い順も）と姿勢の行はここで決まる。約束は Render3d.flix の頭。
 // WhyNot: backend を計画の中から呼ばない — 計画が GL を知ることになり、WebGPU の backend が同じ計画を使えない。描き先の能力と材質の答えは値で受け取る（groupScenes の後・planScenes の前に backend が材質を引く）。
 mod Render3d.ScenePlan {
+    import java.lang.System
     use Render3d.ProgramKey.{SkinnedFlag, UvFlag, NormalMapFlag, LightmapFlag, BlendFlag}
     use Render3d.ProgramKey.{DoubleSidedFlag, CoverageFlag, MetallicRoughnessFlag, ScreenAoOnBlendFlag, MaterialOcclusionFlag}
     use Render3d.ProgramKey.{WindFlag, NormalLayersFlag, OpaqueCopyFlag, ScreenReflectionsFlag, ThinSheetFlag}
@@ -17,13 +18,14 @@ mod Render3d.ScenePlan {
     use Render3d.ProgramKey.{ProgramKind, ShaderVariant, defaultShaderVariant}
     use Render3d.Batch.{BatchKey, MaterialBatch, SpanBatch, batchKeyOf}
     use Render3d.ScenePlan.SpanOrder.{SpanLayout}
+    use Render3d.ScenePlan.LayoutCache.{SmallLayout, LayoutCache, isSmallLayout, freshLayoutCache, rotateLayout, shouldSaveSmall, isPlain, layoutKeyOf, refreshFrom, adaptLayout}
     use Render3d.PoseRows.{PoseRows, noRows, withPoseRow}
 
     /// 計画の側の状態（GL の物を持たない）。drawMode = 置いた物の描き方・sceneWarnedRef = 場面について知らせ済みの鍵（見つからない絵・上限を超えた材質と光・
     /// 場面の絵の置き場あふれ・空・lightmap・uv の無い法線マップ）・skinWarnedRef = ジョイントの数の食い違いを知らせた形（contentHash）・shadowWarnedRef = 影について知らせ済みの種類・sunHeldRef = 太陽の影の地図に使った向き（新しい順・heldSunDirection）・
     /// crowdedScenesRef = 置いた物が多いのに staticGroup の無い場面が続いた数（noteStaticGroupHint）・
     /// shapeSplitScenesRef = draw call が多く、その半分超が形の違いで分かれた場面が続いた数（noteDrawCallHint）・
-    /// sameShapeScenesRef = instances に同じ形と材質の物が多い場面が続いた数（noteSameShapeHint）・
+    /// sameShapeThreshold = 同じ形の診断を出す最小の数（起動時に 1 回読む）・sameShapeScenesRef = instances に同じ形と材質の物が多い場面が続いた数（noteSameShapeHint）・
     /// spreadScenesRef = 散らばりすぎた MultiMesh のある場面が続いた数（Render3d.MultiMeshPlan.noteSpreadHint）・
     /// verified = 候補の頭の材質が聞いた材質と同じ GLSL を生むと確かめた組の、コマをまたぐ控え（verifiedHandle）・
     /// shapes = 候補の頭の形と同じ頂点と確かめた形の組の、コマをまたぐ控え（levelOf）・
@@ -33,7 +35,7 @@ mod Render3d.ScenePlan {
     /// combineMode = 集まりを繋ぐ時の繋ぎ方（Scene3d.StaticBatch.CombineMode。頂点の tint を読めるのは GL の描き手だけなので freshGlPlanner だけが旗を立てる）。
     pub type alias Planner = {
         placement = Render3d.ScenePlan.StaticPlacement.Cache, drawMode = DrawMode, combineMode = Scene3d.StaticBatch.CombineMode, sceneWarnedRef = Ref[Set[String], Global], skinWarnedRef = Ref[Set[String], Global], shadowWarnedRef = Ref[Set[String], Global], sunHeldRef = Ref[List[Vec3.Vec3], Global],
-        crowdedScenesRef = Ref[Int32, Global], shapeSplitScenesRef = Ref[Int32, Global], sameShapeScenesRef = Ref[Int32, Global], spreadScenesRef = Ref[Int32, Global],
+        crowdedScenesRef = Ref[Int32, Global], shapeSplitScenesRef = Ref[Int32, Global], sameShapeThreshold = Int32, sameShapeScenesRef = Ref[Int32, Global], spreadScenesRef = Ref[Int32, Global],
         reuseMode = ReuseMode, colorLayout = LayoutCache, shadowLayout = LayoutCache,
         multiHeads = IdentityCache.IdentityCache, verified = IdentityCache.IdentityCache, shapes = Render3d.ContentMatch.Checked, remade = Array[Int32, Global], interned = Render3d.ScenePlan.MaterialIntern.MaterialIntern
     }
@@ -47,7 +49,7 @@ mod Render3d.ScenePlan {
     def plannerWith(combineMode: Scene3d.StaticBatch.CombineMode, drawMode: DrawMode): Planner \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { placement = Render3d.ScenePlan.StaticPlacement.fresh(), drawMode = drawMode, combineMode = combineMode, sceneWarnedRef = Ref.fresh(Global, Set.empty()), skinWarnedRef = Ref.fresh(Global, Set.empty()),
           shadowWarnedRef = Ref.fresh(Global, Set.empty()), sunHeldRef = Ref.fresh(Global, Nil), crowdedScenesRef = Ref.fresh(Global, 0), shapeSplitScenesRef = Ref.fresh(Global, 0),
-          sameShapeScenesRef = Ref.fresh(Global, 0), spreadScenesRef = Ref.fresh(Global, 0), multiHeads = IdentityCache.fresh(), verified = IdentityCache.fresh(), shapes = Render3d.ContentMatch.fresh(),
+          sameShapeThreshold = configuredShapeThreshold(), sameShapeScenesRef = Ref.fresh(Global, 0), spreadScenesRef = Ref.fresh(Global, 0), multiHeads = IdentityCache.fresh(), verified = IdentityCache.fresh(), shapes = Render3d.ContentMatch.fresh(),
           reuseMode = ReuseMode.Automatic, colorLayout = freshLayoutCache(), shadowLayout = freshLayoutCache(),
           remade = Array#{0, 0, 0, 0} @ Global, interned = Render3d.ScenePlan.MaterialIntern.fresh() }
     }
@@ -124,22 +126,29 @@ mod Render3d.ScenePlan {
         else ()
     }
 
-    /// instances の中の同じ形と材質の物（1 つの候補にまとまった物）が sameShapeHintCount() 体以上ある場面が staticHintScenes() 回続いたら、1 回だけ知らせる
+    /// instances の中の同じ形と材質の物（1 つの候補にまとまった物）が sameShapeThreshold 体以上ある場面が staticHintScenes() 回続いたら、1 回だけ知らせる
     /// （groupScenesWith が場面ごとに呼ぶ）。largest = 場面の候補の描く物の数の一番大きい物（間引いた物と集まりの物は入らない）。
     // WhyNot: noteStaticGroupHint に足して 1 つの文にしない — あちらは置いた物の数だけで鳴り、形の違う町（30 種 × 数百）でも鳴る。こちらは同じ形が多い時だけで、勧める口が違う。
     // WhyNot: 材質を中身で比べて数えない — 候補は材質の値と形でまとまった物で、毎コマ材質を作り直すゲームでは分かれて鳴らないが、その時は noteStaticGroupHint が数だけで鳴る。
     pub def noteSameShapeHint(planner: Planner, largest: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let crowded = largest >= sameShapeHintCount();
+        let crowded = largest >= planner#sameShapeThreshold;
         let streak = if (crowded) Ref.get(planner#sameShapeScenesRef) + 1 else 0;
         Ref.put(streak, planner#sameShapeScenesRef);
-        if (streak >= staticHintScenes())
+        if (streak == staticHintScenes())
             warnOnce(planner, "@same-shape-hint", "scene3d: 同じ形と材質の物が ${largest} 体 instances にある。固定物は順序と自動バッチの条件を確認。"
-                + "影なしで時刻や初期値から動かすなら MultiMesh3d.animated、行列を個別に更新するなら MultiMesh3d.build を検討（docs/scene3d.md）")
+                + "影なしで時刻や初期値から動かすなら MultiMesh3d.animated、行列を個別に更新するなら MultiMesh3d.build とフレーム時間を比較。広い範囲に散らばる時は区画ごとに分ける（docs/scene3d.md）")
         else ()
     }
 
     /// noteSameShapeHint が多いと見る同じ形の物の数（docs/scene3d.md の目安と同じ数。ブラウザで MultiMesh3d が 1 コマ 1 ms 以上縮める境目）。
     pub def sameShapeHintCount(): Int32 = 2000
+
+    // 診断だけを調整する。自動バッチと Scene3d.placeMany の選択には使わない。
+    def configuredShapeThreshold(): Int32 \ IO =
+        RenderNullable.optionalString(System.getenv("FLIX_GE_SAME_SHAPE_HINT_COUNT"))
+            |> Option.flatMap(Int32.fromString)
+            |> Option.filter(n -> n > 0)
+            |> Option.getWithDefault(sameShapeHintCount())
 
     /// 場面の pass の draw call が drawCallHintCalls() を超え、その半分超が形の違い（Counts.BatchBreak.Mesh）で分かれた場面が staticHintScenes() 回続いたら、1 回だけ知らせる
     /// （GL と WebGPU が場面ごとに呼ぶ）。drawCalls と meshBreaks = その場面の pass の draw call の数と、そのうち形の違いで分かれた数（影の地図の pass は入れない）。
@@ -505,24 +514,7 @@ mod Render3d.ScenePlan {
             spansOfWork(w)
         }
 
-    /// 静止した物は draw も借りる。位置や色だけが変わった物は batch 内の番号だけを借りる。
-    /// 前のコマの Tables・問い合わせ番号・カメラは保持しない。
-    type alias LayoutKey = { fields = WeakReference[Object], mesh = WeakReference[Object], material = WeakReference[Object] }
-    // 色の作業配列は emitSpans が要素を members に移すまでだけ使う。照合元の draws は書き換えない。
-    type alias SavedLayout = { scratch = Array[MeshDraw, Global], placements = Array[Placement, Global], keys = Array[LayoutKey, Global], draws = Array[MeshDraw, Global], layout = SpanLayout, reuseKey = ReuseKey, bindings = Array[Int32, Global] }
-    // テスト・診断でだけ集計する。色と影で別々に持ち、インスタンスのループ内では数えない。
-    type alias LayoutStats = { hits = Int32, bypass = Int32, cold = Int32, conditions = Int32, resized = Int32, members = Int32 }
-    type alias LayoutCache = { stats = Option[Ref[LayoutStats, Global]], previous = Ref[Option[SavedLayout], Global], current = Ref[Option[SavedLayout], Global] }
     type alias FrameBatches = { draws = Array[MeshDraw, Global], placements = Array[Placement, Global], layout = SpanLayout }
-
-    def freshLayoutCache(): LayoutCache \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { stats = None, previous = Ref.fresh(Global, None), current = Ref.fresh(Global, None) }
-    }
-
-    def rotateLayout(cache: LayoutCache): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Ref.put(Ref.get(cache#current), cache#previous);
-        Ref.put(None, cache#current)
-    }
 
     /// 色と影専用。奥行き・先読みは材質を選ぶ条件が別なので groupWith を使う。
     def frameBatches(g: Grouping, items: List[Scene3d.Instance3d], shadow: Bool): FrameBatches \ IO = unsafe { Read[Global], Write[Global] } as IO {
@@ -531,9 +523,17 @@ mod Render3d.ScenePlan {
         let key = layoutKey(g#planner#reuseMode, g#planner#drawMode, n, g#variant, g#coverage, reflectionPolicy(g#reflectionsOff));
         let previous = Ref.get(cache#previous);
         let reuse = match previous {
-            case Some(old) if canReuse(key, old#reuseKey) and Array.length(old#draws) == n =>
-                let draws = if (shadow) Array.empty(Global, n) else old#scratch;
-                if (refreshFrom(g, old, items, draws, shadow, 0)) Some((old, draws)) else None
+            case Some(old) if canReuse(key, old#reuseKey) =>
+                if (Array.length(old#draws) != n) adaptLayout(g, old, items, shadow, n, 0, old#scratch)
+                else {
+                    let draws = if (shadow) Array.empty(Global, n) else old#scratch;
+                    match refreshFrom(g, old, items, draws, shadow, 0) {
+                        case None => Some((old, draws))
+                        case Some((i, tail)) =>
+                            if (Array.get(Array.get(i, old#layout#groupOf), old#layout#heads) == i) None
+                            else adaptLayout(g, old, tail, shadow, n, i, draws)
+                    }
+                }
             case _ => None
         };
         match cache#stats {
@@ -552,7 +552,7 @@ mod Render3d.ScenePlan {
         };
         let batches = match reuse {
             case Some((old, draws)) =>
-                // 影の材質は空で、骨も無い。全 batch で同じ分け方を使える。
+                // 影の範囲は layout で決まり、材質を問い合わせないので placement の鍵を使わない。
                 let placements = if (shadow) Array.repeat(Global, n, plainPlacement(g, Array.get(0, old#draws))) else old#placements;
                 if (not shadow) bindFrom(g, old#bindings, placements, 0) else ();
                 { draws = draws, placements = placements, layout = old#layout }
@@ -566,9 +566,12 @@ mod Render3d.ScenePlan {
         };
         if (key != ReuseKey.Bypass and not Option.exists(s -> Array.length(s#draws) >= n, Ref.get(cache#current))) {
             match reuse {
-                case Some((old, _)) => Ref.put(Some(old), cache#current)
+                case Some((old, _)) =>
+                    if (isSmallLayout(n)) Ref.put(SmallLayout.Ready, cache#small) else ();
+                    Ref.put(Some(old), cache#current)
                 case None =>
-                    if (Array.forAll(d -> isPlain(d#fields), batches#draws)) {
+                    if ((not isSmallLayout(n) or shouldSaveSmall(cache, previous)) and
+                        Array.forAll(d -> Option.isEmpty(d#fields#lightmap), batches#draws)) {
                         let keys = Array.map(Global, layoutKeyOf, batches#draws);
                         let scratch = Array.empty(Global, if (shadow) 0 else n);
                         let saved = if (shadow) Array.empty(Global, 0) else batches#placements;
@@ -578,44 +581,6 @@ mod Render3d.ScenePlan {
             }
         } else ();
         batches
-    }
-
-    def isPlain(f: Scene3d.InstanceFields): Bool = Option.isEmpty(f#pose) and Option.isEmpty(f#lightmap)
-
-    // WhyNot: 参照の比較ごとに WeakReference を作らない。1 万体だと色と影で 1 コマ 5 万個になる。
-    @DontInline
-    def layoutKeyOf(d: MeshDraw): LayoutKey \ IO =
-        let f = d#fields;
-        { fields = new WeakReference(unchecked_cast(f as Object)), mesh = new WeakReference(unchecked_cast(f#mesh as Object)),
-          material = new WeakReference(materialRefOf(f)) }
-
-    def materialRefOf(f: Scene3d.InstanceFields): Object = match f#material {
-        case None    => unchecked_cast(f#mesh as Object)
-        case Some(m) => unchecked_cast(m as Object)
-    }
-
-    def refreshFrom(g: Grouping, old: SavedLayout, items: List[Scene3d.Instance3d], draws: Array[MeshDraw, Global],
-                    shadow: Bool, i: Int32): Bool \ IO = match items {
-        case Nil => true
-        case item :: rest =>
-            if (refreshOne(g, old, item, draws, shadow, i)) refreshFrom(g, old, rest, draws, shadow, i + 1)
-            else false
-    }
-
-    // WhyNot: 影は isShadowCasting で選び直した後なので、材質が変わっただけなら分け直さない。
-    @DontInline
-    def refreshOne(g: Grouping, old: SavedLayout, item: Scene3d.Instance3d, draws: Array[MeshDraw, Global], shadow: Bool, i: Int32): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let key = Array.get(i, old#keys);
-        let f = Scene3d.instanceFieldsOf(item);
-        if (key#fields.refersTo(unchecked_cast(f as Object))) {
-            let draw = Array.get(i, old#draws);
-            Array.put(if (shadow) draw else Render3d.ScenePlan.SpanOrder.drawWithCulled((g#outside)(item), draw), i, draws);
-            true
-        } else if (key#mesh.refersTo(unchecked_cast(f#mesh as Object)) and (shadow or key#material.refersTo(materialRefOf(f)))
-                   and Option.isEmpty(f#pose) and Option.isEmpty(f#lightmap)) {
-            Array.put({ fields = f, pose = None, poseRow = 0, culled = not shadow and (g#outside)(item) }, i, draws);
-            true
-        } else false
     }
 
     // WhyNot: 一致を確かめながら問い合わせない。途中で外れた時に、今回の表に余分な問い合わせが残る。
