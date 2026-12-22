@@ -41,6 +41,7 @@
   "exempt": {
     "engine/src/scene3d/MultiMesh3d.flix::animated": "初期値のブロックとモーションのコンパイル結果をそれぞれ Ref でラムダの外に固定している",
     "engine/src/scene3d/Scene3d.flix::placeMany": "Placement.build の結果を Ref でラムダの外に固定し、毎フレーム既存のシーンに適用する",
+    "engine/src/scene3d/Decal3d.flix::contactShadow": "メッシュと材質を Ref でラムダの外に固定し、毎フレーム行列と濃さだけを渡す",
     "engine/src/scene3d/LightVolume3d.flix::projector": "projectorWithBands の返す関数を Ref でラムダの外に固定している",
     "engine/src/scene3d/LightVolume3d.flix::projectorWithBands": "材質とメッシュを Ref でラムダの外に固定し、毎フレーム視点と透過率を渡す",
     "engine_tools/src/SoftRaster.flix::writePixelsPng::w": "w は欄の読みと Int32.max の 1 回で、画素ごとに書き写されても重さにならない",

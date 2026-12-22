@@ -65,6 +65,51 @@ mod TestPostStack {
     def testTemporalCutHasNoMotion(): Unit \ Assert =
         Assert.assertEq(expected = Some(0.0) :: Nil, temporalItems(temporal(0.8, 0.4, None), "ps_scene") |> List.map(paramOf("tr_shutter")))
 
+    def automaticFrame(prev: Option[PostStack.Skeleton], pixels: Vec2.Vec2, cam: Camera3d.Camera3d): PostStack.Reused =
+        let item = Render.scene3d(Vec2.zero(),Scene3d.scene(cam,size()));
+        PostStack.buildReusingAt(prev, Display.SizeClass.Large, pixels,
+            { size = size(), clear = black(), world = item :: Nil }, PostStack.withTaa(0.75, 2.0, neutral()), PostStack.noParams())
+
+    def automaticWeight(frame: PostStack.Reused): List[Option[Float64]] =
+        frame#plan#passes |> List.filter(pass -> pass#name == "ps_scene")
+            |> List.flatMap(pass -> pass#items) |> List.map(paramOf("tr_weight"))
+
+    @Test
+    def testAutomaticTaaKeepsAdjacentFramesOnly(): Unit \ Assert =
+        let a = automaticFrame(None, size(), camera());
+        let b = automaticFrame(Some(a#skeleton), size(), { yaw = 0.05 | camera() });
+        let cut = automaticFrame(Some(b#skeleton), size(), { yaw = 1.5 | camera() });
+        let moved = automaticFrame(Some(b#skeleton), size(), { eye = Vec3.zero() | camera() });
+        let resized = automaticFrame(Some(b#skeleton), Vec2.v2(777.0, 450.0), camera());
+        Assert.assertEq(expected = Some(0.0) :: Some(0.75) :: Some(0.0) :: Some(0.0) :: Some(0.0) :: Nil,
+            List.flatMap(automaticWeight, a :: b :: cut :: moved :: resized :: Nil))
+
+    @Test
+    def testAutomaticTaaJittersInPhysicalPixels(): Unit \ Assert =
+        let pixels = Vec2.v2(1600.0, 900.0);
+        let a = automaticFrame(None, pixels, camera());
+        let b = automaticFrame(Some(a#skeleton), pixels, camera());
+        let shifts = b#plan#passes |> List.flatMap(pass -> pass#items) |> List.filterMap(item -> match item#item {
+            case Render.Item.Scene3d(cmd) => Some(cmd#camera#lensShift#x)
+            case _ => None
+        });
+        let dx = 0.125 / pixels#x;
+        Assert.assertEq(expected = dx :: dx :: Nil, shifts)
+
+    @Test
+    def testGiSharesDepthAndComposesBeforeHistory(): Unit \ Assert =
+        Assert.assertEq(expected = "ps_depth_far" :: "ps_direct" :: "ps_bounce" :: "ps_current" :: "ps_scene" :: Nil,
+            passNames(PostStack.withScreenSpaceGi(0.8, temporal(0.7, 0.0, Some(camera())))))
+
+    @Test
+    def testGiStandaloneDepth(): Unit \ Assert =
+        Assert.assertEq(expected = "ps_depth_far" :: "ps_direct" :: "ps_bounce" :: "ps_scene" :: Nil,
+            passNames(PostStack.withScreenSpaceGi(1.0, neutral())))
+
+    @Test
+    def testGiDisabledNoPassesAdded(): Unit \ Assert =
+        Assert.assertEq(expected = passNames(neutral()), passNames(PostStack.withScreenSpaceGi(0.0, neutral())))
+
     @Test
     def testTemporalOnlyUsesSceneHistory(): Unit \ Assert =
         Assert.assertEq(expected = "ps_temporalResolve" :: Nil, temporalItems(temporal(0.8, 0.0, Some(camera())), "ps_scene") |> List.map(specNameOf))

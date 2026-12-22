@@ -236,6 +236,7 @@ pub mod ShaderGen {
             preludeSource() ::
             (if (ShaderDoc.usesBlur(spec)) blurSource() else "") ::
             (if (ShaderDoc.usesDiv(spec)) divSource() else "") ::
+            (if (ShaderDoc.usesPositivePower(spec, None, None, None)) positivePowerSource() else "") ::
             "void main() {\n" ::
             (mainStatements(spec, "vUv", Map.empty(), tex) |> List.map(st -> "    " + st + "\n") |> joinParts) ::
             writeRuleStatement() ::
@@ -318,6 +319,7 @@ pub mod ShaderGen {
               preludeSource() ::
               (if (readsTextures) blurSourceWith(e -> "textureLod(tex, " + e + ", 0.0)") + texMipSource() else "") ::
               divSource() ::
+              (if (ShaderDoc.usesPositivePower(spec, emission, metallicRoughness, bumpOpt)) positivePowerSource() else "") ::
               (if (opaqueCopy) copySource() + (if (screenReflections) ssrSource() else "") else "") ::
               "void materialEval(out vec4 albedo, out vec3 emission" + (if (Option.nonEmpty(metallicRoughness)) ", out vec${width} metalRough" else "") +
                   (if (Option.nonEmpty(bumpField)) ", out float bumpHeight" else "") +
@@ -543,6 +545,14 @@ pub mod ShaderGen {
         "        prevDepth = probe.z;\n" +
         "    }\n" +
         "    return vec4(0.0);\n" +
+        "}\n"
+
+    // WhyNot: 式の展開や select では底を二度読んだり pow(0,0) を評価したりする。
+    def positivePowerSource(): String =
+        "float sg_powPositive(float a, float b) {\n" +
+        "    if (b <= 0.0) { return 1.0; }\n" +
+        "    if (a <= 0.0) { return 0.0; }\n" +
+        "    return pow(a, b);\n" +
         "}\n"
 
     /// 割り算（BinOp.Div）。割る数が 0 なら 0。割り算を使う Spec にだけ足す。
@@ -900,6 +910,7 @@ pub mod ShaderGen {
                     case ShaderDoc.BinOp.Max  => "max(" + ae + ", " + be + ")"
                     case ShaderDoc.BinOp.Step => "step(" + ae + ", " + be + ")"
                     case ShaderDoc.BinOp.Div  => "sg_div(" + ae + ", " + be + ")"
+                    case ShaderDoc.BinOp.PowPositive => "sg_powPositive(" + ae + ", " + be + ")"
                 }
             case ShaderDoc.Field.Hash1(h) =>
                 // セルの整数座標 floor(uv*scale) を hash に渡す。bucket が有れば座標に足す（GLSL の

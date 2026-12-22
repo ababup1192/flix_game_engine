@@ -1327,6 +1327,24 @@ def testPowNegativeExponentSnapshot(): Unit \ Assert =
     Assert.assertEq(expected = "outColor = vec4(vec3(0.0, 0.0, 0.0), min(1000000.0, (1.0 / max(1.0E-6, (vUv).x))));",
                     bodyOfField(field))
 
+/// 一様変数からも渡せる非負指数乗。0 の 0 乗は 1。
+@Test
+def testPositivePower(): Unit \ Assert =
+    let at = (a, b) -> ShaderEval.evalField(ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.PowPositive,
+        a = ShaderDoc.Field.Const(a), b = ShaderDoc.Field.Const(b) }), { x = 0.0, y = 0.0 }, 0.0);
+    Assert.assertEq(expected = (1.0, 0.0, 1.0, 0.5, 4.0), (at(0.0, 0.0), at(-1.0, 1.0), at(1.0, -1.0), at(0.25, 0.5), at(2.0, 2.0)))
+
+@Test
+def testPositivePowerRoundTrip(): Unit \ Assert =
+    let spec = { name = "power", cycleRate = 0.0, bindings = Nil,
+        out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid({ r = 0.0, g = 0.0, b = 0.0 }),
+            alpha = ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.PowPositive,
+                a = ShaderDoc.Field.Const(0.5), b = ShaderDoc.Field.Param({ name = "power" }) }) }) };
+    Assert.assertTrue(match ShaderJson.parse(ShaderJson.toJson(spec)) {
+        case Ok(s) => ShaderGen.compile(s) == ShaderGen.compile(spec) and String.contains({ substr = "float sg_powPositive(" }, ShaderGen.compile(s))
+        case Err(_) => false
+    })
+
 /// div は割り算で、割る数が 0 なら 0。
 @Test
 def testDivEval(): Unit \ Assert =

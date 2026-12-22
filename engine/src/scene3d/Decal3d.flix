@@ -20,6 +20,42 @@ pub mod Decal3d {
         { material = material, center = center, normal = normal, size = Vec3.v3(1.0, 1.0, 0.5), rotation = 0.0,
           uvRect = { position = Vec2.v2(0.0, 0.0), size = Vec2.v2(1.0, 1.0) }, angleCutoff = 70.0, offset = None }
 
+    /// 動体用の柔らかい接地影。読み込み時に 1 回作り、毎コマ床面の行列と濃さ（0〜1）を渡す。
+    /// 原点中心・半径 1 の XZ 平面。床の傾き、半径と深度のオフセットは行列で指定する。段差でのクリップは行わない。
+    pub def contactShadow(): (Mat4.Mat4, Float64) -> Scene3d.Instance3d =
+        // WhyNot: 毎フレーム buildInstances で動く足の下の床を切り出すと、床の三角形数に応じて重くなる。
+        let point = (x,z) -> Vec3.v3(x,0.0,z);
+        let quad = { points = point(-1.0,-1.0) :: point(-1.0,1.0) :: point(1.0,1.0) :: point(1.0,-1.0) :: Nil,
+                     uvs = Vec2.v2(0.0,0.0) :: Vec2.v2(0.0,1.0) :: Vec2.v2(1.0,1.0) :: Vec2.v2(1.0,0.0) :: Nil,
+                     color = Color.rgb(1.0,1.0,1.0) };
+        let op = (kind,a,b) -> ShaderDoc.Field.Bin({ op = kind, a = a, b = b });
+        let mul = (a,b) -> op(ShaderDoc.BinOp.Mul,a,b);
+        let one = ShaderDoc.Field.Const(1.0);
+        let square = axis -> {
+            let x = op(ShaderDoc.BinOp.Sub,mul(ShaderDoc.Field.Const(2.0),ShaderDoc.Field.Uv({axis = axis})),one);
+            mul(x,x)
+        };
+        let d = op(ShaderDoc.BinOp.Add,square(ShaderDoc.Axis.U),square(ShaderDoc.Axis.V));
+        let falloff = ShaderDoc.Field.Un({op = ShaderDoc.UnOp.Sat, of = op(ShaderDoc.BinOp.Sub,one,d)});
+        let alpha = mul(ShaderDoc.Field.Param({name = "density"}),mul(falloff,falloff));
+        let build = () -> Scene3d.material({ name = "decal_contact", cycleRate = 0.0, bindings = Nil,
+                  out = ShaderDoc.Out.Fill({shade = ShaderDoc.Shade.Solid(Color.rgb(0.0,0.0,0.0)), alpha = alpha}) })
+            |> Scene3d.withAlphaBlend(true) |> Scene3d.Internal.MaterialFlags.withDecal;
+        // WhyNot: 純粋な let だけにしない — Flix がラムダの中へ書き写し、形とシェーダーを毎コマ組み直す。
+        region rc {
+            let mesh = Ref.get(Ref.fresh(rc, texturedMeshOrBug(quad)));
+            let mat = Ref.get(Ref.fresh(rc, build()));
+            (world,density) -> Scene3d.meshInstance(mesh,world)
+                |> Scene3d.withMaterial(Scene3d.withParams(Map#{ "density" => Num.clamp(0.0,1.0,density) },mat))
+        }
+
+    /// uv つきの多角形 1 枚の形。点と uv の数を合わせて呼ぶ。
+    def texturedMeshOrBug(polygon: { points = List[Vec3.Vec3], uvs = List[Vec2.Vec2], color = Color }): Mesh3d.Mesh3d =
+        match Mesh3d.fromTexturedPolygons(polygon :: Nil) {
+            case Ok(m)  => m
+            case Err(e) => bug!("Decal3d.contactShadow: ${e}")
+        }
+
     /// デカールの列を的（targets）に貼った板の置いた物の列（高い・毎コマ呼ばない）。
     /// 重さは箱が掛かる的の三角形の数 × デカールの数。読み込みか当たった時に 1 回呼んで、結果を Resources に持つ（staticGroup と同じ決まり）。
     /// 板は (的, 材質) ごとに world の座標の 1 つの形へつなぎ（world は単位行列・tint は的の tint・lightmap は的の lightmap）、

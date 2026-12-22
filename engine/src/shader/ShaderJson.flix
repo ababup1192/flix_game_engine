@@ -593,7 +593,8 @@ pub mod ShaderJson {
             case "max"  => Ok(ShaderDoc.BinOp.Max)
             case "step" => Ok(ShaderDoc.BinOp.Step)
             case "div"  => Ok(ShaderDoc.BinOp.Div)
-            case other  => Err(err("math2 op must be add/sub/mul/min/max/step/div (got '${other}')"))
+            case "powPositive" => Ok(ShaderDoc.BinOp.PowPositive)
+            case other  => Err(err("math2 op must be add/sub/mul/min/max/step/div/powPositive (got '${other}')"))
         }) yield o
 
     def parseUnOp(m: Map[String, Json]): Result[JsonError, ShaderDoc.UnOp] =
@@ -934,6 +935,7 @@ pub mod ShaderJson {
             case ShaderDoc.BinOp.Max  => "max"
             case ShaderDoc.BinOp.Step => "step"
             case ShaderDoc.BinOp.Div  => "div"
+            case ShaderDoc.BinOp.PowPositive => "powPositive"
         }
 
     def unOpStr(op: ShaderDoc.UnOp): String =

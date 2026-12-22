@@ -58,7 +58,7 @@ pub mod PostStack {
     /// contrast = コントラスト（Unity の Color Adjustments の Contrast と同じ −100..100。中間の灰 0.18 を軸に明るさの比を広げる・縮める。0 = 何もしない・−100 で灰一色）。
     /// 掛ける順は Unity と同じ: temperature → contrast → lift / gamma / gain → saturation。
     /// 線形の値を前提にした式なので、AcesNarkowicz（画面の値のまま掛ける互換の道）と組むと Blender の式とは意味がずれる。
-    /// 毎コマ動かしてよいのは saturation と temperature（Param で渡る）。contrast を動かすと描き手が program を作り直す。
+    /// gain・contrast・saturation を毎フレーム動かすときは withParamsColorGrade で渡す。
     pub type alias ColorGrade = { lift = Color, gamma = Color, gain = Color, saturation = Float64, temperature = Float64, contrast = Float64 }
 
     /// 曲線（View Transform）。名前と曲線は Blender の Color Management に合わせる。Standard と KhronosNeutral は、場面の値を読む所で
@@ -262,24 +262,34 @@ pub mod PostStack {
                                 historyWeight = Float64, shutter = Float64, protectNear = Float64 }
 
     /// Stack の設定。time は秒。設定の変更は Stack に with* を適用する。
-    pub type alias Fields = { temporal = Option[Temporal], exposure = Float64, viewTransform = ViewTransform, bloom = Option[Bloom], colorGrade = Option[ColorGrade],
+    pub type alias Fields = { screenSpaceGi = Float64, taa = Option[(Float64, Float64)], temporal = Option[Temporal], exposure = Float64, viewTransform = ViewTransform, bloom = Option[Bloom], colorGrade = Option[ColorGrade],
                               vignette = Option[Vignette], depthOfField = Option[DepthOfField], fxaa = Bool, custom = List[CustomPass],
                               quality = Quality, msaa = Msaa, debugView = DebugView, background = Option[Color],
                               distortion = Option[Distortion], time = Float64, heightFog = Option[HeightFog], lightGrid = Option[LightGrid], sunShafts = Bool, crt = Option[Crt],
                               ambientOcclusion = Option[AmbientOcclusion], customParams = Map[String, Float64] }
+
+    /// 画面内の深度と色から拡散反射を 1 回計算する。強さ 0 で無効、上限 2。単一の全画面 Native 3D 用。
+    pub def withScreenSpaceGi(strength: Float64, s: Stack): Stack =
+        mapFields(f -> { screenSpaceGi = Num.clamp(0.0, 2.0, strength) | f }, s)
+
+    /// App の描画ごとに直前のカメラから TAA を掛ける。weight は履歴の割合、protectNear は履歴を使わない手前の距離。
+    /// カット・リサイズ後は履歴を使わない。withTemporal とは後に指定した方が有効。
+    pub def withTaa(weight: Float64, protectNear: Float64, s: Stack): Stack =
+        let auto = if (weight > 0.0) Some((Float64.min(0.98, weight), Float64.max(0.0, protectNear))) else None;
+        mapFields(f -> { taa = auto, temporal = None | f }, s)
 
     /// 全画面の Native 3D 場面 1 枚に TAA とカメラモーションブラーを指定する。各強度 0 で個別に無効。
     pub def withTemporal(t: Temporal, s: Stack): Stack =
         let clamped = { historyWeight = Float64.min(0.98,Float64.max(0.0,t#historyWeight)),
                         shutter = Float64.min(1.0,Float64.max(0.0,t#shutter)), protectNear = Float64.max(0.0,t#protectNear) | t };
         let active = (clamped#historyWeight > 0.0 or clamped#shutter > 0.0) and t#pixels#x > 0.0 and t#pixels#y > 0.0;
-        mapFields(f -> { temporal = if (active) Some(clamped) else None | f }, s)
+        mapFields(f -> { taa = None, temporal = if (active) Some(clamped) else None | f }, s)
 
     /// 設定をまとめて読む。例は fieldsOf(stack)#bloom。元の Stack は変わらない。
     pub def fieldsOf(s: Stack): Fields = match s { case StackData.StackData(f) => f }
 
     def neutralFields(): Fields =
-        { temporal = None, exposure = 0.0, viewTransform = ViewTransform.Standard, bloom = None, colorGrade = None, vignette = None,
+        { screenSpaceGi = 0.0, taa = None, temporal = None, exposure = 0.0, viewTransform = ViewTransform.Standard, bloom = None, colorGrade = None, vignette = None,
           depthOfField = None, fxaa = false, custom = Nil, quality = Quality.Auto, msaa = Msaa.Off, debugView = DebugView.Final,
           background = None, distortion = None, time = 0.0, heightFog = None, lightGrid = None, sunShafts = false, crt = None, ambientOcclusion = None, customParams = Map.empty() }
 
@@ -411,14 +421,23 @@ pub mod PostStack {
         case ParamsData(ParamsRec)
     }
 
-    type alias ParamsRec = { time = Option[Float64], exposure = Option[Float64], bloomStrength = Option[Float64], vignetteStrength = Option[Float64],
+    type alias ParamsRec = { grade = Option[{ gain = Color, contrast = Float64, saturation = Float64 }], time = Option[Float64], exposure = Option[Float64], bloomStrength = Option[Float64], vignetteStrength = Option[Float64],
                              focusDistance = Option[Float64], fStop = Option[Float64], floats = Map[String, Float64] }
 
     pub type alias PostParams = ParamsData
 
     /// 何も上書きしない束（Stack の値のまま）。
     pub def noParams(): PostParams =
-        ParamsData.ParamsData({ time = None, exposure = None, bloomStrength = None, vignetteStrength = None, focusDistance = None, fStop = None, floats = Map.empty() })
+        ParamsData.ParamsData({ grade = None, time = None, exposure = None, bloomStrength = None, vignetteStrength = None, focusDistance = None, fStop = None, floats = Map.empty() })
+
+    /// Stack の colorGrade がある場面で gain・contrast・saturation を上書きする。
+    /// 初回から毎フレーム渡す。値だけの変化なら同じシェーダーを使う。
+    pub def withParamsColorGrade(gain: Color, contrast: Float64, saturation: Float64, p: PostParams): PostParams =
+        mapParams(r -> { grade = Some({ gain = gain, contrast = contrast, saturation = saturation }) | r }, p)
+
+    def hasGradeParams(p: PostParams): Bool =
+        let ParamsData.ParamsData(r) = p;
+        Option.nonEmpty(r#grade)
 
     def mapParams(f: ParamsRec -> ParamsRec, p: PostParams): PostParams =
         match p { case ParamsData.ParamsData(r) => ParamsData.ParamsData(f(r)) }
@@ -458,7 +477,11 @@ pub mod PostStack {
             case DepthOfField.Physical(c)  => DepthOfField.Physical({ focusDistance = withOr(r#focusDistance, c#focusDistance), fStop = withOr(r#fStop, c#fStop) })
             case DepthOfField.DepthBand(b) => DepthOfField.DepthBand({ focusDistance = withOr(r#focusDistance, b#focusDistance) | b })
         });
-        { time = withOr(r#time, f#time), exposure = withOr(r#exposure, f#exposure),
+        let grade = match (f#colorGrade, r#grade) {
+            case (Some(c), Some(g)) => Some({ gain = g#gain, contrast = g#contrast, saturation = g#saturation | c })
+            case _ => f#colorGrade
+        };
+        { colorGrade = grade, time = withOr(r#time, f#time), exposure = withOr(r#exposure, f#exposure),
           bloom = f#bloom |> Option.map(b -> { strength = withOr(r#bloomStrength, b#strength) | b }),
           vignette = f#vignette |> Option.map(v -> { strength = withOr(r#vignetteStrength, v#strength) | v }),
           depthOfField = dof, customParams = Map.union(r#floats, f#customParams) | f }
@@ -478,7 +501,11 @@ pub mod PostStack {
     /// build の、前のコマの骨組み prev を使い回す形（App.withPostStack と withPostStackParams の道）。
     /// stack は resolveQuality の前の値（参照で同じかを見る）・params は毎コマ差し込む数。答えは build(input, resolveQuality(sizeClass, stack の上書き後)) と同じ。
     pub def buildReusing(prev: Option[Skeleton], sizeClass: Display.SizeClass, input: BuildInput, stack: Stack, params: PostParams): Reused =
-        let r = PostStack.Internal.Passes.buildReusing(prev |> Option.map(s -> match s { case SkeletonData.SkeletonData(k) => k }), sizeClass, input, stack, params);
+        buildReusingAt(prev, sizeClass, input#size, input, stack, params)
+
+    /// buildReusing に物理画素数を渡す形。TAA のサブピクセル移動量に使う。
+    pub def buildReusingAt(prev: Option[Skeleton], sizeClass: Display.SizeClass, pixels: Vec2.Vec2, input: BuildInput, stack: Stack, params: PostParams): Reused =
+        let r = PostStack.Internal.Passes.buildReusing(pixels, prev |> Option.map(s -> match s { case SkeletonData.SkeletonData(k) => k }), sizeClass, input, stack, params);
         { plan = r#plan, present = r#present, issues = r#issues, skeleton = SkeletonData.SkeletonData(r#skel) }
 
     /// a と b が同じ骨組みの面を持つか（次のコマが組み直さず使い回したか。テストと診断の口）。

@@ -48,6 +48,14 @@ mod TestPostStackAmbientOcclusion {
         Assert.assertEq(expected = false :: true :: Nil, screenInputsIn(plan, "ps_scene") |> List.map(Option.nonEmpty))
 
     @Test
+    def testPreloadUsesThePostTargetFormat(): Unit \ Assert =
+        let hdr = (s: PostStack.Stack) ->
+            screenInputsIn(built(sceneOf(320.0) :: Nil, s)#plan, "ps_scene")
+            |> List.filterMap(x -> x) |> List.map(Scene3d.isHdrTarget);
+        Assert.assertEq(expected = (false :: Nil, true :: Nil),
+            (hdr(withAo()), hdr(PostStack.withExposure(0.5, withAo()))))
+
+    @Test
     def testScreenInputsReadTheFarDepthPass(): Unit \ Assert =
         let found = screenInputsIn(built(sceneOf(320.0) :: Nil, withAo())#plan, "ps_scene") |> List.filterMap(x -> x) |> List.map(i -> Scene3d.screenInputsFieldsOf(i)#depth);
         Assert.assertEq(expected = "ps_depth_far" :: Nil, found)

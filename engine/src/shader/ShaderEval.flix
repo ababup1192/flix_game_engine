@@ -815,6 +815,8 @@ pub mod ShaderEval {
                     case ShaderDoc.BinOp.Max  => Float64.max(a, b)
                     case ShaderDoc.BinOp.Step => if (b >= a) 1.0 else 0.0
                     case ShaderDoc.BinOp.Div  => if (b == 0.0) 0.0 else a / b
+                    case ShaderDoc.BinOp.PowPositive =>
+                        if (b <= 0.0) 1.0 else if (a <= 0.0) 0.0 else Float64.pow({ base = a }, b)
                 }
             // hash に渡すセル座標は floor(uv*scale)。bucket が有ればその値を両成分へ足す（GLSL の
             // vec2+float 自動配りと同じ）。

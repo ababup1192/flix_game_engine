@@ -26,7 +26,7 @@ pub mod PostStack.Internal.Passes {
     def fogDepthPass(): String = "ps_fogdepth"
 
     /// 画面の上の技（SSAO）の奥行きの Pass（R32Float。霧と奥行きのぼかしもこの 1 枚を読む）。
-    def farDepthPass(): String = "ps_depth_far"
+    pub def farDepthPass(): String = "ps_depth_far"
 
     /// 読む点の数と縮み（Quality から）。basis = 縮んだ Pass の倍率の基準。
     type alias Tuning = { bloomScale = Float64, blurTaps = Int32, basis = RenderTarget.Basis }
@@ -131,16 +131,29 @@ pub mod PostStack.Internal.Passes {
     /// 骨組み: 面の Spec と、Spec だけで決まる Pass の並び。毎コマ変わる数（Param）と World の絵は持たない。
     /// main・distort は数を付ける前の面（毎コマ Render.withShaderParams で数を付ける）。finishing は main が bare の物で、毎コマ main の所だけ差し替える。
     pub type alias Bare = { before = List[Entry], bloom = List[Entry], soft = List[Entry], main = Render.PlacedItem,
-                            finishing = Finishing, distort = Option[Render.PlacedItem] }
+                            finishing = Finishing, distort = Option[Render.PlacedItem], screen = ScreenSpecs }
+
+    // WhyNot: カメラがないコマから始まる場合もあるので、骨組みを作った時点で GI や TAA の有無を固定しない。
+    pub type alias ScreenSpecs = { gather = Lazy[ShaderDoc.Spec], composite = Lazy[ShaderDoc.Spec],
+                                   taa = Lazy[ShaderDoc.Spec], taaBeforeBlur = Lazy[ShaderDoc.Spec],
+                                   blur = Lazy[ShaderDoc.Spec], blurAfterTaa = Lazy[ShaderDoc.Spec] }
+
+    def screenSpecs(): ScreenSpecs =
+        { gather = lazy PostStack.Internal.ScreenSpaceGi.gather(), composite = lazy PostStack.Internal.ScreenSpaceGi.composite(),
+          taa = lazy temporalResolve("ps_current", PostStack.sceneName()), taaBeforeBlur = lazy temporalResolve("ps_current", "ps_taa"),
+          blur = lazy cameraBlur("ps_current"), blurAfterTaa = lazy cameraBlur("ps_taa") }
 
     type alias Finishing = { passes = List[Entry], present = Render.PlacedItem }
 
     /// 骨組みが場面から受ける形: 霧の Pass が有るか・奥行きのぼかしの半径と読む奥行きの出所。Stack が同じでもこれが替われば組み直す。
     type alias Tail = { targets = TargetCache, fogSpec = Option[PostStack.Internal.Fog.Cached], focus = Option[(Float64, String, Float64, Bool)] }
 
+    /// 直前に描画したカメラと TAA のサンプル番号。
+    pub type alias CameraHistory = { camera = Camera3d.Camera3d, frame = Int32, pixels = Vec2.Vec2 }
+
     /// 前のコマの骨組み。source = resolveQuality の前の Stack（参照で比べる）・fields = 画面の区分で Quality を決めた後の欄（毎コマの数を差す前）。
     // WhyNot: Stack を == で比べない — Spec を持つ欄は中身を辿る比べになり、控えで省きたい仕事と同じ重さになる。
-    pub type alias Skel = { source = PostStack.Stack, sizeClass = Display.SizeClass, size = Vec2.Vec2, fields = Fields, tail = Tail, bare = Bare }
+    pub type alias Skel = { dynamicGrade = Bool, history = Option[CameraHistory], source = PostStack.Stack, sizeClass = Display.SizeClass, size = Vec2.Vec2, fields = Fields, tail = Tail, bare = Bare }
 
     // WhyNot: Objects.equals で比べない — Flix の値が equals を中身の比べにした時に、木を辿る比べへ黙って戻る。
     def isSameRef(a: x, b: x): Bool =
@@ -154,25 +167,26 @@ pub mod PostStack.Internal.Passes {
 
     /// 控えを使わずに組む（App を通さない描き方と描き出し）。
     pub def build(input: PostStack.BuildInput, f: Fields): Built =
-        let r = assemble(input, f, None);
+        let r = assemble(input, f, false, None);
         r#built
 
     /// 前のコマの骨組み prev が同じ Stack・画面の区分・大きさ・場面から決まる形なら、Spec を組み直さずに使い回す。
     /// params は毎コマ差し込む数（Spec に書き込まれない欄だけ）。
-    pub def buildReusing(prev: Option[Skel], sizeClass: Display.SizeClass, input: PostStack.BuildInput, stack: PostStack.Stack, params: PostStack.PostParams):
+    pub def buildReusing(pixels: Vec2.Vec2, prev: Option[Skel], sizeClass: Display.SizeClass, input: PostStack.BuildInput, stack: PostStack.Stack, params: PostStack.PostParams):
             { plan = Render.PassPlan, present = Render.PlacedItem, issues = List[Issue], skel = Skel } =
-        let same = prev |> Option.filter(k -> k#sizeClass == sizeClass and k#size#x == input#size#x and k#size#y == input#size#y and isSameRef(k#source, stack));
+        let dynamicGrade = PostStack.hasGradeParams(params);
+        let same = prev |> Option.filter(k -> k#dynamicGrade == dynamicGrade and k#sizeClass == sizeClass and k#size#x == input#size#x and k#size#y == input#size#y and isSameRef(k#source, stack));
         let base = match same {
             case Some(k) => k#fields
             case None    => PostStack.fieldsOf(PostStack.resolveQuality(sizeClass, stack))
         };
-        let f = PostStack.applyParams(params, base);
-        let r = assemble(input, f, same |> Option.map(k -> (k#tail, k#bare)));
+        let (f, history) = autoTemporal(pixels, prev, input, PostStack.applyParams(params, base));
+        let r = assemble(input, f, dynamicGrade, same |> Option.map(k -> (k#tail, k#bare)));
         { plan = r#built#plan, present = r#built#present, issues = r#built#issues,
-          skel = { source = stack, sizeClass = sizeClass, size = input#size, fields = base, tail = r#tail, bare = r#bare } }
+          skel = { dynamicGrade = dynamicGrade, history = history, source = stack, sizeClass = sizeClass, size = input#size, fields = base, tail = r#tail, bare = r#bare } }
 
     /// reuse = 前のコマの (場面から受ける形, 骨組み)。形が今と同じ時だけ骨組みを使う。
-    def assemble(original: PostStack.BuildInput, fields: Fields, reuse: Option[(Tail, Bare)]): { built = Built, tail = Tail, bare = Bare } =
+    def assemble(original: PostStack.BuildInput, fields: Fields, dynamicGrade: Bool, reuse: Option[(Tail, Bare)]): { built = Built, tail = Tail, bare = Bare } =
         let (input, f) = temporalWorld(original, fields);
         let tune = tuningOf(f#quality);
         let size = input#size;
@@ -182,7 +196,7 @@ pub mod PostStack.Internal.Passes {
         let largestAt = largestSceneIndex(scenes);
         let largest = largestAt |> Option.flatMap(i -> List.nth(i, scenes));
         let fog = f#heightFog |> Option.filter(isFogVisible);
-        let wantsDepth = Option.nonEmpty(fields#temporal) or Option.nonEmpty(f#depthOfField) or cs#customDepth or Option.nonEmpty(fog) or Option.nonEmpty(f#ambientOcclusion);
+        let wantsDepth = fields#screenSpaceGi > 0.0 or Option.nonEmpty(fields#temporal) or Option.nonEmpty(f#depthOfField) or cs#customDepth or Option.nonEmpty(fog) or Option.nonEmpty(f#ambientOcclusion);
         let afterCustom = cs#before |> List.map(c -> c#name) |> List.last |> Option.getWithDefault(PostStack.sceneName());
         let dp = depthPlanOf(f, largest, fog);
         let sceneLikeTarget = if (isHdrNeeded(f)) RenderTarget.withHdr(RenderTarget.windowDescriptor()) else RenderTarget.windowDescriptor();
@@ -204,14 +218,14 @@ pub mod PostStack.Internal.Passes {
         let focus = dp#focus |> Option.map(fo -> (fo#blur, fo#source#name, fo#source#range, fo#source#linear));
         let bare = match reuse {
             case Some((t, b)) if Option.nonEmpty(t#fogSpec) == Option.nonEmpty(fogSpec) and t#focus == focus => b
-            case _                         => bareOf(size, aspect, f, cs, tune, current, afterFog, distortion, dp#focus)
+            case _                         => bareOf(size, aspect, f, dynamicGrade, cs, tune, current, afterFog, distortion, dp#focus)
         };
         let focusParams = dp#focus |> Option.map(fo -> fo#params) |> Option.getWithDefault(Map.empty());
-        let main = Render.withShaderParams(Map.union(paramsOf(f), focusParams), bare#main);
+        let main = Render.withShaderParams(Map.union(paramsOf(f, dynamicGrade), focusParams), bare#main);
         let beforePasses = if (Map.isEmpty(validCustom)) bare#before else List.map(applyCustomParams(validCustom), bare#before);
         let finishing = withMainAndCustom(main, validCustom, bare#finishing);
         let distortPasses = distortEntriesOf(size, f#time, sceneLikeTarget, distortion, bare#distort);
-        let all = List.flatten(Option.toList(farEntryOf(dp#far, largest)) :: List.append(sceneEntries(f,size,scenePass,largest,dp#far), beforePasses)
+        let all = List.flatten(Option.toList(farEntryOf(dp#far, largest)) :: List.append(sceneEntries(bare#screen,f,size,scenePass,largest,dp#far), beforePasses)
             :: depthEntriesOf(tune, fogNeedsDepthPass and not dp#fogOwnDepth, depthItem)
             :: fogDepthEntriesOf(dp#fogOwnDepth, fogScene) :: fogPasses :: distortPasses
             :: bare#soft :: bare#bloom :: finishing#passes :: Nil);
@@ -225,14 +239,15 @@ pub mod PostStack.Internal.Passes {
           tail = { fogSpec = fogSpec, focus = focus, targets = targets }, bare = bare }
 
     /// Spec の面（Const に書き込まれる欄だけで決まる物）を組む。
-    def bareOf(size: Vec2.Vec2, aspect: Float64, f: Fields, cs: Customs, tune: Tuning, current: String, afterFog: String,
+    def bareOf(size: Vec2.Vec2, aspect: Float64, f: Fields, dynamicGrade: Bool, cs: Customs, tune: Tuning, current: String, afterFog: String,
                distortion: Option[Distortion], focus: Option[Focus]): Bare =
         let toLinear = isLinear(f#viewTransform);
-        let main = fullFill(size, mainSpec(aspect, current, f, focus));
+        let main = fullFill(size, mainSpec(aspect, current, f, dynamicGrade, focus));
         { before = cs#before |> List.map(c -> entryOf(c#name, clearBlack(), fullFill(size, c#spec) :: Nil, hdrAt(c#scale))),
           bloom = f#bloom |> Option.map(bloomPassesOf(size, current, toLinear, tune)) |> Option.getWithDefault(Nil),
           soft = focus |> Option.map(softPassesOf(size, aspect, current, toLinear, tune, not isDepthBand(f#depthOfField))) |> Option.getWithDefault(Nil),
           main = main,
+          screen = screenSpecs(),
           finishing = finishingOf(size, f#fxaa, f#crt |> Option.filter(isCrtVisible), main, cs#after),
           distort = distortion |> Option.map(d -> fullFill(size, distortSpec(size, afterFog, d))) }
 
@@ -291,7 +306,7 @@ pub mod PostStack.Internal.Passes {
     type alias DepthPlan = { far = Option[DepthSource], focus = Option[Focus], fogOwnDepth = Bool, fogSource = DepthSource }
 
     def depthPlanOf(f: Fields, largest: Option[(Vec2.Vec2, Scene3d.Scene3dCmd)], fog: Option[PostStack.HeightFog]): DepthPlan =
-        let far = farSourceOf(Option.nonEmpty(f#ambientOcclusion) or Option.nonEmpty(f#temporal), largest);
+        let far = farSourceOf(f#screenSpaceGi > 0.0 or Option.nonEmpty(f#ambientOcclusion) or Option.nonEmpty(f#temporal), largest);
         let focus = forM (d <- f#depthOfField; s <- largest; fo <- focusOf(d, s, far)) yield fo;
         let fogOwnDepth = Option.isEmpty(far) and Option.nonEmpty(fog) and Option.nonEmpty(focus) and isDepthBand(f#depthOfField);
         { far = far, focus = focus, fogOwnDepth = fogOwnDepth, fogSource = fogSourceOf(far, fogOwnDepth, largest) }
@@ -396,7 +411,7 @@ pub mod PostStack.Internal.Passes {
 
     /// 場面の Pass を 1 を超える値を持てる形にするか（ブルーム・露出・曲線が 1 を超える値を読む時と、自分の Spec がある時）。
     def isHdrNeeded(f: Fields): Bool =
-        Option.exists(isLuminanceBloom, f#bloom) or not isStandard(f#viewTransform) or f#exposure != 0.0 or not List.isEmpty(f#custom)
+        f#screenSpaceGi > 0.0 or Option.exists(isLuminanceBloom, f#bloom) or not isStandard(f#viewTransform) or f#exposure != 0.0 or not List.isEmpty(f#custom)
 
     def isStandard(v: ViewTransform): Bool = match v {
         case ViewTransform.Standard => true
@@ -415,7 +430,7 @@ pub mod PostStack.Internal.Passes {
     }
 
     /// 本編の面に渡す数（毎コマ動かしても Spec の形は変わらない物）。
-    def paramsOf(f: Fields): Map[String, Float64] =
+    def paramsOf(f: Fields, dynamicGrade: Bool): Map[String, Float64] =
         let satAfter = match f#viewTransform {
             case ViewTransform.AcesNarkowicz(a) => 1.0 + a#saturationAfter
             case _                              => 1.0
@@ -424,7 +439,22 @@ pub mod PostStack.Internal.Passes {
               "ps_bloom" => f#bloom |> Option.map(b -> b#strength) |> Option.getWithDefault(0.0),
               "ps_vignette" => f#vignette |> Option.map(v -> v#strength) |> Option.getWithDefault(0.0),
               "ps_saturation" => f#colorGrade |> Option.map(c -> c#saturation) |> Option.getWithDefault(1.0),
-              "ps_satAfter" => satAfter } |> Map.union(f#colorGrade |> Option.map(whiteBalanceParams) |> Option.getWithDefault(Map.empty()))
+              "ps_satAfter" => satAfter } |> Map.union(f#colorGrade |> Option.map(gradeParams(dynamicGrade)) |> Option.getWithDefault(Map.empty()))
+
+    def spreadOf(c: ColorGrade): Float64 =
+        1.0 + Float64.max(-100.0, Float64.min(100.0, c#contrast)) / 100.0
+
+    def isNeutralBalance(c: ColorGrade): Bool =
+        let white = (x: Color) -> x#r == 1.0 and x#g == 1.0 and x#b == 1.0;
+        white(c#lift) and white(c#gamma) and white(c#gain)
+
+    def gradeParams(dynamicGrade: Bool): ColorGrade -> Map[String, Float64] = c -> {
+        let wb = whiteBalanceParams(c);
+        if (not dynamicGrade) wb else
+            Map.union(wb, Map#{ "ps_gainR" => c#gain#r, "ps_gainG" => c#gain#g, "ps_gainB" => c#gain#b,
+                "ps_spread" => spreadOf(c), "ps_applyContrast" => if (c#contrast == 0.0) 0.0 else 1.0,
+                "ps_applyBalance" => if (isNeutralBalance(c)) 0.0 else 1.0 })
+    }
 
     /// 色温度の 3 × 3 の行列（線形の rgb → LMS → 白の点を合わせる → 線形の rgb。Unity の ColorUtilities.ComputeColorBalance と同じ式で、色味の tint は 0）を ps_wb0..8 に。
     /// temperature が 0 なら空（面にも式を置かない）。
@@ -614,22 +644,50 @@ pub mod PostStack.Internal.Passes {
         Render.shaderFill(spec, { position = Vec2.zero(), size = size }, 0.0, 0)
 
     // WhyNot: jittering the final screen would move HUD elements and leave the depth prepass misaligned.
-    def temporalWorld(input: PostStack.BuildInput, f: Fields): (PostStack.BuildInput, Fields) = match (f#temporal, input#world) {
-        case (None, _) => (input, f)
-        case (Some(t), placed :: Nil) => match placed#item {
+    def nativeCamera(input: PostStack.BuildInput): Option[Camera3d.Camera3d] = match input#world {
+        case placed :: Nil => match placed#item {
             case Render.Item.Scene3d(s) if s#resolution == Scene3d.Resolution.Native and
-                    placed#at#x == 0.0 and placed#at#y == 0.0 and s#size#x == input#size#x and s#size#y == input#size#y =>
-                let cam = jittered(s#camera, t, t#frame);
-                let item = Render.Item.Scene3d({ camera = cam | s });
-                ({ world = { item = item | placed } :: Nil | input }, f)
-            // catch-all-ok: 再投影には単一の全画面 Scene3d のカメラと深度が必要。ほかの描画項目では履歴を使えない。
-            case _ => (input, { temporal = None | f })
+                    placed#at#x == 0.0 and placed#at#y == 0.0 and s#size#x == input#size#x and s#size#y == input#size#y => Some(s#camera)
+            // catch-all-ok: 再投影と間接光は全画面の 3D だけに使える。
+            case _ => None
         }
-        case _ => (input, { temporal = None | f })
+        case _ => None
     }
 
+    // 前回実際に描いたカメラを使う。露出やグレードの変更で Stack が作り直されても、カットでなければ継続する。
+    def autoTemporal(pixels: Vec2.Vec2, prev: Option[Skel], input: PostStack.BuildInput, f: Fields): (Fields, Option[CameraHistory]) =
+        match f#taa {
+            case None => (f, None)
+            case Some((weight, near)) => match nativeCamera(input) {
+                case Some(cam) if pixels#x > 0.0 and pixels#y > 0.0 =>
+                    let old = prev |> Option.flatMap(k -> k#history) |> Option.filter(h ->
+                        h#pixels#x == pixels#x and h#pixels#y == pixels#y and
+                        Vec3.distanceSquared(h#camera#eye, cam#eye) < 4.0 and
+                        Vec3.dot(Camera3d.forward(h#camera), Camera3d.forward(cam)) > 0.90 and
+                        Float64.abs(h#camera#fovY - cam#fovY) < 0.12);
+                    let frame = match old { case None => 0 case Some(h) => if (h#frame == 8) 5 else h#frame + 1 };
+                    let t = { previous = old |> Option.map(h -> h#camera), frame = frame, pixels = pixels, historyWeight = weight, shutter = 0.0, protectNear = near };
+                    ({ temporal = Some(t) | f }, Some({ camera = cam, pixels = pixels, frame = frame }))
+                case _ => (f, None)
+            }
+        }
+
+    def temporalWorld(input: PostStack.BuildInput, f: Fields): (PostStack.BuildInput, Fields) =
+        if (Option.isEmpty(f#temporal) and f#screenSpaceGi <= 0.0) (input, f)
+        else match (nativeCamera(input), f#temporal, input#world) {
+            case (None, _, _) => (input, { temporal = None, screenSpaceGi = 0.0 | f })
+            case (Some(cam), Some(t), placed :: Nil) => match placed#item {
+                case Render.Item.Scene3d(s) =>
+                    let item = Render.Item.Scene3d({ camera = jittered(cam, t, t#frame) | s });
+                    ({ world = { item = item | placed } :: Nil | input }, f)
+                // catch-all-ok: nativeCamera で全画面の 3D であることを確認済み。
+                case _ => (input, f)
+            }
+            case _ => (input, f)
+        }
+
     def jittered(c: Camera3d.Camera3d, t: PostStack.Temporal, frame: Int32): Camera3d.Camera3d =
-        if (t#historyWeight <= 0.0) c else
+        if (t#historyWeight <= 0.0 or frame == 0) c else
         let i = frame - (frame / 4) * 4;
         let (x, y) = match i {
             case 0 => (-0.375, -0.125)
@@ -677,9 +735,10 @@ pub mod PostStack.Internal.Passes {
               "tr_fz" => Vec3.dot(forward, prevForward),
               "tr_fd" => Vec3.dot(delta, prevForward) }
 
-    def quotient(a: Field, b: Field): Field = Field.Bin({ op = BinOp.Div, a = a, b = b })
-    def magnitude(a: Field): Field = Field.Un({ op = ShaderDoc.UnOp.Abs, of = a })
-    def insideUnit(a: Field): Field = Field.Bin({ op = BinOp.Step, a = magnitude(sub(a,k(0.5))), b = k(0.5) })
+    pub def quotient(a: Field, b: Field): Field = Field.Bin({ op = BinOp.Div, a = a, b = b })
+    pub def magnitude(a: Field): Field = Field.Un({ op = ShaderDoc.UnOp.Abs, of = a })
+    pub def saturate(v: Field): Field = Field.Un({op = ShaderDoc.UnOp.Sat, of = v})
+    pub def insideUnit(a: Field): Field = Field.Bin({ op = BinOp.Step, a = magnitude(sub(a,k(0.5))), b = k(0.5) })
 
     def reprojectionBindings(): List[(String, Field)] =
         let r = Field.Ref;
@@ -706,7 +765,11 @@ pub mod PostStack.Internal.Passes {
         let r = Field.Ref;
         let bounds = mul(insideUnit(r("tr_u")),insideUnit(r("tr_v")));
         let valid = mul(bounds, historySample(history,TexChan.A));
-        let weight = mul(p("tr_weight"),valid);
+        // 履歴との色差が大きい画素では、動く物体や点滅する光の残像を弱める。
+        let change = c -> magnitude(sub(Field.Tex({name = source, chan = c}),historySample(history,c)));
+        let delta = maxF(change(TexChan.R),maxF(change(TexChan.G),change(TexChan.B)));
+        let trust = sub(k(1.0),mul(k(0.80),saturate(mul(k(2.4),sub(delta,k(0.10))))));
+        let weight = mul(mul(p("tr_weight"),valid),trust);
         let resolve = chan -> {
             let center = Field.Tex({name = source, chan = chan});
             let taps = ((0.0,-1.0) :: (0.0,1.0) :: (-1.0,0.0) :: (1.0,0.0) :: Nil)
@@ -751,7 +814,22 @@ pub mod PostStack.Internal.Passes {
         { name = "ps_cameraBlur", cycleRate = 0.0, bindings = List.append(reprojectionBindings(),motion),
           out = rgbOf(blur(TexChan.R),blur(TexChan.G),blur(TexChan.B)) }
 
-    def sceneEntries(f: Fields, size: Vec2.Vec2, scene: Entry, largest: Option[(Vec2.Vec2, Scene3d.Scene3dCmd)], far: Option[DepthSource]): List[Entry] =
+    def sceneEntries(specs: ScreenSpecs, f: Fields, size: Vec2.Vec2, scene: Entry, largest: Option[(Vec2.Vec2, Scene3d.Scene3dCmd)], far: Option[DepthSource]): List[Entry] =
+        match (largest, far) {
+            case (Some((_,cmd)), Some(d)) if f#screenSpaceGi > 0.0 =>
+                let (pass,desc) = scene;
+                let half = cmd#camera#fovY * 0.5;
+                let params = Map#{ "gi_range" => d#range, "gi_spanY" => 2.0 * Num.sin(half) / Num.cos(half),
+                                   "gi_aspect" => size#y/size#x };
+                let fill = (spec,ps) -> Render.withShaderParams(ps,fullFill(size,spec)) :: Nil;
+                let gather = entryOf("ps_bounce",clearBlack(),fill(force specs#gather,params),hdrAt(0.5));
+                let compose = entryOf(PostStack.sceneName(),clearBlack(),fill(force specs#composite,
+                    Map#{ "gi_range" => d#range, "gi_strength" => f#screenSpaceGi }),hdrAt(1.0));
+                ({name = "ps_direct" | pass},desc) :: gather :: temporalEntries(specs,f,size,compose,largest,far)
+            case _ => temporalEntries(specs,f,size,scene,largest,far)
+        }
+
+    def temporalEntries(specs: ScreenSpecs, f: Fields, size: Vec2.Vec2, scene: Entry, largest: Option[(Vec2.Vec2, Scene3d.Scene3dCmd)], far: Option[DepthSource]): List[Entry] =
         match (f#temporal, largest, far) {
             case (Some(t), Some((_,cmd)), Some(d)) =>
                 let params = reprojectionParams(t,cmd#camera,size,d#range);
@@ -760,22 +838,23 @@ pub mod PostStack.Internal.Passes {
                 let first = ({ name = raw | pass },desc);
                 let make = (name,spec) -> entryOf(name,clearBlack(),Render.withShaderParams(params,fullFill(size,spec)) :: Nil,hdrAt(1.0));
                 let resolved = if (t#shutter > 0.0) "ps_taa" else PostStack.sceneName();
-                let taa = if (t#historyWeight > 0.0) make(resolved,temporalResolve(raw,resolved)) :: Nil else Nil;
-                let source = if (List.isEmpty(taa)) raw else resolved;
-                let blur = if (t#shutter > 0.0) make(PostStack.sceneName(),cameraBlur(source)) :: Nil else Nil;
+                let taa = if (t#historyWeight > 0.0)
+                    make(resolved, if (t#shutter > 0.0) force specs#taaBeforeBlur else force specs#taa) :: Nil else Nil;
+                let blur = if (t#shutter > 0.0)
+                    make(PostStack.sceneName(), if (List.isEmpty(taa)) force specs#blur else force specs#blurAfterTaa) :: Nil else Nil;
                 first :: List.append(taa,blur)
             case _ => scene :: Nil
         }
 
-    def k(v: Float64): Field = Field.Const(v)
-    def p(name: String): Field = Field.Param({ name = name })
-    def add(a: Field, b: Field): Field = Field.Bin({ op = BinOp.Add, a = a, b = b })
-    def sub(a: Field, b: Field): Field = Field.Bin({ op = BinOp.Sub, a = a, b = b })
-    def mul(a: Field, b: Field): Field = Field.Bin({ op = BinOp.Mul, a = a, b = b })
-    def maxF(a: Field, b: Field): Field = Field.Bin({ op = BinOp.Max, a = a, b = b })
-    def minF(a: Field, b: Field): Field = Field.Bin({ op = BinOp.Min, a = a, b = b })
+    pub def k(v: Float64): Field = Field.Const(v)
+    pub def p(name: String): Field = Field.Param({ name = name })
+    pub def add(a: Field, b: Field): Field = Field.Bin({ op = BinOp.Add, a = a, b = b })
+    pub def sub(a: Field, b: Field): Field = Field.Bin({ op = BinOp.Sub, a = a, b = b })
+    pub def mul(a: Field, b: Field): Field = Field.Bin({ op = BinOp.Mul, a = a, b = b })
+    pub def maxF(a: Field, b: Field): Field = Field.Bin({ op = BinOp.Max, a = a, b = b })
+    pub def minF(a: Field, b: Field): Field = Field.Bin({ op = BinOp.Min, a = a, b = b })
     def linear(f: Field): Field = Field.Sampler({ filter = ShaderDoc.FilterMode.Linear, of = f })
-    def rgbOf(r: Field, g: Field, b: Field): Out = Out.Fill({ shade = Shade.Rgb({ r = r, g = g, b = b }), alpha = k(1.0) })
+    pub def rgbOf(r: Field, g: Field, b: Field): Out = Out.Fill({ shade = Shade.Rgb({ r = r, g = g, b = b }), alpha = k(1.0) })
 
     def copySpec(source: String): ShaderDoc.Spec =
         let t = chan -> Field.Tex({ name = source, chan = chan });
@@ -859,7 +938,7 @@ pub mod PostStack.Internal.Passes {
         case TexChan.A => "a"
     }
 
-    def sumOf(xs: List[Field]): Field = match xs {
+    pub def sumOf(xs: List[Field]): Field = match xs {
         case x :: rest => List.foldLeft(add, x, rest)
         case Nil       => k(0.0)
     }
@@ -890,7 +969,7 @@ pub mod PostStack.Internal.Passes {
         { name = "ps_blur_${name}", cycleRate = 0.0, bindings = Nil, out = rgbOf(b(TexChan.R), b(TexChan.G), b(TexChan.B)) }
 
     /// 本編の面: 場面（奥行きでぼかした物）にブルームを足し、色を仕上げ、ビネットを掛け、露出と曲線で表示の値にする。
-    def mainSpec(aspect: Float64, current: String, f: Fields, focus: Option[Focus]): ShaderDoc.Spec =
+    def mainSpec(aspect: Float64, current: String, f: Fields, dynamicGrade: Bool, focus: Option[Focus]): ShaderDoc.Spec =
         let scene = (chan: TexChan) -> if (isLinear(f#viewTransform)) toLinear(Field.Tex({ name = current, chan = chan })) else Field.Tex({ name = current, chan = chan });
         let sharp = (chan: TexChan) -> match focus {
             case Some(_) => Field.Blend({ a = scene(chan), b = linear(Field.Tex({ name = softPass(), chan = chan })), by = Field.Ref("ps_blurAmount") })
@@ -910,7 +989,7 @@ pub mod PostStack.Internal.Passes {
         let colorBindings = match f#colorGrade {
             case Some(c) =>
                 ("ps_r0", bloomed(TexChan.R)) :: ("ps_g0", bloomed(TexChan.G)) :: ("ps_b0", bloomed(TexChan.B))
-                    :: List.append(gradeBindings(c, Field.Ref("ps_r0"), Field.Ref("ps_g0"), Field.Ref("ps_b0")),
+                    :: List.append(gradeBindings(c, dynamicGrade, Field.Ref("ps_r0"), Field.Ref("ps_g0"), Field.Ref("ps_b0")),
                                    ("ps_r", vignetted(Field.Ref("ps_cr"))) :: ("ps_g", vignetted(Field.Ref("ps_cg"))) :: ("ps_b", vignetted(Field.Ref("ps_cb"))) :: Nil)
             case None =>
                 ("ps_r", vignetted(bloomed(TexChan.R))) :: ("ps_g", vignetted(bloomed(TexChan.G))) :: ("ps_b", vignetted(bloomed(TexChan.B))) :: Nil
@@ -1069,34 +1148,39 @@ pub mod PostStack.Internal.Passes {
 
     /// ps_cr・ps_cg・ps_cb に仕上げた色を置く（temperature と contrast は lift の前）。lift・gain は sRGB の曲線の上で掛け（Blender の式どおり 1 往復する）、gamma は線形へ戻した後の累乗。
     /// saturation は HSV の S への掛け算と同じ（一番明るい成分を保ち、ほかを近づける・遠ざける。S が 1 を超える所で止める）。
-    def gradeBindings(c: ColorGrade, r0: Field, g0: Field, b0: Field): List[(String, Field)] =
+    def gradeBindings(c: ColorGrade, dynamicGrade: Bool, r0: Field, g0: Field, b0: Field): List[(String, Field)] =
         let balanced = if (c#temperature == 0.0) Nil else {
             let row = (i: Int32) -> maxF(k(0.0), add(add(mul(p("ps_wb${i * 3}"), r0), mul(p("ps_wb${i * 3 + 1}"), g0)), mul(p("ps_wb${i * 3 + 2}"), b0)));
             ("ps_wbr", row(0)) :: ("ps_wbg", row(1)) :: ("ps_wbb", row(2)) :: Nil
         };
         let (r1, g1, b1) = if (c#temperature == 0.0) (r0, g0, b0) else (Field.Ref("ps_wbr"), Field.Ref("ps_wbg"), Field.Ref("ps_wbb"));
         // WhyNot: 0.5 を軸にしない — 線形の値の中間の灰は 0.18 で、0.5 を軸にすると暗い場面ほど全体が沈む。
-        let spread = 1.0 + Float64.max(-100.0, Float64.min(100.0, c#contrast)) / 100.0;
-        let contrasted = if (c#contrast == 0.0) Nil else {
-            let one = (x: Field) -> mul(k(0.18), Field.Pow({ of = mul(x, k(1.0 / 0.18)), p = spread }));
+        // WhyNot: ゼロを通るたびに式を外すと、境界でパイプラインを作り直す。
+        let skip = not dynamicGrade and c#contrast == 0.0;
+        let contrasted = if (skip) Nil else {
+            let one = (x: Field) -> {
+                let base = mul(x, k(1.0 / 0.18));
+                if (not dynamicGrade) mul(k(0.18), Field.Pow({ of = base, p = spreadOf(c) })) else
+                    Field.Blend({ a = x, b = mul(k(0.18), Field.Bin({ op = BinOp.PowPositive, a = base, b = p("ps_spread") })), by = p("ps_applyContrast") })
+            };
             ("ps_ctr", one(r1)) :: ("ps_ctg", one(g1)) :: ("ps_ctb", one(b1)) :: Nil
         };
-        let (r, g, b) = if (c#contrast == 0.0) (r1, g1, b1) else (Field.Ref("ps_ctr"), Field.Ref("ps_ctg"), Field.Ref("ps_ctb"));
-        List.flatten(balanced :: contrasted :: balanceBindings(c, r, g, b) :: Nil)
+        let (r, g, b) = if (skip) (r1, g1, b1) else (Field.Ref("ps_ctr"), Field.Ref("ps_ctg"), Field.Ref("ps_ctb"));
+        List.flatten(balanced :: contrasted :: balanceBindings(c, dynamicGrade, r, g, b) :: Nil)
 
-    def balanceBindings(c: ColorGrade, r: Field, g: Field, b: Field): List[(String, Field)] =
-        let white = (x: Color) -> x#r == 1.0 and x#g == 1.0 and x#b == 1.0;
+    def balanceBindings(c: ColorGrade, dynamicGrade: Bool, r: Field, g: Field, b: Field): List[(String, Field)] =
         // WhyNot: lift・gamma・gain が全部 1 の時も 1 往復の式を通さない — 画素ごとに sRGB の曲線を 2 回と累乗を 3 回払い、saturation だけの preset でスマホが重い。
-        let neutralBalance = white(c#lift) and white(c#gamma) and white(c#gain);
-        let one = (x: Field, lift: Float64, gamma: Float64, gain: Float64) -> if (neutralBalance) x else {
-            let y = maxF(mul(add(mul(sub(toSrgb(x), k(1.0)), k(2.0 - lift)), k(1.0)), k(gain)), k(0.0));
-            Field.Pow({ of = toLinear(y), p = if (gamma <= 0.0) 1000000.0 else 1.0 / gamma })
+        let neutralBalance = not dynamicGrade and isNeutralBalance(c);
+        let one = (x: Field, lift: Float64, gamma: Float64, gain: Float64, channel: String) -> if (neutralBalance) x else {
+            let y = maxF(mul(add(mul(sub(toSrgb(x), k(1.0)), k(2.0 - lift)), k(1.0)), if (dynamicGrade) p(channel) else k(gain)), k(0.0));
+            let corrected = Field.Pow({ of = toLinear(y), p = if (gamma <= 0.0) 1000000.0 else 1.0 / gamma });
+            if (dynamicGrade) Field.Blend({ a = x, b = corrected, by = p("ps_applyBalance") }) else corrected
         };
         let mx = maxF(Field.Ref("ps_lr"), maxF(Field.Ref("ps_lg"), Field.Ref("ps_lb")));
         let mn = minF(Field.Ref("ps_lr"), minF(Field.Ref("ps_lg"), Field.Ref("ps_lb")));
         let limit = Field.Bin({ op = BinOp.Div, a = Field.Ref("ps_mx"), b = maxF(sub(Field.Ref("ps_mx"), mn), k(0.000001)) });
         let toward = (ch: String) -> sub(Field.Ref("ps_mx"), mul(Field.Ref("ps_sk"), sub(Field.Ref("ps_mx"), Field.Ref(ch))));
-        ("ps_lr", one(r, c#lift#r, c#gamma#r, c#gain#r)) :: ("ps_lg", one(g, c#lift#g, c#gamma#g, c#gain#g)) :: ("ps_lb", one(b, c#lift#b, c#gamma#b, c#gain#b))
+        ("ps_lr", one(r, c#lift#r, c#gamma#r, c#gain#r, "ps_gainR")) :: ("ps_lg", one(g, c#lift#g, c#gamma#g, c#gain#g, "ps_gainG")) :: ("ps_lb", one(b, c#lift#b, c#gamma#b, c#gain#b, "ps_gainB"))
             :: ("ps_mx", mx) :: ("ps_sk", minF(p("ps_saturation"), limit))
             :: ("ps_cr", toward("ps_lr")) :: ("ps_cg", toward("ps_lg")) :: ("ps_cb", toward("ps_lb")) :: Nil
 }

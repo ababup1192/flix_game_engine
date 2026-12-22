@@ -5,6 +5,14 @@ mod TestDecal3d {
 
     def white(): Color = Color.rgb(1.0, 1.0, 1.0)
 
+    @Test
+    def testContactShadowIsABlendedDecalWithBoundedDensity(): Unit \ Assert =
+        let place = Decal3d.contactShadow();
+        let material = d -> Scene3d.instanceFieldsOf(place(Mat4.identity(),d))#material |> Option.map(Scene3d.materialFieldsOf);
+        let density = d -> material(d) |> Option.flatMap(m -> Map.get("density",m#params));
+        Assert.assertTrue(Option.exists(m -> m#blend and m#decal,material(0.5)));
+        Assert.assertEq(expected = Some(0.0) :: Some(0.5) :: Some(1.0) :: Nil, List.map(density,-0.1 :: 0.5 :: 1.2 :: Nil))
+
     def near(a: Float64, b: Float64): Bool = Float64.abs(a - b) < 1.0e-9
 
     def grime(): Scene3d.Material3d = Scene3d.texturedMaterial("tex3d:grime", ShaderDoc.FilterMode.Nearest)

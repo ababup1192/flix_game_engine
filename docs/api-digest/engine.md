@@ -339,6 +339,8 @@
   `pub type alias Decal = { material = Scene3d.Material3d, center = Vec3.Vec3, normal = Vec3.Vec3, size = Vec3.Vec3, rotation = Float64, uvRect = Rect2.Rect2, angleCutoff = Float64, offset = Option[Float64] }`
 - 既定値のデカール（size 1 × 1 × 0.5・rotation 0・uvRect は絵の全部・angleCutoff 70 度・offset は幅と高さの短い方の 1%）。
   `pub def decal(material: Scene3d.Material3d, center: Vec3.Vec3, normal: Vec3.Vec3): Decal`
+- 動体用の柔らかい接地影。読み込み時に 1 回作り、毎コマ床面の行列と濃さ（0〜1）を渡す。
+  `pub def contactShadow(): (Mat4.Mat4, Float64) -> Scene3d.Instance3d`
 - デカールの列を的（targets）に貼った板の置いた物の列（高い・毎コマ呼ばない）。
   `pub def buildInstances(decals: List[Decal], targets: List[Scene3d.Instance3d]): List[Scene3d.Instance3d]`
 
@@ -2594,7 +2596,7 @@
 - tex / blur がテクスチャを読むときの補間（wgpu の FilterMode・Unity の Point/Linear と同じ 2 択）。
   `pub enum FilterMode with Eq, ToString { case Nearest case Linear }`
 - 2 つの場を合わせる素の計算。混ぜる意図（0..1 の重み）は Blend を使い、これは生の値の合成。
-  `pub enum BinOp with Eq, ToString { case Add case Sub case Mul case Min case Max case Step case Div }`
+  `pub enum BinOp with Eq, ToString { case Add case Sub case Mul case Min case Max case Step case PowPositive case Div }`
 - 1 つの場に掛ける素の関数。
   `pub enum UnOp with Eq, ToString { case Neg case Abs case Fract case Floor case Sin case Cos case Sat case OneMinus case Sqrt case Fwidth case Log2 }`
 - 値の場（スカラー・0..1 目安）。GPU では 1 個の float、CPU では Float64 になる。
@@ -2643,6 +2645,8 @@
   `pub def blurTaps(taps: Int32): Int32`
 - Spec がぼかし（TexBlur）を使うか（GLSL の sg_blur を宣言するか）。
   `pub def usesBlur(spec: Spec): Bool`
+- 指数が Param などの動く場のときだけ補助関数が要る。定数の Field.Pow は従来のまま。
+  `pub def usesPositivePower(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade], bump: Option[Field]): Bool`
 - Spec が割り算（BinOp.Div）を使うか（GLSL の sg_div を宣言するか）。Triplanar は重みの和で割るので使う。
   `pub def usesDiv(spec: Spec): Bool`
 - 4×4 の Bayer のしきい値の場（Dither.bayer4 と同じ表。(行列の値 + 0.5) ÷ 16）。px・py は画素の座標（design の px）の場で、

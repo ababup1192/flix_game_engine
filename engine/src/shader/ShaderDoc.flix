@@ -48,6 +48,7 @@ pub mod ShaderDoc {
         case Add  case Sub  case Mul      // 足す・引く・掛ける
         case Min  case Max                // 小さい方・大きい方
         case Step                         // b が a 以上なら 1、そうでなければ 0
+        case PowPositive                  // max(a,0) の非負指数乗。b <= 0 なら 0^0 も含め 1。
         case Div                          // a を b で割る。b が 0 なら 0（無限大・NaN の画素で潰れないように）
     }
 
@@ -660,6 +661,14 @@ pub mod ShaderDoc {
         fieldsOf(spec) |> List.exists(field -> foldField((found, f) -> match f {
             case Field.TexBlur(_) => true
             case _                => found
+        }, false, field))
+
+    /// 指数が Param などの動く場のときだけ補助関数が要る。定数の Field.Pow は従来のまま。
+    pub def usesPositivePower(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade], bump: Option[Field]): Bool =
+        (materialFields(spec, emission, metallicRoughness) ::: Option.toList(bump))
+        |> List.exists(field -> foldField((found, f) -> match f {
+            case Field.Bin(bn) => found or bn#op == BinOp.PowPositive
+            case _ => found
         }, false, field))
 
     /// Spec が割り算（BinOp.Div）を使うか（GLSL の sg_div を宣言するか）。Triplanar は重みの和で割るので使う。

@@ -68,6 +68,31 @@ mod TestPostStackReuse {
             |> PostStack.withParamsFStop(fStop) |> PostStack.withParamsTime(at(t))
 
     @Test
+    def testGiAndTaaKeepCurrentParamsAcrossMissingScene(): Unit \ Assert =
+        let s = base() |> PostStack.withScreenSpaceGi(0.6) |> PostStack.withTaa(0.8, 1.0);
+        let runFrame = (prev, world) -> reuse(prev, s, PostStack.noParams(), world);
+        let a = runFrame(None, worldOf(100.0));
+        let b = runFrame(Some(a#skeleton), Nil);
+        let c = runFrame(Some(b#skeleton), worldOf(150.0));
+        Assert.assertTrue(textOfReused(c) == textOfReused(runFrame(None, worldOf(150.0))) and
+            Option.nonEmpty(shaderParamsOfPass(c#plan, "ps_bounce")) and
+            Option.isEmpty(shaderParamsOfPass(b#plan, "ps_bounce")))
+
+    @Test
+    def testMovingGradeCrossesNeutralAndRetainsProgram(): Unit \ Assert =
+        let w = worldOf(100.0);
+        let s = PostStack.withColorGrade(Some(grade()), base());
+        let a = PostStack.withParamsColorGrade(Color.rgb(1.0, 1.0, 1.0), 0.0, 1.0, PostStack.noParams());
+        let b = PostStack.withParamsColorGrade(Color.rgb(0.8, 0.9, 1.0), 15.0, 0.8, PostStack.noParams());
+        let r1 = reuse(None, s, a, w);
+        let r2 = reuse(Some(r1#skeleton), s, b, w);
+        let r3 = reuse(Some(r2#skeleton), s, a, w);
+        let r4 = reuse(Some(r3#skeleton), s, PostStack.noParams(), w);
+        Assert.assertTrue(PostStack.isSameSkeleton(r1#skeleton, r2#skeleton) and
+            PostStack.isSameSkeleton(r2#skeleton, r3#skeleton) and not PostStack.isSameSkeleton(r3#skeleton, r4#skeleton) and
+            textOfReused(r1) != textOfReused(r2) and textOfReused(r1) == textOfReused(r3))
+
+    @Test
     def testParamsOnlyChangesKeepTheSkeleton(): Unit \ Assert =
         let w = worldOf(100.0);
         let s = base();

@@ -2253,7 +2253,11 @@
 - カメラの再投影。previous はジッター前の前フレームのカメラ（初回・カット・リサイズ時は None）。
   `pub type alias Temporal = { previous = Option[Camera3d.Camera3d], frame = Int32, pixels = Vec2.Vec2, historyWeight = Float64, shutter = Float64, protectNear = Float64 }`
 - Stack の設定。time は秒。設定の変更は Stack に with* を適用する。
-  `pub type alias Fields = { temporal = Option[Temporal], exposure = Float64, viewTransform = ViewTransform, bloom = Option[Bloom], colorGrade = Option[ColorGrade], vignette = Option[Vignette], depthOfField = Option[DepthOfField], fxaa = Bool, custom = List[CustomPass], quality = Quality, msaa = Msaa, debugView = DebugView, background = Option[Color], distortion = Option[Distortion], time = Float64, heightFog = Option[HeightFog], lightGrid = Option[LightGrid], sunShafts = Bool, crt = Option[Crt], ambientOcclusion = Option[AmbientOcclusion], customParams = Map[String, Float64] }`
+  `pub type alias Fields = { screenSpaceGi = Float64, taa = Option[(Float64, Float64)], temporal = Option[Temporal], exposure = Float64, viewTransform = ViewTransform, bloom = Option[Bloom], colorGrade = Option[ColorGrade], vignette = Option[Vignette], depthOfField = Option[DepthOfField], fxaa = Bool, custom = List[CustomPass], quality = Quality, msaa = Msaa, debugView = DebugView, background = Option[Color], distortion = Option[Distortion], time = Float64, heightFog = Option[HeightFog], lightGrid = Option[LightGrid], sunShafts = Bool, crt = Option[Crt], ambientOcclusion = Option[AmbientOcclusion], customParams = Map[String, Float64] }`
+- 画面内の深度と色から拡散反射を 1 回計算する。強さ 0 で無効、上限 2。単一の全画面 Native 3D 用。
+  `pub def withScreenSpaceGi(strength: Float64, s: Stack): Stack`
+- App の描画ごとに直前のカメラから TAA を掛ける。weight は履歴の割合、protectNear は履歴を使わない手前の距離。
+  `pub def withTaa(weight: Float64, protectNear: Float64, s: Stack): Stack`
 - 全画面の Native 3D 場面 1 枚に TAA とカメラモーションブラーを指定する。各強度 0 で個別に無効。
   `pub def withTemporal(t: Temporal, s: Stack): Stack`
 - 設定をまとめて読む。例は fieldsOf(stack)#bloom。元の Stack は変わらない。
@@ -2310,6 +2314,8 @@
 - `pub type alias PostParams = ParamsData`
 - 何も上書きしない束（Stack の値のまま）。
   `pub def noParams(): PostParams`
+- Stack の colorGrade がある場面で gain・contrast・saturation を上書きする。
+  `pub def withParamsColorGrade(gain: Color, contrast: Float64, saturation: Float64, p: PostParams): PostParams`
 - 時間で動く後がけ（歪みと霧のむら）の時刻（Stack の withTime と同じ）。
   `pub def withParamsTime(t: Clock.Time[c], p: PostParams): PostParams`
 - 露出（stop の数。Stack の withExposure と同じ）。
@@ -2331,6 +2337,8 @@
   `pub type alias Reused = { plan = Render.PassPlan, present = Render.PlacedItem, issues = List[Issue], skeleton = Skeleton }`
 - build の、前のコマの骨組み prev を使い回す形（App.withPostStack と withPostStackParams の道）。
   `pub def buildReusing(prev: Option[Skeleton], sizeClass: Display.SizeClass, input: BuildInput, stack: Stack, params: PostParams): Reused`
+- buildReusing に物理画素数を渡す形。TAA のサブピクセル移動量に使う。
+  `pub def buildReusingAt(prev: Option[Skeleton], sizeClass: Display.SizeClass, pixels: Vec2.Vec2, input: BuildInput, stack: Stack, params: PostParams): Reused`
 - a と b が同じ骨組みの面を持つか（次のコマが組み直さず使い回したか。テストと診断の口）。
   `pub def isSameSkeleton(a: Skeleton, b: Skeleton): Bool`
 - Auto を画面の区分で決めた Stack（スマホは Low・ほかは Medium）。App.withPostStack は描く前にこれを通す。

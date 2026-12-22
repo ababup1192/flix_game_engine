@@ -43,6 +43,7 @@ pub mod ShaderGen.Wgsl {
             smoothstepSource() ::
             (if (ShaderDoc.usesBlur(spec)) blurSource() else "") ::
             (if (ShaderDoc.usesDiv(spec)) divSource() else "") ::
+            (if (ShaderDoc.usesPositivePower(spec, None, None, None)) positivePowerSource() else "") ::
             "fn sg_surface(vUv: vec2f) -> vec4f {\n" ::
             uniformLets(slots) ::
             (mainStatements(spec, "vUv", Map.empty(), tex) |> List.map(st -> "    " + st + "\n") |> joinParts) ::
@@ -147,6 +148,7 @@ pub mod ShaderGen.Wgsl {
               smoothstepSource() ::
               (if (readsTextures) blurSource() + texMipSource() else "") ::
               divSource() ::
+              (if (ShaderDoc.usesPositivePower(spec, emission, metallicRoughness, bumpOpt)) positivePowerSource() else "") ::
               (if (opaqueCopy) copySource() + (if (screenReflections) ssrSource() else "") else "") ::
               structDecl ::
               "fn materialEval(" + args + ") -> SgMaterial {\n" ::
@@ -509,6 +511,14 @@ pub mod ShaderGen.Wgsl {
         "    var r = b;\n" +
         "    for (var i = 1; i < n; i++) { r = r * b; }\n" +
         "    return r;\n" +
+        "}\n"
+
+    // WhyNot: 式の展開や select では底を二度読んだり pow(0,0) を評価したりする。
+    def positivePowerSource(): String =
+        "fn sg_powPositive(a: f32, b: f32) -> f32 {\n" +
+        "    if (b <= 0.0) { return 1.0; }\n" +
+        "    if (a <= 0.0) { return 0.0; }\n" +
+        "    return pow(a, b);\n" +
         "}\n"
 
     /// 割り算（ShaderGen.divSource と同じ）。

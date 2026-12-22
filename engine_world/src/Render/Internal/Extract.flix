@@ -328,6 +328,7 @@ pub mod Render.Internal.Extract {
                 case ShaderDoc.BinOp.Max  => isUvFree(field)
                 case ShaderDoc.BinOp.Step => isUvFree(field)
                 case ShaderDoc.BinOp.Div  => isAffineIn(axis, bn#a) and isUvFree(bn#b)
+                case ShaderDoc.BinOp.PowPositive => isUvFree(field)
             }
             case _ => isUvFree(field)
         }

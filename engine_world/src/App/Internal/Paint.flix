@@ -119,7 +119,9 @@ pub mod App.Internal.Paint {
         let base = input#base;
         let layers = input#layers;
         let gamePlan = input#plan;
-        let built = PostStack.buildReusing(input#skeleton, base#display#sizeClass,
+        let scale = base#display#designScale * base#display#scaleFactor;
+        let pixels = Vec2.v2(input#design#x * scale, input#design#y * scale);
+        let built = PostStack.buildReusingAt(input#skeleton, base#display#sizeClass, pixels,
             { size = input#design, clear = PostStack.fieldsOf(stack)#background |> Option.getWithDefault(input#clear), world = layers#world }, stack, params);
         let reserved = gamePlan#passes |> List.filter(p -> String.startsWith(prefix = PostStack.reservedPrefix(), p#name))
             |> List.map(p -> "[post] withPassPlan の Pass '${p#name}' が ps_ で始まる（ps_ は PostStack の Pass。名前を替える）");
