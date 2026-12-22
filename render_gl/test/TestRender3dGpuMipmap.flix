@@ -22,7 +22,7 @@ mod Render3d.TestGpuMipmap {
     }
 
     def sourceWith(own: List[Texture3d.Texture3d], registered: String): Render3d.TextureSource =
-        { textureOf = name -> checked_ecast(if (name == registered) Some({ texId = 9, width = 4.0, height = 2.0, flipped = false, version = "" }) else None),
+        { textureOf = name -> checked_ecast(if (name == registered) Some({ texId = 9, width = 4.0, height = 2.0, renderTarget = false, flipped = false, version = "" }) else None),
           own = own |> List.map(t -> (Texture3d.name(t), t)) |> List.toMap }
 
     /// 場面の絵 t を使い方 textureUse で 1 回貼る。

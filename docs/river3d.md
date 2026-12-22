@@ -54,7 +54,7 @@ stepSource と resolveSource はそれぞれ step.wgsl と resolve.wgsl の本�
 2. App.withPassPlan で Water3d.Planar.passes(level, reflected, through) を渡す。level は水面の世界 Y。どちらのシーンにも水面を入れない。reflected にはカメラと同じ側の物、through には水越しに見える物を入れる。水中に入ったら入れ替える。レンズの一部が水中にある間は両側の物を含める。水をまたぐメッシュを平面で切る処理はない。
 3. 最終シーンの水面に Water3d.Planar.withView(level, scene, material) を付ける。カメラ、画面サイズ、水面高度はパスとそろえる。
 
-反射・透過の色と深度はすべて Rgba16Float にする。water3d_mirror と water3d_mirror_depth は鏡像カメラの 66% 解像度、water3d_through は元のカメラの等倍。water3d_depth は同じ視点の距離を far で割って格納する。WebGPU では water3d_ で始まる描画先を 3D 材質から直接サンプルする。描画先を所有するのは TargetTable。読み取りより先に描画を完了させる。循環参照は避ける。
+反射・透過の色と深度はすべて Rgba16Float にする。water3d_mirror と water3d_mirror_depth は鏡像カメラの 66% 解像度、water3d_through は元のカメラの等倍。water3d_depth は同じ視点の距離を far で割って格納する。WebGPU の 3D 材質は、名前によらず Pass の描画先を直接サンプルする。描画先を所有するのは TargetTable。読み取りより先に描画を完了させる。循環参照は避ける。
 
 水面の法線に、異なる速さで流れる 3 帯域の法線マップを合成する。Water3d.Planar.materialWithSlope(settings, dx, dz) には水位の勾配を渡せる。River Lens は水位テクスチャの X と Z で前後 1 セルの差を 0.03125 m で割る。合成した法線、屈折率 1.333 と入射角から偏光 2 成分の平均反射率を求める。透過の参照位置は不透明な面の深度から推定する。屈折した先の深度で再投影し、距離が一致しない輪郭では補正量を減らす。画面外と水面通過時は元の画面の屈折色へ滑らかに戻す。屈折光線とシーン全体の交差判定は行わない。
 

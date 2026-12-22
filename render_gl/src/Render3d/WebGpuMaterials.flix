@@ -541,7 +541,7 @@ pub mod Render3d.WebGpuMaterials {
             found |> List.filterMap(snd)
         })
 
-    /// 絵 name を表の番号で作る。場面の絵は CPU で mip のレベルを作って上げ、全体の登録の絵は 2D の描き手の texture から mip つきの写しを GPU で作る（元の絵が作り直されたら作り直す）。
+    /// 絵 name を表の番号で作る。場面の絵は CPU で mip のレベルを作って上げ、全体の登録の絵は 2D の描き手の texture から mip つきの写しを GPU で作る（元の絵が作り直されたら作り直す。レンダーターゲットは写さずに借りる）。
     /// up の 1 回で同じ名前と色空間を作り終えていれば何もしない。
     def ensureTexture(m: Materials, up: TextureUploads, name: String, textureUse: Texture3d.TextureUse): Unit \ IO =
         let space = Texture3d.mipSpaceOf(textureUse);
@@ -587,12 +587,13 @@ pub mod Render3d.WebGpuMaterials {
             |> Option.map(g -> (g#texture, g#levels))
     }
 
-    /// 2D の描き手の絵 t の mip つきの写し（平均の仕方 average）を GPU で作り、番号 handle で控える（2D の描き手が絵を持っていなければ None）。
-    // WhyNot: 2D の描き手の絵を mip のレベル 1 つのまま借りて貼らない — 遠くの面がレベルを選べず、mip つきの写しを読む GL より細かくちらつく。
+    /// 2D の描き手の絵 t の mip つきの写し（平均の仕方 average）を GPU で作り、番号 handle で控える（レンダーターゲットは写さず、その texture を借りて控える。2D の描き手が絵を持っていなければ None）。
+    // WhyNot: レンダーターゲットの mip つきの写しを毎コマ作らない — 絵の大きさの分だけ GPU の手間が増え、レベル 0 だけを読む GL と絵が変わる。
+    // WhyNot: レンダーターゲットでない絵を mip のレベル 1 つのまま借りて貼らない — 遠くの面がレベルを選べず、mip つきの写しを読む GL より細かくちらつく。
     def mipCopyTexture(m: Materials, up: TextureUploads, handle: Int32, average: Mip.Average, t: Scene3dRenderer.RegisteredTexture): Option[{ levels = Int32, bytes = Int64 }] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         (up#registered#textureById)(t#texId) |> Option.map(source -> {
-            if (t#version == "water3d:target") {
+            if (t#renderTarget) {
                 // 所有者は TargetTable。毎フレーム同じ view の内容だけが更新される。
                 storeTexture(m, handle, { texture = source, levels = 1, borrowed = true, grid = None, serial = nextTextureSerial(m) });
                 { levels = 1, bytes = 0i64 }

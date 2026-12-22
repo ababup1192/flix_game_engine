@@ -534,7 +534,7 @@ pub mod RenderPaint.GlPaint {
         let {registryRef = registryRef, targets = targets, textureKeyRef = textureKeyRef | _} = texturesOf(paint);
         Map.get(name, Ref.get(registryRef)) |> Option.filter(info -> not isFallenFloat(paint, GpuHandle.textureIdInt(info#id))) |> Option.map(info ->
             ({ texId = GpuHandle.textureIdInt(info#id), width = info#width, height = info#height,
-               flipped = TargetTable.isTarget(targets, name),
+               renderTarget = TargetTable.isTarget(targets, name), flipped = TargetTable.isTarget(targets, name),
                version = Map.getWithDefault(name, "", Ref.get(textureKeyRef)) }: Scene3dRenderer.RegisteredTexture))
     }
 

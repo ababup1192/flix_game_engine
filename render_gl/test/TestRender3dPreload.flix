@@ -243,7 +243,7 @@ mod Render3d.TestPreload {
     // ── 絵の置き場の鍵 ──
 
     def sourceWith(own: List[Texture3d.Texture3d], registered: String): Render3d.TextureSource =
-        { textureOf = name -> checked_ecast(if (name == registered) Some({ texId = 1, width = 1.0, height = 1.0, flipped = false, version = "" }) else None),
+        { textureOf = name -> checked_ecast(if (name == registered) Some({ texId = 1, width = 1.0, height = 1.0, renderTarget = false, flipped = false, version = "" }) else None),
           own = own |> List.map(t -> (Texture3d.name(t), t)) |> List.toMap }
 
     def texture(): Texture3d.Texture3d = match Texture3d.fromArgb(1, 1, Vector#{0}) {

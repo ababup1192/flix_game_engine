@@ -475,7 +475,7 @@ mod Render3d.ShadowMaps {
     def isUnkeyableBoard(list: SceneList, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO, row: Int32): Bool \ IO =
         match textureOf(billboardAt(list, row)#texture) {
             case None     => true
-            case Some(rt) => rt#flipped
+            case Some(rt) => rt#renderTarget
         }
 
     /// acc の 2 本へ x を混ぜる。

@@ -32,9 +32,10 @@ mod Scene3dRenderer {
     /// format = その形式・samples = その標本の数（1 なら MSAA なし）・measure(name, f) = f の GPU の時間を区間 name として測る（診断を集めていない間は f だけ呼ぶ）。
     pub type alias Dest = { framebuffer = Int32, format = RenderTarget.Format, samples = Int32, measure = (String, Unit -> Unit \ IO) -> Unit \ IO }
 
-    /// 2D の絵の登録にある絵（ビルボードと 3D の材質が貼る）。flipped = レンダーターゲット（行 0 が下）で、v を上下反転して読む。
+    /// 2D の絵の登録にある絵（ビルボードと 3D の材質が貼る）。renderTarget = レンダーターゲットの絵（中身が毎コマ替わりうる。写しを作らずに直に読み、影の控えに入れない）・
+    /// flipped = 行 0 が下に入っている絵（GL のレンダーターゲットだけ。WebGPU は行 0 が上）で、v を上下反転して読む。
     /// version = 中身の版（実行中に画素を差し替えた絵は字が変わる。3D の材質が mip を作り直す合図）。
-    pub type alias RegisteredTexture = { texId = Int32, width = Float64, height = Float64, flipped = Bool, version = String }
+    pub type alias RegisteredTexture = { texId = Int32, width = Float64, height = Float64, renderTarget = Bool, flipped = Bool, version = String }
 
     /// 何も描かない描き手。積んだ場面は捨てる。
     pub def none(): Renderer =

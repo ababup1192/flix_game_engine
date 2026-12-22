@@ -245,7 +245,7 @@ mod Render3d.FakeGl {
 
     /// 全体の登録の絵 "chars"（番号 3）だけがある絵の引き先。
     pub def charsTexture(name: String): Option[Scene3dRenderer.RegisteredTexture] \ IO =
-        checked_ecast(if (name == "chars") Some({ texId = 3, width = 16.0, height = 16.0, flipped = false, version = "" }) else None)
+        checked_ecast(if (name == "chars") Some({ texId = 3, width = 16.0, height = 16.0, renderTarget = false, flipped = false, version = "" }) else None)
 
     /// 新しい State で、絵 "chars" を引ける 1 回の prepare で場面を準備して描く。
     pub def paintWithChars(log: Recorded, scene: Scene3d.Scene3dCmd): Unit \ IO =

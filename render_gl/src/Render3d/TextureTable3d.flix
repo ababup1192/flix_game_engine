@@ -59,7 +59,7 @@ mod Render3d.TextureTable3d {
         if (width <= 1 and height <= 1) 1 else 1 + levelsOf(Int32.max(1, width / 2), Int32.max(1, height / 2))
 
     /// 材質の絵の名前 name を使い方 textureUse で貼る時の、表 table の鍵と段の数（計画が行の reads と values に書く。gen = 今のコマの世代）。
-    /// gpuMip は mipKeyOf と同じ。上下を返して読む全体の登録の絵（レンダーターゲット）と、どこにも無い名前は None（表に載せない）。
+    /// gpuMip は mipKeyOf と同じ。レンダーターゲットは段 1。上下を返して読む絵（GL のレンダーターゲット。GL の描き手が表を通さずに貼る）と、どこにも無い名前は None（表に載せない）。
     pub def readOf(table: Table, gen: Int64, gpuMip: Bool, source: TextureSource, name: String, textureUse: Texture3d.TextureUse): Option[(TextureSlot, Int32)] \ IO =
         findTexture(source, name) |> Option.flatMap(readOfHit(table, gen, gpuMip, name, textureUse))
 
@@ -70,7 +70,7 @@ mod Render3d.TextureTable3d {
             case TextureHit.Own(t)        => Some((sceneSlotOf(table, gen, t, mipKey), levelsOf(Texture3d.width(t), Texture3d.height(t))))
             case TextureHit.Registered(t) =>
                 if (t#flipped) None
-                else Some((TextureSlot.Copy(name + ":" + mipKey), levelsOf(roundSide(t#width), roundSide(t#height))))
+                else Some((TextureSlot.Copy(name + ":" + mipKey), if (t#renderTarget) 1 else levelsOf(roundSide(t#width), roundSide(t#height))))
         }
 
     def roundSide(v: Float64): Int32 = Float64.tryToInt32(Float64.round(v)) |> Option.getWithDefault(1)

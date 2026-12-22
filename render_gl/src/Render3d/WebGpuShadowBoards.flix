@@ -243,7 +243,7 @@ mod Render3d.WebGpuShadowBoards {
     // WhyNot: tint を入れない — 影の地図へ描く時は読まない（太陽の地図の板の値の欄 12〜14 は tint・点光源の面だけが横の向きを入れる）。
     def contentKeyOf(inputs: Inputs, f: Scene3d.BillboardFields): (Int64, Int64) \ IO =
         match (inputs#textureOf)(f#texture) {
-            case Some(rt) if rt#flipped => (0i64, 0i64)
+            case Some(rt) if rt#renderTarget => (0i64, 0i64)
             case Some(rt) => if (not inputs#hasGroup(rt#texId)) (0i64, 0i64) else {
                 let s = finalize(fnv1aStep(fnv1aStep(fnv1aStep(fnv1aStep(seed(), Int32.toInt64(rt#texId)), bits(f#position#x)), bits(f#position#y)), bits(f#position#z)));
                 let r = f#sourceRect;

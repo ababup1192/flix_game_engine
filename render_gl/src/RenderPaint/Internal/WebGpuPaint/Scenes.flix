@@ -81,17 +81,14 @@ pub mod RenderPaint.Internal.WebGpuPaint.Scenes {
           groupById = id -> unsafe { Read[Global], Write[Global] } as IO { Map.get(id, Ref.get(slots)) |> Option.map(slot -> slot#group) },
           stamp = (desc, name) -> RenderPaint.Internal.WebGpuTimer.stamp(gpuTimer, desc, name) }
 
-    /// 3D の材質が名前で読む全体の登録の絵（GL の RenderPaint.GlPaint.registeredTexture と同じ欄。レンダーターゲットは上下逆に読む印）。
+    /// 3D の材質が名前で読む全体の登録の絵（GL の RenderPaint.GlPaint.registeredTexture と同じ欄。WebGPU の描き先は行 0 が上なので、レンダーターゲットでも flipped は偽）。
     /// 表の 3 欄（registryRef・targets・textureKeyRef）は hostOf が 1 回だけ開いて渡す。Ref の中身は呼ぶたびに読む（同じコマの中で絵が増えても今の値を見る）。
     // WhyNot: paint を受けて中で texturesOf を開かない — 3D の描き手は板 1 枚ごとに呼び（hd2d で 1 コマ約 600 回）、そのたびに開く分の割り当てを払う（plans の frame-alloc）。
     def registeredIn(registryRef: Ref[RenderAsset.TextureRegistry, Global], targets: RenderPaint.Internal.TargetTable.Table, textureKeyRef: Ref[Map[String, String], Global],
                      name: String): Option[Scene3dRenderer.RegisteredTexture] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        // WebGPU の描画先は上が行 0。水面用に先に描いた pass だけを直接参照する。
-        let target = RenderPaint.Internal.TargetTable.isTarget(targets, name);
-        let direct = target and String.startsWith(prefix = "water3d_", name);
         Map.get(name, Ref.get(registryRef)) |> Option.map(info ->
             ({ texId = GpuHandle.textureIdInt(info#id), width = info#width, height = info#height,
-               flipped = target and not direct,
-               version = if (direct) "water3d:target" else Map.getWithDefault(name, "", Ref.get(textureKeyRef)) }: Scene3dRenderer.RegisteredTexture))
+               renderTarget = RenderPaint.Internal.TargetTable.isTarget(targets, name), flipped = false,
+               version = Map.getWithDefault(name, "", Ref.get(textureKeyRef)) }: Scene3dRenderer.RegisteredTexture))
     }
 }

@@ -9,7 +9,7 @@ mod Render3d.TestWebGpuShadowBoards {
     def camera(): Camera3d.Camera3d = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 1.0, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
 
     /// 幅 32・高さ 16 の全体の登録の絵 "sprite"（番号 7）。
-    def registered(): Scene3dRenderer.RegisteredTexture = { texId = 7, width = 32.0, height = 16.0, flipped = false, version = "" }
+    def registered(): Scene3dRenderer.RegisteredTexture = { texId = 7, width = 32.0, height = 16.0, renderTarget = false, flipped = false, version = "" }
 
     def textureOf(name: String): Option[Scene3dRenderer.RegisteredTexture] \ IO = checked_ecast(if (name == "sprite") Some(registered()) else None)
 

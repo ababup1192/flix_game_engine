@@ -119,7 +119,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuPointShadowsDawn {
                 } else
                     Assert.assertEq(expected = "Dawn の device が開ける", why)
             case Ok(gpu) =>
-                let registered = (_: String) -> Some({ texId = 1, width = 16.0, height = 24.0, flipped = false, version = "1" });
+                let registered = (_: String) -> Some({ texId = 1, width = 16.0, height = 24.0, renderTarget = false, flipped = false, version = "1" });
                 let (_, errors) = passesAndErrorsWith(gpu, registered, crowdScene());
                 gpu.destroy();
                 Assert.assertEq(expected = 0, errors)
@@ -136,9 +136,9 @@ mod Render3d.WebGpuRenderer.TestWebGpuPointShadowsDawn {
                    | Render3d.FakeGl.sceneOf(Scene3d.meshInstance(Render3d.FakeGl.plainTriangle(), Mat4.identity()) :: Nil) };
         Render3d.FakeGl.cmdOf({ pointShadows = Some({ maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() }) | base })
 
-    /// 場面 cmd を同じ描き手で 2 コマ描いた時の、2 コマ目に pass を省いた面の数。versions = コマごとの板の絵の版・flipped = 絵がレンダーターゲットか・
+    /// 場面 cmd を同じ描き手で 2 コマ描いた時の、2 コマ目に pass を省いた面の数。versions = コマごとの板の絵の版・renderTarget = 絵がレンダーターゲットか・
     /// withGroup = 板の絵の group を持つか（持たなければ板の行は描けない）。
-    def secondFrameSkipped(gpu: WebGpu, cmd: Scene3d.RenderCmd, versions: List[String], flipped: Bool, withGroup: Bool): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def secondFrameSkipped(gpu: WebGpu, cmd: Scene3d.RenderCmd, versions: List[String], renderTarget: Bool, withGroup: Bool): Int32 \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let layout = pasteLayout(gpu);
         let image = imageLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, image);
@@ -150,7 +150,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuPointShadowsDawn {
         let skipped = Ref.fresh(Global, 0);
         versions |> List.forEach(version -> {
             let encoder = gpu.createCommandEncoder("test");
-            let registered = (_: String) -> Some({ texId = 1, width = 16.0, height = 24.0, flipped = flipped, version = version });
+            let registered = (_: String) -> Some({ texId = 1, width = 16.0, height = 24.0, renderTarget = renderTarget, flipped = false, version = version });
             let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> checked_ecast(()),
                                skip = (_, _) -> checked_ecast(()), textureOf = name -> checked_ecast(registered(name)), textureById = _ -> checked_ecast(None),
                                groupById = _ -> checked_ecast(if (withGroup) Some(group) else None), stamp = (_, _) -> checked_ecast(()) };

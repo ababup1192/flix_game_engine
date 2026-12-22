@@ -1109,7 +1109,7 @@ mod Render3d.TestSceneList {
     // ── ビルボード ──
 
     /// 幅 32・高さ 16 の全体の登録の絵（番号 7・flipped = レンダーターゲット）。
-    def registered(flipped: Bool): Scene3dRenderer.RegisteredTexture = { texId = 7, width = 32.0, height = 16.0, flipped = flipped, version = "" }
+    def registered(flipped: Bool): Scene3dRenderer.RegisteredTexture = { texId = 7, width = 32.0, height = 16.0, renderTarget = flipped, flipped = flipped, version = "" }
 
     def tablesWith(texture: Option[Scene3dRenderer.RegisteredTexture]): Render3d.SceneList.Tables \ IO =
         { textureOf = name -> checked_ecast(if (name == "sprite") texture else None) | freshTables() }
