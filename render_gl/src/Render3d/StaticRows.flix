@@ -117,14 +117,14 @@ mod Render3d.StaticRows {
 
     // ── 行を作る ──
 
-    /// 集まり 1 つの持ち越す行。list = 場面の pass の行（頂点の色 → 不透明の材質。ビルボードと半透明の行は無い）・shadowList = 影の地図の行（形だけ・奥行きの書き出しの場面は空）・
+    /// 集まり 1 つの持ち越す行。ranges = 色を描くときに視錐台の外を省ける区間・list = 場面の pass の行（頂点の色 → 不透明の材質。ビルボードと半透明の行は無い）・shadowList = 影の地図の行（形だけ・奥行きの書き出しの場面は空）・
     /// instances = 1 体ごとの値（list と shadowList の行の欄 3 が頭からの番号で指す）・instanceCount = その体の数・requests = 行の欄 1 が引く材質の問い合わせ・
     /// timeAt = list の values の中の uTime の位置（値の区画ごとに 1 つ）・time = values に書いた時刻（要素 1 つ）・placed = 持ち越す物の数・
     /// combinedAway = つないで描く物の数に出ない物の数（つないだ物の数 − つないだ形の数。描いた物の数へ足す）・meshSlots = 行の形の控え（毎コマ使った物にする）・perFrame = 集まりの持ち越さない物（半透明と骨つき。毎コマ場面の計画へ通す）。
     /// litAt = 色の pass の物の instances の中の番号（影の地図の行の物は含めない）・baseTint = その物の集まりの tint を掛ける前の tint（sRGB の rgb を 3 つずつ）・
     /// tint = instances の色の列に今書いてある集まりの tint（sRGB の rgb・要素 3 つ）。
     pub type alias CarriedRows = {
-        list = SceneList, shadowList = SceneList, instances = ByteBuffer, instanceCount = Int32, requests = Vector[MaterialRequest],
+        ranges = List[(Int32, Render3d.StaticRanges.Row)], list = SceneList, shadowList = SceneList, instances = ByteBuffer, instanceCount = Int32, requests = Vector[MaterialRequest],
         timeAt = Vector[Int32], time = Array[Float64, Global], placed = Int32, combinedAway = Int32, meshSlots = Vector[MeshTable.Slot], perFrame = List[Scene3d.Instance3d],
         litAt = Array[Int32, Global], baseTint = Array[Float64, Global], tint = Array[Float64, Global]
     }
@@ -173,8 +173,18 @@ mod Render3d.StaticRows {
         let ctx = contextOf(tables, scene);
         let list = buildSceneList(ctx, { plain = numberedPlain, skinned = Nil, opaque = numberedOpaque, blended = Nil, billboards = Nil });
         let shadowList = buildShadowList(ctx, numberedShadow, Nil, Nil);
-        let (litAt, baseTint) = litTintsOf(members, MutList.toList(litSpans));
-        let rows = { list = list, shadowList = shadowList, instances = raw, instanceCount = Array.get(0, next), requests = requests, timeAt = shareSameValues(list),
+        let spans = MutList.toList(litSpans);
+        let (litAt, baseTint) = litTintsOf(members, spans);
+        let candidates = spans |> List.filterMap(s -> if (s#count == 1) Render3d.StaticRanges.rowOf(s#first, MutList.get(s#start, members)) else None);
+        // WhyNot: spans の順を行番号にしない。写しを読む材質は buildSceneList の中で後ろへ移る。
+        let ranges = if (List.isEmpty(candidates)) Nil else region rc {
+            let byFirst = Array.repeat(rc, Array.get(0, next), None);
+            candidates |> List.forEach(r -> Array.put(Some(r), r#first, byFirst));
+            List.range(0, Render3d.SceneList.rowCountOf(list)) |> List.filterMap(i ->
+                if (Render3d.SceneList.countAt(list, i) != 1) None
+                else Array.get(Render3d.SceneList.firstInstanceAt(list, i), byFirst) |> Option.map(r -> (i, r)))
+        };
+        let rows = { ranges = ranges, list = list, shadowList = shadowList, instances = raw, instanceCount = Array.get(0, next), requests = requests, timeAt = shareSameValues(list),
                      time = Array#{scene#time} @ Global, placed = counts#placed, combinedAway = counts#placed - counts#drawn, meshSlots = slotsOf(tables, list, shadowList), perFrame = perFrame,
                      litAt = litAt, baseTint = baseTint, tint = Array#{1.0, 1.0, 1.0} @ Global };
         discard setTint(rows, tint);

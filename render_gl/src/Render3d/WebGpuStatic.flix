@@ -52,9 +52,9 @@ mod Render3d.WebGpuStatic {
         Array.forEachWithIndex((i, n) -> if (n == 0) () else Array.put(Array.get(i, state#countsHolder) + n, i, state#countsHolder), t#counts)
     }
 
-    /// 積んだ bundle 1 つ。group = 積んだ時の group 0（参照で比べる）・epoch = 積んだ時の材質の絵の世代（WebGpuMaterials.textureEpochOf）・
+    /// 積んだ bundle 1 つ。selection = 描いた区間（カメラが動いても区間が同じなら使い回せる）・group = 積んだ時の group 0（参照で比べる）・epoch = 積んだ時の材質の絵の世代（WebGpuMaterials.textureEpochOf）・
     /// groups = 積んだ行の group 1（bundle と一緒に手放す）・lastUsed = 最後に流したコマの世代（要素 1 つ）。
-    pub type alias Bundle = { bundle = RenderBundle, group = BindGroup, epoch = Int64, groups = List[BindGroup], lastUsed = Array[Int64, Global] }
+    pub type alias Bundle = { selection = Render3d.StaticRanges.Selection, bundle = RenderBundle, group = BindGroup, epoch = Int64, groups = List[BindGroup], lastUsed = Array[Int64, Global] }
 
     /// 状態。cache = 集まりの持ち越しの控え・retired = コマを締めた後に手放す物・recorded = bundle を積んだ回数（要素 1 つ・テストが使い回しを見る）・placed = 置いた集まりの数。
     pub type alias StaticCache = { cache = StaticRows.Cache[Carried], retired = Ref[List[Unit -> Unit \ IO], Global], recorded = Array[Int32, Global], placed = Array[Int64, Global] }
@@ -199,29 +199,30 @@ mod Render3d.WebGpuStatic {
     /// 持ち越した物 c の鍵 key の bundle を pass に流す（無いか、積んだ時と group 0 か材質の絵の世代 epoch が違えば積み直す）。gen = 今のコマの世代。
     /// record(積み先, group 1 の置き場) = 行を積む関数（group 0 は ここで付ける）。流した後の pass は pipeline・bind group・頂点の buffer を付け直す。
     // WhyNot: group 0 が替わった時に bundle を捨てずに使い続けない — bundle は積んだ時の group を読み続け、前のコマの影の地図や描き先の値を描く。
-    pub def runBundle(st: StaticCache, gpu: WebGpu, gen: Int64, c: Carried, key: String, group: BindGroup, epoch: Int64, target: BundleTarget,
+    pub def runBundle(st: StaticCache, gpu: WebGpu, gen: Int64, c: Carried, key: String, group: BindGroup, epoch: Int64, target: BundleTarget, selection: Render3d.StaticRanges.Selection,
                       record: (RenderCommands, Ref[List[BindGroup], Global]) -> Unit \ IO, pass: RenderPass): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let held = Map.get(key, Ref.get(c#bundles));
-        let current = currentOf(held, group, epoch);
+        // WhyNot: 区間の列を Map の鍵に加えない。移動するたびに異なる束を残すと際限なく増える。
+        let current = currentOf(held, group, epoch) |> Option.filter(b -> b#selection == selection);
         Option.forEach(b -> Array.put(gen, 0, b#lastUsed), current);
         let bundle = match current {
             case Some(b) => b#bundle
             case None    =>
                 held |> Option.forEach(retireBundle(st));
                 Array.put(Array.get(0, st#recorded) + 1, 0, st#recorded);
-                recordBundle(gpu, gen, c, key, group, epoch, target, record)
+                recordBundle(gpu, gen, c, key, group, epoch, target, selection, record)
         };
         pass.executeBundle(bundle)
     }
 
-    def recordBundle(gpu: WebGpu, gen: Int64, c: Carried, key: String, group: BindGroup, epoch: Int64, target: BundleTarget,
+    def recordBundle(gpu: WebGpu, gen: Int64, c: Carried, key: String, group: BindGroup, epoch: Int64, target: BundleTarget, selection: Render3d.StaticRanges.Selection,
                      record: (RenderCommands, Ref[List[BindGroup], Global]) -> Unit \ IO): RenderBundle \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let encoder = gpu.createRenderBundleEncoder("fge scene3d static", colorOrNull(target#color), target#depth, target#samples);
         encoder.setBindGroup(0, group);
         let groups = Ref.fresh(Global, Nil);
         record(checked_cast(encoder), groups);
         let made = encoder.finish();
-        Ref.put(Map.insert(key, { bundle = made, group = group, epoch = epoch, groups = Ref.get(groups), lastUsed = Array#{gen} @ Global }, Ref.get(c#bundles)), c#bundles);
+        Ref.put(Map.insert(key, { selection = selection, bundle = made, group = group, epoch = epoch, groups = Ref.get(groups), lastUsed = Array#{gen} @ Global }, Ref.get(c#bundles)), c#bundles);
         made
     }
 
@@ -310,6 +311,6 @@ mod Render3d.WebGpuStatic {
     pub def shadowRunnerOf(st: StaticCache, gpu: WebGpu, gen: Int64, c: Carried, depth: TextureFormat):
             (RenderPass, String, BindGroup, (RenderCommands, SceneList, Buffer) -> Unit \ IO) -> Unit \ IO =
         (pass, key, group, drawWith) ->
-            runBundle(st, gpu, gen, c, "shadow:" + key, group, 0i64, { color = None, depth = depth, samples = 1 },
+            runBundle(st, gpu, gen, c, "shadow:" + key, group, 0i64, { color = None, depth = depth, samples = 1 }, Nil,
                       (encoder, _) -> drawWith(encoder, c#rows#shadowList, c#instances), pass)
 }

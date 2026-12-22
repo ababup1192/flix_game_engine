@@ -146,7 +146,8 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         };
         match part {
             case ScenePart.Transparent(_) => ()
-            case _ => runCarried(r, host, target, staged, initial, carriedBefore, copy)
+            case ScenePart.Single => runCarried(r, host, target, staged, initial, carriedBefore, false, copy)
+            case _ => runCarried(r, host, target, staged, initial, carriedBefore, true, copy)
         };
         // WhyNot: bundle を流した後に group 0 を付け直さずに描かない — bundle を流すと pass の bind group と頂点の buffer は付いていない形に戻る。
         bind(initial, List.isEmpty(staged#carried));
@@ -176,7 +177,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
             // Single は持ち越した行を、同じ段の不透明の行の前に流す（1 つの pass の中なので bind を付け直す）。
             // bundle を流すと pass の pipeline と bind group が外れるので、mp の控えも付いていない形へ戻す。
             let carriedThen = (carriedPart: CarriedPart, first: Int32, end: Int32) -> {
-                runCarried(r, host, target, staged, pass, carriedPart, None);
+                runCarried(r, host, target, staged, pass, carriedPart, false, None);
                 bind(pass, List.isEmpty(staged#carried));
                 Ref.put(BoundPipeline.Unbound, mp#bound);
                 Array.put(-1, 0, mp#groupRow);
@@ -222,7 +223,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
 
     /// 場面の持ち越した集まりの範囲 part を、描き先と pass の形ごとの bundle で pass へ流す（場面の行の前）。copy = 写しの後の範囲が読む写し（None は何も無い写し）。
     // WhyNot: 持ち越した物を場面の行の後に描かない — 半透明の行は場面の行の末尾にあり、持ち越した不透明の物より後に重ねる。同じ深さで重なる面の勝ち方は GL（集まりを instances の後ろに並べる）と逆になりうる。
-    pub def runCarried(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, pass: RenderPass, part: CarriedPart,
+    pub def runCarried(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, pass: RenderPass, part: CarriedPart, allowRanges: Bool,
                        copy: Option[WebGpuMaterials.CopyBinding]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({gen = gen, gpu = gpu, materials = materials | _}) = r;
         let {meshStore = meshStore, statics = statics | _} = storesOf(r);
@@ -235,13 +236,28 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         let bundleKey = "color:${targetKey}:${WebGpuPipelines.formatCode(format)}:${samples}:${Render3d.WebGpuRenderer.LitPipelines.passCodeOf(spec)}${variantKeyOf(variant)}:${carriedCodeOf(part)}${copySuffix}";
         let epoch = WebGpuMaterials.textureEpochOf(materials);
         let drawn = carried |> List.filter(c -> { let (first, end) = carriedSpanOf(part, c#rows#list); first < end });
-        (if (Render3d.GpuSpans.skipsColorDraws()) Nil else drawn) |> List.forEach(c -> WebGpuStatic.runBundle(statics, gpu, Array.get(0, gen), c, bundleKey, sceneGroup, epoch, bundleTarget, (commands, groups) -> {
-            commands.setVertexBuffer(1, c#instances, 0i64, c#instances.size());
-            let mp = materialPassOf(r, target, staged, { base = 0, values = c#values, programs = c#programs, groups = groups, cacheable = false, copy = copy });
+        (if (Render3d.GpuSpans.skipsColorDraws()) Nil else drawn) |> List.forEach(c ->
             let rows = c#rows#list;
             let (first, end) = carriedSpanOf(part, rows);
-            drawRowsSpan(commands, meshStore, rowDrawerOf(r, host, target, staged, mp), rows, 0, first, end, None)
-        }, pass))
+            let selection = if (not allowRanges or variant#psx or List.isEmpty(c#rows#ranges)) Nil else {
+                let candidates = c#rows#ranges |> List.filterMap(match (i, item) -> if (first <= i and i < end) Some(item) else None);
+                Render3d.StaticRanges.selectionOf(staged#frustum, candidates)
+            };
+            WebGpuStatic.runBundle(statics, gpu, Array.get(0, gen), c, bundleKey, sceneGroup, epoch, bundleTarget, selection, (commands, groups) -> {
+                commands.setVertexBuffer(1, c#instances, 0i64, c#instances.size());
+                let mp = materialPassOf(r, target, staged, { base = 0, values = c#values, programs = c#programs, groups = groups, cacheable = false, copy = copy });
+                let draw = (row: Int32) -> {
+                    let at = Render3d.SceneList.firstInstanceAt(rows, row);
+                    if (Render3d.SceneList.countAt(rows, row) != 1) false
+                    else match List.find(p -> fst(p) == at, selection) {
+                        case None => false
+                        case Some((_, spans)) =>
+                            spans |> List.forEach(match (a, n) -> commands.drawIndexed(n, 1, a, 0, at));
+                            true
+                    }
+                };
+                drawRowsSpan(commands, meshStore, rowDrawerOf(r, host, target, staged, mp), rows, 0, first, end, if (List.isEmpty(selection)) None else Some(draw))
+            }, pass))
     }
 
     /// 材質の行を描く時の値と program（base = 行の values を送った位置・groups = 作った group の控え・cacheable = group を控えて使い回すか）。
