@@ -106,10 +106,14 @@ pub mod Render.Internal.PassReads {
         case name :: rest => name == target or readsSelf(target, rest)
     }
 
-    // 宣言順が実行順。並べ替えも書き換えも不要と証明した依存だけを保存する。
-    // Pass 本体は動画・時刻・絵・カメラを含むため保持しない。
+    // WhyNot: Pass ごと保存しない。読み先が同じでも時刻やパラメータ、描く物は毎コマ変わる。
     pub enum Compiled {
-        case Direct(List[(String, List[String])], Set[String], List[(String, Float64)])
+        case Plan(List[(String, List[String])], Set[String], List[(String, Float64)], List[Reuse])
+    }
+
+    pub enum Reuse {
+        case Current
+        case History(Option[(ShaderDoc.Spec, ShaderDoc.Spec)])
     }
 
     def matches(facts: Render.Internal.SpecFacts.Table, steps: List[(String, List[String])], passes: List[Render.Pass]): Bool =
@@ -120,26 +124,67 @@ pub mod Render.Internal.PassReads {
             case _ => false
         }
 
-    /// 書き換えが必要な履歴読みと不正な計画は、毎回最新の項目で警告と名前を決める。
+    def singleSpec(p: Render.Pass): Option[ShaderDoc.Spec] = match p#items {
+        case placed :: Nil => match placed#item {
+            case Render.Item.Shader(sh) => Some(sh#spec)
+            // catch-all-ok: 単独のシェーダー以外は描画項目全体の読み先を毎回変換する。
+            case _ => None
+        }
+        case _ => None
+    }
+
+    def historyPass(facts: Render.Internal.SpecFacts.Table, p: Render.Pass,
+                    saved: Option[(ShaderDoc.Spec, ShaderDoc.Spec)]): Render.Pass =
+        let rename = name -> if (name == p#name) RenderTarget.historyName(name) else name;
+        rewritePass(facts, p, rename, saved)
+
+    def rewritePass(facts: Render.Internal.SpecFacts.Table, p: Render.Pass, rename: String -> String,
+                    saved: Option[(ShaderDoc.Spec, ShaderDoc.Spec)]): Render.Pass = unsafe IO {
+        let renamedOf = Render.specTable();
+        let renameSpec = spec -> match saved {
+            case Some((before, after)) if ShaderGen.isSameSpec(before, spec) => after
+            case _ =>
+                let names = Render.Internal.SpecFacts.factsOf(facts, spec)#texNames;
+                Render.cachedBySpec(renamedOf, sp -> renameKeepingSame(rename, names, sp), spec)
+        };
+        { items = p#items |> List.map(placed -> { item = renameReads(rename, renameSpec, placed#item) | placed }) | p }
+    }
+
+    /// 不正な計画は再利用せず、毎回最新の項目から警告と名前を決める。
     pub def resolveReusing(facts: Render.Internal.SpecFacts.Table, known: Set[String], plan: Render.PassPlan, saved: Option[Compiled]):
             { plan = Render.PassPlan, issues = List[Render.PassPlanIssue], compiled = Option[Compiled] } =
         let scales = Map.toList(plan#targets) |> List.map(nd -> (fst(nd), snd(nd)#scale));
         match saved {
-            case Some(Compiled.Direct(steps, targets, sizes)) if targets == known and sizes == scales and matches(facts, steps, plan#passes) =>
-                { plan = plan, issues = Nil, compiled = saved }
+            case Some(Compiled.Plan(steps, targets, sizes, reuse)) if targets == known and sizes == scales and matches(facts, steps, plan#passes) =>
+                let current = if (List.isEmpty(reuse)) plan else {
+                    let passes = List.zip(plan#passes, reuse) |> List.map(match (p, action) -> match action {
+                        case Reuse.Current => p
+                        case Reuse.History(pair) => historyPass(facts, p, pair)
+                    });
+                    { passes = passes | plan }
+                };
+                { plan = current, issues = Nil, compiled = saved }
             case _ =>
                 let result = resolveWith(facts, known, plan);
                 let compiled = if (List.isEmpty(result#issues) and not List.isEmpty(plan#passes)) {
                     let steps = plan#passes |> List.map(p -> (p#name, passReadNames(facts, p#items)));
-                    if (List.exists(step -> readsSelf(fst(step), snd(step)), steps)) None
-                    else Some(Compiled.Direct(steps, known, scales))
+                    // WhyNot: パスの名前で毎回引き直さない。matches が名前と順序を確かめた場合だけ使う。
+                    let reuse = if (not List.exists(step -> readsSelf(fst(step), snd(step)), steps)) Nil else {
+                        List.zip(steps, List.zip(plan#passes, result#plan#passes)) |> List.map(match ((name, reads), (p, resolved)) ->
+                            if (not readsSelf(name, reads)) Reuse.Current
+                            else Reuse.History(match (singleSpec(p), singleSpec(resolved)) {
+                                case (Some(a), Some(b)) => Some((a, b))
+                                case _ => None
+                            }))
+                    };
+                    Some(Compiled.Plan(steps, known, scales, reuse))
                 } else None;
                 { plan = result#plan, issues = result#issues, compiled = compiled }
         }
 
     /// resolve の、面の Spec の答えを facts（App の 1 コマの表）から引く形。
     pub def resolveWith(facts: Render.Internal.SpecFacts.Table, knownTargets: Set[String], plan: Render.PassPlan):
-            { plan = Render.PassPlan, issues = List[Render.PassPlanIssue] } = unsafe IO {
+            { plan = Render.PassPlan, issues = List[Render.PassPlanIssue] } = {
         let passNames = plan#passes |> List.map(p -> p#name);
         let (declared, initial) = if (List.length(passNames) <= 16) (Names.Short(passNames), Names.Short(Nil))
                                   else (Names.Indexed(List.toSet(passNames)), Names.Indexed(Set.empty()));
@@ -162,12 +207,7 @@ pub mod Render.Internal.PassReads {
                         if (name == p#name) RenderTarget.historyName(name)
                         else if (Option.isEmpty(issueOf(name))) name
                         else missingName(name);
-                    let renamedOf = Render.specTable();
-                    let renameSpec = spec -> {
-                        let names = Render.Internal.SpecFacts.factsOf(facts, spec)#texNames;
-                        Render.cachedBySpec(renamedOf, sp -> renameKeepingSame(rename, names, sp), spec)
-                    };
-                    { items = p#items |> List.map(placed -> { item = renameReads(rename, renameSpec, placed#item) | placed }) | p }
+                    rewritePass(facts, p, rename, None)
                 };
                 (p1 :: kept, noteName(p#name, seen), List.append(List.reverse(found), issues))
             }

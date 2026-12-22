@@ -142,7 +142,8 @@ pub mod Render3d.WebGpuRenderer {
     pub def scenesOf(r: Renderer): Scenes =
         { prepare = (host, dest, cmds) -> prepare(r, host, dest, cmds), preload = (host, cmd) -> preload(r, host, cmd),
           preloadWithin = (host, cmd, budgetMs) -> preloadWithin(r, host, cmd, budgetMs),
-          directDepth = (host, dest, cmd, texture) -> Option.nonEmpty(depthFromColorAll(r, host, dest, cmd :: Nil, Some(texture))),
+          directDepth = (host, dest, cmd, texture) ->
+              Option.nonEmpty(depthFromColorAll(r, host, dest, cmd :: Nil, Some(texture))) or drawDepthInto(r, host, dest, cmd, texture),
           notePasted = paste -> notePasted(r, paste),
           afterSubmit = () -> afterSubmit(r), endFrame = () -> endFrame(r), takeCounts = () -> takeCounts(r),
           setDiagnostics = on -> setDiagnostics(r, on), release = () -> release(r) }
@@ -312,9 +313,12 @@ pub mod Render3d.WebGpuRenderer {
         Render3d.ScenePlan.withRemadeCounts(planner, Render3d.Counts.takeCounts(counts))
 
     /// 診断を集めているかを渡す（偽の間は looseBatchable など、診断を読む人のためだけの集計を止める）。
-    pub def setDiagnostics(r: Renderer, on: Bool): Unit \ IO =
+    pub def setDiagnostics(r: Renderer, on: Bool): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let RendererData.RendererData({counts = counts | _}) = r;
+        let {statics = statics | _} = storesOf(r);
+        Ref.put(on, statics#cache#diagnostics);
         Render3d.Counts.setEnabled(counts, on)
+    }
 
     /// 2D の pass に paste を貼った時に呼ぶ（その描き先の値を、今の encoder の中で使い中と控える）。
     // WhyNot: prepare で書いた時の控えだけで済ませない — prepare から 2D の pass を積むまでの間に submit が入る（1 体ごとの値の buffer があふれる・
@@ -370,6 +374,32 @@ pub mod Render3d.WebGpuRenderer {
     pub def preloadWithin(r: Renderer, host: Host, cmd: Scene3d.PreloadCmd, budgetMs: Int32): Scene3d.PreloadProgress \ IO = Preloader.preloadWithin(r, host, cmd, budgetMs)
 
     // ── 1 回の renderCommands ──
+
+    /// AO などで色より先に必要な深度。単独の R32 全面なら、同じ画素を貼り直さずに出力先へ書ける。
+    // WhyNot: 色や部分描画を直結しない — 貼る時の alpha 合成や矩形外の内容を保つ必要がある。
+    @DontInline
+    def drawDepthInto(r: Renderer, host: Host, dest: Dest, cmd: Scene3d.RenderCmd, texture: Texture): Bool \ IO = match cmd#scene#output {
+        case Scene3d.Output.Depth(_) if dest#format == RenderTarget.Format.R32Float and dest#samples == 1 and
+            isNative(cmd#scene#resolution) and Option.isEmpty(cmd#clip) and cmd#scene#size#x > 0.0 and cmd#scene#size#y > 0.0 =>
+            let rect = sceneRect(dest#viewport, cmd);
+            if (topLeftOf(dest#height, rect) != (0, 0, texture.width(), texture.height())) false
+            else {
+                let RendererData.RendererData({counts = counts | _}) = r;
+                let split = timed(counts, Phase.Split, () -> splitScenes(r, host, dest, Render3d.WebGpuRenderer.Simulations.prepareSimulations(r, host, cmd :: Nil)));
+                timed(counts, Phase.Draw, () -> {
+                    let key = (dest#key, 0);
+                    split#plans |> List.forEach(match ((plan, uses), carried) -> {
+                        let target = targetOf(r, host, key, { width = rect#width, height = rect#height, format = dest#format, samples = 1 });
+                        // 借りた texture はこの描画だけに使い、寿命の表や pasteGroup には残さない。
+                        drawInto(r, host, { color = texture | target }, split#inputs, plan, uses, carried,
+                                 { key = key, rect = rect, source = cmd#scene });
+                        noteWritten(r, key)
+                    })
+                });
+                true
+            }
+        case _ => false
+    }
 
     /// 積んだ順の場面 cmds を、それぞれの texture へ描いて貼る物を返す（2D の pass を開く前に呼ぶ）。
     pub def prepare(r: Renderer, host: Host, dest: Dest, cmds: List[Scene3d.RenderCmd]): Prepared \ IO =
@@ -609,7 +639,10 @@ pub mod Render3d.WebGpuRenderer {
         let {screen = screen | _} = storesOf(r);
         let (keyA, keyB) = placed#key;
         let boardsId = Render3d.WebGpuShadowBoards.idOf(WebGpuStatic.keyOfCarried(carried), placed#key);
-        let visible = Render3d.ScenePlan.StaticPlacement.visible(planner#placement, plan#cmd#scene, carried);
+        let cells = Render3d.ScenePlan.StaticPlacement.visible(planner#placement, plan#cmd#scene, carried);
+        // WhyNot: カメラの外の物も影を落とす。転送・影・リソースの寿命は全グループで管理する。
+        let inView = Render3d.ScenePlan.StaticPlacement.inView(plan#frustum);
+        let visible = if (passVariantOf(plan#cmd#scene)#psx) cells else List.filter(c -> inView(c#rows#bounds), cells);
         let staged = stageScene(r, host, target, inputs, plan, uses, carried, visible, boardsId);
         let {instances = instances | _} = frameStateOf(r);
         Render3d.WebGpuRenderer.Simulations.encodeCopies(r, host#encoder(), Array.get(0, instances), staged#instanceBase, staged#reserved);

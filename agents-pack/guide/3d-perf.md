@@ -20,6 +20,7 @@ keywords: placeMany, 一括配置, 自動配置, 固定物, lod, LOD, Cross-fade
 | 外から毎秒の FPS を標準出力で読む | `FLIX_GE_FPS_EVERY_SECOND=1 make run`（自前でカウンタを書かない） |
 | 見える窓の fps が engine の重さか画面待ちかを分ける | `FLIX_GE_FRAME_STATS=1` の `画面待ち`・present なしは `FLIX_GE_HIDDEN=1 FLIX_GE_WINDOW_SIZE=<幅>x<高さ>`（画面ロック中の fps は使えない・HiDPI は画素が倍） |
 | 1 コマに GPU へ送る描画命令の回数と、draw call がまとまらなかった理由を見る | `App.withDiagnostics` → `draw2dCounts#batchBreaks`・`scene3dCounts#batchBreaks`・コードなしは `FLIX_GE_FRAME_STATS=1 make run`（自前で GL のログを数えない・engine の `docs/performance.md`「draw call がまとまらない時の読み方」） |
+| 初めて行くエリアで止まる（候補シーンが決まっている） | App 作成時に `App.withPreload3d(App.Preload.fromScenes("area", Some(stack), scenes), app)`。PostStack が無ければ `None`。同名の絵や集まりは候補間で中身をそろえる |
 | 3D で初めて出る物のコマが跳ねる | `App.withPreload3d({ textures = .., variants = .. \| App.preload3d(key, instances) })`（点光源の影・Physical は `Scene3d.preloadVariantOf(場面)`・engine の `docs/scene3d.md`「初めて出る物を先に上げる」） |
 | 動かない物の集まりを初めて見せるコマが止まる・暗転を明けたくない | 何も書かない（engine が先に作り黒で覆う）・起動の 1 回にまとめる時だけ `App.withPreload3d({ groups = .., scenes = .. \| App.preload3d(key, _ -> Nil) })`（`Scene3d.isPreloaded` で暗転を手で書かない） |
 | 区画を順に載せる場面で新しい区画のたびに画面が黒くなる | `App.withAutoPreload3d(App.AutoPreload3d.PopIn)`（黒を出さず外すだけ・`Off` は描いたコマで作る） |

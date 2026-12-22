@@ -241,11 +241,57 @@ mod TestPassPlan {
             let expected = Render.resolvePassReads(Set.empty(), plan);
             Assert.assertEq(expected = expected#issues, got#issues);
             Assert.assertTrue(Option.isEmpty(got#compiled))
-        }, reversed :: badScale :: make("b") :: chainPlan() :: Nil);
+        }, reversed :: badScale :: chainPlan() :: Nil);
+        let history = Render.Internal.PassReads.resolveReusing(facts, Set.empty(), make("b"), saved);
+        Assert.assertEq(expected = Nil :: ("b@history" :: Nil) :: Nil, List.map(readsIn, history#plan#passes));
         let external = make("old");
         let prior = Render.Internal.PassReads.resolveReusing(facts, Set.empty(), external, None);
         let known = Set#{"old"};
         let changed = Render.Internal.PassReads.resolveReusing(facts, known, external, prior#compiled);
         Assert.assertEq(expected = Render.resolvePassReads(known, external)#issues, changed#issues)
     }
+
+    @Test
+    def testHistoryGraphUsesCurrentItemsAndRejectsNewForwardRead(): Unit \ Assert =
+        let facts = Render.Internal.SpecFacts.fresh();
+        let make = items -> Render.passPlan(pass("a", items) :: pass("b", spriteOf("a") :: Nil) :: Nil);
+        let current = readsFill("a");
+        let first = Render.Internal.PassReads.resolveReusing(facts, Set.empty(), make(current :: Nil), None);
+        let next = make(current :: spriteOf("a") :: texPolyOf("a") :: Nil);
+        let cached = Render.Internal.PassReads.resolveReusing(facts, Set.empty(), next, first#compiled);
+        let full = Render.resolvePassReads(Set.empty(), next);
+        let bad = make(current :: spriteOf("b") :: Nil);
+        let changed = Render.Internal.PassReads.resolveReusing(facts, Set.empty(), bad, cached#compiled);
+        let checked = Render.resolvePassReads(Set.empty(), bad);
+        Assert.assertEq(expected = (true, List.map(readsIn, full#plan#passes), checked#issues, List.map(readsIn, checked#plan#passes)),
+            (Option.nonEmpty(cached#compiled) and sameObject(first#compiled, cached#compiled),
+             List.map(readsIn, cached#plan#passes), changed#issues, List.map(readsIn, changed#plan#passes)))
+
+    @Test
+    def testHistorySpecReusePreservesCurrentTimeAndChecksIdentity(): Unit \ Assert =
+        let facts = Render.Internal.SpecFacts.fresh();
+        let make = item -> Render.passPlan(pass("a", item :: Nil) :: Nil);
+        let setTime = (item: Render.PlacedItem) -> match item#item {
+            case Render.Item.Shader(sh) => { item = Render.Item.Shader({ t = 3.0 | sh }) | item }
+            case _ => bug!("expected a shader")
+        };
+        let value = (plan: Render.PassPlan) -> match plan#passes {
+            case p :: Nil => match p#items {
+                case placed :: Nil => match placed#item {
+                    case Render.Item.Shader(sh) => (sh#spec, sh#t)
+                    case _ => bug!("expected a shader")
+                }
+                case _ => bug!("expected one item")
+            }
+            case _ => bug!("expected one pass")
+        };
+        let initial = readsFill("a");
+        let first = Render.Internal.PassReads.resolveReusing(facts, Set.empty(), make(initial), None);
+        let cached = Render.Internal.PassReads.resolveReusing(facts, Set.empty(), make(setTime(initial)), first#compiled);
+        let changed = make(sizeFill("a"));
+        let replaced = Render.Internal.PassReads.resolveReusing(facts, Set.empty(), changed, cached#compiled);
+        let full = Render.resolvePassReads(Set.empty(), changed);
+        let (spec, time) = value(cached#plan);
+        Assert.assertEq(expected = (true, 3.0, fst(value(full#plan))#name),
+            (sameObject(fst(value(first#plan)), spec), time, fst(value(replaced#plan))#name))
 }

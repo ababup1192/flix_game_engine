@@ -67,12 +67,41 @@ pub mod App.Internal.AutoPreload {
     /// 場面 scene の版の字（色の場面は Scene3d.preloadVariantOf の字・奥行きの書き出しは既定の版）。
     /// WhyNot: 描き手の carriedKeyOf を使わない — render_gl にあって engine_world から呼べず、alpha to coverage の版は描き手が作る。
     pub def variantKeyOf(scene: Scene3d.Scene3dCmd): String = match scene#output {
-        case Scene3d.Output.Color    => "color" + Scene3d.Backend.preloadVariantKey(Scene3d.preloadVariantOf(scene))
+        case Scene3d.Output.Color =>
+            let key = Scene3d.Backend.preloadVariantKey(Scene3d.preloadVariantOf(scene));
+            let hdr = Option.exists(Scene3d.isHdrTarget, scene#screenInputs);
+            let noReflections = Option.exists(i -> not Scene3d.screenInputsFieldsOf(i)#reflections, scene#screenInputs);
+            "color" + key + (if (hdr) "+hdr" else "") + (if (noReflections) "+nossr" else "")
         case Scene3d.Output.Depth(_) => "depth"
     }
 
     /// items の中の 3D の場面（Clipped の中も）。
     pub def scenesOf(items: List[Render.PlacedItem]): List[Scene3d.Scene3dCmd] = items |> List.flatMap(pi -> scenesOfItem(pi#item))
+
+    /// 先読み用の場面だけに描き先の形式を付ける。実際に描くパスはそのままにする。
+    pub def scenesOfPlan(plan: Render.PassPlan): List[Scene3d.Scene3dCmd] =
+        plan#passes |> List.flatMap(p -> {
+            let scenes = scenesOf(p#items);
+            if (List.isEmpty(scenes)) Nil
+            else {
+                let hdr = Render.targetDescriptorOf(plan, p#name)#format == RenderTarget.Format.Rgba16Float;
+                List.map(forTarget(hdr), scenes)
+            }
+        })
+
+    // WhyNot: AO のある場面だけを見ない。露出やブルームを使うだけでも HDR になる。
+    def forTarget(hdr: Bool, scene: Scene3d.Scene3dCmd): Scene3d.Scene3dCmd = match scene#output {
+        case Scene3d.Output.Depth(_) => scene
+        case Scene3d.Output.Color =>
+            if (hdr == Option.exists(Scene3d.isHdrTarget, scene#screenInputs)) scene
+            else {
+                let fields = match scene#screenInputs {
+                    case Some(s) => Scene3d.screenInputsFieldsOf(s)
+                    case None => { depth = "", depthRange = 1.0, show = None, ambientOcclusion = None, reflections = true }
+                };
+                { screenInputs = Some(Scene3d.screenInputsForTarget(fields, hdr)) | scene }
+            }
+    }
 
     def scenesOfItem(item: Render.Item): List[Scene3d.Scene3dCmd] = match item {
         case Render.Item.Scene3d(cmd) => cmd :: Nil
@@ -190,13 +219,22 @@ pub mod App.Internal.AutoPreload {
         case _                                              => None
     }
 
+    // 各場面の集まりを最大 1 回走査し、登録済みの名前を Map で引く。
+    def hasRegisteredGroup(s: StateRec, groups: List[Scene3d.StaticGroup]): Bool = match groups {
+        case Nil => false
+        case g :: rest => if (Map.memberOf(nameOf(g), s#entries)) true else hasRegisteredGroup(s, rest)
+    }
+
     /// 自動の名前を描いた場面の版を、このコマの scenes で進めた物（keepFrames の間に描かなかった版は外す）。
     // WhyNot: 作っている間だけ版を持つ、にしない — 載せ続ける名前を描く版が宣言から消えると、描き手がその版の控えを手放す。
     def keptScenesOf(scenes: List[Scene3d.Scene3dCmd], s: StateRec): Map[String, (Int64, Scene3d.Scene3dCmd)] =
         let frame = s#frame;
         let drawn = scenes |> List.foldLeft((acc, scene) ->
-            if (scene#groups |> List.exists(g -> Map.memberOf(nameOf(g), s#entries))) Map.insert(variantKeyOf(scene), (frame, { groups = Nil | scene }), acc)
-            else acc, s#scenes);
+            if (not hasRegisteredGroup(s, scene#groups)) acc
+            else {
+                let kept = { groups = Nil, instances = Nil, multiMeshes = Nil, billboards = Nil | scene };
+                Map.insert(variantKeyOf(scene), (frame, kept), acc)
+            }, s#scenes);
         drawn |> Map.filter(p -> frame - fst(p) < keepFrames())
 
     def groupOf(e: Entry): Scene3d.StaticGroup = match e {

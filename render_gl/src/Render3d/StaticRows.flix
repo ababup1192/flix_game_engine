@@ -124,7 +124,7 @@ mod Render3d.StaticRows {
     /// litAt = 色の pass の物の instances の中の番号（影の地図の行の物は含めない）・baseTint = その物の集まりの tint を掛ける前の tint（sRGB の rgb を 3 つずつ）・
     /// tint = instances の色の列に今書いてある集まりの tint（sRGB の rgb・要素 3 つ）。
     pub type alias CarriedRows = {
-        ranges = List[(Int32, Render3d.StaticRanges.Row)], list = SceneList, shadowList = SceneList, instances = ByteBuffer, instanceCount = Int32, requests = Vector[MaterialRequest],
+        ranges = List[(Int32, Render3d.StaticRanges.Row)], bounds = Option[Mesh3d.Bounds], list = SceneList, shadowList = SceneList, instances = ByteBuffer, instanceCount = Int32, requests = Vector[MaterialRequest],
         timeAt = Vector[Int32], time = Array[Float64, Global], placed = Int32, combinedAway = Int32, meshSlots = Vector[MeshTable.Slot], perFrame = List[Scene3d.Instance3d],
         litAt = Array[Int32, Global], baseTint = Array[Float64, Global], tint = Array[Float64, Global]
     }
@@ -143,14 +143,14 @@ mod Render3d.StaticRows {
         let (items, perFrame) = Scene3d.groupInstancesOf(untintedOf(g)) |> List.partition(isCarriedItem);
         let drawn = if (isCombining(planner)) Scene3d.StaticBatch.combineAllWith(planner#combineMode, items) else items;
         let (lit, shadow, requests, members) = groupCarried(planner, coverage, scene, drawn);
-        rowsOf(planner, tables, resolve(requests), scene, { placed = List.length(items), drawn = List.length(drawn) }, perFrame, tintOf(g), (lit, shadow, requests, members))
+        rowsOf(planner, tables, resolve(requests), scene, { placed = List.length(items), drawn = List.length(drawn), bounds = Render3d.ScenePlan.StaticPlacement.groupBounds(drawn) }, perFrame, tintOf(g), (lit, shadow, requests, members))
 
     /// 集まりの 1 回しか使わない形をつなぐか（DrawMode.OneByOne は batch の鍵と順の比べ相手なので、つながずに物ごとに描く）。
     def isCombining(planner: Planner): Bool = planner#drawMode == Render3d.DrawMode.Instanced
 
     /// 候補に分けた答え grouped（groupCarried の形）と材質の答え orders から行を作る。counts = 持ち越す物の数（placed）と、つないだ後の描く物の数（drawn）。
     /// 行は集まりの tint を掛けずに作り、tint は最後に色の列へ書く（perFrame は掛けない物のまま）。
-    def rowsOf(planner: Planner, tables: Tables, orders: Vector[Int32], scene: Scene3d.Scene3dCmd, counts: { placed = Int32, drawn = Int32 }, perFrame: List[Scene3d.Instance3d],
+    def rowsOf(planner: Planner, tables: Tables, orders: Vector[Int32], scene: Scene3d.Scene3dCmd, counts: { placed = Int32, drawn = Int32, bounds = Option[Mesh3d.Bounds] }, perFrame: List[Scene3d.Instance3d],
                tint: Color, grouped: (List[Render3d.ScenePlan.Group], List[Render3d.Batch.SpanBatch], Vector[MaterialRequest], MutList[Render3d.MeshDraw, Global])): CarriedRows \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let (lit, shadow, requests, members) = grouped;
         let (plain, materials) = splitGroups(lit, orders);
@@ -184,7 +184,7 @@ mod Render3d.StaticRows {
                 if (Render3d.SceneList.countAt(list, i) != 1) None
                 else Array.get(Render3d.SceneList.firstInstanceAt(list, i), byFirst) |> Option.map(r -> (i, r)))
         };
-        let rows = { ranges = ranges, list = list, shadowList = shadowList, instances = raw, instanceCount = Array.get(0, next), requests = requests, timeAt = shareSameValues(list),
+        let rows = { ranges = ranges, bounds = if (Render3d.SceneList.hasCopyRows(list)) None else counts#bounds, list = list, shadowList = shadowList, instances = raw, instanceCount = Array.get(0, next), requests = requests, timeAt = shareSameValues(list),
                      time = Array#{scene#time} @ Global, placed = counts#placed, combinedAway = counts#placed - counts#drawn, meshSlots = slotsOf(tables, list, shadowList), perFrame = perFrame,
                      litAt = litAt, baseTint = baseTint, tint = Array#{1.0, 1.0, 1.0} @ Global };
         discard setTint(rows, tint);
@@ -580,7 +580,8 @@ mod Render3d.StaticRows {
         let Job.Job({ grouping = grouping, requests = requests, scene = scene, source = source, items = items, perFrame = perFrame, tint = tint | _ }) = job;
         let grouped = carriedResultOf(Ref.get(grouping));
         rowsOf(planner, tables, resolve(Ref.get(requests)), sceneRec(scene),
-               { placed = Vector.length(source), drawn = Vector.length(Ref.get(items)) }, perFrame, tint, grouped)
+               { placed = Vector.length(source), drawn = Vector.length(Ref.get(items)),
+                 bounds = Render3d.ScenePlan.StaticPlacement.groupBounds(Vector.toList(Ref.get(items))) }, perFrame, tint, grouped)
     }
 
     /// b を時計を見ずに全部の段まで進めて、置いた物を返す。
@@ -646,12 +647,13 @@ mod Render3d.StaticRows {
     pub type alias Cache[a] = { entries = Ref[Map[String, List[Entry[a]]], Global], rebuilds = Ref[Map[String, List[Int64]], Global],
                                 sameItemsRebuilds = Ref[Map[String, List[Int64]], Global],
                                 works = Ref[Map[String, List[Work[a]]], Global], remakes = Ref[Map[(String, String), Int32], Global], budget = Array[Int64, Global],
-                                clock = Clock }
+                                clock = Clock, diagnostics = Ref[Bool, Global] }
 
     pub def freshCache(): Cache[a] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         { entries = Ref.fresh(Global, Map.empty()), rebuilds = Ref.fresh(Global, Map.empty()), sameItemsRebuilds = Ref.fresh(Global, Map.empty()),
           works = Ref.fresh(Global, Map.empty()),
-          remakes = Ref.fresh(Global, Map.empty()), budget = Array#{-1i64, 0i64, -1i64} @ Global, clock = Render3d.Counts.systemClock() }
+          remakes = Ref.fresh(Global, Map.empty()), budget = Array#{-1i64, 0i64, -1i64} @ Global, clock = Render3d.Counts.systemClock(),
+          diagnostics = Ref.fresh(Global, false) }
     }
 
     /// 1 コマに少しずつ作る仕事へ使う時間（ns）。コマの初めて集まりを引いた時から数える。
@@ -768,9 +770,12 @@ mod Render3d.StaticRows {
     /// g をこのコマで作り終えて控えに入れた物（先に上げる宣言の作りかけがあれば、その続きから）。
     @DontInline
     def finishNow(planner: Planner, cache: Cache[a], gen: Int64, g: Scene3d.StaticGroup, variant: String, coverage: Bool, scene: SceneOf,
-                  steps: StepsOf[a]): a \ IO =
+                  steps: StepsOf[a]): a \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let f = Scene3d.staticGroupFieldsOf(g);
-        match sameWorkOf(cache, f, variant) {
+        let report = Ref.get(cache#diagnostics);
+        let start = if (report) (cache#clock)() else 0i64;
+        let work = sameWorkOf(cache, f, variant);
+        let result = match work {
             case Some(w) =>
                 removeWork(cache, f#name, variant);
                 let made = buildAll(w#planner, steps, w#build);
@@ -778,7 +783,14 @@ mod Render3d.StaticRows {
             case None =>
                 dropWork(cache, f#name, variant, retireOf(steps));
                 buildNow(planner, cache, gen, g, variant, coverage, scene, steps)
-        }
+        };
+        if (report) {
+            let ns = (cache#clock)() - start;
+            let resumed = Option.nonEmpty(work);
+            println("[scene3d] finishNow gen=${gen} ns=${ns} resumed=${resumed} name='${f#name}' variant='${variant}'")
+        } else ();
+        result
+    }
 
     /// f と同じ集まり（items の値・外した鍵）を variant で作っている作りかけ。
     def sameWorkOf(cache: Cache[a], f: Scene3d.StaticGroupFields, variant: String): Option[Work[a]] \ IO = unsafe { Read[Global], Write[Global] } as IO {
@@ -1023,32 +1035,38 @@ mod Render3d.StaticRows {
     @DontInline
     def sweepEntries(entries: Ref[Map[String, List[Entry[a]]], Global], gen: Int64, idle: Int64, retire: a -> Unit \ ef): Unit \ ef + IO =
         let all = unsafe { Read[Global], Write[Global] } as IO { Ref.get(entries) };
-        Map.forEach((_, es) -> retireStaleEntries(gen, idle, retire, es), all);
-        let kept = keepFreshEntries(gen, idle, all);
-        unsafe { Read[Global], Write[Global] } as IO { Ref.put(kept, entries) }
+        Map.forEach((key, es) -> {
+            if (List.exists(isStaleEntry(gen, idle), es)) {
+                retireStaleEntries(gen, idle, retire, es);
+                let kept = List.filter(x -> not isStaleEntry(gen, idle, x), es);
+                unsafe { Read[Global], Write[Global] } as IO {
+                    let current = Ref.get(entries);
+                    Ref.put(if (List.isEmpty(kept)) Map.remove(key, current) else Map.insert(key, kept, current), entries)
+                }
+            } else ()
+        }, all)
 
     @DontInline
     def retireStaleEntries(gen: Int64, idle: Int64, retire: a -> Unit \ ef, es: List[Entry[a]]): Unit \ ef + IO =
         List.forEach((e: Entry[a]) -> if (isStaleEntry(gen, idle, e)) retire(e#payload) else (), es)
 
     @DontInline
-    def keepFreshEntries(gen: Int64, idle: Int64, all: Map[String, List[Entry[a]]]): Map[String, List[Entry[a]]] \ IO =
-        all |> Map.map(List.filter((e: Entry[a]) -> not isStaleEntry(gen, idle, e))) |> Map.filter(es -> not List.isEmpty(es))
-
-    @DontInline
     def sweepWorks(works: Ref[Map[String, List[Work[a]]], Global], gen: Int64, idle: Int64, retire: a -> Unit \ ef): Unit \ ef + IO =
         let all = unsafe { Read[Global], Write[Global] } as IO { Ref.get(works) };
-        Map.forEach((_, ws) -> retireStaleWorks(gen, idle, retire, ws), all);
-        let kept = keepFreshWorks(gen, idle, all);
-        unsafe { Read[Global], Write[Global] } as IO { Ref.put(kept, works) }
+        Map.forEach((key, ws) -> {
+            if (List.exists(isStaleWork(gen, idle), ws)) {
+                retireStaleWorks(gen, idle, retire, ws);
+                let kept = List.filter(x -> not isStaleWork(gen, idle, x), ws);
+                unsafe { Read[Global], Write[Global] } as IO {
+                    let current = Ref.get(works);
+                    Ref.put(if (List.isEmpty(kept)) Map.remove(key, current) else Map.insert(key, kept, current), works)
+                }
+            } else ()
+        }, all)
 
     @DontInline
     def retireStaleWorks(gen: Int64, idle: Int64, retire: a -> Unit \ ef, ws: List[Work[a]]): Unit \ ef + IO =
         List.forEach((w: Work[a]) -> if (isStaleWork(gen, idle, w)) retireMade(retire, w) else (), ws)
-
-    @DontInline
-    def keepFreshWorks(gen: Int64, idle: Int64, all: Map[String, List[Work[a]]]): Map[String, List[Work[a]]] \ IO =
-        all |> Map.map(List.filter((w: Work[a]) -> not isStaleWork(gen, idle, w))) |> Map.filter(ws -> not List.isEmpty(ws))
 
     def isStaleEntry(gen: Int64, idle: Int64, e: Entry[a]): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Array.get(0, e#lastUsed) + idle < gen

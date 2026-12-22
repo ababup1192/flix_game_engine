@@ -26,16 +26,23 @@ mod Render3d.Preload {
                        (Scene3d.PreloadProgress, Set[Int32], Set[String], Vector[Array[Int64, Global]]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         Vector.forEach(cell -> Array.put(gen, 0, cell), kept);
         let refresh = Int64.remainder(gen, refreshEvery()) == 0i64;
-        let pending = pairs |> Vector.mapWithIndex((i, pair) -> (i, pair)) |> Vector.filter(ip -> refresh or not Set.memberOf(fst(ip), settled));
-        let results = pending |> Vector.map(ip -> (fst(ip), prepare(fst(snd(ip)), snd(snd(ip)))));
-        let done = results |> Vector.filter(res -> Option.nonEmpty(snd(res))) |> Vector.map(fst);
-        let fresh = done |> Vector.filter(i -> not Set.memberOf(i, settled)) |> Vector.toList;
-        let meshes = fresh |> List.flatMap(i -> Scene3d.groupInstancesOf(fst(Vector.get(i, pairs))) |> List.map(inst -> Mesh3d.contentHash(Scene3d.instanceFieldsOf(inst)#mesh)));
-        let cells = results |> Vector.flatMap(res -> Option.getWithDefault(Vector.empty(), snd(res)));
-        let doneCount = if (refresh) Vector.length(done) else Set.size(settled) + Vector.length(done);
-        let nextSettled = if (refresh) done |> Vector.toList |> List.toSet else Set.union(settled, List.toSet(fresh));
-        let nextKept = if (refresh) cells else Vector.append(kept, cells);
-        ({ done = doneCount, total = Vector.length(pairs) }, nextSettled, List.toSet(meshes), nextKept)
+        let ready = Set.size(settled);
+        let total = Vector.length(pairs);
+        // 全組が済んだ通常のコマは、組ごとの番号と作業用の列を作り直さない。
+        if (not refresh and ready == total)
+            ({ done = ready, total = total }, settled, List.toSet(Nil), kept)
+        else {
+            let pending = pairs |> Vector.mapWithIndex((i, pair) -> (i, pair)) |> Vector.filter(ip -> refresh or not Set.memberOf(fst(ip), settled));
+            let results = pending |> Vector.map(ip -> (fst(ip), prepare(fst(snd(ip)), snd(snd(ip)))));
+            let done = results |> Vector.filter(res -> Option.nonEmpty(snd(res))) |> Vector.map(fst);
+            let fresh = done |> Vector.filter(i -> not Set.memberOf(i, settled)) |> Vector.toList;
+            let meshes = fresh |> List.flatMap(i -> Scene3d.groupInstancesOf(fst(Vector.get(i, pairs))) |> List.map(inst -> Mesh3d.contentHash(Scene3d.instanceFieldsOf(inst)#mesh)));
+            let cells = results |> Vector.flatMap(res -> Option.getWithDefault(Vector.empty(), snd(res)));
+            let doneCount = if (refresh) Vector.length(done) else ready + Vector.length(done);
+            let nextSettled = if (refresh) done |> Vector.toList |> List.toSet else Set.union(settled, List.toSet(fresh));
+            let nextKept = if (refresh) cells else Vector.append(kept, cells);
+            ({ done = doneCount, total = total }, nextSettled, List.toSet(meshes), nextKept)
+        }
     }
 
     /// 作り終えた組を prepare し直す間隔（コマ）。持ち越しを手放す idleFrames（128）より短く、捨てられる前に守れる。

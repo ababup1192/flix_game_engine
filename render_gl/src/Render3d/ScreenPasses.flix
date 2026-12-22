@@ -193,8 +193,13 @@ pub mod Render3d.ScreenPasses {
         let (declD0, d0) = let_("d0", depthCall(c));
         let (declP, p) = let_("p", pointCall(c, d0));
         let step = (dx: Int32, dy: Int32) -> pointOf(add(c, ivec2Of(i(dx), i(dy))));
-        let (declDx, dxv) = let_("dx", shorter(sub(p, step(-1, 0)), sub(step(1, 0), p)));
-        let (declDy, dyv) = let_("dy", shorter(sub(p, step(0, -1)), sub(step(0, 1), p)));
+        // shorter の長さ比較と選択で、同じ近傍の深度を何度も読まない。
+        let (declL, pl) = let_("pLeft", step(-1, 0));
+        let (declRight, pr) = let_("pRight", step(1, 0));
+        let (declB, pb) = let_("pBottom", step(0, -1));
+        let (declTop, pt) = let_("pTop", step(0, 1));
+        let (declDx, dxv) = let_("dx", shorter(sub(p, pl), sub(pr, p)));
+        let (declDy, dyv) = let_("dy", shorter(sub(p, pb), sub(pt, p)));
         let (declNn, nn) = let_("nn", cross(dyv, dxv));
         let toEye = sub(xyz(eye()), p);
         let (declN, n) = var_("n", ternary(lt(dot(nn, nn), f("1e-20")), normalize(toEye), normalize(nn)));
@@ -261,7 +266,7 @@ pub mod Render3d.ScreenPasses {
         ShaderAst.function("ssao_occlusionAt", ShaderAst.Ty.F32, pm :: Nil,
             declC :: declD0 ::
             ifInline(ge(d0, f("1.0")), ret(f("1.0"))) ::
-            declP :: declDx :: declDy :: declNn :: declN ::
+            declP :: declL :: declRight :: declB :: declTop :: declDx :: declDy :: declNn :: declN ::
             ifInline(lt(dot(n, toEye), f("0.0")), assign(n, neg(n))) ::
             declR :: declIgn :: declTaps :: declSum ::
             ifBlock(lt(z(params()),f("0.0")), dv :: ds ::
@@ -291,9 +296,9 @@ pub mod Render3d.ScreenPasses {
             let (declMq, mq) = let_("mq", clampI(q, ShaderAst.ivec2Splat(i(0)), sub(ivec(zw(target())), ShaderAst.ivec2Splat(i(1)))));
             let (declWk, wk) = let_("wk", ternary(ShaderAst.eq(abs(toFloat(ix)), f("1.0")), constant(ScreenEffects3d.Internal.blurNearWeight()), constant(ScreenEffects3d.Internal.blurFarWeight())));
             let (declDq, dq) = let_("dq", depthCall(call(IVec2.IVec2, centerOf(), arg(mq) :: Nil)));
-            declQ :: declMq :: declWk :: declDq ::
-            ifBlock(and_(ne(ix, i(0)), le(abs(sub(dq, c)), mul(constant(ScreenEffects3d.Internal.blurDepthTolerance()), c))),
-                    assign(sum, add(sum, mul(wk, maskOf(mq)))) :: assign(total, add(total, wk)) :: Nil) :: Nil
+            ifBlock(ne(ix, i(0)), declQ :: declMq :: declWk :: declDq ::
+                ifBlock(le(abs(sub(dq, c)), mul(constant(ScreenEffects3d.Internal.blurDepthTolerance()), c)),
+                        assign(sum, add(sum, mul(wk, maskOf(mq)))) :: assign(total, add(total, wk)) :: Nil) :: Nil) :: Nil
         };
         ShaderAst.function("ssao_blurAt", ShaderAst.Ty.F32, pm :: Nil,
             declC ::

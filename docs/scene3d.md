@@ -1357,6 +1357,17 @@ GL・WebGPU・CPU は同じ式を書く（GLSL の `r3d_colorDepth`・`r3d_verte
 
 ## 初めて出る物を先に上げる
 
+訪問先が決まっているゲームでは、起動時に代表的な場面を渡すと、必要な形・絵・材質とシェーダーの変種をまとめて準備できる。ゲームが渡すのは、実際の View と同じ方法で作った `Scene3d.Scene3dCmd` のリスト。次の例は屋外と工場を行き来するゲームで、両方に同じ PostStack を掛ける。
+
+```flix
+let plan = App.Preload.fromScenes("district", Some(stack), yard :: factory :: Nil);
+App.withPreload3d(plan, app)
+```
+
+- PostStack を使わないときは `None`。画面の大きさで画質を切り替える場合は、その区分に合わせて `PostStack.resolveQuality(sizeClass, stack)` を渡す。AO のための深度、HDR と通常の描き先、Low で反射を切った版は描画パスから判断する。
+- App を作るときに一度呼ぶ。形は候補の instances、各 staticGroup の中の物、各 MultiMesh の代表から集める。候補間で同じ名前の集まりや絵には同じ内容を使う。先頭の候補の値が残る。候補に出ない形は `{ instances = w -> extra ::: (plan#instances)(w) | plan }` で追加できる。
+- 起動時に集まりと場面の版の組を準備するので、候補は初めて表示したときに重かった場面から選ぶ。多くすると起動時間とメモリ使用量が増える。固定候補は途中で再生成しない。Doc 更新や装備によって中身が変わるときは、次の動的な宣言を使う。
+
 `App.withPreload3d({ textures = .., variants = .. | App.preload3d(key, instances) })` は、遊びの途中で初めて出る物の形・絵・材質のプログラムを GPU へ上げる。`key` と `variants` は毎コマ読み、`instances` と `textures` は `key` か `variants` が変わった時と Doc の読み直しの時だけ読む。3D の場面が 1 つも出ていないタイトルの間でも上がる。
 
 - `variants` = 既定の版に足して組むシェーダーの変種。点光源の影（`pointShadows`）か `Physical` の光の場面を出すなら `Scene3d.preloadVariantOf(その場面)` を渡す（`+ps`・`+pu` の材質と頂点の色のプログラムも先に組む）。空なら既定の版だけ

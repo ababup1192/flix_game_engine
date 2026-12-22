@@ -57,7 +57,7 @@ pub mod RenderPaint.Internal.WebGpuPaint.Targets {
     def copyInto(paint: Paint, sourceId: Int32, source: Texture, dest: Texture, format: RenderTarget.Format): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let {frameCounters = frameCounters | _} = frameStateOf(paint);
         let group = copyGroupOf(paint, sourceId, source);
-        let pass = encoderOf(paint).beginRenderPass(new RenderPassDesc("fge history copy").loadColor(dest.defaultView()));
+        let pass = encoderOf(paint).beginRenderPass(new RenderPassDesc("fge history copy").clearColor(dest.defaultView(), 0.0, 0.0, 0.0, 0.0));
         pass.setPipeline(copyPipelineOf(paint, format));
         pass.setBindGroup(0, group);
         pass.draw(3, 1, 0, 0);

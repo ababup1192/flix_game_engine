@@ -49,7 +49,29 @@ pub mod Plugin.FollowCamera {
     pub def sightDistance(boxes: List[CollisionShape3d.Box3d], target: Vec3.Vec3, yaw: Float64, pitch: Float64, distance: Float64): Float64 =
         clearance(boxes, target, direction(yaw, pitch), distance, 0.16)
 
+    // WhyNot: 箱の half だけを比べると、回転した壁や傾斜した床の端を通り抜ける。
+    def projectedHalf(h: Vec3.Vec3, x: Float64, y: Float64, z: Float64): Float64 =
+        Float64.abs(x) * h#x + Float64.abs(y) * h#y + Float64.abs(z) * h#z
+
+    def overlaps(a: Float64, b: Float64, radius: Float64, center: Float64, half: Float64): Bool =
+        Float64.min(a, b) - (center + half) <= radius and
+        (center - half) - Float64.max(a, b) <= radius
+
     def clearance(boxes: List[CollisionShape3d.Box3d], target: Vec3.Vec3, axis: Vec3.Vec3, length: Float64, radius: Float64): Float64 =
+        let eye = Vec3.add(target, Vec3.mul(axis, length));
+        let nearby = List.filter(b -> {
+            let c = b#center;
+            let h = b#half;
+            let ax = b#ax;
+            let ay = b#ay;
+            let az = b#az;
+            overlaps(target#x, eye#x, radius, c#x, projectedHalf(h, ax#x, ay#x, az#x)) and
+            overlaps(target#z, eye#z, radius, c#z, projectedHalf(h, ax#z, ay#z, az#z)) and
+            overlaps(target#y, eye#y, radius, c#y, projectedHalf(h, ax#y, ay#y, az#y))
+        }, boxes);
+        if (List.isEmpty(nearby)) length else measure(nearby, target, axis, length, radius)
+
+    def measure(boxes: List[CollisionShape3d.Box3d], target: Vec3.Vec3, axis: Vec3.Vec3, length: Float64, radius: Float64): Float64 =
         let hit = (d: Float64) -> {
             let p = Vec3.add(target, Vec3.mul(axis, d));
             List.exists(b -> CollisionShape3d.sphereDepth(b, p, radius) > 0.0, boxes)

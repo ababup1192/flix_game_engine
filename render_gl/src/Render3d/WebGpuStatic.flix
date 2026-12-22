@@ -35,7 +35,7 @@ mod Render3d.WebGpuStatic {
     pub type alias Carried = {
         rows = CarriedRows, programs = Vector[Option[WebGpuMaterials.Program]], instances = Buffer, values = Buffer, textureRows = Vector[Int32],
         textureReads = Vector[(String, Texture3d.TextureUse)],
-        bundles = Ref[Map[String, Bundle], Global], litCounts = RowCounts, shadowCounts = RowCounts, textureHandles = Set[Int32], serial = Int64
+        timeValue = Option[ByteBuffer], bundles = Ref[Map[String, Bundle], Global], litCounts = RowCounts, shadowCounts = RowCounts, textureHandles = Set[Int32], serial = Int64
     }
 
     /// 行の診断の数。counts = Render3d.Counts の入れ物と同じ並びの足す数・drawn = 描く物の数。
@@ -159,6 +159,7 @@ mod Render3d.WebGpuStatic {
         if (instanceBytes > 0) b#gpu.writeBuffer(instances, 0i64, rows#instances, 0, instanceBytes) else ();
         let textureRows = ownBindingRows(rows#list);
         { rows = rows, programs = programs, instances = instances, values = WebGpuMaterials.createValuesOf(b#materials, "fge scene3d static values", rows#list#values),
+          timeValue = if (Vector.length(rows#timeAt) == 0) None else Some(ByteBuffer.allocateDirect(4).order(ByteOrder.LITTLE_ENDIAN)),
           textureRows = textureRows, textureReads = WebGpuMaterials.textureReadsAt(rows#list, textureRows), bundles = Ref.fresh(Global, Map.empty()), litCounts = rowCountsOf(rows#list), shadowCounts = rowCountsOf(rows#shadowList),
           textureHandles = Set.union(textureHandlesOf(rows#list), textureHandlesOf(rows#shadowList)), serial = serial }
     }
@@ -239,8 +240,11 @@ mod Render3d.WebGpuStatic {
     def sweepBundles(st: StaticCache, gen: Int64, idle: Int64, c: Carried): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let isStale = (b: Bundle) -> Array.get(0, b#lastUsed) + idle < gen;
         let all = Ref.get(c#bundles);
-        Map.forEach((_, b) -> if (isStale(b)) retireBundle(st, b) else (), all);
-        Ref.put(Map.filter(b -> not isStale(b), all), c#bundles)
+        // WhyNot: 期限切れのないフレームで全 bundle の Map を作り直さない。
+        Map.forEach((key, b) -> if (isStale(b)) {
+            retireBundle(st, b);
+            Ref.put(Map.remove(key, Ref.get(c#bundles)), c#bundles)
+        } else (), all)
     }
 
     /// 場面を描く前に持ち越した物 c を今のコマで使った物にする: 形と材質の絵を今の世代にし（絵は無ければ作る）、場面の時刻 time が変わっていれば値の区画の uTime を書き直す。
@@ -253,9 +257,10 @@ mod Render3d.WebGpuStatic {
         // WhyNot: 上げた絵（textureRows）だけを使った物にして済ませない — 影の地図の行が読む絵の番号も持ち越していて、古いまま捨てられるとその集まりを作り直す（endFrame）。
         Render3d.TextureTable3d.touchHandles(WebGpuMaterials.texturesOf(materials), gen, c#textureHandles);
         if (StaticRows.setTime(c#rows, time)) {
-            let one = ByteBuffer.allocateDirect(4).order(ByteOrder.LITTLE_ENDIAN);
-            discard one.putFloat(0, RenderUtil.f32(time));
-            c#rows#timeAt |> Vector.forEach(at -> gpu.writeBuffer(c#values, Int32.toInt64(4 * at), one, 0, 4))
+            c#timeValue |> Option.forEach(one -> {
+                discard one.putFloat(0, RenderUtil.f32(time));
+                c#rows#timeAt |> Vector.forEach(at -> gpu.writeBuffer(c#values, Int32.toInt64(4 * at), one, 0, 4))
+            })
         } else ()
 
     /// 色の形式（色を持たない描き先は Java の null。WebGpu.createRenderBundleEncoder の決まり）。

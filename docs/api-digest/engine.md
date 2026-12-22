@@ -1,4 +1,4 @@
-<!-- engine v0.146.0 / 生成: 2026-12-21 -->
+<!-- engine v0.147.0 / 生成: 2026-12-22 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -1959,6 +1959,9 @@
   `pub type alias ScreenInputsFields = { depth = String, depthRange = Float64, ambientOcclusion = Option[ScreenEffects3d.AmbientOcclusion], show = Option[ScreenEffects3d.ScreenDebug], reflections = Bool }`
 - 画面の上の技の入力を作る（PostStack が奥行きを描く場面に入れる。ゲームは呼ばない — PostStack.withAmbientOcclusion を使う）。
   `pub def screenInputs(fields: ScreenInputsFields): ScreenInputs`
+- PostStack の描き先が HDR のとき、先読みでも同じ形式のパイプラインを用意する。
+  `pub def screenInputsForTarget(fields: ScreenInputsFields, hdr: Bool): ScreenInputs`
+- `pub def isHdrTarget(s: ScreenInputs): Bool`
 - s の中身。
   `pub def screenInputsFieldsOf(s: ScreenInputs): ScreenInputsFields`
 - 空の場面（環境光は白・光なし・かすみなし・地の色なし・Native・色を書き出す・zIndex 0・時刻 0・絵なし・空なし・1 m = 1・点光源の影なし・Legacy の光・PS1 風は切る）。

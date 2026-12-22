@@ -498,7 +498,7 @@ mod Render3d.ScenePlan {
 
     /// instances を候補に分ける。候補の並びは、(形, batch の鍵) が初めて来た順・その中は材質の絵の名前の並びが初めて来た順（Render3d.Batch.groupInOrder と
     /// groupByTextures の並びと同じ）。batch の鍵が無い物は 1 体の候補。
-    def groupWith(g: Grouping, instances: List[Scene3d.Instance3d]): List[Group] \ IO =
+    pub def groupWith(g: Grouping, instances: List[Scene3d.Instance3d]): List[Group] \ IO =
         if (List.isEmpty(instances)) Nil
         else {
             let w = placeWorkOf(g, instances);

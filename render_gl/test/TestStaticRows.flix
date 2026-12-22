@@ -124,6 +124,14 @@ mod Render3d.TestStaticRows {
         Assert.assertEq(expected = (81, 0), (List.length(scene#instances), List.length(scene#groups)))
 
     @Test
+    def testExplicitGroupUsesTheEntireBoundsOrStaysVisible(): Unit \ Assert =
+        let far = Scene3d.meshInstance(plainTriangle(), Mat4.translate(Vec3.v3(1000.0,0.0,0.0)));
+        let inView = Render3d.ScenePlan.StaticPlacement.inView(Scene3d.frustumOf(sceneOf(Nil)));
+        let seen = xs -> inView(Render3d.ScenePlan.StaticPlacement.groupBounds(xs));
+        Assert.assertTrue(not seen(far :: Nil) and seen(far :: boxAt(1.0) :: Nil) and seen(Nil) and
+            Option.isEmpty(Render3d.ScenePlan.StaticPlacement.groupBounds(far :: glass() :: Nil)))
+
+    @Test
     def testPlacementCullsOnlyColorCells(): Unit \ {Assert, IO} =
         let cache = Render3d.ScenePlan.StaticPlacement.fresh();
         let far = Scene3d.meshInstance(plainTriangle(), Mat4.translate(Vec3.v3(1000.0,0.0,0.0)));

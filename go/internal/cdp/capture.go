@@ -87,9 +87,14 @@ func Capture(opt Options) (*Result, error) {
 func waitReady(c *client, wait time.Duration) error {
 	deadline := time.Now().Add(wait)
 	var last probe
-	for {
-		raw, err := c.evaluate(expr.ReadyProbe, 5*time.Second)
+	// WASM の起動中はメインスレッドが数秒間応答しないことがある。
+	// 各問い合わせにも --wait の残り時間を使う。
+	for time.Now().Before(deadline) {
+		raw, err := c.evaluate(expr.ReadyProbe, time.Until(deadline))
 		if err != nil {
+			if !time.Now().Before(deadline) {
+				return fmt.Errorf("%s 以内に window.fgeCaptureReady の応答がありません: %w", wait, err)
+			}
 			return err
 		}
 		// WhyNot: 頁の移り変わりの途中は値が空で返ることがあるので、読めない回は失敗にせず次を待つ。
@@ -101,11 +106,9 @@ func waitReady(c *client, wait time.Duration) error {
 				return nil
 			}
 		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("%s 待っても window.fgeCaptureReady が true にならない (document.readyState=%q)", wait, last.State)
-		}
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(min(50*time.Millisecond, time.Until(deadline)))
 	}
+	return fmt.Errorf("%s 待っても window.fgeCaptureReady が true にならない (document.readyState=%q)", wait, last.State)
 }
 
 // decodePayload は頁の返した値を絵にする。readPixels の並び（下の行が先）を既定とし、上の行を先に並べ直す。

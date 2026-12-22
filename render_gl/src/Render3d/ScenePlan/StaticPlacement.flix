@@ -174,6 +174,32 @@ pub mod Render3d.ScenePlan.StaticPlacement {
     def max3(a: Vec3.Vec3, b: Vec3.Vec3): Vec3.Vec3 =
         Vec3.v3(Float64.max(a#x,b#x),Float64.max(a#y,b#y),Float64.max(a#z,b#z))
 
+    // WhyNot: 1 件でも安全な範囲が得られなければ、グループの一部だけの箱では判定しない。
+    pub def groupBounds(items: List[Scene3d.Instance3d]): Option[Mesh3d.Bounds] =
+        let bounds = (i: Scene3d.Instance3d) -> if (eligible(i)) Scene3d.worldBoundsOf(i) else None;
+        match items {
+            case Nil => None
+            case head :: tail =>
+                let box = List.foldLeft((acc, i) -> match (acc, bounds(i)) {
+                    case (Some(a), Some(b)) => Some({ min = min3(a#min,b#min), max = max3(a#max,b#max) })
+                    case _ => None
+                }, bounds(head), tail);
+                // WhyNot: GPU の Float32 変換で画面端に残る面を落とさない。
+                box |> Option.map(b -> {
+                    let pad = (x: Float64) -> 0.01 + 0.00001 * Float64.abs(x);
+                    let lo = (x: Float64) -> x - pad(x);
+                    let hi = (x: Float64) -> x + pad(x);
+                    { min = Vec3.v3(lo(b#min#x),lo(b#min#y),lo(b#min#z)), max = Vec3.v3(hi(b#max#x),hi(b#max#y),hi(b#max#z)) }
+                })
+        }
+
+    pub def inView(f: Frustum.Frustum): Option[Mesh3d.Bounds] -> Bool =
+        let id = Mat4.identity();
+        bounds -> match bounds {
+            case None => true
+            case Some(b) => Frustum.intersectsBox(f,b#min,b#max,id)
+        }
+
     type alias Located = (Scene3d.Instance3d, Mesh3d.Bounds)
 
     // Bound the number of shadow submissions even for a very spread out set.

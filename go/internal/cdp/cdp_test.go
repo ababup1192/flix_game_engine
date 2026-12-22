@@ -8,7 +8,38 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
+
+func TestWaitReadyUsesCaptureDeadline(t *testing.T) {
+	for _, wait := range []time.Duration{time.Second, 10 * time.Second} {
+		t.Run(wait.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				done := make(chan struct{})
+				defer func() { <-done }()
+				cli, srv := net.Pipe()
+				defer cli.Close()
+				defer srv.Close()
+				c := &client{ws: &wsConn{conn: cli, r: bufio.NewReader(cli)}}
+				go func() {
+					defer close(done)
+					s := &wsConn{conn: srv, r: bufio.NewReader(srv)}
+					if _, _, _, err := s.readFrame(); err != nil {
+						return
+					}
+					time.Sleep(6 * time.Second)
+					srv.Write(serverFrame(1, true, []byte(`{"id":1,"result":{"result":{"value":{"ready":true}}}}`)))
+				}()
+				start := time.Now()
+				err := waitReady(c, wait)
+				if (err != nil) != (wait < 6*time.Second) || time.Since(start) != min(wait, 6*time.Second) {
+					t.Fatalf("wait %v, elapsed %v, err %v", wait, time.Since(start), err)
+				}
+			})
+		})
+	}
+}
 
 func TestAcceptKeyMatchesRFC6455Example(t *testing.T) {
 	if got := acceptKey("dGhlIHNhbXBsZSBub25jZQ=="); got != "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=" {

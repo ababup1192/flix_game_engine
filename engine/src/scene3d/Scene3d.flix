@@ -708,7 +708,7 @@ pub mod Scene3d {
                                   bakedShadows = Option[BakedShadows], maxPointLights = Option[Int32], rayVolumes = List[RayVolume], volumeDivisor = Int32 }
 
     // WhyNot: 開いたレコードにしない — 奥行きの Pass の名前と range は PostStack が場面の camera から 1 回だけ決める値で、ゲームが欄を 1 つだけ書き替えると 3 つの描き手が別の奥行きを読む。
-    enum ScreenInputsData { case ScreenInputsData(ScreenInputsFields) }
+    enum ScreenInputsData { case ScreenInputsData(ScreenInputsFields, Bool) }
 
     /// 画面の上の技（SSAO）の入力（閉じた型。作るのは Scene3d.screenInputs）。
     pub type alias ScreenInputs = ScreenInputsData
@@ -720,10 +720,16 @@ pub mod Scene3d {
                                           show = Option[ScreenEffects3d.ScreenDebug], reflections = Bool }
 
     /// 画面の上の技の入力を作る（PostStack が奥行きを描く場面に入れる。ゲームは呼ばない — PostStack.withAmbientOcclusion を使う）。
-    pub def screenInputs(fields: ScreenInputsFields): ScreenInputs = ScreenInputsData.ScreenInputsData(fields)
+    pub def screenInputs(fields: ScreenInputsFields): ScreenInputs = screenInputsForTarget(fields, false)
+
+    /// PostStack の描き先が HDR のとき、先読みでも同じ形式のパイプラインを用意する。
+    pub def screenInputsForTarget(fields: ScreenInputsFields, hdr: Bool): ScreenInputs =
+        ScreenInputsData.ScreenInputsData(fields, hdr)
+
+    pub def isHdrTarget(s: ScreenInputs): Bool = match s { case ScreenInputsData.ScreenInputsData(_, hdr) => hdr }
 
     /// s の中身。
-    pub def screenInputsFieldsOf(s: ScreenInputs): ScreenInputsFields = match s { case ScreenInputsData.ScreenInputsData(f) => f }
+    pub def screenInputsFieldsOf(s: ScreenInputs): ScreenInputsFields = match s { case ScreenInputsData.ScreenInputsData(f, _) => f }
 
     /// 空の場面（環境光は白・光なし・かすみなし・地の色なし・Native・色を書き出す・zIndex 0・時刻 0・絵なし・空なし・1 m = 1・点光源の影なし・Legacy の光・PS1 風は切る）。
     /// time = 材質の ShaderDoc の時刻（秒）（ゲームの遊びの時計を渡すと、ポーズやヒットストップで材質の動きも止まる）。

@@ -1,4 +1,4 @@
-<!-- engine v0.146.0 / 生成: 2026-12-21 -->
+<!-- engine v0.147.0 / 生成: 2026-12-22 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -579,6 +579,10 @@
   `pub def writeFile(dir: String, name: String, text: String): Bool \ IO`
 - 起動からの GC の回数と、止まった時間の合計 ms（並行して走る GC は止めないので数えない）。
   `pub def gcNow(): (Int32, Int64) \ IO`
+
+## App.Preload — `engine_world/src/App/Preload.flix`
+- 固定の候補から 3D の先読みを組む。stack は各候補に掛ける PostStack（使わないなら None）。
+  `pub def fromScenes(key: GameEngine.StaticKey, stack: Option[PostStack.Stack], candidates: List[Scene3d.Scene3dCmd]): App.Preload3d[w]`
 
 ## App.RemoteDebug — `engine_world/src/App/RemoteDebug.flix`
 - HTTP サーバ本体と、リクエスト / レスポンスを受け渡す 2 本のキュー。

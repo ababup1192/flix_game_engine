@@ -524,6 +524,8 @@ World に写し、`FrameDiagnostics.summaryLines(d)` をゲームの字の部品
 結果が出た query だけを GPU を待たずに読む。query を作れない GL・ブラウザ・CPU の描き出しでは None）・3D の数（`scene3dCounts` の置いた物・描いた物・draw call）・
 2D の draw call の数と切れた理由（`draw2dCounts`。下の節）。
 `FLIX_GE_FPS_EVERY_SECOND=1` は毎秒 `FPS <数>` を 1 行出す（旗が無ければ数えない。毎コマは Array の Int64 を 1 つ足すだけで割り当てなし・字を作るのは 1 秒に 1 回）。
+WebGPU で移動中に一瞬止まる場合は、`FLIX_GE_FRAME_STATS=1 make run` で `[scene3d] finishNow` の行を確認する。静的な集まりを描く直前に同期して作った時間が `ns`、集まりの名前が `name`、描画条件が `variant`。この時間は CPU 側で測っている。作りかけから再開した場合は `resumed=true` になる。初見だけでなくキャッシュから外れた後にも記録されるため、同じ場所を往復して比較する。最初の一回が重い場合は [候補シーンの先読み](scene3d.md#初めて出る物を先に上げる) を試す。計測後は診断を切ってフレーム時間を比べる。
+
 `FLIX_GE_FRAME_STATS=1` の println は 600 コマごとの平均と、その行を出したコマの 2D の draw call の数と切れた理由を標準出力へ書く（GPU を含まない。
 `App.withDiagnostics` を足していないゲームでも出る）。こちらはゲームの画面に出せて、GPU を含む。
 自前で `System.nanoTime` を測って出さない（GPU の仕事は CPU の時計では swap の待ちに混ざって見えない）。

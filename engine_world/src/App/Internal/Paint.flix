@@ -654,7 +654,7 @@ pub mod App.Internal.Paint {
             let progress = declared |> Option.map(Platform.Draw3d.preload3d) |> Option.getWithDefault(Scene3d.noPreload());
             (frame, (declaredKey, progress), tileCache#autoPreload)
         } else {
-            let scenes = App.Internal.AutoPreload.scenesOf(List.append(List.flatMap(p -> p#items, frame#plan#passes), frame#items));
+            let scenes = App.Internal.AutoPreload.scenesOfPlan(frame#plan) ::: App.Internal.AutoPreload.scenesOf(frame#items);
             let prepared = App.Internal.AutoPreload.prepare(declared, tileCache#gen, scenes, tileCache#autoPreload);
             let progress = prepared#cmd |> Option.map(Platform.Draw3d.preload3d) |> Option.getWithDefault(Scene3d.noPreload());
             let outcome = App.Internal.AutoPreload.settle(mode == App.AutoPreload3d.Cover, progress, prepared);

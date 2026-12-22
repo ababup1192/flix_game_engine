@@ -313,7 +313,7 @@ pub mod PostStack.Internal.Passes {
         let show = if (f#debugView == DebugView.AmbientOcclusion) Some(ScreenEffects3d.ScreenDebug.AmbientOcclusion) else None;
         match (far, largestAt) {
             case (Some(d), Some(i)) =>
-                withScreenInputsAt(i, Scene3d.screenInputs({ depth = d#name, depthRange = d#range, ambientOcclusion = f#ambientOcclusion, show = show, reflections = not isLowQuality(f) }), world)
+                withScreenInputsAt(i, Scene3d.screenInputsForTarget({ depth = d#name, depthRange = d#range, ambientOcclusion = f#ambientOcclusion, show = show, reflections = not isLowQuality(f) }, isHdrNeeded(f)), world)
             // WhyNot: 奥行きの Pass を作らない Low の PostStack でも入力を入れる — 材質の映り込みを環境マップへ戻す印だけを運ぶ（depth は空・ambientOcclusion は None で、描き手は mask を作らない）。
             case (None, Some(i)) if isLowQuality(f) =>
                 withScreenInputsAt(i, Scene3d.screenInputs({ depth = "", depthRange = 1.0, ambientOcclusion = None, show = None, reflections = false }), world)

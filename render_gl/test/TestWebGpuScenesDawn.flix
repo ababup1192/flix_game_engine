@@ -44,7 +44,13 @@ mod RenderPaint.Internal.WebGpuPaint.Scenes.TestScenesDawn {
                 let color = scene();
                 let depth = { scene = { output = Scene3d.Output.Depth({ near = 1.0, range = 99.0 }) | color#scene } | color };
                 let draw = cmds -> RenderPaint.Internal.WebGpuPaint.Scenes.directDepth(paint, 1, screen(), format, texture, { scenes = cmds | RenderPaint.emptyFrame() });
-                let missing = draw(depth :: Nil);
+                // 色より先に描けるのは等倍の R32 出力だけ。縮小・移動や他の描画との合成には使わない。
+                let firstDepth = draw(depth :: Nil);
+                let repeated = draw(depth :: Nil);
+                let design = draw({ scene = { resolution = Scene3d.Resolution.Design | depth#scene } | depth } :: Nil);
+                let partial = draw({ scene = { size = Vec2.v2(32.0, 32.0) | depth#scene } | depth } :: Nil);
+                let displaced = draw({ at = Vec2.v2(1.0, 0.0) | depth } :: Nil);
+                let firstColor = draw(color :: Nil);
                 discard prepare(paint, 0, target(), screen(), color :: Nil);
                 let shifted = draw({ at = Vec2.v2(1.0, 0.0) | depth } :: Nil);
                 let mixed = draw(depth :: color :: Nil);
@@ -55,7 +61,10 @@ mod RenderPaint.Internal.WebGpuPaint.Scenes.TestScenesDawn {
                 texture.destroy();
                 let errors = gpu.errorCount();
                 gpu.destroy();
-                Assert.assertEq(expected = (false, false, false, true, true, 0), (missing, shifted, mixed, full, again, errors))
+                Assert.assertEq(expected = (format == RenderTarget.Format.R32Float), firstDepth);
+                Assert.assertEq(expected = firstDepth, repeated);
+                Assert.assertEq(expected = (false, false, false, false), (design, partial, displaced, firstColor));
+                Assert.assertEq(expected = (false, false, true, true, 0), (shifted, mixed, full, again, errors))
         }
 
     def isSkippable(why: String): Bool =

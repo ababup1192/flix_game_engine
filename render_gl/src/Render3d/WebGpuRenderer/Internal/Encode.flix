@@ -62,11 +62,19 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
             hasHistoryRow(list,list#firstLateCopy,list#firstBillboard) or hasHistoryRow(list,list#firstBlended,list#count);
         let camera = if (late and (reflective(staged#list) or List.exists(c -> reflective(c#rows#list),staged#carried))) Some(staged#scene#camera) else None;
         let first = if (early or late) Render3d.WebGpuScreenPasses.encodeOpaqueCopy(screen, host, target#copy, source, proj, camera, true) else None;
+        // 写しを作り直さず volume も挟まない時は、デカールと残りの半透明を同じ pass に描く。
+        // WhyNot: MSAA の途中の resolve や持ち越した LateCopy の描画順を変えない。
+        let merged = early and not late and List.isEmpty(volumes) and target#samples == 1 and
+            List.forAll(c -> {
+                let (start, end) = carriedSpanOf(CarriedPart.LateCopy, c#rows#list);
+                start == end
+            }, staged#carried);
         let copy = if (early) {
-            encodePart(r, host, target, staged, carryOn, ScenePart.Mid(first));
+            encodePart(r, host, target, staged, carryOn, ScenePart.Mid(first, merged));
             if (late) Render3d.WebGpuScreenPasses.encodeOpaqueCopy(screen, host, target#copy, source, proj, camera, false) else first
         } else first;
-        if (List.isEmpty(volumes)) encodePart(r, host, target, staged, carryOn, ScenePart.Late(copy))
+        if (merged) ()
+        else if (List.isEmpty(volumes)) encodePart(r, host, target, staged, carryOn, ScenePart.Late(copy))
         else {
             if (late) encodePart(r, host, target, staged, carryOn, ScenePart.LateOpaque(copy)) else ();
             Render3d.WebGpuScreenPasses.encodeVolumes(screen, host, {format = target#format, samples = target#samples, depth = target#depth},
@@ -78,12 +86,12 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
 
     /// encodeScene が 1 つの pass に描く行の範囲。Whole = 行の順（写しを読む行が無い pass と奥行きの書き出し）・
     /// Early(mid) = 写し 1 の前（写しを読まない不透明の行 → ビルボード。mid が偽ならデカールの板も）・
-    /// Mid(写し 1) = 映り込みだけを読む不透明の行 → デカールの板・Late(写し) = 奥が透ける不透明の行 → 残りの半透明の行（写し = None は何も無い写し）・
+    /// Mid(写し 1, merged) = 映り込みだけを読む不透明の行 → デカールの板（merged なら Late も続ける）・Late(写し) = 奥が透ける不透明の行 → 残りの半透明の行（写し = None は何も無い写し）・
     /// Single = 全部を写しなしで 1 つの pass に。どの範囲でも持ち越した行は同じ分け目で流す。
     enum ScenePart {
         case Whole
         case Early(Bool)
-        case Mid(Option[WebGpuMaterials.CopyBinding])
+        case Mid(Option[WebGpuMaterials.CopyBinding], Bool)
         case Late(Option[WebGpuMaterials.CopyBinding])
         case LateOpaque(Option[WebGpuMaterials.CopyBinding])
         case Transparent(Option[WebGpuMaterials.CopyBinding])
@@ -94,7 +102,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         case ScenePart.LateOpaque(_) => true
         case ScenePart.Transparent(_) => true
         case ScenePart.Late(_) => true
-        case ScenePart.Mid(_)  => true
+        case ScenePart.Mid(_, _) => true
         case _                 => false
     }
 
@@ -102,7 +110,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         case ScenePart.LateOpaque(c) => c
         case ScenePart.Transparent(c) => c
         case ScenePart.Late(c) => c
-        case ScenePart.Mid(c)  => c
+        case ScenePart.Mid(c, _) => c
         case _                 => None
     }
 
@@ -141,7 +149,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
             case ScenePart.Whole   => CarriedPart.Whole
             case ScenePart.LateOpaque(_) => CarriedPart.LateCopy
             case ScenePart.Late(_) => CarriedPart.LateCopy
-            case ScenePart.Mid(_)  => CarriedPart.EarlyCopy
+            case ScenePart.Mid(_, _) => CarriedPart.EarlyCopy
             case _                 => CarriedPart.BeforeCopy
         };
         match part {
@@ -186,7 +194,10 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
             match part {
                 case ScenePart.Whole    => draw(Int32.max(0, split), n)
                 case ScenePart.Early(mid) => { draw(0, fc); draw(fb, fl); if (mid) () else draw(fl, fd) }
-                case ScenePart.Mid(_)   => { draw(fc, fx); draw(fl, fd) }
+                case ScenePart.Mid(_, merged) => {
+                    draw(fc, fx); draw(fl, fd);
+                    if (merged) { draw(fx, fb); draw(fd, n) } else ()
+                }
                 case ScenePart.LateOpaque(_) => draw(fx, fb)
                 case ScenePart.Transparent(_) => draw(fd, n)
                 case ScenePart.Late(_)  => { draw(fx, fb); draw(fd, n) }
