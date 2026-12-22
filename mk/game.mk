@@ -89,16 +89,14 @@ include $(subst $(fge_space),\$(fge_space),$(ENGINE))/mk/common.mk
 # RUN_SECONDS=N を付けると N 秒でゲームを止める（run・debug。起動して確かめるだけの時。止め忘れでウィンドウが残らない）。
 # SHOT=<場面> を付けると、描き出しの 1 枚（make render SHOT=<場面>）と同じ World から DEBUG の起動で開き、F8 で止めた状態でウィンドウが出る
 # （START=shot:<場面>。場面の名前は make render の SHOTS と同じ・App.withShots）。F8 で動き出す。
-# WhyNot: kill でゲームの pid だけを止めない — headless-run が java を子として起こすので、子が残る。プロセスの組ごと止める。
 # run・debug・render・render-all・check・test・flow の中身は bin/fge（Go）が持ち、ここは別名（Windows は make 無しで bin/fge を打つ）。
 # FGE_RUN は、ゲームに配った bin/fge がこれらを持たない古い物なら engine の bin/fge を使う。ENGINE はこの make と同じ engine を渡す。
 FGE_RUN = fge=bin/fge; "$$fge" --list 2>/dev/null | grep -qx headless || fge="$(ENGINE)/bin/fge"; ENGINE="$(ENGINE)" "$$fge"
-# WITH_RUN_SECONDS = 続く sh の 1 行を、RUN_SECONDS が有れば N 秒でプロセスの組ごと止める形で、無ければそのまま流す（run と debug）。
+# RUN_SECONDS を指定した時だけ、N 秒後にゲームへ終了を頼み、解放とプロセスの終了を待つ。
 ifeq ($(RUN_SECONDS),)
 WITH_RUN_SECONDS = sh -c
 else
-# WhyNot: 子の組を見張るだけにしない — 子は setpgrp で別の組になるので、make の組を止められても子は残る（alarm も一緒に消える）。止められたら子の組も止める。
-WITH_RUN_SECONDS = perl -e '$$t = shift; $$p = fork; if (!$$p) { setpgrp(0, 0); exec @ARGV } $$timed = 0; $$stop = sub { kill "TERM", -$$p; sleep 2; kill "KILL", -$$p }; $$SIG{ALRM} = sub { $$timed = 1; $$stop->() }; $$SIG{$$_} = sub { $$stop->(); exit 143 } for qw(TERM INT HUP); alarm $$t; waitpid($$p, 0); exit($$timed ? 0 : $$? >> 8)' $(RUN_SECONDS) sh -c
+WITH_RUN_SECONDS = perl "$(ENGINE)/bin/window-run.pl" --seconds "$(RUN_SECONDS)" -- sh -c
 endif
 run: ## [SHOT=<場面>] [RUN_SECONDS=N] | ゲームを起動する（SHOT は描き出しの 1 枚と同じ World から F8 で止めた状態で開く）
 	@$(WITH_RUN_SECONDS) '$(FGE_RUN) run $(if $(SHOT),SHOT="$(SHOT)")'
@@ -107,18 +105,18 @@ debug: ## [RUN_SECONDS=N] | 保存即反映（watchFile）と F8 を有効にし
 	@$(WITH_RUN_SECONDS) '$(FGE_RUN) debug'
 
 # WhyNot: 新しい窓を作らない — F8 の止めた画面（←→・ホイール・パン・注釈）へ flow の World の列を入れて見返す。
-# 窓の組ごと止めるのは、headless-run が java を子として起こし、pid だけでは残るから（run・debug と同じ理由）。
 replay: ## FLOW=<flow> [PERF=1] [PORT=8765] | DEBUG で起動し、flow を流した World の列を止めた画面へ入れる（←→ で動く・Home/End・P 再生・C 自由カメラ。PERF=1 は塗って測り、[ ] で重いコマへ飛ぶ）
 	@test -n "$(FLOW)" || { echo "FLOW=<flow> が要る（例: make replay FLOW=e2e/village_walk.flow）"; exit 1; }
 	@port=$(or $(PORT),8765); export DEBUG_HTTP_PORT=$$port; \
-	perl -e '$$p = fork; if (!$$p) { setpgrp(0, 0); exec @ARGV } $$SIG{$$_} = sub { kill "TERM", -$$p; sleep 1; kill "KILL", -$$p; exit 143 } for qw(TERM INT HUP); waitpid($$p, 0); exit($$? >> 8)' sh -c '$(FGE_RUN) debug' & pid=$$!; \
-	trap 'kill $$pid 2>/dev/null' EXIT INT TERM; \
+	perl "$(ENGINE)/bin/window-run.pl" -- sh -c '$(FGE_RUN) debug' & pid=$$!; \
+	trap 'kill "$$pid" 2>/dev/null; wait "$$pid" 2>/dev/null' EXIT; \
+	trap 'exit 130' INT TERM HUP; \
 	tries=0; until curl -sf "http://127.0.0.1:$$port/help" >/dev/null 2>&1; do \
 		kill -0 $$pid 2>/dev/null || { echo "ゲームが起動の途中で終わった"; exit 1; }; \
 		tries=$$((tries + 1)); test $$tries -le 300 || { echo "命令口（127.0.0.1:$${port}）が開かない"; exit 1; }; sleep 1; done; \
 	curl -s -X POST "http://127.0.0.1:$$port/$(if $(PERF),perf,flow)?path=$(FLOW)&$(if $(PERF),,apply=1&)halt=1"; \
 	echo "止めた画面: ← → で動く・Home/End・P 再生・C 自由カメラ（ホイール・中ボタンのドラッグ）・[ ] 重いコマへ・F8 で抜ける。窓を閉じると終わる"; \
-	wait $$pid
+	wait "$$pid"; status=$$?; trap - EXIT; exit "$$status"
 
 # 生成したアトラスはデスクトップの起動（glyphs が auto / used の時）とブラウザの書き出しと同じ形。起動はフォント・大きさ・engine が
 # 合う時だけ読み、生成した後に足した字は今まで通り実行中に足す。初回は生成する入口の jar を組むので数分かかる。

@@ -44,11 +44,16 @@ if [ $# -gt 0 ]; then targets=("$@"); else targets=("${default_targets[@]}"); fi
 # 起動の時に読むセーブ（saves/）は App を組む外の値で、画面なしの再生（E2e）は空のセーブで組む。記録と再生の間だけ外し、終わったら戻す。
 # WhyNot: セーブを World 全体の要約から外さない — 遊ぶ間に書く進行の値なので、外すと台本が書いたセーブの食い違いを拾えない。
 saves_aside=()
+pending_save=""
 restore_saves() {
 	local entry dir aside
 	for entry in "${saves_aside[@]+"${saves_aside[@]}"}"; do
 		dir=${entry%%|*}
 		aside=${entry#*|}
+		if [ "$dir" = "$pending_save" ]; then
+			echo "[determinism] 終了を確認できないので、セーブを $aside に残します。ゲームの終了を確認してから $dir に戻してください" >&2
+			continue
+		fi
 		rm -rf "${dir:?}"
 		mv "$aside" "$dir"
 	done
@@ -77,6 +82,8 @@ check_one() {
 		saves_aside+=("$engine/$game/saves|$out/saves-aside")
 	fi
 	echo "[determinism] ${game} ← ${script#"$engine"/}"
+	# 監視の親だけが止まっても、動いているゲームに元のセーブを書き換えさせない。
+	pending_save="$engine/$game/saves"
 	(
 		cd "$engine/$game" || exit 1
 		unset "${reset_env[@]}"
@@ -84,17 +91,15 @@ check_one() {
 		"$engine/bin/headless-run" --build-only > "$out/build.log" 2>&1 || exit 1
 		# WhyNot: 閉じるのを待つ上限を置く — 台本を読めない・ループが閉じない時に、門が窓を残したまま固まらない。
 		DEBUG=1 FLIX_GE_HIDDEN=1 FLIX_GE_MUTE=1 FLIX_GE_INPUT_SCRIPT="$script" FLOW_RECORD="$out/record.flow" \
-		perl -e '
-			my $limit = shift;
-			my $pid = fork;
-			if (!$pid) { setpgrp(0, 0); exec @ARGV; die "exec: $!" }
-			$SIG{INT} = $SIG{TERM} = sub { kill "TERM", -$pid; sleep 1; kill "KILL", -$pid; exit 130 };
-			local $SIG{ALRM} = sub { kill "TERM", -$pid; sleep 1; kill "KILL", -$pid; exit 4 };
-			alarm $limit;
-			waitpid($pid, 0);
-			exit($? >> 8);
-		' "$wait_seconds" "$engine/bin/headless-run" --window main > "$out/run.log" 2>&1
-	) || { echo "[determinism] ${game}: 記録の起動が終わらなかった・落ちた（$out/build.log と run.log）" >&2; tail -20 "$out/run.log" >&2 || true; return 1; }
+		perl "$engine/bin/window-run.pl" --timeout "$wait_seconds" -- "$engine/bin/headless-run" --window main > "$out/run.log" 2>&1
+	) || {
+		local status=$?
+		if [ "$status" -lt 124 ]; then pending_save=""; fi
+		echo "[determinism] ${game}: 記録の起動・終了に失敗（$out/build.log と run.log）" >&2
+		tail -20 "$out/run.log" >&2 || true
+		exit 1
+	}
+	pending_save=""
 	if grep -q '^# world 全体の要約を取れなかった' "$out/record.flow" 2>/dev/null; then
 		echo "[determinism] ${game}: 閉じる時に World 全体の要約を取れなかった（$(grep '^# world 全体の要約を取れなかった' "$out/record.flow")）" >&2
 		return 1

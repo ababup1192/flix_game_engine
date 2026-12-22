@@ -33,6 +33,12 @@
       "why": "mk/game.mk の HEADLESS_RUN（render-all・render・ゲームの動画の口）が叩く。jar を 1 回だけ作って使い回す"
     },
     {
+      "src": "bin/window-run.pl",
+      "dest": "bin/window-run.pl",
+      "skipOnWindows": true,
+      "why": "mk/game.mk が時間制限つきの起動と replay でゲームに終了を頼み、解放を待つ"
+    },
+    {
       "src": "bin/java-resolve.sh",
       "dest": "bin/java-resolve.sh",
       "skipOnWindows": true,

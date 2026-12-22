@@ -185,23 +185,11 @@ capture_one() {
 		export FLIX_CMD="$engine/bin/flix"
 		# WhyNot: jar を作る時間を撮る時間の上限に入れない — 作り直しは 30 秒〜数分かかり、初回だけ撮れなかった扱いになる。
 		"$engine/bin/headless-run" --build-only > "$dir/build.log" 2>&1 || exit 1
-		perl -e '
-			my ($limit, $marker) = (shift, shift);
-			my $pid = fork;
-			if (!$pid) { setpgrp(0, 0); exec @ARGV; die "exec: $!" }
-			# 子は別のプロセスの組にいて端末の Ctrl-C が届かないので、止められた時は組ごと止めてから抜ける。
-			$SIG{INT} = $SIG{TERM} = sub { kill "TERM", -$pid; sleep 1; kill "KILL", -$pid; exit 130 };
-			my $waited = 0;
-			while (!-e $marker && $waited < $limit * 10) {
-				if (waitpid($pid, 1) > 0) { kill "TERM", -$pid; exit 3 }
-				select(undef, undef, undef, 0.1); $waited++;
-			}
-			kill "TERM", -$pid; sleep 1; kill "KILL", -$pid; waitpid($pid, 0);
-			exit(-e $marker ? 0 : 4);
-		' "$wait_seconds" "$dir/frame-$((frames + 1)).png" "$engine/bin/headless-run" --window main \
+		perl "$engine/bin/window-run.pl" --timeout "$wait_seconds" --marker "$dir/frame-$((frames + 1)).png" \
+			-- "$engine/bin/headless-run" --window main \
 			> "$dir/run.log" 2>&1
 	) || {
-		echo "[gl-capture] ${game} ${start}: ${frames} コマ撮れなかった（${dir}/build.log と run.log）" >&2
+		echo "[gl-capture] ${game} ${start}: ${frames} コマの撮影または終了に失敗（${dir}/build.log と run.log）" >&2
 		tail -20 "$dir/build.log" "$dir/run.log" 2>/dev/null >&2
 		return 1
 	}

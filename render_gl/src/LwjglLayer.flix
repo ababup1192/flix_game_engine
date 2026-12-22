@@ -312,15 +312,19 @@ pub mod LwjglLayer {
         // このウィンドウ（GLFW）のプロセスでは AWT を headless に固定する。注釈のスクリーンショット
         // 保存（BufferedImage / Graphics2D / ImageIO）はオフスクリーン描画なので headless でも動く。
         discard System.setProperty("java.awt.headless", "true");
+        let control = LwjglLayer.Internal.WindowControl.directory();
+        LwjglLayer.Internal.WindowControl.mark(control, "started");
         if (not GLFW.glfwInit()) {
             println("GLFW init failed");
             bug!("GLFW failed")
         } else ();
         let env = LwjglEnv.load();
-        match env#backend {
+        let result = match env#backend {
             case LwjglEnv.Backend.WebGpu => withWebGpuOrGl(config, env, f)
             case LwjglEnv.Backend.Gl     => withGl(config, env, f)
-        }
+        };
+        LwjglLayer.Internal.WindowControl.mark(control, "done");
+        result
 
     /// WebGPU のウィンドウで起動する。開く前に落ちたら（Dawn のネイティブ・device・ウィンドウ）理由を 1 行言い、GLFW の hint を戻して GL で起動する。
     // WhyNot: WebGPU を使えない機械で止めない — GL の backend は同じ RenderList を流す fallback で、Dawn のネイティブを
@@ -555,7 +559,7 @@ pub mod LwjglLayer {
 
         // WhyNot 並びを変えない: op は内側の handler から順にたどるので、sprite ごとに呼ぶ GpuResources と
         // 毎コマ読む Input を内側に置く。
-        let result =
+        LwjglLayer.Internal.WindowControl.withCleanup(() ->
             handleLoadProgress({ looping = looping, splash = splash, polledAt = polledAt, devices = devices }, () ->
             handleAudio(audio#state, () ->
             GlPaintHandlers.handleTarget(gl, paint, framebufferSize, () ->
@@ -567,16 +571,14 @@ pub mod LwjglLayer {
             handleWindow(windowState, gl, paint, () ->
             GlPaintHandlers.handleDraw2d(gl, paint, framebufferSize, (paintFrom, paintTo) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Some((paintFrom, paintTo)), present#screenPainted); opened#onScreenFrame() }, () ->
             LwjglInput.handleInput(devices, () ->
-            GlPaintHandlers.handleGpuResources(gl, paint, fonts, f))))))))))));
-
-        List.forEach(c -> GLFW.glfwDestroyCursor(c), cursors#handles);
-        closeAudio(audio);
-
-        LwjglInput.close(devices);
-        Callbacks.glfwFreeCallbacks(window);
-        GLFW.glfwDestroyWindow(window);
-        GLFW.glfwTerminate();
-        result
+            GlPaintHandlers.handleGpuResources(gl, paint, fonts, f)))))))))))),
+            ("callbacks", () -> Callbacks.glfwFreeCallbacks(window)) ::
+            ("glFinish", () -> GL11.glFinish()) ::
+            ("cursors", () -> List.forEach(c -> GLFW.glfwDestroyCursor(c), cursors#handles)) ::
+            ("audio", () -> closeAudio(audio)) ::
+            ("input", () -> LwjglInput.close(devices)) ::
+            ("window", () -> GLFW.glfwDestroyWindow(window)) ::
+            ("glfw", () -> GLFW.glfwTerminate()) :: Nil)
 
 
     // ========================================================================
@@ -672,6 +674,7 @@ pub mod LwjglLayer {
     def handleGlfwWindow(ws: GlfwWindow[r], onLoopStart: Unit -> Unit \ IO, present: Unit -> Unit \ IO, capture: Unit -> BufferedImage \ IO, f: Unit -> a \ ef): a \ (ef - Platform.Window) + IO =
         let window = ws#window;
         let config = ws#config;
+        let stopRequested = LwjglLayer.Internal.WindowControl.stopRequested();
         run f() with handler Platform.Window {
             def pollEvents(k) = {
                 if (not unsafe { Read[Global], Write[Global] } as IO { Array.get(0, ws#looping) }) {
@@ -681,7 +684,7 @@ pub mod LwjglLayer {
                 LwjglInput.poll(ws#devices);
                 k(())
             }
-            def shouldClose(k) = k(GLFW.glfwWindowShouldClose(window))
+            def shouldClose(k) = k(GLFW.glfwWindowShouldClose(window) or stopRequested())
             def setShouldClose(close, k) = {
                 GLFW.glfwSetWindowShouldClose(window, close);
                 k()

@@ -732,6 +732,7 @@ smoke-devtools: ### [SMOKE_TEMPLATE=<テンプレ>] | 隠しウィンドウの D
 # 2D の骨組み（game-starter）の同じ smoke。rpg-starter の分は段 6b まで外さない。
 .PHONY: smoke-devtools-game-starter
 smoke-devtools-game-starter: ### | smoke-devtools を game-starter で
+	@perl bin/window-run.t
 	@bin/smoke-devtools.sh game-starter
 
 # 決定性の門 (bin/determinism.sh): テンプレを隠しウィンドウの DEBUG で起こして台本 (testdata/determinism/*.flow) を流し、

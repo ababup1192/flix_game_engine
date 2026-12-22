@@ -303,7 +303,7 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
             let timeHolder = Array#{System.nanoTime()} @ Global;
             (looping, cursors, devices, windowState, timeHolder)
         };
-        let result =
+        LwjglLayer.Internal.WindowControl.withCleanup(() ->
             handleLoadProgress({ looping = looping, splash = splash, polledAt = polledAt, devices = devices }, () ->
             handleAudio(audio#state, () ->
             WebGpuPaint.handleTarget(paint, () ->
@@ -315,17 +315,17 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
             handleWindow(windowState, () ->
             WebGpuPaint.handleDraw2d(paint, (paintFrom, paintTo, counts) -> unsafe { Read[Global], Write[Global] } as IO { Ref.put(Some((paintFrom, paintTo, counts)), present#screenPainted) }, () ->
             LwjglInput.handleInput(devices, () ->
-            WebGpuPaint.handleGpuResources(paint, fonts, f))))))))))));
-        List.forEach(c -> GLFW.glfwDestroyCursor(c), cursors#handles);
-        closeAudio(audio);
-        LwjglInput.close(devices);
-        Callbacks.glfwFreeCallbacks(window);
-        Option.forEach(s -> s.release(), opened#surface);
-        GLFW.glfwDestroyWindow(window);
-        WebGpuPaint.release(paint);
-        gpu.destroy();
-        GLFW.glfwTerminate();
-        result
+            WebGpuPaint.handleGpuResources(paint, fonts, f)))))))))))),
+            ("callbacks", () -> Callbacks.glfwFreeCallbacks(window)) ::
+            ("webgpu waitIdle", () -> gpu.waitIdle()) ::
+            ("cursors", () -> List.forEach(c -> GLFW.glfwDestroyCursor(c), cursors#handles)) ::
+            ("audio", () -> closeAudio(audio)) ::
+            ("input", () -> LwjglInput.close(devices)) ::
+            ("surface", () -> Option.forEach(s -> s.release(), opened#surface)) ::
+            ("paint", () -> WebGpuPaint.release(paint)) ::
+            ("device", () -> gpu.destroy()) ::
+            ("window", () -> GLFW.glfwDestroyWindow(window)) ::
+            ("glfw", () -> GLFW.glfwTerminate()) :: Nil)
 
     /// フルスクリーンから戻す時の、起動時のウィンドウの位置と大きさ。
     def originalRectOf(window: Int64, config: GameEngine.EngineConfig): (Int32, Int32, Int32, Int32) \ IO = unsafe { Read[Global], Write[Global] } as IO {
