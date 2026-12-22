@@ -668,6 +668,16 @@ mod TestApp {
             (App.Internal.Paint.tileCacheHit("0", "floor", cache) |> Option.map(snd),
              App.Internal.Paint.tileCacheHit("1", "walls", cache) |> Option.map(snd)))
 
+    @Test
+    def testOnlyManagedHiddenWindowsSkipClosePrompt(): Unit \ Assert =
+        let hidden = Map#{"FLIX_GE_HIDDEN" => "1"};
+        let managed = Map#{"FGE_WINDOW_CONTROL" => "/tmp/test"};
+        Assert.assertEq(expected = (false, false, false, true),
+            (App.Internal.DevTools.managedHidden(Map#{}),
+             App.Internal.DevTools.managedHidden(hidden),
+             App.Internal.DevTools.managedHidden(managed),
+             App.Internal.DevTools.managedHidden(Map.insert("FLIX_GE_HIDDEN", "", managed))))
+
     // decideClose: 閉じるボタンを押した時、F8 で止めている間はその場で閉じ、止めていない時はゲームの withCloseRequest へ渡す。
     @Test
     def testDecideCloseClosesWhilePausedAndAsksGameOtherwise(): Unit \ Assert =

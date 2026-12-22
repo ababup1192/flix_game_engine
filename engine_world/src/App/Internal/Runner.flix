@@ -68,7 +68,7 @@ pub mod App.Internal.Runner {
     def launchFrom(app: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], design: Vec2.Vec2, world0: w, halted: Bool,
                    downloads: Option[LoadProgress.AssetDownloads], report: (Int32, Int32) -> Unit \ efR,
                    tools: App.Internal.DevTools.State): (App.Internal.DevTools.State, w) \ (ef + efTools + efR + Platform.Services + Fs.FileRead + Fs.FileWrite + IO) =
-        let flags = flagsOf(app);
+        let flags = flagsOf(app, App.Internal.DevTools.skipClosePrompt(tools));
         let preloaded = App.Internal.Paint.preloadBoot(App.Internal.Paint.bootPlanOf(app, design, Platform.Window.getDisplay(), world0), report);
         let assets = if (flags#pipelined) None else Option.map(assetWatchOf, downloads);
         // 窓の宣言（withFullscreen）は最初のコマを描く前に当てる（起動した拍からその窓で見せる）。
@@ -105,10 +105,10 @@ pub mod App.Internal.Runner {
     // WhyNot: コマごとに App.rec(app) の欄を引かない — Rec の型が Runner の def の式ごとに展開され、Monomorph が重くなる。
     type alias Flags = { pipelined = Bool, debug = Bool, diagnostics = Bool, canDebug = Bool, hasCloseRequest = Bool }
 
-    def flagsOf(app: App[w, ef]): Flags =
+    def flagsOf(app: App[w, ef], skipClosePrompt: Bool): Flags =
         let r = App.rec(app);
         { pipelined = r#pipelinedRendering, debug = r#debug, diagnostics = r#diagnostics, canDebug = App.canDebug(r),
-          hasCloseRequest = Option.nonEmpty(App.Internal.RecFields.simOf(r)#closeRequest) }
+          hasCloseRequest = not skipClosePrompt and Option.nonEmpty(App.Internal.RecFields.simOf(r)#closeRequest) }
 
     /// 鳴らした音の持ち回し（鳴り続けている音の名前・ミキサー・使った音の名前）。
     // WhyNot: LoopState に 3 つの欄で平らに並べない — 中身の型が LoopState を通す def の式ごとに展開され、Monomorph が重くなる。

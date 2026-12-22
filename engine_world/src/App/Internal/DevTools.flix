@@ -19,7 +19,14 @@ pub mod App.Internal.DevTools {
     /// 入力の台本（FLIX_GE_INPUT_SCRIPT を読んだ時だけ Some）。
     pub def playbackOf(st: State): Option[App.Internal.InputScript.Playback] = recOf(st)#script
 
+    /// 非表示の自動実行では、確認ダイアログに答える人がいない。通常の窓や手動の非表示起動では確認を残す。
+    pub def managedHidden(env: Map[String, String]): Bool =
+        Map.memberOf("FLIX_GE_HIDDEN", env) and Flow.Cli.getEnvOr(env, "FGE_WINDOW_CONTROL", "") != ""
+
+    pub def skipClosePrompt(st: State): Bool = recOf(st)#skipClosePrompt
+
     pub type alias StateRec = {
+        skipClosePrompt = Bool,
         bridge = Option[App.RemoteDebug.Bridge],          // リモートデバッグの命令口（DEBUG の起動で DEBUG_HTTP_PORT か空いたポートがある時だけ）
         remoteHold = Bool,                                 // 命令口が止める主導権を持っているか（真の間 F8 は効かない。/resume で戻す）
         ducked = Set[String],                              // POST /duck で 0 へ下げているバス（空 = 下げていない）。World に持たない
@@ -141,7 +148,7 @@ pub mod App.Internal.DevTools {
 
     /// 何も開いていない道具の状態。
     def emptyState(): State =
-        ToolsOf.ToolsOf({ bridge = None, remoteHold = false, ducked = Set#{}, recorder = None, hitches = None, watch = freshWatchState(), script = None, frames = 0i64, last = None, lastTouchPreset = None })
+        ToolsOf.ToolsOf({ skipClosePrompt = false, bridge = None, remoteHold = false, ducked = Set#{}, recorder = None, hitches = None, watch = freshWatchState(), script = None, frames = 0i64, last = None, lastTouchPreset = None })
 
     // ── 道具なし ──
 
@@ -328,26 +335,28 @@ pub mod App.Internal.DevTools {
         let s = recOf(st);
         ToolsOf.ToolsOf({ hitches = App.Internal.Hitch.watchHitches(app, s#hitches, s#recorder, timing, diag, world) | withLast(s, timing#frame, timing, diag) })
 
+    type alias DesktopEnv = Map[String, String]
+
     /// 記録を開き（DEBUG で FLOW_RECORD が 0 でない時）、起動の World を組み、通ったら記録の頭を書いて命令口を開く。
     /// FLIX_GE_INPUT_SCRIPT があれば台本を読む（読めなければ起動の誤りにする — 台本のつもりで実機の入力のまま走ると、門が何も確かめずに通る）。
-    def openDesktop(env: Map[String, String], captured: Option[Map[String, Flow.File]], app: App[w, {}],
+    def openDesktop(env: DesktopEnv, captured: Option[Map[String, Flow.File]], app: App[w, {}],
                     boot: (StartRequest, Bool) -> Booted[w] \ Fs.FileRead): (Booted[w], State) \ Fs.FileRead + IO =
         let bootStart = bootOfEnv(env, boot);
         match scriptOf(env) {
             case Err(why)   => (Err("FLIX_GE_INPUT_SCRIPT: ${why}"), emptyState())
             case Ok(script) =>
                 let (booted, opened) = openRecorded(env, captured, app, bootStart);
-                (booted, ToolsOf.ToolsOf({ script = script | recOf(opened) }))
+                (booted, ToolsOf.ToolsOf({ script = script, skipClosePrompt = managedHidden(env) | recOf(opened) }))
         }
 
     /// 入力の台本（FLIX_GE_INPUT_SCRIPT が空なら None）。
-    def scriptOf(env: Map[String, String]): Result[String, Option[App.Internal.InputScript.Playback]] \ Fs.FileRead + IO =
+    def scriptOf(env: DesktopEnv): Result[String, Option[App.Internal.InputScript.Playback]] \ Fs.FileRead + IO =
         match Flow.Cli.getEnvOr(env, "FLIX_GE_INPUT_SCRIPT", "") {
             case ""   => Ok(None)
             case path => App.Internal.InputScript.load(path) |> Result.map(Some)
         }
 
-    def openRecorded(env: Map[String, String], captured: Option[Map[String, Flow.File]], app: App[w, {}],
+    def openRecorded(env: DesktopEnv, captured: Option[Map[String, Flow.File]], app: App[w, {}],
                      boot: Bool -> Booted[w] \ Fs.FileRead): (Booted[w], State) \ Fs.FileRead + IO =
         let r = App.rec(app);
         let recorder = if (r#debug) Flow.Record.pathOf(env) |> Option.flatMap(Flow.Record.open) else None;
