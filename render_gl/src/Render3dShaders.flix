@@ -897,7 +897,7 @@ pub mod Render3dShaders {
             if (Render3d.ProgramKey.metallicRoughnessOfKind(surface)) {
                 let (declBase, base) = let_("base", mul(toLinear3(ShaderAst.rgb(albedo)), tint));
                 let rawMr = if (occluded) ShaderAst.ref(Vec3.Vec3, "metalRough") else ShaderAst.vec3FromVec2(ShaderAst.ref(Vec2.Vec2, "metalRough"), f("0.0"));
-                let (filterDecls, metalRough) = if (isNormalMapped(surface)) specularFilter(rawMr) else (Nil, rawMr);
+                let (filterDecls, metalRough) = if (isNormalMapped(surface) and not Render3d.ProgramKey.temporalSsr(surface)) specularFilter(rawMr) else (Nil, rawMr);
                 let (declEnv, env) = var_("envColor", ShaderAst.vec3Splat(f("0.0")));
                 let readEnv = ifInline(ShaderAst.eq(u(Int.Int, R3dUniform.EnvOn), i(1)),
                                        assign(env, call(Vec3.Vec3, environmentColorAt(), arg(world) :: arg(n) :: arg(base) :: arg(metalRough) :: Nil)));

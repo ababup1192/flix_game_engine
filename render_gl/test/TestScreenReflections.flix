@@ -112,6 +112,17 @@ mod Render3d.TestScreenReflections {
         Assert.assertEq(expected = Set#{ "@ssr-no-pbr:wet" }, Set.filter(k -> String.startsWith(prefix = "@ssr-no-pbr", k), Ref.get(p#sceneWarnedRef)))
     }
 
+    /// 多層の波を履歴で安定させるときは、GL と WebGPU の両方で材質の粗さをそのまま使う。
+    @Test
+    def testTemporalWaterKeepsAuthoredRoughness(): Unit \ Assert =
+        let m = wet();
+        let kind = Render3d.TestKind.pack({ uv = true, normalMap = true, normalLayers = true, transmissionFresnel = true | Render3d.TestKind.unpack(kindOf(m)) });
+        let gl = Render3dGlsl.materialFragmentSource(ShaderGen.compile3dOpaqueCopy(m#spec, m#emission, m#metallicRoughnessShade, false, true, true), kind);
+        let wg = Render3dWgsl.materialFragmentSource(ShaderGen.Wgsl.compile3dOpaqueCopy(m#spec, m#emission, m#metallicRoughnessShade, false, 1, true, true), kind);
+        Assert.assertEq(expected = (true, false, false),
+            (Render3d.ProgramKey.temporalSsr(kind), String.contains(substr = "filteredMetalRough", gl),
+             String.contains(substr = "filteredMetalRough", wg)))
+
     /// 法線マップを使う PBR だけが粗さを補正する。
     @Test
     def testSpecularFilterRequiresNormalMap(): Unit \ Assert =
