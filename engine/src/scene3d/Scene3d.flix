@@ -452,7 +452,7 @@ pub mod Scene3d {
         MaterialData.MaterialData(Scene3d.Internal.NormalLayers.fieldsWith(texture, a, b, materialFieldsOf(m)))
 
     /// 映り込みの元を替える（濡れた床・磨いた床・氷・水面）。ScreenSpace は withMetallicRoughness の付いた材質だけに効き、写しの上で反射の線を辿る。
-    /// roughness が 0.3 を超える画素と、写しに当たらない画素は環境マップのまま。自分と同じ段か後に描く物（ほかの ScreenSpace の物・半透明・加算の板）は映らない。
+    /// 粗い面ほど、当たった物が遠いほど、映り込みが広くにじむ。roughness が 0.3 を超える画素と、写しに当たらない画素は環境マップのまま。ほかの ScreenSpace の不透明の物は、環境マップの映り込みの姿で映る。後に描く物（奥が透ける物・半透明・加算の板）は映らない。
     /// 材質は読み込みで 1 回作って持つ。
     pub def withReflections(reflections: Reflections, m: Material3d): Material3d =
         MaterialData.MaterialData({ reflections = reflections | materialFieldsOf(m) })

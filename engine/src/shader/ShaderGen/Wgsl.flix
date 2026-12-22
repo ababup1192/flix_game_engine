@@ -194,7 +194,7 @@ pub mod ShaderGen.Wgsl {
         "@group(${group}) @binding(${copyBinding() + 1}) var uOpaqueCopySampler: sampler;\n" +
         "@group(${group}) @binding(${copyBinding() + 2}) var<uniform> sgCopyFrame: vec4f;\n"
 
-    /// 写しを読む関数（ShaderGen.copySource と同じ式。矩形 sgCopyFrame は (x, 上からの y, 幅, 高さ)・写しの絵の行は上が 0 なのでずらしの y を反転する）。
+    /// 写しを読む関数（ShaderGen.copySource と同じ式。矩形 sgCopyFrame は (x, 上からの y, 映り込みを辿る歩数, mip の一番小さい段)・写しの絵の行は上が 0 なのでずらしの y を反転する）。
     // WhyNot: textureSample を使わない — 手前なのかの分かれの中で読むので、WGSL の一様さの検査に掛かる。
     def copySource(): String =
         "fn sg_copyRead(refraction: f32, extra: vec2f, frag: vec2f, bend: vec2f, view: vec2f) -> vec4f {\n" +
@@ -214,53 +214,94 @@ pub mod ShaderGen.Wgsl {
         "}\n"
 
     /// 写しの上で反射の線を辿る（ShaderGen.ssrSource と同じ式。写しの絵の行は上が 0 なので v を反転して読む）。
+    /// sg_ssrSpread の blur = 粗さのぼけを掛けるか（1 か 0）。法線を揺らして何コマも混ぜる呼び手（sg_temporalSsr）は 0 を渡す。
     // WhyNot: textureSample を使わない — ループの中の分かれで読むので、WGSL の一様さの検査に掛かる（textureLoad と textureSampleLevel だけ）。
     def ssrSource(): String =
+        "fn sg_ssrEdge(o: f32, d: f32, w: f32, dw: f32) -> f32 {\n" +
+        "    if (d > dw) { return (w - o) / (d - dw); }\n" +
+        "    return 1e30;\n" +
+        "}\n" +
         "fn sg_ssrProbe(t: f32, pv: vec3f, r: vec3f, origin: vec3f, delta: vec3f, size: vec2f) -> vec4f {\n" +
         "    let clip = origin + delta * t;\n" +
-        "    let uv = clip.xy / max(clip.z, 1e-4) * 0.5 + vec2f(0.5);\n" +
-        "    let seen = clip.z > 0.0 && uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0;\n" +
-        "    if (!seen) { return vec4f(0.0,0.0,0.0,-1.0); }\n" +
+        "    let uv = clamp(clip.xy / clip.z * 0.5 + vec2f(0.5), vec2f(0.0), vec2f(1.0));\n" +
         "    let texel = clamp(vec2i(vec2f(uv.x, 1.0 - uv.y) * size), vec2i(0), vec2i(size) - vec2i(1));\n" +
-        "    let behind = textureLoad(uOpaqueCopy, texel, 0).a;\n" +
-        "    return vec4f(uv, length(pv + r * t), behind);\n" +
+        "    return vec4f(uv, length(pv + r * t), textureLoad(uOpaqueCopy, texel, 0).a);\n" +
         "}\n" +
-        // 反射の重みが 0.05% 未満なら環境マップ側へ戻し、色を読む処理も省く。
         "fn sg_ssr(p: vec3f, n: vec3f, roughness: f32, view: mat4x4f, proj: mat4x4f) -> vec4f {\n" +
+        "    return sg_ssrSpread(p, n, roughness, view, proj, 1.0);\n" +
+        "}\n" +
+        "fn sg_ssrSpread(p: vec3f, n: vec3f, roughness: f32, view: mat4x4f, proj: mat4x4f, blur: f32) -> vec4f {\n" +
         "    let pv = (view * vec4f(p, 1.0)).xyz;\n" +
-        "    let nv = normalize((view * vec4f(n, 0.0)).xyz);\n" +
-        "    let r = reflect(normalize(pv), nv);\n" +
-        "    let away = smoothstep(0.0, ${ScreenEffects3d.Internal.ssrAwayFade()}, -r.z);\n" +
-        "    if (roughness > ${ScreenEffects3d.Internal.ssrMaxRoughness()} || proj[3][3] == 1.0 || away < 0.0005) { return vec4f(0.0); }\n" +
+        "    let r = reflect(normalize(pv), normalize((view * vec4f(n, 0.0)).xyz));\n" +
+        "    let away = smoothstep(0.0, ${ScreenEffects3d.ReflectionTrace.ssrAwayFade()}, -r.z);\n" +
+        "    if (roughness > ${ScreenEffects3d.ReflectionTrace.ssrMaxRoughness()} || proj[3][3] == 1.0 || away < 0.0005) { return vec4f(0.0); }\n" +
         "    let size = vec2f(textureDimensions(uOpaqueCopy, 0));\n" +
-        // 射影は線形なので、始点と方向だけを変換し、透視除算は各サンプルで行う。
         "    let origin = (proj * vec4f(pv, 1.0)).xyw;\n" +
         "    let delta = (proj * vec4f(r, 0.0)).xyw;\n" +
-        "    var t = 0.0;\n" +
-        "    var stride = ${ScreenEffects3d.Internal.ssrFirstStride()};\n" +
-        "    for (var k = 0; k < ${ScreenEffects3d.Internal.ssrSteps()}; k++) {\n" +
-        "        let prevT = t;\n" +
-        "        t += stride;\n" +
+        "    let w0 = origin.z;\n" +
+        "    let endX = min(sg_ssrEdge(origin.x, delta.x, w0, delta.z), sg_ssrEdge(-origin.x, -delta.x, w0, delta.z));\n" +
+        "    let endY = min(sg_ssrEdge(origin.y, delta.y, w0, delta.z), sg_ssrEdge(-origin.y, -delta.y, w0, delta.z));\n" +
+        "    let reach = min(w0 * ${ScreenEffects3d.ReflectionTrace.ssrMaxReach()}, min(endX, endY));\n" +
+        "    if (reach <= 0.0) { return vec4f(0.0); }\n" +
+        "    let w1 = w0 + delta.z * reach;\n" +
+        "    let span = length(((origin.xy + delta.xy * reach) / w1 - origin.xy / w0) * 0.5 * size);\n" +
+        "    if (span <= ${ScreenEffects3d.ReflectionTrace.ssrStartPixels()}) { return vec4f(0.0); }\n" +
+        "    let start = ${ScreenEffects3d.ReflectionTrace.ssrStartPixels()} / span;\n" +
+        "    var prevS = start;\n" +
+        "    var prevDepth = length(pv);\n" +
+        "    for (var k = 1; k <= i32(sgCopyFrame.z); k++) {\n" +
+        "        let s = mix(start, 1.0, f32(k) / sgCopyFrame.z);\n" +
+        "        let t = reach * s * w0 / (w1 + (w0 - w1) * s);\n" +
         "        let probe = sg_ssrProbe(t, pv, r, origin, delta, size);\n" +
-        "        if (probe.w < 0.0) { return vec4f(0.0); }\n" +
-        "        if (probe.z > probe.w && probe.w < 60000.0 && probe.z - probe.w < ${ScreenEffects3d.Internal.ssrThickness()} + stride) {\n" +
-        "            var lo = prevT;\n" +
-        // hi は必ずヒットした点。更新のたびに uv も残し、最後に同じ点を再探索しない。
+        "        let thickness = probe.w * ${ScreenEffects3d.ReflectionTrace.ssrThicknessRatio()};\n" +
+        "        if (max(prevDepth, probe.z) > probe.w && min(prevDepth, probe.z) < probe.w + thickness && probe.w < 60000.0) {\n" +
+        "            var lo = prevS;\n" +
+        "            var hi = s;\n" +
+        "            var loDepth = prevDepth;\n" +
         "            var hitUv = probe.xy;\n" +
-        "            var hi = t;\n" +
-        "            for (var j = 0; j < ${ScreenEffects3d.Internal.ssrRefineSteps()}; j++) {\n" +
+        "            var hitDepth = probe.zw;\n" +
+        "            for (var j = 0; j < ${ScreenEffects3d.ReflectionTrace.ssrRefineSteps()}; j++) {\n" +
         "                let mid = 0.5 * (lo + hi);\n" +
-        "                let m = sg_ssrProbe(mid, pv, r, origin, delta, size);\n" +
-        "                if (m.w >= 0.0 && m.z > m.w) { hi = mid; hitUv = m.xy; } else { lo = mid; }\n" +
+        "                let m = sg_ssrProbe(reach * mid * w0 / (w1 + (w0 - w1) * mid), pv, r, origin, delta, size);\n" +
+        "                if (m.z > m.w) { hi = mid; hitUv = m.xy; hitDepth = m.zw; } else { lo = mid; loDepth = m.z; }\n" +
         "            }\n" +
-        "            let edge = smoothstep(0.0, ${ScreenEffects3d.Internal.ssrEdgeFade()}, min(min(hitUv.x, 1.0 - hitUv.x), min(hitUv.y, 1.0 - hitUv.y)));\n" +
-        "            let reach = 1.0 - smoothstep(${ScreenEffects3d.Internal.ssrReachFade()}, 1.0, f32(k) / ${ScreenEffects3d.Internal.ssrSteps()}.0);\n" +
-        "            let confidence = edge * reach * away;\n" +
+        "            let gap = hitDepth.x - hitDepth.y;\n" +
+        "            if (gap < 0.0) { return vec4f(0.0); }\n" +
+        "            let edge = smoothstep(0.0, ${ScreenEffects3d.ReflectionTrace.ssrEdgeFade()}, min(min(hitUv.x, 1.0 - hitUv.x), min(hitUv.y, 1.0 - hitUv.y)));\n" +
+        "            let smoothness = 1.0 - smoothstep(${ScreenEffects3d.ReflectionTrace.ssrFadeRoughness()}, ${ScreenEffects3d.ReflectionTrace.ssrMaxRoughness()}, roughness);\n" +
+        "            let tolerance = thickness + abs(hitDepth.x - loDepth);\n" +
+        "            let depthWeight = 1.0 - smoothstep(tolerance * 0.5, tolerance, gap);\n" +
+        "            let confidence = edge * away * depthWeight * smoothness;\n" +
         "            if (confidence < 0.0005) { return vec4f(0.0); }\n" +
-        "            let color = textureSampleLevel(uOpaqueCopy, uOpaqueCopySampler, vec2f(hitUv.x, 1.0 - hitUv.y), 0.0).rgb;\n" +
-        "            return vec4f(color, confidence);\n" +
+        "            let band = hitDepth.y * ${ScreenEffects3d.ReflectionTrace.ssrDepthRatio()};\n" +
+        "            let pixel = vec2f(hitUv.x, 1.0 - hitUv.y) * size - vec2f(0.5);\n" +
+        "            let fraction = fract(pixel);\n" +
+        "            let basePixel = vec2i(floor(pixel));\n" +
+        "            var sumColor = vec4f(0.0);\n" +
+        "            for (var tap = 0; tap < 4; tap++) {\n" +
+        "                let offset = vec2i(tap % 2, tap / 2);\n" +
+        "                let coord = clamp(basePixel + offset, vec2i(0), vec2i(size) - vec2i(1));\n" +
+        "                let neighbor = textureLoad(uOpaqueCopy, coord, 0);\n" +
+        "                let bilinear = vec2f(1.0) - abs(fraction - vec2f(offset));\n" +
+        "                let sameSurface = 1.0 - smoothstep(band, 2.0 * band, abs(neighbor.a - hitDepth.y));\n" +
+        "                sumColor += vec4f(neighbor.rgb, 1.0) * (bilinear.x * bilinear.y * sameSurface);\n" +
+        "            }\n" +
+        "            var color = sumColor.rgb / max(sumColor.a, 0.0001);\n" +
+        "            let hitT = reach * hi * w0 / (w1 + (w0 - w1) * hi);\n" +
+        "            let radius = hitT * roughness * roughness * ${ScreenEffects3d.ReflectionTrace.ssrSpreadScale()} * 0.5 * size.y * proj[1][1] / (w0 + delta.z * hitT);\n" +
+        "            let level = blur * min(sgCopyFrame.w, log2(max(radius, 1.0)));\n" +
+        "            var covered = confidence;\n" +
+        "            if (level > 0.0) {\n" +
+        "                let wide = textureSampleLevel(uOpaqueCopy, uOpaqueCopySampler, vec2f(hitUv.x, 1.0 - hitUv.y), max(level, 1.0));\n" +
+        "                if (wide.a <= 0.0) {\n" +
+        "                    color = mix(color, wide.rgb / max(-wide.a, 0.0001), min(level, 1.0));\n" +
+        "                    covered *= mix(1.0, -wide.a, min(level, 1.0));\n" +
+        "                }\n" +
+        "            }\n" +
+        "            return vec4f(color, covered);\n" +
         "        }\n" +
-        "        stride *= ${ScreenEffects3d.Internal.ssrStrideGrowth()};\n" +
+        "        prevS = s;\n" +
+        "        prevDepth = probe.z;\n" +
         "    }\n" +
         "    return vec4f(0.0);\n" +
         "}\n"

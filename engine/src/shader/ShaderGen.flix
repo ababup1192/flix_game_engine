@@ -450,45 +450,97 @@ pub mod ShaderGen {
         "    return behind >= 60000.0 ? 1000.0 : min(max(behind - view.x, 0.0) * slant, 1000.0);\n" +
         "}\n"
 
-    /// 写しの上で反射の線を辿る（映り込みを ScreenSpace にした材質が読む。歩数 16・二分 4 回・厚み 0.5 m・歩幅の伸び 1.2 倍。GLSL と WGSL と SoftRaster3d.Internal.ScreenReflections が同じ式）。
-    /// 戻り = (当たった所の写しの色（画面の値）, 確からしさ)。目の空間で、写しの距離より奥へ入った所を 4 回の二分で詰める。
+    /// 写しの上で反射の線を辿る（映り込みを ScreenSpace にした材質が読む。画面の上で等間隔に、写しの矩形の 3 つ目の値の歩数・二分 4 回・厚みは面までの距離の 5%。GLSL と WGSL と SoftRaster3d.Internal.ScreenReflections が同じ式）。
+    /// 戻り = (当たった所の写しの色（画面の値）, 確からしさ)。目の空間で、線の終わりは画面の端で、歩の間の奥行きの範囲が面と厚みに重なった最初の候補を 4 回の二分で詰める。詰めても厚みに入らなければ、その先は探さない。
+    /// 粗い面は、面から交点までの距離と粗さから画面の上のにじみの半径を求め、写しの mip（矩形の 4 つ目の値が一番小さい段）から半径に合う段の色を読む。
+    /// mip の a は −（物のある割合）で、にじみの中の何も無い分だけ確からしさを下げて環境マップに任せる。a が正なら mipを作れなかった写し（段 0）なので混ぜない。
+    // WhyNot: 歩幅を場面の長さで決めない — 物の大きさやカメラの距離に合わず、遠い物に届かないか、近い物を飛び越す。
+    // WhyNot: 二分を線の長さで割らない — 遠くでは 1 画素の幅が何十 m にもなり、詰まらない。同じ理由で、許す差には厚みに詰め残しの幅を足す。
+    // WhyNot: 最初の区間の手前の奥行きを、離した始まりの点から取らない — 床に立つ物の根元で映り込みが切れ、明るい線が出る。
+    // WhyNot: 捨てた候補の先を探し続けない — 正しい当たりはほとんど増えず、16 歩で読む回数の上限が 24 回から 84 回になる。
     // WhyNot: AST の for_ で書かない — 当たったらループを抜ける break が AST に無く、条件の式に「まだ当たっていない」を入れると詰めの前後の値の受け渡しが長くなる。
     pub def ssrSource(): String =
-        "vec4 sg_ssrProbe(float t, vec3 pv, vec3 r, mat4 proj, vec2 size) {\n" +
-        "    vec4 clip = proj * vec4(pv + r * t, 1.0);\n" +
-        "    vec2 uv = clip.xy / max(clip.w, 1e-4) * 0.5 + vec2(0.5);\n" +
-        "    bool seen = clip.w > 0.0 && uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0;\n" +
-        "    if (!seen) return vec4(uv, 0.0, -1.0);\n" +
+        "float sg_ssrEdge(float o, float d, float w, float dw) {\n" +
+        "    if (d > dw) { return (w - o) / (d - dw); }\n" +
+        "    return 1e30;\n" +
+        "}\n" +
+        "vec4 sg_ssrProbe(float t, vec3 pv, vec3 r, vec3 origin, vec3 delta, vec2 size) {\n" +
+        "    vec3 clip = origin + delta * t;\n" +
+        "    vec2 uv = clamp(clip.xy / clip.z * 0.5 + vec2(0.5), vec2(0.0), vec2(1.0));\n" +
         "    ivec2 texel = clamp(ivec2(uv * size), ivec2(0), ivec2(size) - ivec2(1));\n" +
         "    return vec4(uv, length(pv + r * t), texelFetch(uOpaqueCopy, texel, 0).a);\n" +
         "}\n" +
         "vec4 sg_ssr(vec3 p, vec3 n, float roughness, mat4 view, mat4 proj) {\n" +
         "    vec3 pv = (view * vec4(p, 1.0)).xyz;\n" +
         "    vec3 r = reflect(normalize(pv), normalize(mat3(view) * n));\n" +
-        "    float away = smoothstep(0.0, ${ScreenEffects3d.Internal.ssrAwayFade()}, -r.z);\n" +
-        "    if (roughness > ${ScreenEffects3d.Internal.ssrMaxRoughness()} || proj[3][3] == 1.0 || away <= 0.0) return vec4(0.0);\n" +
+        "    float away = smoothstep(0.0, ${ScreenEffects3d.ReflectionTrace.ssrAwayFade()}, -r.z);\n" +
+        "    if (roughness > ${ScreenEffects3d.ReflectionTrace.ssrMaxRoughness()} || proj[3][3] == 1.0 || away < 0.0005) { return vec4(0.0); }\n" +
         "    vec2 size = vec2(textureSize(uOpaqueCopy, 0));\n" +
-        "    float t = 0.0;\n" +
-        "    float stride = ${ScreenEffects3d.Internal.ssrFirstStride()};\n" +
-        "    for (int k = 0; k < ${ScreenEffects3d.Internal.ssrSteps()}; k++) {\n" +
-        "        float prevT = t;\n" +
-        "        t += stride;\n" +
-        "        vec4 probe = sg_ssrProbe(t, pv, r, proj, size);\n" +
-        "        if (probe.w < 0.0) return vec4(0.0);\n" +
-        "        if (probe.z > probe.w && probe.w < 60000.0 && probe.z - probe.w < ${ScreenEffects3d.Internal.ssrThickness()} + stride) {\n" +
-        "            float lo = prevT;\n" +
-        "            float hi = t;\n" +
+        "    vec3 origin = (proj * vec4(pv, 1.0)).xyw;\n" +
+        "    vec3 delta = (proj * vec4(r, 0.0)).xyw;\n" +
+        "    float w0 = origin.z;\n" +
+        "    float endX = min(sg_ssrEdge(origin.x, delta.x, w0, delta.z), sg_ssrEdge(-origin.x, -delta.x, w0, delta.z));\n" +
+        "    float endY = min(sg_ssrEdge(origin.y, delta.y, w0, delta.z), sg_ssrEdge(-origin.y, -delta.y, w0, delta.z));\n" +
+        "    float reach = min(w0 * ${ScreenEffects3d.ReflectionTrace.ssrMaxReach()}, min(endX, endY));\n" +
+        "    if (reach <= 0.0) { return vec4(0.0); }\n" +
+        "    float w1 = w0 + delta.z * reach;\n" +
+        "    float span = length(((origin.xy + delta.xy * reach) / w1 - origin.xy / w0) * 0.5 * size);\n" +
+        "    if (span <= ${ScreenEffects3d.ReflectionTrace.ssrStartPixels()}) { return vec4(0.0); }\n" +
+        "    float start = ${ScreenEffects3d.ReflectionTrace.ssrStartPixels()} / span;\n" +
+        "    float prevS = start;\n" +
+        "    float prevDepth = length(pv);\n" +
+        "    for (int k = 1; k <= int(uOpaqueCopyFrame.z); k++) {\n" +
+        "        float s = mix(start, 1.0, float(k) / uOpaqueCopyFrame.z);\n" +
+        "        float t = reach * s * w0 / (w1 + (w0 - w1) * s);\n" +
+        "        vec4 probe = sg_ssrProbe(t, pv, r, origin, delta, size);\n" +
+        "        float thickness = probe.w * ${ScreenEffects3d.ReflectionTrace.ssrThicknessRatio()};\n" +
+        "        if (max(prevDepth, probe.z) > probe.w && min(prevDepth, probe.z) < probe.w + thickness && probe.w < 60000.0) {\n" +
+        "            float lo = prevS;\n" +
+        "            float hi = s;\n" +
+        "            float loDepth = prevDepth;\n" +
         "            vec2 hitUv = probe.xy;\n" +
-        "            for (int j = 0; j < ${ScreenEffects3d.Internal.ssrRefineSteps()}; j++) {\n" +
+        "            vec2 hitDepth = probe.zw;\n" +
+        "            for (int j = 0; j < ${ScreenEffects3d.ReflectionTrace.ssrRefineSteps()}; j++) {\n" +
         "                float mid = 0.5 * (lo + hi);\n" +
-        "                vec4 m = sg_ssrProbe(mid, pv, r, proj, size);\n" +
-        "                if (m.w >= 0.0 && m.z > m.w) { hi = mid; hitUv = m.xy; } else lo = mid;\n" +
+        "                vec4 m = sg_ssrProbe(reach * mid * w0 / (w1 + (w0 - w1) * mid), pv, r, origin, delta, size);\n" +
+        "                if (m.z > m.w) { hi = mid; hitUv = m.xy; hitDepth = m.zw; } else { lo = mid; loDepth = m.z; }\n" +
         "            }\n" +
-        "            float edge = smoothstep(0.0, ${ScreenEffects3d.Internal.ssrEdgeFade()}, min(min(hitUv.x, 1.0 - hitUv.x), min(hitUv.y, 1.0 - hitUv.y)));\n" +
-        "            float reach = 1.0 - smoothstep(${ScreenEffects3d.Internal.ssrReachFade()}, 1.0, float(k) / ${ScreenEffects3d.Internal.ssrSteps()}.0);\n" +
-        "            return vec4(textureLod(uOpaqueCopy, hitUv, 0.0).rgb, edge * reach * away);\n" +
+        "            float gap = hitDepth.x - hitDepth.y;\n" +
+        "            if (gap < 0.0) { return vec4(0.0); }\n" +
+        "            float edge = smoothstep(0.0, ${ScreenEffects3d.ReflectionTrace.ssrEdgeFade()}, min(min(hitUv.x, 1.0 - hitUv.x), min(hitUv.y, 1.0 - hitUv.y)));\n" +
+        "            float smoothness = 1.0 - smoothstep(${ScreenEffects3d.ReflectionTrace.ssrFadeRoughness()}, ${ScreenEffects3d.ReflectionTrace.ssrMaxRoughness()}, roughness);\n" +
+        "            float tolerance = thickness + abs(hitDepth.x - loDepth);\n" +
+        "            float depthWeight = 1.0 - smoothstep(tolerance * 0.5, tolerance, gap);\n" +
+        "            float confidence = edge * away * depthWeight * smoothness;\n" +
+        "            if (confidence < 0.0005) { return vec4(0.0); }\n" +
+        "            float band = hitDepth.y * ${ScreenEffects3d.ReflectionTrace.ssrDepthRatio()};\n" +
+        "            vec2 pixel = hitUv * size - vec2(0.5);\n" +
+        "            vec2 fraction = fract(pixel);\n" +
+        "            ivec2 basePixel = ivec2(floor(pixel));\n" +
+        "            vec4 sumColor = vec4(0.0);\n" +
+        "            for (int tap = 0; tap < 4; tap++) {\n" +
+        "                ivec2 offset = ivec2(tap % 2, tap / 2);\n" +
+        "                ivec2 coord = clamp(basePixel + offset, ivec2(0), ivec2(size) - ivec2(1));\n" +
+        "                vec4 neighbor = texelFetch(uOpaqueCopy, coord, 0);\n" +
+        "                vec2 bilinear = vec2(1.0) - abs(fraction - vec2(offset));\n" +
+        "                float sameSurface = 1.0 - smoothstep(band, 2.0 * band, abs(neighbor.a - hitDepth.y));\n" +
+        "                sumColor += vec4(neighbor.rgb, 1.0) * (bilinear.x * bilinear.y * sameSurface);\n" +
+        "            }\n" +
+        "            vec3 color = sumColor.rgb / max(sumColor.a, 0.0001);\n" +
+        "            float hitT = reach * hi * w0 / (w1 + (w0 - w1) * hi);\n" +
+        "            float radius = hitT * roughness * roughness * ${ScreenEffects3d.ReflectionTrace.ssrSpreadScale()} * 0.5 * size.y * proj[1][1] / (w0 + delta.z * hitT);\n" +
+        "            float level = min(uOpaqueCopyFrame.w, log2(max(radius, 1.0)));\n" +
+        "            if (level > 0.0) {\n" +
+        "                vec4 wide = textureLod(uOpaqueCopy, hitUv, max(level, 1.0));\n" +
+        "                if (wide.a <= 0.0) {\n" +
+        "                    color = mix(color, wide.rgb / max(-wide.a, 0.0001), min(level, 1.0));\n" +
+        "                    confidence *= mix(1.0, -wide.a, min(level, 1.0));\n" +
+        "                }\n" +
+        "            }\n" +
+        "            return vec4(color, confidence);\n" +
         "        }\n" +
-        "        stride *= ${ScreenEffects3d.Internal.ssrStrideGrowth()};\n" +
+        "        prevS = s;\n" +
+        "        prevDepth = probe.z;\n" +
         "    }\n" +
         "    return vec4(0.0);\n" +
         "}\n"

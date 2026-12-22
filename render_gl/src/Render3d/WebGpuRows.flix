@@ -209,7 +209,7 @@ mod Render3d.WebGpuRows {
         if (row >= n) acc
         else countRowsFrom(holder, list, row + 1, n, acc + countRow(holder, list, row))
 
-    /// 行 row を数え、描く物の数を返す: draw call は描く行（形の行・値のある材質の行・値のあるビルボードの行）で 1 つ、物の数はビルボードの行を足さない。
+    /// 行 row を数え、描く物の数を返す: draw call は描く行（形の行・値のある材質の行・値のあるビルボードの行）で 1 つ、物の数はビルボードの行と描き直しの行を足さない。
     def countRow(holder: Render3d.Counts.Holders, list: SceneList, row: Int32): Int32 \ IO =
         let count = countAt(list, row);
         let (drawn, instances) = match kindAt(list, row) {
@@ -221,7 +221,7 @@ mod Render3d.WebGpuRows {
         if (count <= 0 or not drawn) 0
         else {
             Render3d.Counts.countDrawCallAt(holder, breakSlotAt(list, row));
-            instances
+            if (Render3d.SceneList.isRedrawRow(list, row)) 0 else instances
         }
 
     /// 行 row の pipeline（と group）を付けたか（付けられない行は偽）。

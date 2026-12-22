@@ -165,7 +165,7 @@ mod TestShaderDump {
     def screenPassKinds(): List[Render3d.ScreenPasses.ScreenPassKind] =
         Render3d.ScreenPasses.ScreenPassKind.AoMask :: Render3d.ScreenPasses.ScreenPassKind.AoBlurH ::
         Render3d.ScreenPasses.ScreenPassKind.AoBlurV :: Render3d.ScreenPasses.ScreenPassKind.ShowAo ::
-        Render3d.ScreenPasses.ScreenPassKind.OpaqueCopy :: Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyMs ::
+        Render3d.ScreenPasses.ScreenPassKind.OpaqueCopy :: Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyMs :: Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyDownsample ::
         Render3d.ScreenPasses.ScreenPassKind.DepthFromBuffer :: Render3d.ScreenPasses.ScreenPassKind.DepthFromBufferMs :: Nil
 
     def kindFile(k: Render3d.ScreenPasses.ScreenPassKind): String = match k {
@@ -175,6 +175,7 @@ mod TestShaderDump {
         case Render3d.ScreenPasses.ScreenPassKind.ShowAo => "show-ao"
         case Render3d.ScreenPasses.ScreenPassKind.OpaqueCopy => "opaque-copy"
         case Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyMs => "opaque-copy-ms"
+        case Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyDownsample => "opaque-copy-downsample"
         case Render3d.ScreenPasses.ScreenPassKind.DepthFromBuffer => "depth-from-buffer"
         case Render3d.ScreenPasses.ScreenPassKind.DepthFromBufferMs => "depth-from-buffer-ms"
     }
@@ -198,7 +199,7 @@ mod TestShaderDump {
                 println("[shader-dump] screen pass ${List.length(sources)} 本 → ${dir}")
             case None => ()
         };
-        Assert.assertEq(expected = 13, List.length(sources))
+        Assert.assertEq(expected = 15, List.length(sources))
 
     /// vertex と frag の入口の全部の組（ビルボードの変種と横の向き・影の地図の frag・空・blit）で、frag が受ける varying が vertex の表に同じ形であり、location が重ならない。
     @Test

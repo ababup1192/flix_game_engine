@@ -30,4 +30,47 @@ pub mod SoftRaster3d.OpaqueCopy {
         eachRow(rowOf);
         ShaderEval.hdrTextureOfHalves(lw, lh, Array.toVector(halves))
     }
+
+    /// 写し copy の色のmipの段 1 から先（段の順）。式は Render3d.OpaqueCopyPass.downsampleFragment と同じ（a = −（物のある割合）・rgb は画面の値 × その割合）。eachRow = (行の数, 行ごとの仕事) を回す口。
+    pub def mipsOf(copy: ShaderEval.HdrTexture, eachRow: (Int32, Int32 -> Unit \ IO) -> Unit \ IO): Vector[ShaderEval.HdrTexture] \ IO =
+        let topLevel = ScreenEffects3d.ReflectionTrace.ssrBlurTopLevel(ShaderEval.hdrWidthOf(copy), ShaderEval.hdrHeightOf(copy));
+        let (_, levels) = List.range(0, topLevel) |> List.foldLeft((acc, _) -> {
+            let (above, made) = acc;
+            let next = halved(above, eachRow);
+            (next, next :: made)
+        }, (copy, Nil));
+        List.toVector(List.reverse(levels))
+
+    def halved(above: ShaderEval.HdrTexture, eachRow: (Int32, Int32 -> Unit \ IO) -> Unit \ IO): ShaderEval.HdrTexture \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        let (w, h) = (ShaderEval.hdrWidthOf(above), ShaderEval.hdrHeightOf(above));
+        let (lw, lh) = (Int32.max(1, w / 2), Int32.max(1, h / 2));
+        let halves: Array[Float32, Global] = Array.repeat(Global, lw * lh * 4, 1.0f32);
+        let along = (q: Int32, n: Int32, m: Int32) -> (Int32.toFloat64(q) + 0.5) * Int32.toFloat64(n) / Int32.toFloat64(m) - 0.5;
+        let floorOf = (v: Float64) -> Float64.tryToInt32(Float64.floor(v)) |> Option.getWithDefault(0);
+        let inside = (i: Int32, n: Int32) -> Int32.max(0, Int32.min(n - 1, i));
+        let rowOf = (y: Int32) -> unsafe { Read[Global], Write[Global] } as IO {
+            let sy = along(y, h, lh);
+            let fy = sy - Float64.floor(sy);
+            let (y0, y1) = (inside(floorOf(sy), h) * w, inside(floorOf(sy) + 1, h) * w);
+            List.range(0, lw) |> List.forEach(x -> {
+                let sx = along(x, w, lw);
+                let fx = sx - Float64.floor(sx);
+                let (x0, x1) = (inside(floorOf(sx), w), inside(floorOf(sx) + 1, w));
+                let coverOf = (i: Int32) -> { let a = ShaderEval.hdrChannelOf(above, i * 4 + 3); if (a >= 60000.0) 0.0 else if (a > 0.0) 1.0 else -a };
+                let (a, b, c, d) = (y0 + x0, y0 + x1, y1 + x0, y1 + x1);
+                let (ka, kb, kc, kd) = (coverOf(a), coverOf(b), coverOf(c), coverOf(d));
+                let (wa, wb, wc, wd) = (ka * (1.0 - fx) * (1.0 - fy), kb * fx * (1.0 - fy), kc * (1.0 - fx) * fy, kd * fx * fy);
+                let total = wa + wb + wc + wd;
+                let put = (chan: Int32, v: Float64) -> Array.put(Float64.truncateToFloat32(ShaderEval.roundToHalf(v)), (y * lw + x) * 4 + chan, halves);
+                List.range(0, 3) |> List.forEach(chan -> {
+                    let light = (i: Int32, cover: Float64) -> Texture3d.srgbToLinear(ShaderEval.hdrChannelOf(above, i * 4 + chan) / Float64.max(cover, 0.0001));
+                    let sum = light(a, ka) * wa + light(b, kb) * wb + light(c, kc) * wc + light(d, kd) * wd;
+                    put(chan, Texture3d.linearToSrgb(sum / Float64.max(total, 0.0001)) * total)
+                });
+                put(3, -total)
+            })
+        };
+        eachRow(lh, rowOf);
+        ShaderEval.hdrTextureOfHalves(lw, lh, Array.toVector(halves))
+    }
 }

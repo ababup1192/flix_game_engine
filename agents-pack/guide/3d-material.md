@@ -22,7 +22,7 @@ keywords: WaterSurface, water-surface, LightVolume3d, ボリューメトリッ�
 | 光る箱・ランタンに影を落とさせない | `Scene3d.withInstanceCastShadows(false, i)`（材質を半透明にしない） |
 | 水や溶岩の表面の凹凸を流す・重ねる（3D の法線マップ） | `Scene3d.withNormalLayers(絵の名前, { strength, tiling, scroll }, Some({ … }))`・場面の `time` を進める（毎コマ `Texture3d.from*` で作り直さない・`view-perf` が止める） |
 | 3D のガラス・氷・陽炎の向こうを歪める | `ShaderDoc.Field.SceneColor({ chan, refraction, dx, dy })` を `Scene3d.withEmission` の Shade に（`Out` の色には置かない・画面全体は `PostStack.withDistortion`・engine の `docs/scene3d.md`「奥を読む」） |
-| 3D の濡れた床・水面に周りを映す | `Scene3d.withReflections(Scene3d.Reflections.ScreenSpace, m)` + `Scene3d.withMetallicRoughness`（roughness 0.3 超は辿らない・鏡の場面を自分で描いて貼らない・engine の `docs/scene3d.md`「濡れた床と水面の映り込み」） |
+| 3D の濡れた床・水面に周りを映す | `Scene3d.withReflections(Scene3d.Reflections.ScreenSpace, m)` + `Scene3d.withMetallicRoughness`（粗いほど・遠い物ほどにじむ・roughness 0.3 超は辿らない・鏡の場面を自分で描いて貼らない・engine の `docs/scene3d.md`「濡れた床と水面の映り込み」） |
 | 海・湖の水面を作る（メッシュ・さざ波・反射） | `bin/fge plugin add water-surface --example`。初期化時に `WaterSurfaceExample.layer(center, size, settings)` を Scenery.build に追加。幅・奥行きは Vec2、波は `{waves = Scene3d.waves(18.0, 0.2) \| Water3d.defaults()}`。 |
 | 3D の池・運河の板を水にする（底が透け・泡・映り） | 読み込みで 1 回 `Water3d.material(Water3d.loadOr("….water.json"))` → `Scene3d.withMaterial`（値は `*.water.json`・`time` を進める・水の Spec を手で組まない・`Water3d.material` を毎コマ呼ばない） |
 | 水の値（色・濁り・屈折・粗さ・泡）をコードで替える | `Water3d.material({ roughness = 0.1 \| Water3d.defaults() })`（全部の欄を書かない・`absorption` は 1 m あたり） |

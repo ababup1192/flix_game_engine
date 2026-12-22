@@ -2246,6 +2246,30 @@
 - 場面の描き先 width × height の画素に対する mask の大きさ（1 画素以上）。
   `pub def maskSizeOf(ao: AmbientOcclusion, width: Int32, height: Int32): (Int32, Int32)`
 
+## ScreenEffects3d.ReflectionTrace — `engine/src/scene3d/ScreenEffects3d/ReflectionTrace.flix`
+- 辿る歩数・歩き終えた後の二分の回数。
+  `pub def ssrSteps(): Int32`
+- `pub def ssrRefineSteps(): Int32`
+- 線の始まりを自分の画素から離す長さ（画素）。自分の面に当たるのを防ぐ。
+  `pub def ssrStartPixels(): Float64`
+- 線の終わりの上限（始点の奥行きの何倍か）。画面の端に着く方が近ければそちらで終わる。
+  `pub def ssrMaxReach(): Float64`
+- 写しの面より奥へ入ってよい厚み（面までの距離に対する比率）。
+  `pub def ssrThicknessRatio(): Float64`
+- SSR と環境マップのブレンドを始める粗さ。
+  `pub def ssrFadeRoughness(): Float64`
+- 反射色の補間で同じ面とみなす距離差（距離に対する比率）。
+  `pub def ssrDepthRatio(): Float64`
+- 粗い面の映り込みがにじむ広がり（交点までの距離 1 あたりの半径）を、粗さの 2 乗から決める倍率。
+  `pub def ssrSpreadScale(): Float64`
+- 幅 width・高さ height の写しの、ぼかした mipの一番小さい段（段 0 = 写しそのもの。短い辺が 8 画素を切る手前・多くて 6）。
+  `pub def ssrBlurTopLevel(width: Int32, height: Int32): Int32`
+- この roughness を超える画素は辿らない。
+  `pub def ssrMaxRoughness(): Float64`
+- 画面の端のこの割合で確からしさを 0 へ絞る・目の方へ戻る線の絞り（反射の向きの奥行き成分がこの値で 1）。
+  `pub def ssrEdgeFade(): Float64`
+- `pub def ssrAwayFade(): Float64`
+
 ## ShaderAst — `engine/src/shader/ShaderAst.flix`
 - 値の型（printer が宣言の型の字を選ぶ）。Texture2d は色の絵・DepthTexture2d は奥行きの絵（GLSL はどちらも sampler2D）・
   `pub enum Ty with Eq, ToString { case F32, I32, U32, Bool, Vec2, Vec3, Vec4, IVec2, IVec4, Mat3, Mat4, Texture2d, DepthTexture2d, DepthTexture2dMs, DepthTexture2dArray, Sampler, Void }`
@@ -2741,7 +2765,7 @@
   `pub def metalRoughWidth(materialOcclusion: Bool): Int32`
 - 3D の材質の段つきの読み。c = 読む座標（Spec の変換の後・REPEAT で 0..1 に戻す前）・levels = 段の数（1 なら段 0）。
   `pub def texMipSource(): String`
-- 写しの上で反射の線を辿る（映り込みを ScreenSpace にした材質が読む。歩数 16・二分 4 回・厚み 0.5 m・歩幅の伸び 1.2 倍。GLSL と WGSL と SoftRaster3d.Internal.ScreenReflections が同じ式）。
+- 写しの上で反射の線を辿る（映り込みを ScreenSpace にした材質が読む。画面の上で等間隔に、写しの矩形の 3 つ目の値の歩数・二分 4 回・厚みは面までの距離の 5%。GLSL と WGSL と SoftRaster3d.Internal.ScreenReflections が同じ式）。
   `pub def ssrSource(): String`
 - `pub def compileBody(spec: ShaderDoc.Spec): String`
 

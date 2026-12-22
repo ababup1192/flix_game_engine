@@ -370,7 +370,7 @@ pub mod Render3d.GlRenderer {
     def cameraOf(viewport: PixelBox, scene: Scene3d.Scene3dCmd, environmentLevels: Int32, shadows: SceneShadows, variant: ShaderVariant): CameraData \ IO =
         let sceneCamera = scene#camera;
         let picked = Scene3d.Backend.pickLights(scene);
-        let lights = Render3d.Light.withScreenAo(viewport#width, viewport#height, scene, withPsxTarget(viewport, lightDataOf(picked, environmentLevels)));
+        let lights = Render3d.Light.withScreenAo(viewport#width, viewport#height, scene, withTargetRect(viewport, ScreenEffects3d.ReflectionTrace.ssrSteps(), lightDataOf(picked, environmentLevels)));
         let view = matrixArray(Camera3d.viewMatrix(sceneCamera));
         let proj = matrixArray(Camera3d.projectionMatrix(sceneCamera, Scene3d.aspectOf(scene)));
         { view = view, proj = proj, lights = lights, shadows = shadows, variant = variant }
@@ -392,8 +392,10 @@ pub mod Render3d.GlRenderer {
     }
 
     /// 光の値 d の psxTarget を、描き先の矩形 viewport（GL の左下が原点の画素）にする（PS1 風の変種のディザの格子と頂点の丸めの描き先）。
-    def withPsxTarget(viewport: PixelBox, d: LightData): LightData \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        { psxTarget = Array#{ Int32.toFloat32(viewport#x), Int32.toFloat32(viewport#y), Int32.toFloat32(viewport#width), Int32.toFloat32(viewport#height) } @ Global | d }
+    /// copyFrame は写しを読む材質の矩形で、3 つ目に映り込みを辿る歩数 steps を入れる・4 つ目に写しのmipの一番小さい段を入れる（幅と高さは写しの絵の大きさから分かる）。
+    def withTargetRect(viewport: PixelBox, steps: Int32, d: LightData): LightData \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        { psxTarget = Array#{ Int32.toFloat32(viewport#x), Int32.toFloat32(viewport#y), Int32.toFloat32(viewport#width), Int32.toFloat32(viewport#height) } @ Global,
+          copyFrame = Array#{ Int32.toFloat32(viewport#x), Int32.toFloat32(viewport#y), Int32.toFloat32(steps), Int32.toFloat32(ScreenEffects3d.ReflectionTrace.ssrBlurTopLevel(viewport#width, viewport#height)) } @ Global | d }
     }
 
     /// drawPass が場面 1 つの中で pass をまたいで使う物。billboard = ビルボードのプログラム・aoMask = SSAO の mask の絵（+ao の場面だけ）・
@@ -404,11 +406,12 @@ pub mod Render3d.GlRenderer {
     /// 写しを作る元。source = 場面の描き先の FBO・rect = 場面の矩形・scissor = 描く範囲・msaa = 描き先が標本つきなら、その色の形式。
     type alias CopySource = { source = Int32, rect = PixelBox, scissor = PixelBox, msaa = Option[RenderTarget.Format] }
 
-    /// 写しを作って貼る（needed = 写しを読む行の描く物が 1 つでも視錐台の中にあるか。無いコマと、RGBA16F に描けない機種は、何も無い写しのまま）。
-    pub def bindOpaqueCopy(gl: GlContext, state: State, ctx: PassContext, needed: Bool): Unit \ IO =
+    /// 写しを作って貼る（traced = 写しを読む物に、映り込みを辿る物があるか。あれば、粗い面が読む mip も作る・needed = 写しを読む行の描く物が 1 つでも視錐台の中にあるか。無いコマと、RGBA16F に描けない機種は、何も無い写しのまま）。
+    pub def bindOpaqueCopy(gl: GlContext, state: State, ctx: PassContext, needed: Bool, traced: Bool): Unit \ IO =
         if (not needed) ()
         else ctx#copy |> Option.forEach(c ->
-            Render3d.GlOpaqueCopy.make(gl, state, c#source, c#rect, c#scissor, c#msaa, ctx#camera#proj) |> Option.forEach(tex -> Render3d.GlOpaqueCopy.bind(gl, tex)))
+            Render3d.GlOpaqueCopy.make(gl, state, c#source, c#rect, c#scissor, c#msaa, ctx#camera#proj,
+                                       if (traced) ScreenEffects3d.ReflectionTrace.ssrBlurTopLevel(c#rect#width, c#rect#height) else 0) |> Option.forEach(tex -> Render3d.GlOpaqueCopy.bind(gl, tex)))
 
     /// 場面の pass spec の行 list を描く（形は uploadRows で上げてある）。色の pass は不透明の行 → ビルボードの行 → 半透明の行・奥行きの書き出しは不透明の行 → ビルボードの行。
     /// 持ち越した集まり（inputs#carried）の行は、不透明の行の前に描く（Render3d.GlStatic の頭）。

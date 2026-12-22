@@ -31,7 +31,7 @@ mod Render3d.SceneList {
     pub type alias SceneList = {
         rows = Array[Int32, Global], heads = Array[MeshDraw, Global], materials = Array[Scene3d.MaterialFields, Global], firstMaterial = Int32, firstBillboard = Int32,
         firstBlended = Int32, billboards = Array[Scene3d.BillboardFields, Global], count = Int32, values = Array[Float32, Global], reads = Array[Int32, Global],
-        firstCopy = Int32, firstLateCopy = Int32, blendedCopy = Int32, decals = Int32
+        firstCopy = Int32, firstLateCopy = Int32, blendedCopy = Int32, decals = Int32, redraws = Bool
     }
 
     /// 場面 1 つの pass と、その pass で流す行の列（列の順に pass を積む）。
@@ -46,8 +46,9 @@ mod Render3d.SceneList {
     }
 
     /// 行を作る 1 回の材料。naming = 絵の名前を番号へ引く元・time = 場面の時刻（材質の uTime）・flipsTargetV = Tables の同じ欄・
-    /// carriedCopy = 場面の持ち越した集まりに写しを読む行があるか（あれば、場面の行にその材質が無くてもデカールの板を写しの前へ集める）。
-    pub type alias Context = { meshes = MeshTable.Table, layouts = MaterialValues.Layouts, naming = MaterialValues.Naming, time = Float64, flipsTargetV = Bool, carriedCopy = Bool }
+    /// carriedCopy = 場面の持ち越した集まりに写しを読む行があるか（あれば、場面の行にその材質が無くてもデカールの板を写しの前へ集める）・
+    /// redraws = 映り込みだけを読む行が、写しの前に描いた物の描き直しか（奥行きの書き出しの場面は描き直さない）。
+    pub type alias Context = { meshes = MeshTable.Table, layouts = MaterialValues.Layouts, naming = MaterialValues.Naming, time = Float64, flipsTargetV = Bool, carriedCopy = Bool, redraws = Bool }
 
     /// 1 体ごとの値の番号を振り終えた場面の計画 plan を、pass ごとの行の列にする（今は場面の置いた物を描く pass 1 つ）。
     /// 行の形と材質の絵の番号は ctx（plan の場面の contextOf）で振る（GPU には作らない・lastUsed は Tables#gen）。
@@ -66,7 +67,11 @@ mod Render3d.SceneList {
 
     /// contextOf の、場面の絵を引く元 source を作ってある形（source の textureOf は tables#textureOf と同じ物を渡す）。
     pub def contextWith(tables: Tables, source: TextureSource, scene: Scene3d.Scene3dCmd): Context =
-        { meshes = tables#meshes, layouts = tables#layouts, time = scene#time, flipsTargetV = tables#flipsTargetV, carriedCopy = false,
+        let redraws = match scene#output {
+            case Scene3d.Output.Color    => true
+            case Scene3d.Output.Depth(_) => false
+        };
+        { meshes = tables#meshes, layouts = tables#layouts, time = scene#time, flipsTargetV = tables#flipsTargetV, carriedCopy = false, redraws = redraws,
           naming = { source = source, gpuMip = tables#gpuMip, textures = tables#textures, gen = tables#gen } }
 
     /// ctx に、場面の持ち越した集まりの行 carried のどれかが写しを読むか（hasCopyRows）を入れた物。
@@ -116,6 +121,8 @@ mod Render3d.SceneList {
     pub def flagLightmap(): Int32 = 16
     /// 不透明の写しを読む材質（ProgramKind の opaqueCopy）。
     pub def flagReadsCopy(): Int32 = 32
+    /// 映り込みを写しの上で辿る版か（映り込みを切る場面では立たない）。
+    pub def flagTracesCopy(): Int32 = 64
 
     def rowStride(): Int32 = 11
 
@@ -140,7 +147,8 @@ mod Render3d.SceneList {
     /// 半透明の材質の行の頭（無ければ rowCountOf と同じ）。
     pub def firstBlendedRowOf(list: SceneList): Int32 = list#firstBlended
 
-    /// 写しを読む不透明の行の頭（無ければ firstBillboardRowOf と同じ）。不透明の行は写しを読まない物 → 映り込みだけを読む物（写し 1 を読む）→ 奥が透ける物（写し 2 を読む）の順に並ぶ。
+    /// 写しを読む不透明の行の頭（無ければ firstBillboardRowOf と同じ）。映り込みだけを読む物は、環境マップ版の行を写しを読まない側にも持つ（Render3d.ScenePlan.ReflectorPrepass.withReflectorPrepass）。
+    /// 不透明の行は写しを読まない物 → 映り込みだけを読む物（写し 1 を読む）→ 奥が透ける物（写し 2 を読む）の順に並ぶ。
     pub def firstCopyRowOf(list: SceneList): Int32 = list#firstCopy
 
     /// 奥が透ける不透明の行の頭（写し 2 を読む。映り込みだけを読む行が無ければ firstCopyRowOf と同じ）。
@@ -154,6 +162,9 @@ mod Render3d.SceneList {
 
     /// 半透明の行のうち、写しの前に描くデカールの板の行の終わり（半透明の行の頭からデカールの行が続く。写しを読む材質の行が無い場面は 0 本で、半透明の行は計画の並びのまま）。
     pub def firstAfterDecalRowOf(list: SceneList): Int32 = list#firstBlended + list#decals
+
+    /// 行 row が、写しの前に環境マップ版で描いた物の描き直しか。描いた物の数には入れない（draw call の数には入れる）。
+    pub def isRedrawRow(list: SceneList, row: Int32): Bool = list#redraws and row >= list#firstCopy and row < list#firstLateCopy
 
     /// 写しを読む材質の行が（視錐台の外の物も含めて）あるか。あれば場面は内側の描き先へ描く。
     pub def hasCopyRows(list: SceneList): Bool = list#firstCopy < list#firstBillboard or list#blendedCopy > 0
@@ -197,6 +208,16 @@ mod Render3d.SceneList {
         if (row >= end) false
         else if (countAt(list, row) > 0 and hasFlag(list, row, flagReadsCopy())) true
         else anyCopyRowDrawn(list, row + 1, end)
+
+    /// 奥が透ける材質（と写しを読む半透明）の視錐台の中の物に、映り込みを写しの上で辿る物があるか（写し 2 の mip が要るか）。
+    pub def tracesLateCopyWith(list: SceneList, carried: List[SceneList]): Bool \ IO =
+        let one = (l: SceneList) -> anyTracedRowDrawn(l, l#firstLateCopy, l#firstBillboard) or anyTracedRowDrawn(l, l#firstBlended, l#count);
+        one(list) or List.exists(one, carried)
+
+    def anyTracedRowDrawn(list: SceneList, row: Int32, end: Int32): Bool \ IO =
+        if (row >= end) false
+        else if (countAt(list, row) > 0 and hasFlag(list, row, flagTracesCopy())) true
+        else anyTracedRowDrawn(list, row + 1, end)
 
     /// 絵が見つからなかったビルボードの行の絵の名前（行の順）。
     pub def missingBillboardTexturesOf(list: SceneList): List[String] \ IO =
@@ -319,7 +340,7 @@ mod Render3d.SceneList {
         let list = { rows = Array.repeat(Global, Int32.max(1, count * rowStride()), 0), heads = Array.empty(Global, count),
                      materials = Array.empty(Global, count - shapes), firstMaterial = shapes, firstBillboard = firstBillboard, firstBlended = firstBlended,
                      billboards = runHeadsOf(runs), count = count,
-                     firstCopy = firstBillboard - copies, firstLateCopy = firstBillboard - late, blendedCopy = blendedCopy, decals = List.length(decalBlended),
+                     firstCopy = firstBillboard - copies, firstLateCopy = firstBillboard - late, blendedCopy = blendedCopy, decals = List.length(decalBlended), redraws = ctx#redraws,
                      values = Array.repeat(Global, Int32.max(1, materialTotal + billboardFloatsOf(runs)), 0.0f32),
                      reads = Array.repeat(Global, Int32.max(1, readTotal * MaterialValues.readStride()), 0) };
         let next = Array#{0, 0, 0, 0} @ Global;
@@ -454,7 +475,7 @@ mod Render3d.SceneList {
             |> shadowRunsOf;
         let count = shapes + List.length(runs);
         let list = { rows = Array.repeat(Global, Int32.max(1, count * rowStride()), 0), heads = Array.empty(Global, count),
-                     materials = Array.empty(Global, 0), firstMaterial = shapes, firstBillboard = shapes, firstBlended = count, firstCopy = shapes, firstLateCopy = shapes, blendedCopy = 0, decals = 0,
+                     materials = Array.empty(Global, 0), firstMaterial = shapes, firstBillboard = shapes, firstBlended = count, firstCopy = shapes, firstLateCopy = shapes, blendedCopy = 0, decals = 0, redraws = false,
                      billboards = runHeadsOf(runs), count = count,
                      values = Array.repeat(Global, Int32.max(1, billboardFloatsOf(runs)), 0.0f32),
                      reads = Array.repeat(Global, 1, 0) };
@@ -632,7 +653,7 @@ mod Render3d.SceneList {
     def flagsOf(d: MaterialBatch[MeshBatch]): Int32 =
         let kind = Render3d.Batch.kindOfMaterialBatch(d);
         let bit = (on, value) -> if (on) value else 0;
-        bit(Render3d.Batch.materialOfMaterialBatch(d)#doubleSided, flagDoubleSided()) + bit(Render3d.ProgramKey.coverageOfKind(kind), flagCoverage()) + bit(Render3d.ProgramKey.normalMapOfKind(kind), flagNormalMap()) + bit(Render3d.ProgramKey.lightmapOfKind(kind), flagLightmap()) + bit(Render3d.ProgramKey.opaqueCopyOfKind(kind), flagReadsCopy())
+        bit(Render3d.Batch.materialOfMaterialBatch(d)#doubleSided, flagDoubleSided()) + bit(Render3d.ProgramKey.coverageOfKind(kind), flagCoverage()) + bit(Render3d.ProgramKey.normalMapOfKind(kind), flagNormalMap()) + bit(Render3d.ProgramKey.lightmapOfKind(kind), flagLightmap()) + bit(Render3d.ProgramKey.opaqueCopyOfKind(kind), flagReadsCopy()) + bit(Render3d.ProgramKey.screenReflectionsOfKind(kind), flagTracesCopy())
 
     /// 順の番号・材質のプログラムの番号・params が同じか。
     // WhyNot: 材質の木の鍵（shaderHash）で同じプログラムと見なさない — 64 bit のハッシュで、違う木が同じ鍵になりうる（番号は計画が木で確かめた物）。

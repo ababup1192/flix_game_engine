@@ -163,6 +163,8 @@ mod Render3dGlsl.MeshVertex {
         "out vec3 vWorld;\n" +
         "out vec3 vNormal;\n" +
         "out vec3 vColor;\n" +
+        // WhyNot: 付けずに済ませない — 写しの前と後で別の program が同じ形を描き、深度が 1 ビットでも違うと描き直しが欠ける。
+        "invariant gl_Position;\n" +
         "void main() {\n" +
         instancePrelude() +
         (if (parts#wind) Render3d.ShaderLibrary.motionPlaceholder() else "") +

@@ -64,9 +64,10 @@ pub mod Render3d.WebGpuMaterials {
     }
 
     /// 組んだ材質の program 1 つ。id = 順の番号（計画へ返す・0 でない）・fragment = 材質の frag・layout = group 1 の layout・
-    /// slotCount = sg の欄の数（ShaderGen.Wgsl.compile3d の slots）・texCount = 材質の絵の数・vertexSource = 材質の頂点シェーダーの字。
+    /// slotCount = sg の欄の数（ShaderGen.Wgsl.compile3d の slots）・texCount = 材質の絵の数・vertexSource = 材質の頂点シェーダーの字・
+    /// redraws = 写し 1 の前に環境マップ版で描いた物を描き直すか（Render3d.ScenePlan.ReflectorPrepass.isReflector）。
     pub type alias Program = { id = Int32, kind = ProgramKind, fragment = ShaderModule, layout = BindGroupLayout, slotCount = Int32, texCount = Int32,
-                               vertexSource = String }
+                               vertexSource = String, redraws = Bool }
 
     /// GPU に置いた材質の絵 1 枚（場面の絵と、全体の登録の絵の mip つきの写し）。serial = 作った時に振る通し番号（1 から・group 1 の控えの鍵）。
     // WhyNot: 控えの鍵を絵の表の番号にしない — 番号は捨てた後に使い回し、全体の登録の絵は同じ番号のまま作り直すので、番号だけでは前の絵の group に当たる。
@@ -394,12 +395,12 @@ pub mod Render3d.WebGpuMaterials {
         let fragment = Render3d.ShaderLibrary.materialWgsl(s#shaders, kind, fields#cutout, wgsl);
         let vertex = Render3d.ShaderLibrary.optionalWgsl(s#shaders, vertexKeyOf(Render3d.ProgramKey.uvOfKind(kind), Render3d.ProgramKey.readsUv2(kind), Render3d.ProgramKey.skinnedOfKind(kind), Render3d.ProgramKey.variantOfKind(kind)#psx, Render3d.ProgramKey.windOfKind(kind), Render3d.ProgramKey.vertexTintOfKind(kind)));
         match (fragment, vertex) {
-            case (Some(f), Some(vs)) => compileModule(m, spec#name, kind, wgsl, valuesDeclared(s#binding, f),
+            case (Some(f), Some(vs)) => compileModule(m, spec#name, kind, Render3d.ScenePlan.ReflectorPrepass.isReflector(kind, fields), wgsl, valuesDeclared(s#binding, f),
                 valuesDeclared(s#binding, Render3d.ShaderLibrary.withMotion(true,fields,Render3dWgsl.withWaveGrid(spec,vs))))
             case _                  => None
         }
 
-    def compileModule(m: Materials, name: String, kind: ProgramKind, wgsl: ShaderGen.Wgsl.MaterialWgsl, source: String, vertexSource: String): Option[Program] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def compileModule(m: Materials, name: String, kind: ProgramKind, redraws: Bool, wgsl: ShaderGen.Wgsl.MaterialWgsl, source: String, vertexSource: String): Option[Program] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let MaterialsData.MaterialsData(s) = m;
         let module = s#gpu.createShaderModule("fge material ${name}", source);
         let errors = TextSplit.lines(s#gpu.getCompilationInfo(module)) |> List.filter(l -> String.startsWith({ prefix = "Error" }, l));
@@ -413,7 +414,7 @@ pub mod Render3d.WebGpuMaterials {
                 Array.put(id + 1, 0, s#nextId);
                 let texCount = List.length(wgsl#texReads);
                 Some({ id = id, kind = kind, fragment = module, layout = createLayout(m, texCount, Render3d.ProgramKey.uvOfKind(kind) and Render3d.ProgramKey.normalMapOfKind(kind), Render3d.ProgramKey.lightmapOfKind(kind), Render3d.ProgramKey.windOfKind(kind), Render3d.ProgramKey.opaqueCopyOfKind(kind), Render3d.ProgramKey.temporalSsr(kind)),
-                       slotCount = List.length(wgsl#slots), texCount = texCount, vertexSource = vertexSource })
+                       slotCount = List.length(wgsl#slots), texCount = texCount, vertexSource = vertexSource, redraws = redraws })
         }
     }
 
@@ -773,7 +774,7 @@ pub mod Render3d.WebGpuMaterials {
         cacheable = Bool, copy = Option[CopyBinding]
     }
 
-    /// 写しを読む材質の group 1 へ束ねる写し。view = RGBA16F の写しの絵・frame = 場面の矩形の vec4f（x・上からの y・幅・高さ）の buffer。
+    /// 写しを読む材質の group 1 へ束ねる写し。view = RGBA16F の写しの絵・frame = 場面の矩形の vec4f（x・上からの y・映り込みを辿る歩数・mip の一番小さい段）の buffer。
     /// 場面が写しを作れない時（作らないコマ・標本つきの描き先）は None で、Materials が持つ何も無い写しを束ねる。
     pub type alias CopyBinding = { view = TextureView, frame = Buffer, history = Buffer, bytes = Int64 }
 
@@ -904,7 +905,7 @@ pub mod Render3d.WebGpuMaterials {
     def materialPipelineSlotOf(k: MaterialPipelineKey): MaterialPipelineSlot =
         MaterialPipelineSlot.MaterialPipelineSlot(k#program, k#format, k#samples, k#stride, k#sceneLayout)
 
-    /// program p で形 mesh を mp の描き先へ描く pipeline（無ければ作る）。表の面は時計回りで、両面の材質だけ裏を間引かない。深度は LESS で書く。
+    /// program p で形 mesh を mp の描き先へ描く pipeline（無ければ作る）。表の面は時計回りで、両面の材質だけ裏を間引かない。深度は LESS で書く（描き直す program は、環境マップ版が書いた同じ深度を通す LESS_EQUAL）。
     /// 半透明の版は深度を読むが書かず、GL の Render3d.GlRows.drawBlendedSpan と同じ混ぜ方（色は SRC_ALPHA・ONE_MINUS_SRC_ALPHA、α は ONE・ONE_MINUS_SRC_ALPHA）で重ねる。
     /// 骨つきの版は group 2（姿勢）と、形の版のジョイントの番号と重み（location 14・15）を読む（呼ぶ側が mesh#skinAt のある形だけを渡す）。
     /// lightmap の版は 2 本目の uv（location 13）を読む（呼ぶ側が mesh#uv2At のある形だけを渡す）。
@@ -934,7 +935,7 @@ pub mod Render3d.WebGpuMaterials {
                     discard desc.blend(BlendFactor.SRC_ALPHA, BlendFactor.ONE_MINUS_SRC_ALPHA, BlendOperation.ADD, BlendFactor.ONE, BlendFactor.ONE_MINUS_SRC_ALPHA, BlendOperation.ADD)
                 else ();
                 discard desc.primitive(PrimitiveTopology.TRIANGLE_LIST, FrontFace.CW, if (Render3d.ProgramKey.doubleSidedOfKind(p#kind)) CullMode.NONE else CullMode.BACK);
-                discard desc.depthStencil(TextureFormat.DEPTH24_PLUS, not Render3d.ProgramKey.blendOfKind(p#kind), CompareFunction.LESS).multisample(mp#samples);
+                discard desc.depthStencil(TextureFormat.DEPTH24_PLUS, not Render3d.ProgramKey.blendOfKind(p#kind), if (p#redraws) CompareFunction.LESS_EQUAL else CompareFunction.LESS).multisample(mp#samples);
                 let made = s#gpu.createRenderPipeline(desc);
                 Ref.put(Map.insert(key, made, Ref.get(s#pipelines)), s#pipelines);
                 made

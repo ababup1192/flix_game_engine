@@ -417,6 +417,8 @@
 ## SoftRaster3d.OpaqueCopy — `engine_tools/src/SoftRaster3d/OpaqueCopy.flix`
 - 層（lw × lh）の写し。color = 1 画素に r, g, b, α の 4 つ（行は上が 0・切らない）・depth = NDC の奥行き（−1..1。何も覆わない画素は 2）・
   `pub def build(lw: Int32, lh: Int32, color: Array[Float64, Global], depth: Array[Float64, Global], projection: Vector[Float64], clampColor: Bool, eachRow: (Int32 -> Unit \ IO) -> Unit \ IO): ShaderEval.HdrTexture \ IO`
+- 写し copy の色のmipの段 1 から先（段の順）。式は Render3d.OpaqueCopyPass.downsampleFragment と同じ（a = −（物のある割合）・rgb は画面の値 × その割合）。eachRow = (行の数, 行ごとの仕事) を回す口。
+  `pub def mipsOf(copy: ShaderEval.HdrTexture, eachRow: (Int32, Int32 -> Unit \ IO) -> Unit \ IO): Vector[ShaderEval.HdrTexture] \ IO`
 
 ## SoftRaster3d.PointShadows — `engine_tools/src/SoftRaster3d/PointShadows.flix`
 - 場面の点光源の影。atlas の値と、点光源の番号（pickLights の後の並び・maxPointLights() 個）ごとの影を落とす灯りと面 6 枚の地図（影を落とさない灯りは None）と、

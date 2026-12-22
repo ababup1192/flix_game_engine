@@ -57,7 +57,8 @@ mod Render3dWgsl.MeshVertex {
         skinInputs(skinned) +
         "};\n" +
         "struct R3dMaterialOut {\n" +
-        "    @builtin(position) position: vec4f,\n" +
+        // WhyNot: @invariant を外さない — 写しの前と後で別の pipeline が同じ形を描き、深度が 1 ビットでも違うと描き直しが欠ける。
+        "    @builtin(position) @invariant position: vec4f,\n" +
         "    @location(0) vWorld: vec3f,\n" +
         "    @location(1) vNormal: vec3f,\n" +
         "    @location(2) vColor: vec3f,\n" +

@@ -55,13 +55,15 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
     def encodeSplit(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, onto: PassTarget, early: Bool, late: Bool, volumes: List[Scene3d.RayVolume]): Unit \ IO =
         let {screen = screen | _} = storesOf(r);
         let proj = Render3d.matrixArray(Camera3d.projectionMatrix(staged#scene#camera, Scene3d.aspectOf(staged#scene)));
+        let steps = ScreenEffects3d.ReflectionTrace.ssrSteps();
+        let tracesLate = late and Render3d.SceneList.tracesLateCopyWith(staged#list, staged#carried |> List.map(c -> c#rows#list));
         let source = { width = target#width, height = target#height, color = target#color, depth = target#depth, multisampled = target#samples > 1 };
         let carryOn = { clear = None | onto };
         encodePart(r, host, target, staged, onto, ScenePart.Early(early));
         let reflective = (list: Render3d.SceneList.SceneList) ->
             hasHistoryRow(list,list#firstLateCopy,list#firstBillboard) or hasHistoryRow(list,list#firstBlended,list#count);
         let camera = if (late and (reflective(staged#list) or List.exists(c -> reflective(c#rows#list),staged#carried))) Some(staged#scene#camera) else None;
-        let first = if (early or late) Render3d.WebGpuScreenPasses.encodeOpaqueCopy(screen, host, target#copy, source, proj, camera, true) else None;
+        let first = if (early or late) Render3d.WebGpuScreenPasses.encodeOpaqueCopy(screen, host, target#copy, source, proj, steps, early or tracesLate, camera, true) else None;
         // 写しを作り直さず volume も挟まない時は、デカールと残りの半透明を同じ pass に描く。
         // WhyNot: MSAA の途中の resolve や持ち越した LateCopy の描画順を変えない。
         let merged = early and not late and List.isEmpty(volumes) and target#samples == 1 and
@@ -71,7 +73,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
             }, staged#carried);
         let copy = if (early) {
             encodePart(r, host, target, staged, carryOn, ScenePart.Mid(first, merged));
-            if (late) Render3d.WebGpuScreenPasses.encodeOpaqueCopy(screen, host, target#copy, source, proj, camera, false) else first
+            if (late) Render3d.WebGpuScreenPasses.encodeOpaqueCopy(screen, host, target#copy, source, proj, steps, tracesLate, camera, false) else first
         } else first;
         if (merged) ()
         else if (List.isEmpty(volumes)) encodePart(r, host, target, staged, carryOn, ScenePart.Late(copy))
@@ -85,8 +87,8 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         }
 
     /// encodeScene が 1 つの pass に描く行の範囲。Whole = 行の順（写しを読む行が無い pass と奥行きの書き出し）・
-    /// Early(mid) = 写し 1 の前（写しを読まない不透明の行 → ビルボード。mid が偽ならデカールの板も）・
-    /// Mid(写し 1, merged) = 映り込みだけを読む不透明の行 → デカールの板（merged なら Late も続ける）・Late(写し) = 奥が透ける不透明の行 → 残りの半透明の行（写し = None は何も無い写し）・
+    /// Early(mid) = 写し 1 の前（写しを読まない不透明の行と、映り込みだけを読む物の環境マップ版の行 → ビルボード。mid が偽ならデカールの板も）・
+    /// Mid(写し 1, merged) = 映り込みだけを読む不透明の行（環境マップ版と同じ深度の上へ描き直す）→ デカールの板（merged なら Late も続ける）・Late(写し) = 奥が透ける不透明の行 → 残りの半透明の行（写し = None は何も無い写し）・
     /// Single = 全部を写しなしで 1 つの pass に。どの範囲でも持ち越した行は同じ分け目で流す。
     enum ScenePart {
         case Whole

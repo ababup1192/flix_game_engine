@@ -1003,6 +1003,17 @@ mod Render3d.TestStaticRows {
         let remade = Render3d.ScenePlan.withRemadeCounts(state#planner, FrameDiagnostics.emptyScene3dCounts())#remadeGroups;
         Assert.assertEq(expected = (3, 1, 0), (timesCalled("texSubImageRgba32f", log), Render3d.GlStatic.sizeOf(state#statics), remade))
 
+    /// 映り込みを辿る物は写しの前と後の 2 回描くが、描いた物の数には 1 回だけ入れる（置いた物・staticGroup の持ち越した行とも）。
+    @Test
+    def testGlCountsRedrawnItemsOnce(): Unit \ {Assert, IO} =
+        let traced = (side: Float64) -> plainBoxAt(side) |> Scene3d.withMaterial(materialOf(0.1) |> Scene3d.withMetallicRoughness(0.0, 0.1) |> Scene3d.withReflections(Scene3d.Reflections.ScreenSpace));
+        let kept = Scene3d.staticGroup("traced", List.range(1, 4) |> List.map(k -> (Int32.toString(k), traced(Int32.toFloat64(k)))));
+        let state = freshState();
+        let gl = recordingGl(freshRecorded());
+        let frame = () -> { paint(gl, state, cmdOf({ groups = kept :: Nil | sceneOf(traced(0.0) :: Nil) }) :: Nil); let c = Render3d.Counts.takeCounts(state#counts); (c#instances, c#drawn) };
+        let first = frame();
+        Assert.assertEq(expected = ((4, 4), (4, 4)), (first, frame()))
+
     /// GL の描き手は、つないで 1 つの形にした物も 1 つずつ描いた物に数える（置いた物の数と描いた物の数が合う）。
     @Test
     def testGlCountsCombinedItemsAsDrawn(): Unit \ {Assert, IO} =

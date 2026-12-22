@@ -70,7 +70,7 @@ mod Render3d.GlRows {
         let head = headAt(list, row);
         let touched = at#touched;
         discard meshEntry(gl, state, gen, head#fields#mesh);
-        Array.put(Array.get(1, touched) + countAt(list, row), 1, touched);
+        if (Render3d.SceneList.isRedrawRow(list, row)) () else Array.put(Array.get(1, touched) + countAt(list, row), 1, touched);
         materialAt(list, row) |> Option.forEach(m -> {
             let material = entryAt(at#inputs#materials, materialHandleAt(list, row));
             uploadTextures(gl, state, gen, at, material, m, head);
@@ -100,7 +100,7 @@ mod Render3d.GlRows {
             if (kindAt(list, row) == SceneRowKind.Billboard) ()
             else {
                 let head = headAt(list, row);
-                Ref.put(Ref.get(drawn) + countAt(list, row), drawn);
+                if (Render3d.SceneList.isRedrawRow(list, row)) () else Ref.put(Ref.get(drawn) + countAt(list, row), drawn);
                 materialAt(list, row) |> Option.forEach(m -> {
                     materialTextureNames(entryAt(materials, materialHandleAt(list, row)), m, head) |> List.forEach(read -> {
                         let (_, name, textureUse) = read;

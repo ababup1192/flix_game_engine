@@ -17,6 +17,7 @@ public final class GlConstantsCheck {
         c("TRIANGLES", GlConst.TRIANGLES, GL33.GL_TRIANGLES);
         c("NEVER", GlConst.NEVER, GL33.GL_NEVER);
         c("LESS", GlConst.LESS, GL33.GL_LESS);
+        c("LEQUAL", GlConst.LEQUAL, GL33.GL_LEQUAL);
         c("EQUAL", GlConst.EQUAL, GL33.GL_EQUAL);
         c("ALWAYS", GlConst.ALWAYS, GL33.GL_ALWAYS);
         c("SRC_ALPHA", GlConst.SRC_ALPHA, GL33.GL_SRC_ALPHA);

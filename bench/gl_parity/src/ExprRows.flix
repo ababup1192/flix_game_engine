@@ -982,6 +982,7 @@ mod ExprRows {
         "uniform sampler2D uIn0;\n" +
         "uniform sampler2D uIn1;\n" +
         "uniform sampler2D uOpaqueCopy;\n" +
+        "const vec4 uOpaqueCopyFrame = vec4(0.0, 0.0, 16.0, 0.0);\n" +
         ShaderGen.ssrSource() +
         "void main() {\n" +
         "    ivec2 at = ivec2(int(gl_FragCoord.x), 0);\n" +
@@ -993,7 +994,7 @@ mod ExprRows {
 
     def ssrSource(): SoftRaster3d.Internal.ScreenReflections.Source =
         { copy = ShaderEval.hdrTextureOf(32, 32, ssrWallValues()), view = Vector#{ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 },
-          proj = Vector#{ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -1.02, -0.2, 0.0, 0.0, -1.0, 0.0 } }
+          proj = Vector#{ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -1.02, -0.2, 0.0, 0.0, -1.0, 0.0 }, steps = 16, mips = Vector.empty() }
 
     /// 写しの上の反射の線の GPU の値と CPU の値（SoftRaster3d.Internal.ScreenReflections.at）の差の行。当たった組が 4 つ以上ある事と、辿らない組（roughness 0.5）が 0 を返す事も確かめる。
     /// 上限は limitSsr()。

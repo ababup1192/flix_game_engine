@@ -6,7 +6,8 @@ pub mod SoftRaster3d.Internal.Pixel {
 
     /// 三角形 ti が行 py（画素の中心の y）で覆う画素の奥行きを比べ、手前なら番号と重み（画面の段の λ0・λ1）を残す。
     /// ビルボードの α の抜きと cutout の材質の α の抜きと画素の模様の抜き（Scene3d.Backend.ditherKeepsPixel）は、深度を書く前に行う（抜いた画素の奥の物が見える）。
-    pub def coverRow(lw: Int32, py: Float64, tris: Vector[Tri], inks: Vector[Ink], mats: Vector[Mat], time: Float64, affine: Float64, ti: Int32,
+    /// redraws なら同じ奥行きの画素も通す（前の段で環境マップの色で塗った物を塗り直す）。
+    pub def coverRow(redraws: Bool, lw: Int32, py: Float64, tris: Vector[Tri], inks: Vector[Ink], mats: Vector[Mat], time: Float64, affine: Float64, ti: Int32,
                  depth: Array[Float64, r], winner: Array[Int32, r],
                  w0: Array[Float64, r], w1: Array[Float64, r]): Unit \ Read[r] + Write[r] =
         let Tri.Tri(v, area, ink, mat, opacity) = Vector.get(ti, tris);
@@ -25,7 +26,7 @@ pub mod SoftRaster3d.Internal.Pixel {
                 let l1 = ((x0 - x2) * (py - y2) - (y0 - y2) * (px - x2)) / area;
                 let l2 = 1.0 - l0 - l1;
                 let z = l0 * z0 + l1 * z1 + l2 * z2;
-                let covered = l0 >= 0.0 and l1 >= 0.0 and l2 >= 0.0 and z >= -1.0 and z <= 1.0 and z < Array.get(x, depth);
+                let covered = l0 >= 0.0 and l1 >= 0.0 and l2 >= 0.0 and z >= -1.0 and z <= 1.0 and (z < Array.get(x, depth) or (redraws and z == Array.get(x, depth)));
                 let keep = covered and Scene3d.Backend.ditherKeepsPixel(x, yi, opacity) and (ink < 0 or {
                     let (u, uv) = perspectiveUv(v, l0, l1, l2, q0, q1, q2);
                     alphaOf(sampleInk(Vector.get(ink, inks), u, uv)) >= billboardCutoff()

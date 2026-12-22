@@ -558,4 +558,22 @@ mod TestSoftRaster3d {
         let plain = render(sceneOf(Scene3d.meshInstance(bar(None), Mat4.identity()) :: Nil));
         let short = render(sceneOf(posed(turned(Vec3.v3(0.0, 0.0, 2.0), quarterTurnZ()), bar(Some(1))) :: Nil));
         Assert.assertEq(expected = pixels(plain), pixels(short))
+
+    def glossyOf(name: String, color: Color, reflections: Scene3d.Reflections): Scene3d.Material3d =
+        Scene3d.material({ name = name, cycleRate = 0.0, bindings = Nil, out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid(color), alpha = ShaderDoc.Field.Const(1.0) }) })
+            |> Scene3d.withMetallicRoughness(0.0, 0.05) |> Scene3d.withReflections(reflections)
+
+    /// 映り込みを辿る床の奥に、材質の映り込みが wall の赤い壁を立てた場面の、床の画素（下から 2 行目）。
+    def floorPixels(wall: Option[Scene3d.Reflections]): List[(Int32, Int32, Int32, Int32)] \ IO =
+        let floor = floor(white()) |> Scene3d.withMaterial(glossyOf("mirror", black(), Scene3d.Reflections.ScreenSpace));
+        let plate = wall |> Option.map(r -> plate(white(), 4.0, -4.0, 4.0, -1.0, 4.0) |> Scene3d.withMaterial(glossyOf("wall", red(), r)));
+        let base = sceneOf(floor :: Option.toList(plate));
+        let img = render({ environment = { ambient = white() | base#environment } | base });
+        List.range(2, 6) |> List.map(x -> pixel(img, x, 6))
+
+    /// 映り込みを辿る物どうしも映る: 壁も辿る材質の時の床は、壁が環境マップの材質の時の床と同じ色で、壁の無い時とは違う。
+    @Test
+    def testReflectorIsReflectedInAnotherReflector(): Unit \ {Assert, IO} =
+        let traced = floorPixels(Some(Scene3d.Reflections.ScreenSpace));
+        Assert.assertEq(expected = (true, true), (traced == floorPixels(Some(Scene3d.Reflections.EnvironmentMap)), traced != floorPixels(None)))
 }

@@ -45,7 +45,7 @@ mod Render3d.Light {
         let sun = sunUniforms(scene);
         let (skyContribution, sh) = Scene3d.Internal.SkyIrradiance.valuesOf(scene);
         { psx = psxValuesOf(scene), sh = Vector.toArray(Global, Vector.map(RenderUtil.f32, sh)), skyContribution = RenderUtil.f32(skyContribution),
-          psxTarget = Array.repeat(Global, 4, 0.0f32), aoValues = Array.repeat(Global, 4, 0.0f32), vertexSnap = RenderUtil.f32(Scene3d.Psx.vertexSnapOf(scene#psx)),
+          psxTarget = Array.repeat(Global, 4, 0.0f32), copyFrame = Array.repeat(Global, 4, 0.0f32), aoValues = Array.repeat(Global, 4, 0.0f32), vertexSnap = RenderUtil.f32(Scene3d.Psx.vertexSnapOf(scene#psx)),
           sunDir = sun#direction, sunColor = sun#color, inverseUnitsPerMeterSquared = RenderUtil.f32(inverseUnitsPerMeterSquaredOf(scene)), ambient = ambient, hemisphere = RenderUtil.f32(env#hemisphere), toonSteps = env#toonSteps,
           localLights = Render3d.LocalLightValues.LocalLightValues(List.length(points), pointPos, pointColor, pointRange,
               List.length(spots), spot#position, spot#direction, spot#color,

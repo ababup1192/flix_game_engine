@@ -99,6 +99,52 @@ pub mod Render3d.OpaqueCopyPass {
         let body = declP :: declT :: declD :: declG :: ShaderAst.emit(ShaderAst.vec4Of(g, g, g, f("1.0"))) :: Nil;
         { inputName = "CopyIn", declarations = bindings, inputs = Nil, body = body, writesColor = true }
 
+    /// downsample の pass の WGSL の group 0 の宣言（binding 0 = 1 つ上の段だけの view）。
+    pub def downsampleWgslBindings(): Definition =
+        Render3dShaders.wgslDeclarations("copy_downsample_bindings", "@group(0) @binding(0) var uCopyColor: texture_2d<f32>;\n")
+
+    /// 写しの色のmipの段を 1 つ作る frag の入口。読む絵（1 つ上の段）の 2 × 2 画素を、線形の光に戻して重みつきで平均し、画面の値へ戻す
+    /// （辺は半分の切り捨て。奇数の辺でもずれないよう、画素の真ん中を割合で対応させる）。
+    /// 奥に何も無い画素は平均に入れない。a = −（物のある割合）で、rgb は画面の値にその割合を掛けた物。段 0 の a（目からの距離）は正なので、符号でどちらの段かが分かる。
+    // WhyNot: 距離（a）を縮めない — 物の縁で前後の距離が混ざると、どの面でもない距離になる。距離を読む所は段 0 だけを読む。
+    // WhyNot: 奥に何も無い画素の色を混ぜない — その向きは環境マップを映すので、背景の色が映り込みの縁ににじむ。
+    // WhyNot: 画面の値のまま平均しない — 明るい窓や灯りの映り込みが、にじむほど暗く沈む。
+    pub def downsampleFragment(bindings: List[Definition]): ShaderAst.FragmentEntry =
+        let map = uniform(Tex.Tex, texRef(colorName(), ShaderAst.Ty.Texture2d));
+        let (declP, at) = let_("p", ShaderAst.pixelFromTopLeft(frameRef()));
+        let (declS, size) = let_("size", ShaderAst.textureSizeOf(map));
+        // 出す画素の番号 q に対応する、読む絵の画素の座標（画素の真ん中が整数）。
+        let along = (q: Expr[ShaderAst.Int], n: Expr[ShaderAst.Int]) ->
+            sub(div(mul(add(toFloat(q), f("0.5")), toFloat(n)), ShaderAst.max(ShaderAst.floor(mul(toFloat(n), f("0.5"))), f("1.0"))), f("0.5"));
+        let (declX, sx) = let_("sx", along(x(at), x(size)));
+        let (declY, sy) = let_("sy", along(y(at), y(size)));
+        let (declFx, fx) = let_("fx", ShaderAst.fract(sx));
+        let (declFy, fy) = let_("fy", ShaderAst.fract(sy));
+        // 読む絵の 1 画素の (rgb = 線形の光 × 割合, a = 割合)。割合 = 物のある割合 × 平均の重み weight。
+        let texel = (name: String, ox: Int32, oy: Int32, weight: Expr[Float]) -> {
+            let column = add(toInt(ShaderAst.floor(sx)), ShaderAst.i(ox));
+            let row = sub(sub(y(size), ShaderAst.i(1)), add(toInt(ShaderAst.floor(sy)), ShaderAst.i(oy)));
+            let inside = ShaderAst.clampI(ivec2Of(column, row), ShaderAst.ivec2Splat(ShaderAst.i(0)), sub(size, ShaderAst.ivec2Splat(ShaderAst.i(1))));
+            let (declRaw, raw) = let_("raw" + name, ShaderAst.targetColorTexel(map, inside));
+            let (declCover, cover) = let_("cover" + name, ternary(ge(w(raw), f("60000.0")), f("0.0"), ternary(ShaderAst.gt(w(raw), f("0.0")), f("1.0"), neg(w(raw)))));
+            let screen = ShaderAst.mulS(rgb(raw), div(f("1.0"), ShaderAst.max(cover, f("0.0001"))));
+            let light = ShaderAst.call(Vec3.Vec3, Render3dShaders.srgbToLinear3(), ShaderAst.arg(screen) :: Nil);
+            let (declPart, part) = let_("part" + name, mul(cover, weight));
+            let (declSum, sum) = let_("light" + name, ShaderAst.vec4FromVec3(ShaderAst.mulS(light, part), part));
+            (declRaw :: declCover :: declPart :: declSum :: Nil, sum)
+        };
+        let rest = (v: Expr[Float]) -> sub(f("1.0"), v);
+        let (declA, a) = texel("A", 0, 0, mul(rest(fx), rest(fy)));
+        let (declB, b) = texel("B", 1, 0, mul(fx, rest(fy)));
+        let (declC, c) = texel("C", 0, 1, mul(rest(fx), fy));
+        let (declE, e) = texel("D", 1, 1, mul(fx, fy));
+        let (declTotal, total) = let_("total", add(add(a, b), add(c, e)));
+        let mean = ShaderAst.mulS(rgb(total), div(f("1.0"), ShaderAst.max(w(total), f("0.0001"))));
+        let color = ShaderAst.call(Vec3.Vec3, Render3dShaders.linearToSrgb3(), ShaderAst.arg(mean) :: Nil);
+        let body = declP :: declS :: declX :: declY :: declFx :: declFy :: declA ::: declB ::: declC ::: declE :::
+                   declTotal :: ShaderAst.emit(ShaderAst.vec4FromVec3(ShaderAst.mulS(color, w(total)), neg(w(total)))) :: Nil;
+        { inputName = "CopyIn", declarations = bindings, inputs = Nil, body = body, writesColor = true }
+
     /// 写しの frag の入口（multisampled は標本つきの奥行きの絵を標本 0 で読む。WGSL だけ）。GL は declarations を空・WebGPU は wgslBindings。
     pub def fragment(multisampled: Bool, bindings: List[Definition]): ShaderAst.FragmentEntry =
         let p = ShaderAst.pixelFromTopLeft(frameRef());

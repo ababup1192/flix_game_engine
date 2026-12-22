@@ -171,7 +171,7 @@ mod Render3d {
         fogOn = Int32, fogColor = Array[Float32, Global], fogRange = Array[Float32, Global], eye = Array[Float32, Global],
         reflections = ReflectionValues,
         sunDir = Array[Float32, Global], sunColor = Array[Float32, Global], inverseUnitsPerMeterSquared = Float32,
-        psx = Array[Float32, Global], psxTarget = Array[Float32, Global], vertexSnap = Float32,
+        psx = Array[Float32, Global], psxTarget = Array[Float32, Global], copyFrame = Array[Float32, Global], vertexSnap = Float32,
         sh = Array[Float32, Global], skyContribution = Float32, aoValues = Array[Float32, Global]
     }
 

@@ -17,8 +17,9 @@ pub mod Render3d.GlOpaqueCopy {
     pub def copyTextureUnit(): Int32 = 16
 
     /// 写しの作業の絵。width × height = 場面の矩形の大きさ・stage = 色と深度を受ける FBO（color = RGBA16F・depth = DEPTH24_STENCIL8）・
-    /// out = 写しの絵（copy）を描く FBO・resolve = 標本つきの描き先を標本なしへまとめる中継（標本なしの描き先は None）。
-    pub type alias Targets = { width = Int32, height = Int32, stage = Int32, color = Int32, depth = Int32, out = Int32, copy = Int32, resolve = Option[Resolve] }
+    /// out = 写しの絵（copy）を描く FBO・mips = 写しの絵の段 1 から先を描く FBO（段の順）・
+    /// resolve = 標本つきの描き先を標本なしへまとめる中継（標本なしの描き先は None）。
+    pub type alias Targets = { width = Int32, height = Int32, stage = Int32, color = Int32, depth = Int32, out = Int32, copy = Int32, mips = List[Int32], resolve = Option[Resolve] }
 
     /// 作業の絵の置き場。(鍵, 作業の絵) を新しく使った順に並べる（先頭が最新。作れなかった機種は None を覚え、毎コマ試し直さない）。
     // WhyNot: Map にしない — 枠は数枠で、Map.remove の単相化が wasm を数 KB 増やす。
@@ -121,7 +122,8 @@ pub mod Render3d.GlOpaqueCopy {
         gl.deleteTexture(r#depth)
 
     /// 作業の絵を作る。msaa = 標本つきの描き先なら、その中継も作る。FBO が完成しなければ全部消して None。
-    def create(gl: GlContext, w: Int32, h: Int32, msaa: Option[MsaaSource]): Option[Targets] \ IO =
+    /// topLevel = 写しの色のmipの一番小さい段（0 はmipなし）。
+    def create(gl: GlContext, w: Int32, h: Int32, msaa: Option[MsaaSource], topLevel: Int32): Option[Targets] \ IO =
         let color = halfTexture(gl, w, h, GlConst.NEAREST);
         let depth = depthTexture(gl, w, h);
         let copy = halfTexture(gl, w, h, GlConst.LINEAR);
@@ -134,34 +136,56 @@ pub mod Render3d.GlOpaqueCopy {
         gl.bindFramebuffer(GlConst.FRAMEBUFFER, out);
         gl.framebufferTexture2D(GlConst.FRAMEBUFFER, GlConst.COLOR_ATTACHMENT0, GlConst.TEXTURE_2D, copy, 0);
         let outStatus = gl.checkFramebufferStatus(GlConst.FRAMEBUFFER);
+        let mips = if (topLevel > 0) createMips(gl, copy, w, h, topLevel) else Nil;
+        gl.bindFramebuffer(GlConst.FRAMEBUFFER, 0);
         gl.bindFramebuffer(GlConst.FRAMEBUFFER, 0);
         let resolve = msaa |> Option.flatMap(m -> createResolve(gl, m));
-        let made = { width = w, height = h, stage = stage, color = color, depth = depth, out = out, copy = copy, resolve = resolve };
+        let made = { width = w, height = h, stage = stage, color = color, depth = depth, out = out, copy = copy, mips = mips, resolve = resolve };
         let resolved = Option.isEmpty(msaa) or Option.nonEmpty(resolve);
         if (stageStatus == GlConst.FRAMEBUFFER_COMPLETE and outStatus == GlConst.FRAMEBUFFER_COMPLETE and resolved) Some(made)
         else { destroy(gl, made); None }
 
+    /// 写しの絵 copy に段 1 から topLevel までの置き場を足し、段ごとの FBO を返す。
+    def createMips(gl: GlContext, copy: Int32, w: Int32, h: Int32, topLevel: Int32): List[Int32] \ IO =
+        gl.activeTexture(GlConst.TEXTURE0);
+        gl.bindTexture(GlConst.TEXTURE_2D, copy);
+        Render3d.Material.mipSizesOf(w, h) |> List.take(topLevel + 1) |> List.zipWithIndex |> List.drop(1) |> List.forEach(match (level, (lw, lh)) -> {
+            gl.texImageRgba16fLevel(level, lw, lh, ByteBuffer.allocateDirect(lw * lh * 8).order(ByteOrder.nativeOrder()).asShortBuffer())
+        });
+        gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_MAX_LEVEL, topLevel);
+        gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_MIN_FILTER, GlConst.LINEAR_MIPMAP_LINEAR);
+        gl.bindTexture(GlConst.TEXTURE_2D, 0);
+        List.range(1, topLevel + 1) |> List.map(level -> {
+            let fbo = gl.createFramebuffer();
+            gl.bindFramebuffer(GlConst.FRAMEBUFFER, fbo);
+            gl.framebufferTexture2D(GlConst.FRAMEBUFFER, GlConst.COLOR_ATTACHMENT0, GlConst.TEXTURE_2D, copy, level);
+            fbo
+        })
+
     def destroy(gl: GlContext, t: Targets): Unit \ IO =
         gl.deleteFramebuffer(t#stage);
         gl.deleteFramebuffer(t#out);
+        t#mips |> List.forEach(fbo -> gl.deleteFramebuffer(fbo));
         t#resolve |> Option.forEach(r -> destroyResolve(gl, r));
         gl.deleteTexture(t#color);
         gl.deleteTexture(t#depth);
         gl.deleteTexture(t#copy)
 
     /// 大きさ w × h の作業の絵（msaa = 標本つきの描き先の中継の形）。無ければ作る。作れない機種は 1 回知らせて None。
-    def targetsOf(gl: GlContext, state: State, w: Int32, h: Int32, msaa: Option[MsaaSource]): Option[Targets] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    def targetsOf(gl: GlContext, state: State, w: Int32, h: Int32, msaa: Option[MsaaSource], topLevel: Int32): Option[Targets] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let cache = state#screenPasses#copy;
         let key = keyOf(w, h, msaa);
         let held = Ref.get(cache);
         match List.find(e -> fst(e) == key, held) {
-            case Some(entry) =>
-                Ref.put(entry :: List.filter(e -> fst(e) != key, held), cache);
-                snd(entry)
+            case Some((_, found)) =>
+                // WhyNot: mip の有無を鍵に入れない — 同じ矩形で、辿る写しと、辿らない写しや volume の深度とが、作業の絵を 2 組持つことになる。
+                let entry = found |> Option.map(t -> if (topLevel > 0 and List.isEmpty(t#mips)) { mips = createMips(gl, t#copy, w, h, topLevel) | t } else t);
+                Ref.put((key, entry) :: List.filter(e -> fst(e) != key, held), cache);
+                entry
             case None =>
                 let kept = List.take(cachedLimit() - 1, held);
                 List.drop(cachedLimit() - 1, held) |> List.forEach(e -> snd(e) |> Option.forEach(t -> destroy(gl, t)));
-                let made = create(gl, w, h, msaa);
+                let made = create(gl, w, h, msaa, topLevel);
                 Ref.put((key, made) :: kept, cache);
                 if (Option.isEmpty(made))
                     Render3d.ScenePlan.warnOnce(state#planner, "@screen-effects-no-float-target",
@@ -177,13 +201,14 @@ pub mod Render3d.GlOpaqueCopy {
     // WhyNot: 標本つきの描き先から標本をまとめる blit の読みと書きの矩形を変えない — GLES 3.0（WebGL2）は読み手が標本つきの時に同じ (X0, Y0)-(X1, Y1) を求め、違えば INVALID_OPERATION になる。
     //   中継は場面の矩形の右上までを覆う大きさで作り、同じ座標で受けてから、標本なしどうしの blit で矩形を原点へ詰める（こちらは座標が違ってよい）。
     // WhyNot: 標本つきの色を stage の RGBA16F へ直に blit しない — 標本つきの読み手は書き手と形式が同じでないと INVALID_OPERATION になる。描き先と同じ形式の中継へまとめてから読む。
-    pub def make(gl: GlContext, state: State, source: Int32, rect: PixelBox, scissor: PixelBox, msaa: Option[RenderTarget.Format], proj: Array[Float32, Global]): Option[Int32] \ IO =
+    pub def make(gl: GlContext, state: State, source: Int32, rect: PixelBox, scissor: PixelBox, msaa: Option[RenderTarget.Format], proj: Array[Float32, Global], topLevel: Int32): Option[Int32] \ IO =
         // WhyNot: 矩形が描き先の左下の外へはみ出す場面は標本つきでは写さない — 中継の左下が描き先の原点で、負の座標は同じ座標で受けられない。
         if (Option.exists(f -> not isCopyable(f), msaa) or (Option.nonEmpty(msaa) and (rect#x < 0 or rect#y < 0))) None
         else {
-            targetsOf(gl, state, rect#width, rect#height, msaa |> Option.map(msaaSourceOf(rect))) |> Option.map(t -> {
+            targetsOf(gl, state, rect#width, rect#height, msaa |> Option.map(msaaSourceOf(rect)), topLevel) |> Option.map(t -> {
                 stageFrom(gl, source, rect, t, GlConst.COLOR_BUFFER_BIT + GlConst.DEPTH_BUFFER_BIT);
                 drawCopy(gl, state, t, proj);
+                if (topLevel > 0) downsampleCopy(gl, state, t) else ();
                 restoreScene(gl, source, rect, scissor);
                 t#copy
             })
@@ -194,7 +219,7 @@ pub mod Render3d.GlOpaqueCopy {
                             msaa: Option[RenderTarget.Format]): Option[Int32] \ IO =
         if (Option.exists(f -> not isCopyable(f), msaa) or (Option.nonEmpty(msaa) and (rect#x < 0 or rect#y < 0))) None
         else {
-            let result = targetsOf(gl, state, rect#width, rect#height, msaa |> Option.map(msaaSourceOf(rect))) |> Option.map(t -> {
+            let result = targetsOf(gl, state, rect#width, rect#height, msaa |> Option.map(msaaSourceOf(rect)), 0) |> Option.map(t -> {
                 stageFrom(gl, source, rect, t, GlConst.DEPTH_BUFFER_BIT);
                 t#depth
             });
@@ -230,6 +255,41 @@ pub mod Render3d.GlOpaqueCopy {
         gl.enable(GlConst.DEPTH_TEST);
         gl.enable(GlConst.CULL_FACE)
 
+    /// pass の program の uniform name の場所（字に無ければ None）。
+    def locationOf(prog: Render3d.GlScreenPasses.Program, name: String): Option[Int32] = Map.get(name, prog#locs)
+
+    /// 写しの絵の段 1 から先を、1 つ上の段から順に描く。frag の字が無ければ段 0 だけを読ませる。
+    // WhyNot: glGenerateMipmap を使わない — 画面の値のまま平均するので、明るい所の映り込みがにじむほど暗くなる。縮め方もドライバごとに違う。
+    // WhyNot: 読む段を TEXTURE_MAX_LEVEL で 1 つに絞らない — 描く段が読める範囲の外に出ると FBO が完成しない（GLES 3.0）。
+    //   BASE_LEVEL と mip を使わない filter なら、読むのは 1 つ上の段だけになり、描く段と重ならない。
+    def downsampleCopy(gl: GlContext, state: State, t: Targets): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        let prog = Render3d.GlScreenPasses.programOf(gl, state, Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyDownsample);
+        gl.activeTexture(GlConst.TEXTURE0);
+        gl.bindTexture(GlConst.TEXTURE_2D, t#copy);
+        if (prog#program == 0) gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_MAX_LEVEL, 0)
+        else {
+            gl.disable(GlConst.DEPTH_TEST);
+            gl.disable(GlConst.CULL_FACE);
+            gl.disable(GlConst.BLEND);
+            gl.useProgram(prog#program);
+            locationOf(prog, Render3d.OpaqueCopyPass.colorName()) |> Option.forEach(loc -> gl.uniform1i(loc, 0));
+            gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_MIN_FILTER, GlConst.NEAREST);
+            gl.bindVertexArray(Render3d.Internal.GlPrograms.programsOf(gl, state)#quadVao);
+            List.zip(t#mips, List.drop(1, Render3d.Material.mipSizesOf(t#width, t#height))) |> List.zipWithIndex |> List.forEach(match (above, (fbo, (lw, lh))) -> {
+                gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_BASE_LEVEL, above);
+                gl.bindFramebuffer(GlConst.FRAMEBUFFER, fbo);
+                gl.viewport(0, 0, lw, lh);
+                locationOf(prog, Render3d.OpaqueCopyPass.frameName()) |> Option.forEach(loc -> gl.uniform4f(loc, 0.0f32, 0.0f32, Int32.toFloat32(lw), Int32.toFloat32(lh)));
+                gl.drawArrays(GlConst.TRIANGLES, 0, 3)
+            });
+            gl.bindVertexArray(0);
+            gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_BASE_LEVEL, 0);
+            gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_MIN_FILTER, GlConst.LINEAR_MIPMAP_LINEAR);
+            gl.useProgram(0)
+        };
+        gl.bindTexture(GlConst.TEXTURE_2D, 0)
+    }
+
     /// 作業の色と深度（stage）を、写しの pass で copy へ詰める。
     def drawCopy(gl: GlContext, state: State, t: Targets, proj: Array[Float32, Global]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let prog = Render3d.GlScreenPasses.programOf(gl, state, Render3d.ScreenPasses.ScreenPassKind.OpaqueCopy);
@@ -241,15 +301,15 @@ pub mod Render3d.GlOpaqueCopy {
             gl.disable(GlConst.CULL_FACE);
             gl.disable(GlConst.BLEND);
             gl.useProgram(prog#program);
-            let put4 = (name: String, x: Float32, y: Float32, z: Float32, w: Float32) -> match Map.get(name, prog#locs) {
+            let put4 = (name: String, x: Float32, y: Float32, z: Float32, w: Float32) -> match locationOf(prog, name) {
                 case Some(loc) => gl.uniform4f(loc, x, y, z, w)
                 case None      => ()
             };
             put4(Render3d.OpaqueCopyPass.paramsName(), Array.get(0, proj), Array.get(5, proj), Array.get(10, proj), Array.get(14, proj));
             put4(Render3d.OpaqueCopyPass.frameName(), 0.0f32, 0.0f32, Int32.toFloat32(t#width), Int32.toFloat32(t#height));
             put4(Render3d.OpaqueCopyPass.shiftName(), Array.get(8, proj), Array.get(9, proj), 0.0f32, 0.0f32);
-            Map.get(Render3d.OpaqueCopyPass.colorName(), prog#locs) |> Option.forEach(loc -> gl.uniform1i(loc, 0));
-            Map.get(Render3d.OpaqueCopyPass.depthName(), prog#locs) |> Option.forEach(loc -> gl.uniform1i(loc, 1));
+            locationOf(prog, Render3d.OpaqueCopyPass.colorName()) |> Option.forEach(loc -> gl.uniform1i(loc, 0));
+            locationOf(prog, Render3d.OpaqueCopyPass.depthName()) |> Option.forEach(loc -> gl.uniform1i(loc, 1));
             gl.activeTexture(GlConst.TEXTURE0);
             gl.bindTexture(GlConst.TEXTURE_2D, t#color);
             gl.activeTexture(GlConst.TEXTURE0 + 1);

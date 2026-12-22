@@ -375,7 +375,9 @@ mod Render3d.ScenePlan {
     pub def stepCarried(c: CarriedGrouping, count: Int32): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
         if (Option.isEmpty(Ref.get(c#litGroups))) {
             if (placeSome(c#lit, count)) {
-                Ref.put(Some(spansOfWork(c#lit)), c#litGroups);
+                let spans = spansOfWork(c#lit);
+                // 奥行きの書き出しの場面は影の地図の分け方を持たない。
+                Ref.put(Some(if (Option.isEmpty(c#shadow)) spans else Render3d.ScenePlan.ReflectorPrepass.withReflectorPrepass(c#lit#g, spans)), c#litGroups);
                 if (Option.isEmpty(c#shadow)) Ref.put(Some(Nil), c#shadowGroups) else ()
             } else ()
         } else c#shadow |> Option.forEach(w -> if (placeSome(w, count)) Ref.put(Some(spansOfWork(w) |> List.map(gr -> gr#batch)), c#shadowGroups) else ());
@@ -441,7 +443,8 @@ mod Render3d.ScenePlan {
     pub def groupInstances(planner: Planner, variant: ShaderVariant, outside: Scene3d.Instance3d -> Bool, wants: Scene3d.MaterialFields -> Bool, coverage: Bool,
                            instances: List[Scene3d.Instance3d]): (List[Group], Vector[MaterialRequest]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let tables = freshTables();
-        let groups = groupWith(grouping(planner, tables, outside, wants, coverage, variant, false), instances);
+        let g = grouping(planner, tables, outside, wants, coverage, variant, false);
+        let groups = Render3d.ScenePlan.ReflectorPrepass.withReflectorPrepass(g, groupWith(g, instances));
         (groups, MutList.toArray(Global, tables#requests) |> Array.toVector)
     }
 
@@ -456,13 +459,6 @@ mod Render3d.ScenePlan {
         case (Scene3d.Resolution.Native, Scene3d.Output.Color) => samples > 1 and caps#alphaToOne
         case _                                                 => false
     }
-
-    /// 場面の unitsPerMeter が 1 でない時に、映り込みを辿る材質が置いてあれば 1 回知らせる（辿る長さは場面の長さ 1 = 1 m のまま）。
-    def noteSsrUnits(planner: Planner, scene: Scene3d.Scene3dCmd, drawn: List[Scene3d.Instance3d]): Unit \ IO =
-        if (scene#unitsPerMeter == 1.0) ()
-        else if (List.exists(i -> Scene3d.instanceFieldsOf(i)#material |> Option.exists(m -> Scene3d.materialFieldsOf(m)#reflections == Scene3d.Reflections.ScreenSpace), drawn))
-            warnOnce(planner, "@ssr-units", "scene3d: 場面の unitsPerMeter が 1 でない — 映り込みを辿る長さ（歩幅・厚み）は場面の長さ 1 = 1 m のまま")
-        else ()
 
     /// 場面の置いた物を、Output に合わせて batch の候補に分け、影の地図の batch も分ける。
     def groupScene(planner: Planner, tables: Tables, caps: PlanCaps, samples: Int32, cd: (Scene3d.RenderCmd, List[Scene3d.Instance3d])): GroupedScene \ IO =
@@ -484,15 +480,18 @@ mod Render3d.ScenePlan {
                 let g = grouping(planner, tables, outsideColor, materialWantedIn(mainPass), coverage, variant, Scene3d.Internal.ScreenInputs.reflectionsOff(scene));
                 if (List.isEmpty(drawn)) Nil else {
                     let b = frameBatches(g, drawn, false);
-                    emitSpans(planner, tables, b#draws, b#placements, b#layout, None, None)
+                    Render3d.ScenePlan.ReflectorPrepass.withReflectorPrepass(g, emitSpans(planner, tables, b#draws, b#placements, b#layout, None, None))
                 }
             case ScenePassSpec.DepthOut(_) =>
                 // WhyNot: 半透明の物を描かない — 奥行きを書くと、ピントの Pass がガラスの手前に合う。
                 let solidInstances = List.filter(i -> not Scene3d.Backend.isBlendedFields(Scene3d.instanceFieldsOf(i)), drawn);
                 groupWith(grouping(planner, tables, outside, materialWantedIn(mainPass), false, variant, false), solidInstances)
         };
-        let multis = Render3d.MultiMeshPlan.groupedOf(planner, tables, materialWantedIn(mainPass), coverage, variant, Scene3d.Internal.ScreenInputs.reflectionsOff(scene), scene#multiMeshes);
-        noteSsrUnits(planner, scene, drawn);
+        let askedMultis = Render3d.MultiMeshPlan.groupedOf(planner, tables, materialWantedIn(mainPass), coverage, variant, Scene3d.Internal.ScreenInputs.reflectionsOff(scene), scene#multiMeshes);
+        let multis = match mainPass {
+            case ScenePassSpec.Color       => List.map(Render3d.MultiMeshPlan.withReflectorPrepass(planner, tables, coverage, variant), askedMultis)
+            case ScenePassSpec.DepthOut(_) => askedMultis
+        };
         Render3d.MultiMeshPlan.noteSpreadHint(planner, scene);
         { cmd = cmd, frustum = frustum, mainPass = mainPass, groups = groups, shadowPlans = shadowPlansOf(planner, tables, scene, drawn), multis = multis }
 

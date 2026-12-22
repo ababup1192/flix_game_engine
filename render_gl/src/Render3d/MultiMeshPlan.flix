@@ -8,10 +8,12 @@ pub mod Render3d.MultiMeshPlan {
     use Render3d.ScenePlan.{MaterialRequest, Planner, Tables, kindOf, kindWith, requestOf, verifiedHandle, warnOnce}
 
     /// 材質を聞いた MultiMesh 1 つ。head = 形を原点に置いた 1 体（行の形と材質の版を決める）・surface = 聞いた材質と版（頂点の色で描くなら None）・handle = 聞いた番号（無ければ -1）。
-    pub type alias Grouped = { mesh = MultiMesh3d.MultiMesh3d, head = MeshDraw, surface = Option[MaterialRequest], handle = Int32 }
+    /// prepass = 写し 1 の前に描く環境マップ版の問い合わせと番号（映り込みを辿る不透明の物だけ）。
+    pub type alias Grouped = { mesh = MultiMesh3d.MultiMesh3d, head = MeshDraw, surface = Option[MaterialRequest], handle = Int32, prepass = Option[(MaterialRequest, Int32)] }
 
     /// backend の答えを当てた MultiMesh 1 つ。material = (handle, 順の番号, 版, 材質)（頂点の色で描くなら None。backend が使えないと答えた材質も None）。
-    pub type alias Planned = { mesh = MultiMesh3d.MultiMesh3d, head = MeshDraw, material = Option[(Int32, Int32, ProgramKind, Scene3d.MaterialFields)] }
+    pub type alias Planned = { mesh = MultiMesh3d.MultiMesh3d, head = MeshDraw, material = Option[(Int32, Int32, ProgramKind, Scene3d.MaterialFields)],
+                               prepass = Option[(Int32, Int32, ProgramKind, Scene3d.MaterialFields)] }
 
     /// 場面の multiMeshes の材質を聞く（0 体の物は外す）。wants = この pass で材質のプログラムを組む材質か（Render3d.ScenePlan の materialWantedIn）。
     /// 半透明を頼まれた物（MultiMesh3d.withMaterial が落とした）と骨の重みを持つ形は、形ごとに 1 回知らせる。
@@ -40,12 +42,20 @@ pub mod Render3d.MultiMeshPlan {
                             rememberHead(planner#multiHeads, key, mm, CachedHead.CachedHead(head, Some((key, surface))));
                             surface
                     };
-                    { mesh = mm, head = head, surface = Some((m, kind)), handle = verifiedHandle(planner, tables, requestOf(tables, m, kind), m, kind) }
+                    { mesh = mm, head = head, surface = Some((m, kind)), handle = verifiedHandle(planner, tables, requestOf(tables, m, kind), m, kind), prepass = None }
                 case None =>
                     if (Option.isEmpty(cached)) rememberHead(planner#multiHeads, key, mm, CachedHead.CachedHead(head, None)) else ();
-                    { mesh = mm, head = head, surface = None, handle = -1 }
+                    { mesh = mm, head = head, surface = None, handle = -1, prepass = None }
             }
         })
+
+    /// g が映り込みを辿る不透明の物（Render3d.ScenePlan.ReflectorPrepass.isReflector）なら、写し 1 の前に描く環境マップ版も聞く。
+    pub def withReflectorPrepass(planner: Planner, tables: Tables, coverage: Bool, variant: ShaderVariant, g: Grouped): Grouped \ IO =
+        match g#surface {
+            case Some((m, kind)) if Render3d.ScenePlan.ReflectorPrepass.isReflector(kind, m) =>
+                { prepass = Some(Render3d.ScenePlan.ReflectorPrepass.environmentRequestOf(planner, tables, coverage, variant, g#head, m)) | g }
+            case _ => g
+        }
 
     def noteMisuse(planner: Planner, r: { mesh = Mesh3d.Mesh3d, blendRequested = Bool, cpuMotion = Option[String] | rest }): Unit \ IO =
         let shape = Mesh3d.contentHash(r#mesh);
@@ -87,12 +97,13 @@ pub mod Render3d.MultiMeshPlan {
 
     /// backend の答え orders（聞いた番号で引く順の番号・0 なら頂点の色で描く）を当てる。
     pub def plannedOf(orders: Vector[Int32], g: Grouped): Planned =
-        let material = g#surface |> Option.flatMap(mk -> {
+        let answered = (mk: MaterialRequest, handle: Int32) -> {
             let (m, kind) = mk;
-            let order = Vector.get(g#handle, orders);
-            if (order == 0) None else Some((g#handle, order, kind, m))
-        });
-        { mesh = g#mesh, head = g#head, material = material }
+            let order = Vector.get(handle, orders);
+            if (order == 0) None else Some((handle, order, kind, m))
+        };
+        { mesh = g#mesh, head = g#head, material = g#surface |> Option.flatMap(mk -> answered(mk, g#handle)),
+          prepass = g#prepass |> Option.flatMap(p -> answered(fst(p), snd(p))) }
 
     /// 群れ全体の境界が視錐台 f に掛かりうるか（頂点の無い形は掛かると見る）。
     pub def isVisibleIn(f: Frustum.Frustum, mm: MultiMesh3d.MultiMesh3d): Bool =

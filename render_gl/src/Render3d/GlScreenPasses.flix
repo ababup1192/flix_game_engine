@@ -82,6 +82,7 @@ pub mod Render3d.GlScreenPasses {
                 case ScreenPassKind.ShowAo => (a, b)
                 case ScreenPassKind.OpaqueCopy => (a, b)
                 case ScreenPassKind.OpaqueCopyMs => (a, b)
+                case ScreenPassKind.OpaqueCopyDownsample => (a, b)
                 case ScreenPassKind.DepthFromBuffer => (a, b)
                 case ScreenPassKind.DepthFromBufferMs => (a, b)
             };
@@ -158,6 +159,7 @@ pub mod Render3d.GlScreenPasses {
             case ScreenPassKind.ShowAo => ScreenPassKind.ShowAo
             case ScreenPassKind.OpaqueCopy => ScreenPassKind.OpaqueCopy
             case ScreenPassKind.OpaqueCopyMs => ScreenPassKind.OpaqueCopyMs
+            case ScreenPassKind.OpaqueCopyDownsample => ScreenPassKind.OpaqueCopyDownsample
             case ScreenPassKind.DepthFromBuffer => ScreenPassKind.DepthFromBuffer
             case ScreenPassKind.DepthFromBufferMs => ScreenPassKind.DepthFromBufferMs
         };

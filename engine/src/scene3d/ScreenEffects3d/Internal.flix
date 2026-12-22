@@ -1,5 +1,5 @@
 // ScreenEffects3d.Internal — 3D の画面の上の技の表の値（描き手だけが読む。ゲームは呼ばない）。
-// SSAO の式の定数と、映り込みを写しの上で辿る式の定数を、GPU の AST・GLSL と WGSL の字・CPU の Flix が同じ 1 か所から読む。
+// SSAO の式の定数を、GPU の AST と CPU の Flix が同じ 1 か所から読む（映り込みの分は ScreenEffects3d.ReflectionTrace）。
 pub mod ScreenEffects3d.Internal {
 
     // ── SSAO の表の値（式の定数。GPU の AST と CPU の Flix が両方ここから読む） ──
@@ -28,25 +28,4 @@ pub mod ScreenEffects3d.Internal {
 
     /// ぼかしで外す奥行きの違い（真ん中の奥行きに対する割合）。
     pub def blurDepthTolerance(): Float64 = 0.05
-
-    // ── 映り込み（Scene3d.Reflections.ScreenSpace）を写しの上で辿る式の表の値 ──
-
-    /// 辿る歩数・歩き終えた後の二分の回数。
-    pub def ssrSteps(): Int32 = 16
-    pub def ssrRefineSteps(): Int32 = 4
-
-    /// 1 歩目の歩幅（m）と、1 歩ごとの伸び（遠くほど歩幅が大きい）。
-    pub def ssrFirstStride(): Float64 = 0.3
-    pub def ssrStrideGrowth(): Float64 = 1.2
-
-    /// 写しの距離より奥へ入ってよい厚み（m）。歩幅の分を足して、大きな歩幅で薄い物を跨がないようにする。
-    pub def ssrThickness(): Float64 = 0.5
-
-    /// この roughness を超える画素は辿らない（ぼかした映り込みは持たない）。
-    pub def ssrMaxRoughness(): Float64 = 0.3
-
-    /// 画面の端のこの割合で確からしさを 0 へ絞る・目の方へ戻る線の絞り（反射の向きの奥行き成分がこの値で 1）・歩き切りの手前で絞り始める割合。
-    pub def ssrEdgeFade(): Float64 = 0.1
-    pub def ssrAwayFade(): Float64 = 0.3
-    pub def ssrReachFade(): Float64 = 0.75
 }

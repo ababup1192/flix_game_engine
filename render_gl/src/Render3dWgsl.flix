@@ -159,7 +159,7 @@ pub mod Render3dWgsl {
         "    let t = normalize(cross(n,axis));\n" +
         "    let jitter = t*cos(angle)+cross(n,t)*sin(angle);\n" +
         "    let sampleN = normalize(n + jitter*radius);\n" +
-        "    let hit = sg_ssr(p,sampleN,rough,view,proj);\n" +
+        "    let hit = sg_ssrSpread(p,sampleN,rough,view,proj,0.0);\n" +
         "    var value = vec4f(hit.rgb*hit.a,hit.a);\n" +
         "    let prev = ssrHistory.prevView * vec4f(p,1);\n" +
         "    let oldClip = proj * prev;\n" +

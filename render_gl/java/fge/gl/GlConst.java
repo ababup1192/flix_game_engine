@@ -13,6 +13,7 @@ public final class GlConst {
     public static final int TRIANGLES = 0x0004;
     public static final int NEVER = 0x0200;
     public static final int LESS = 0x0201;
+    public static final int LEQUAL = 0x0203;
     public static final int EQUAL = 0x0202;
     public static final int ALWAYS = 0x0207;
     public static final int SRC_ALPHA = 0x0302;

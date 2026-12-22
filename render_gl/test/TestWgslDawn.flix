@@ -329,6 +329,7 @@ mod TestWgslDawn {
         ("frag screen ao show", ShaderAst.Wgsl.fragment(Render3d.ScreenPasses.fragment(Render3d.ScreenPasses.ScreenPassKind.ShowAo, Render3d.ScreenPasses.wgslBindings() :: Nil))) ::
         ("frag screen opaque copy", ShaderAst.Wgsl.fragment(Render3d.ScreenPasses.fragment(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopy, Render3d.ScreenPasses.wgslBindingsOf(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopy) :: Nil))) ::
         ("frag screen opaque copy ms", ShaderAst.Wgsl.fragment(Render3d.ScreenPasses.fragment(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyMs, Render3d.ScreenPasses.wgslBindingsOf(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyMs) :: Nil))) ::
+        ("frag screen opaque copy downsample", ShaderAst.Wgsl.fragment(Render3d.ScreenPasses.fragment(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyDownsample, Render3d.ScreenPasses.wgslBindingsOf(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyDownsample) :: Nil))) ::
         ("vertex screen", ShaderAst.Wgsl.vertex(Render3dShaders.skyVertex())) ::
         ("frag depth", Render3dWgsl.depthFragmentSource()) ::
         ("vertex lit", Render3dWgsl.litVertexSource(false)) ::

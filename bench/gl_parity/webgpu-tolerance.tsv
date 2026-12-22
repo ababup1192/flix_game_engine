@@ -6,3 +6,6 @@ opaqueCopyLensShift3d	1	ガラスの板の縁の 1 画素で、写しの色を�
 skySun3d	2	海の面の写しの当たりと太陽の鏡面の丸めが GL と WebGPU で 2 まで違う画素がある（実測 37 px・±2。空の円盤とにじみは 0）。空の太陽の式が両方の言語で動く事を見る
 waves3d	16	波の法線で細かく向きの変わる面の、太陽の鋭い鏡面（roughness 0.07）の点が丸めで割れる（実測 33 px・±13）。頂点の動きと法線の式が両方の言語で同じ所に波を作る事を見る
 waveCrestFoam3d	2	泡の縁と海の面の丸めの差（実測 26 px・±2）。頂点を動かした高さの varying を両方の言語で同じに読む事を見る
+screenReflectionMutualMsaa3d	85	GL と WebGPU（Dawn）の 4 標本の並びが違い、柱と床の縁の画素の覆う割合が違う（実測 443 px・±64）。標本なしの screenReflectionMutual3d は 0 px
+screenReflectionVersions3d	95	右半分が 4 標本の Pass で、GL と WebGPU（Dawn）の標本の並びが違う（実測 640 px・±79）。頂点と抜きの版ごとの描き直しを見る
+screenReflectionRough3d	1	写しの色のmipを作る pow と sRGB への戻しの丸めが 1 だけ違う（実測 96 px・±1）。粗い床の映り込みのにじみが両方の言語で動く事を見る

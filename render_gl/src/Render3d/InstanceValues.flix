@@ -213,9 +213,12 @@ pub mod Render3d.InstanceValues {
     def litPlainOf(numbered: List[NumberedMulti]): List[MeshBatch] =
         List.filterMap(n -> if (n#lit and Option.isEmpty(n#planned#material)) n#batch else None, numbered)
 
-    /// 場面の pass に掛かる、材質のある物の batch（来た順）。
+    /// 場面の pass に掛かる、材質のある物の batch（来た順。環境マップ版も同じ並びを読む）。
     def litOpaqueOf(numbered: List[NumberedMulti]): List[MaterialBatch[MeshBatch]] =
-        List.filterMap(n -> if (n#lit) Option.flatMap(b -> Option.map(materialBatchOf(b), n#planned#material), n#batch) else None, numbered)
+        numbered |> List.flatMap(n -> match n#batch {
+            case Some(b) if n#lit => List.filterMap(Option.map(materialBatchOf(b)), n#planned#prepass :: n#planned#material :: Nil)
+            case _                => Nil
+        })
 
     def materialBatchOf(b: MeshBatch, m: (Int32, Int32, Render3d.ProgramKey.ProgramKind, Scene3d.MaterialFields)): MaterialBatch[MeshBatch] =
         let (handle, order, kind, material) = m;

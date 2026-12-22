@@ -228,9 +228,11 @@ pub mod Render3d.ShaderLibrary {
                      ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.DepthFromBuffer) ::
                      ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.DepthFromBufferMs) :: Nil;
         let perVariant = (defaultShaderVariant() :: recorded) |> List.flatMap(variantSourceKeys);
-        let perShape = Map.valuesOf(c#materialShapes) |> List.flatMap(s -> recorded |> List.flatMap(shapeSourceKeys(s)));
-        let copyPass = if (Map.valuesOf(c#materialShapes) |> List.exists(s -> s#opaqueCopy)) ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopy) :: ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyMs) :: Nil else Nil;
-        (always ::: perVariant ::: perShape ::: copyPass) |> distinctKeys
+        let shapes = Map.valuesOf(c#materialShapes);
+        let perShape = shapes |> List.flatMap(s -> recorded |> List.flatMap(shapeSourceKeys(s)));
+        let copyPass = if (shapes |> List.exists(s -> s#opaqueCopy)) ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopy) :: ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyMs) :: Nil else Nil;
+        let downsamplePass = if (shapes |> List.exists(s -> s#screenReflections)) ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyDownsample) :: Nil else Nil;
+        (always ::: perVariant ::: perShape ::: copyPass ::: downsamplePass) |> distinctKeys
 
     def variantSourceKeys(v: ShaderVariant): List[ShaderSourceKey] =
         let bv = billboardVariantOf(v);
@@ -253,7 +255,7 @@ pub mod Render3d.ShaderLibrary {
         let variants = if (not v#bakedShadows) v :: Nil
                        else if (s#skinned or s#lightmap) Render3d.ProgramKey.litVariantOf(v) :: Nil
                        else v :: Render3d.ProgramKey.litVariantOf(v) :: Nil;
-        let kindOf = (coverage: Bool, kv: ShaderVariant) -> Render3d.ProgramKey.makeKind(
+        let kindOf = (coverage: Bool, traced: Bool, kv: ShaderVariant) -> Render3d.ProgramKey.makeKind(
             if (s#skinned) SkinnedFlag.On else SkinnedFlag.Off,
             if (s#uv) UvFlag.On else UvFlag.Off,
             if (s#normalMap) NormalMapFlag.On else NormalMapFlag.Off,
@@ -266,8 +268,8 @@ pub mod Render3d.ShaderLibrary {
             if (s#materialOcclusion) MaterialOcclusionFlag.On else MaterialOcclusionFlag.Off,
             if (s#wind) WindFlag.On else WindFlag.Off,
             if (s#normalLayers) NormalLayersFlag.On else NormalLayersFlag.Off,
-            if (s#opaqueCopy) OpaqueCopyFlag.On else OpaqueCopyFlag.Off,
-            if (s#screenReflections) ScreenReflectionsFlag.On else ScreenReflectionsFlag.Off,
+            if (s#opaqueCopy and (traced or not s#screenReflections)) OpaqueCopyFlag.On else OpaqueCopyFlag.Off,
+            if (s#screenReflections and traced) ScreenReflectionsFlag.On else ScreenReflectionsFlag.Off,
             if (s#thinSheet) ThinSheetFlag.On else ThinSheetFlag.Off,
             if (s#transmissionFresnel) TransmissionFresnelFlag.On else TransmissionFresnelFlag.Off,
             if (s#clearcoat) ClearcoatFlag.On else ClearcoatFlag.Off,
@@ -282,7 +284,11 @@ pub mod Render3d.ShaderLibrary {
         // WhyNot: 記録の形（MaterialShape）に vertexTint を足さない — 全部のゲームが記録し直すまで、ブラウザ版で繋いだ形が描かれない（表に無い鍵は描かない）。
         let tinted = if (not s#skinned and not s#lightmap and not s#wind and not s#blend and not s#normalMap)
             ShaderSourceKey.MaterialVertex({ skinned = false, uv = s#uv, lightmap = false, psx = v#psx, wind = false, tint = true }) :: Nil else Nil;
-        vertex :: bakedVertex :: shadowmaskVertex :: tinted ::: (variants |> List.flatMap(kv -> coverages |> List.map(c -> ShaderSourceKey.MaterialFragmentTemplate(kindOf(c, kv), s#readsTextures))))
+        // 映り込みを辿る不透明の物は、写しの前に環境マップ版でも描く（Render3d.ScenePlan.ReflectorPrepass.withReflectorPrepass）。
+        // WhyNot: 記録の側へ環境マップ版の形を足さない — 前の engine で記録したゲームが、記録し直すまで映り込みに頂点の色で映る。
+        let versions = if (s#screenReflections and not s#blend) true :: false :: Nil else true :: Nil;
+        let fragments = versions |> List.flatMap(traced -> variants |> List.flatMap(kv -> coverages |> List.map(c -> ShaderSourceKey.MaterialFragmentTemplate(kindOf(c, traced, kv), s#readsTextures))));
+        vertex :: bakedVertex :: shadowmaskVertex :: tinted ::: fragments
 
     def distinctKeys(keys: List[ShaderSourceKey]): List[ShaderSourceKey] =
         keys |> List.foldLeft((acc, k) -> {

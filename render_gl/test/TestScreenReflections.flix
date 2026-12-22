@@ -53,12 +53,12 @@ mod Render3d.TestScreenReflections {
                         (String.contains(substr = "sg_ssr(", wetText), String.contains(substr = "ssrColor", wetText),
                          String.contains(substr = "sg_ssr", dryText), String.contains(substr = "ssrKeep", dryText)))
 
-    /// 辿る式は歩数 16・二分 4 回・歩幅の伸び 1.2 倍で組まれる（表の値を字で確かめる。表を替えたらこの期待値も替える）。
+    /// 辿る式は、歩数を写しの矩形の uniform から読み、二分 4 回・厚み 5% で組まれる（表の値を字で確かめる。表を替えたらこの期待値も替える）。
     @Test
     def testGlslTraceConstants(): Unit \ Assert =
         let text = glslFragment(wet());
         Assert.assertEq(expected = (true, true, true),
-                        (String.contains(substr = "k < 16;", text), String.contains(substr = "j < 4;", text), String.contains(substr = "stride *= 1.2;", text)))
+                        (String.contains(substr = "k <= int(uOpaqueCopyFrame.z);", text), String.contains(substr = "j < 4;", text), String.contains(substr = "probe.w * 0.05;", text)))
 
     /// 奥が透けるだけの材質（映り込みは環境マップ）は写しを読んでも、辿る関数 sg_ssr を字に持たない。
     @Test
@@ -121,4 +121,75 @@ mod Render3d.TestScreenReflections {
                         (String.contains(substr = "r3dCamera.uView", text), String.contains(substr = "var<uniform> r3dCamera", text),
                          String.contains(substr = "textureSampleLevel(uOpaqueCopy", text), String.contains(substr = "textureSample(uOpaqueCopy", text),
                          String.contains(substr = "r3dCamera", dryText)))
+
+    /// 候補ごとの、映り込みを辿る版か。
+    def tracedOf(groups: List[Render3d.ScenePlan.Group]): List[Bool] =
+        groups |> List.filterMap(g -> g#surface |> Option.map(mk -> Render3d.ProgramKey.screenReflectionsOfKind(snd(mk))))
+
+    def placedWith(m: Scene3d.Material3d): Scene3d.Instance3d =
+        let mesh = Mesh3d.fromPolygons({ points = Vec3.v3(0.0, 0.0, 5.0) :: Vec3.v3(1.0, 0.0, 5.0) :: Vec3.v3(0.0, 1.0, 5.0) :: Nil, color = { r = 1.0, g = 1.0, b = 1.0 } } :: Nil);
+        Scene3d.meshInstance(mesh, Mat4.identity()) |> Scene3d.withMaterial(m)
+
+    def traced(): Scene3d.Material3d = glossy() |> Scene3d.withReflections(Scene3d.Reflections.ScreenSpace)
+
+    def groupsOf(m: Scene3d.Material3d): List[Render3d.ScenePlan.Group] \ IO =
+        fst(Render3d.ScenePlan.groupInstances(planner(), Render3d.ProgramKey.defaultShaderVariant(), _ -> false, _ -> true, false, placedWith(m) :: Nil))
+
+    /// 映り込みを辿る不透明の物は、辿る版と環境マップ版の 2 つの候補になる。辿らない物と半透明の物は 1 つのまま。
+    @Test
+    def testReflectorIsAlsoDrawnWithTheEnvironmentMap(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = (true :: false :: Nil, false :: Nil, 1),
+                        (tracedOf(groupsOf(traced())), tracedOf(groupsOf(glossy())), List.length(groupsOf(traced() |> Scene3d.withAlphaBlend(true)))))
+
+    def sceneWith(m: Scene3d.Material3d): Scene3d.Scene3dCmd =
+        let camera = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 };
+        { instances = placedWith(m) :: Nil | Scene3d.scene(camera, { x = 8.0, y = 8.0 }) }
+
+    /// staticGroup の物も、辿る版と環境マップ版の 2 つの候補になる。
+    @Test
+    def testStaticGroupReflectorIsAlsoDrawnWithTheEnvironmentMap(): Unit \ {Assert, IO} =
+        let (lit, _, _, _) = Render3d.ScenePlan.groupCarried(planner(), false, sceneWith(traced()), placedWith(traced()) :: Nil);
+        Assert.assertEq(expected = true :: false :: Nil, tracedOf(lit))
+
+    /// 奥行きの書き出しの場面は写しを作らないので、環境マップ版の候補を足さない。
+    @Test
+    def testDepthOutputDrawsReflectorOnce(): Unit \ {Assert, IO} =
+        let scene = { output = Scene3d.Output.Depth({ near = 0.1, range = 10.0 }) | sceneWith(traced()) };
+        let (lit, _, _, _) = Render3d.ScenePlan.groupCarried(planner(), false, scene, placedWith(traced() |> Scene3d.withDoubleSided(true)) :: Nil);
+        Assert.assertEq(expected = 1, List.length(lit))
+
+    /// MultiMesh は、環境マップ版の問い合わせを辿る版と別に持つ。
+    @Test
+    def testMultiMeshReflectorAsksForTheEnvironmentMap(): Unit \ {Assert, IO} =
+        let mm = MultiMesh3d.build(draw()#fields#mesh, 2, _ -> Mat4.identity()) |> MultiMesh3d.withMaterial(traced());
+        let grouped = Render3d.ScenePlan.groupScenes(planner(), { alphaToOne = false, poseRowLimit = 16 }, 1, { at = Vec2.zero(), clip = None, scene = { multiMeshes = mm :: Nil | sceneWith(glossy()) } } :: Nil);
+        let prepass = grouped#scenes |> List.flatMap(s -> s#multis) |> List.filterMap(m -> m#prepass) |> List.map(p -> Render3d.ProgramKey.screenReflectionsOfKind(snd(fst(p))));
+        Assert.assertEq(expected = false :: Nil, prepass)
+
+    /// 辿る版の形だけの記録（前の engine の記録）からも、ブラウザ版の書き出しは環境マップ版の frag を作る。
+    @Test
+    def testRecordOfTheTracedShapeAlsoBuildsTheEnvironmentVersion(): Unit \ Assert =
+        let names = (m: Scene3d.Material3d) -> Render3d.ShaderLibrary.requiredKeysOf(Render3d.ShaderLibrary.collectionKeysOf(sceneWith(m))) |> List.map(Render3d.ShaderSourceKey.toKeyString) |> List.toSet;
+        Assert.assertEq(expected = Set.empty(), Set.difference(names(glossy()), names(traced())))
+
+    /// 映り込みを辿る場面の記録は、写しの downsample の frag も作る。奥が透けるだけの場面は作らない。
+    @Test
+    def testOnlyTracedShapeBuildsTheDownsampleFragment(): Unit \ Assert =
+        let names = (m: Scene3d.Material3d) -> Render3d.ShaderLibrary.requiredKeysOf(Render3d.ShaderLibrary.collectionKeysOf(sceneWith(m))) |> List.map(Render3d.ShaderSourceKey.toKeyString) |> List.toSet;
+        Assert.assertEq(expected = (true, false), (Set.memberOf("screen.fs.opaque-copy-downsample", names(traced())), Set.memberOf("screen.fs.opaque-copy-downsample", names(glossy()))))
+
+    /// 描き直しが同じ深度を通るよう、材質の頂点シェーダーは位置に invariant を付ける。
+    @Test
+    def testMaterialVertexPositionIsInvariant(): Unit \ Assert =
+        let glsl = Render3dGlsl.litVertexSourceFor(false, Render3d.ProgramKey.defaultShaderVariant());
+        let wgsl = Render3dWgsl.materialVertexSourceFor(true, false, false, false);
+        Assert.assertEq(expected = (true, true), (String.contains(substr = "invariant gl_Position;", glsl), String.contains(substr = "@builtin(position) @invariant position", wgsl)))
+
+    /// GPU の両方で最後の深度を使い、別の面の色を混ぜない。
+    @Test
+    def testDepthAwareReflection(): Unit \ Assert =
+        let filtered = text -> String.contains(substr = "hitDepth = m.zw", text) and
+            String.contains(substr = "abs(neighbor.a - hitDepth.y)", text) and
+            String.contains(substr = "depthWeight * smoothness", text);
+        Assert.assertTrue(filtered(glslFragment(wet())) and filtered(wgslFragment(wet())))
 }

@@ -33,6 +33,7 @@ mod Render3d.ShaderSourceKey {
         case Render3d.ScreenPasses.ScreenPassKind.ShowAo  => "show-ao"
         case Render3d.ScreenPasses.ScreenPassKind.OpaqueCopy   => "opaque-copy"
         case Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyMs => "opaque-copy-ms"
+        case Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyDownsample => "opaque-copy-downsample"
         case Render3d.ScreenPasses.ScreenPassKind.DepthFromBuffer   => "depth-from-buffer"
         case Render3d.ScreenPasses.ScreenPassKind.DepthFromBufferMs => "depth-from-buffer-ms"
     }

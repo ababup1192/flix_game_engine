@@ -61,7 +61,7 @@ mod Scenes {
             :: PostScenes.ambientOcclusionFog3d() :: PostScenes.ambientOcclusionFocus3d() :: PostScenes.ambientOcclusionBandFog3d()
             :: PostScenes.ambientOcclusionSkyFog3d() :: PostScenes.ambientOcclusionBackgroundFog3d() :: PostScenes.ambientOcclusionSkyDepth3d()
             :: PostScenes.decalAmbientOcclusion3d() :: decal3d()
-            :: staticBatch3d() :: staticBatchInstances3d() :: staticBatchShared3d() :: staticBatchSharedInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: opaqueCopyTwoStage3d() :: opaqueCopyLensShift3d() :: screenReflection3d() :: water3d() :: water3dFlat() :: skySun3d() :: waves3d() :: waveCrestFoam3d() :: castShadowsOff3d() :: hashCollide3d() :: TexPolyScenes.texturedPolygon() :: Nil
+            :: staticBatch3d() :: staticBatchInstances3d() :: staticBatchShared3d() :: staticBatchSharedInstances3d() :: screenReflectionVersions3d() :: screenReflectionRough3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: opaqueCopyTwoStage3d() :: opaqueCopyLensShift3d() :: screenReflection3d() :: screenReflectionMutual3d() :: screenReflectionMutualMsaa3d() :: water3d() :: water3dFlat() :: skySun3d() :: waves3d() :: waveCrestFoam3d() :: castShadowsOff3d() :: hashCollide3d() :: TexPolyScenes.texturedPolygon() :: Nil
 
     /// B 段階の scene のうち、違う画素の数に上限を置く物（名前 → 許す画素数）。3D の場面は GL と CPU で三角形の縁の
     /// 画素の取り方と浮動小数の丸めが違い、バイトでは一致しない（docs/backend-parity.md の Shader 面と同じ扱い）。
@@ -191,6 +191,14 @@ mod Scenes {
         // 測った差は 322 px（最大 ±18・2026-12-03）。opaqueCopy3d と同じ縁の割れに、映り込みの床の当たりの境の画素が乗る。測った値の約 1.5 倍を上限にした。
         case "opaqueCopyLensShift3d" => Some(500)
         case "screenReflection3d" => Some(900)
+        // 測った差は 506 px（最大 ±87）で、504 px が ±8 以内（反射の色の丸め）・残る 2 px は柱の縁。写しの前の先行描画が抜けると、床の柱の映りの面（約 1700 px）が丸ごと違う。
+        case "screenReflectionMutual3d" => Some(800)
+        // 測った差は 1386 px（最大 ±126）。上の差に、4 標本の GL と標本なしの CPU の物の縁の差が乗る。
+        case "screenReflectionMutualMsaa3d" => Some(2100)
+        // 測った差は 2067 px（最大 ±157）。右半分の 4 標本の物の縁と、反射の色の丸め。
+        case "screenReflectionVersions3d" => Some(3100)
+        // 測った差は 657 px（最大 ±159）。細い柱と横木の縁と、反射の色の丸め。
+        case "screenReflectionRough3d" => Some(1500)
         // 測った差は 4252 px（最大 ±151・2026-12-02）。ほとんどが式の丸めの ±1 で、水の面が画面の大半を占めるので数が出る。±151 は岸の縁と反射の当たりの境の画素。式の取り違えは water3dFlat の maxDeltaOf が見る。
         case "water3d" => Some(5000)
         // 測った差は 4820 px（最大 ±76）で、4,626 px が ±1。透けの式（指数・Fresnel・反射）を片方だけ取り違えると、水の面の全体が ±数十ずれる（maxDeltaOf が見る）。
@@ -1273,12 +1281,12 @@ mod Scenes {
     // ── scene 30: Window の基準・scale 0.5 の Rgba16Float の Pass を Linear と TexBlur で読む。B 段階（補間の重みの丸め）──
     def hdrWindowHalf(): Scene =
         let p: Render.Pass = { name = "hdrW", clear = RenderTarget.LoadOp.Clear(c8(0, 0, 0)), items = hdrPassItems() };
-        let blurred = chan -> ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Mul, b = ShaderDoc.Field.Const(0.5),
+        let mips = chan -> ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Mul, b = ShaderDoc.Field.Const(0.5),
             a = ShaderDoc.Field.TexBlur({ name = "hdrW", chan = chan, radius = { x = 0.02, y = 0.035 }, taps = 8,
                                           amount = ShaderDoc.Field.Const(1.0) }) });
         let blurSpec: ShaderDoc.Spec = { name = "parity_hdr_blur", cycleRate = 0.0, bindings = Nil,
-            out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Rgb({ r = blurred(ShaderDoc.TexChan.R), g = blurred(ShaderDoc.TexChan.G),
-                                                                     b = blurred(ShaderDoc.TexChan.B) }),
+            out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Rgb({ r = mips(ShaderDoc.TexChan.R), g = mips(ShaderDoc.TexChan.G),
+                                                                     b = mips(ShaderDoc.TexChan.B) }),
                                        alpha = ShaderDoc.Field.Const(1.0) }) };
         { name = "hdrWindowHalf", via = ShotVia.ViaScreen, repeats = 1,
           targets = Map#{ "hdrW" => RenderTarget.withHdr({ scale = 0.5 | RenderTarget.windowDescriptor() }) }, exact = false,
@@ -2210,6 +2218,71 @@ mod Scenes {
         { name = "screenReflection3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
             Render.scene3d({ x = 0.0, y = 0.0 }, screenReflectionScene(0.0, { x = 104.0, y = 140.0 })) ::
             Render.scene3d({ x = 108.0, y = 0.0 }, screenReflectionScene(0.35, { x = 104.0, y = 140.0 })) :: Nil }
+
+    /// 粗い床の映り込みのにじみ（左は粗さ 0.2・右は 0.24）。柱の根元はくっきり、離れるほど広くにじむ。
+    def screenReflectionRough3d(): Scene =
+        let size = { x = 155.0, y = 179.0 };
+        let base = screenReflectionScene(0.1, size);
+        let floor = (roughness: Float64) -> Scene3d.meshInstance(Mesh3d.fromPolygons(upQuad(-9.0, 9.0, 4.0, 27.3, -2.0, c8(255, 255, 255)) :: Nil), Mat4.identity())
+            |> Scene3d.withMaterial(wetFloorMaterial() |> Scene3d.withMetallicRoughness(0.0, roughness));
+        let half = (roughness: Float64) -> { instances = floor(roughness) :: List.drop(1, base#instances) | base };
+        { name = "screenReflectionRough3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.scene3d({ x = 2.0, y = 0.0 }, half(0.2)) :: Render.scene3d({ x = 162.0, y = 0.0 }, half(0.24)) :: Nil }
+
+    /// 床と柱の全部が映り込みを辿る場面（柱は写しの前に環境マップ版で描くので床に映る）。柱は左から、置いた物・staticGroup・MultiMesh（2 体）・縁を抜いた cutout。
+    def mutualReflectionScene(size: Vec2.Vec2): Scene3d.Scene3dCmd =
+        let base = screenReflectionScene(0.2, size);
+        let floor = Scene3d.meshInstance(Mesh3d.fromPolygons(upQuad(-9.0, 9.0, 4.0, 27.3, -2.0, c8(255, 255, 255)) :: Nil), Mat4.identity()) |> Scene3d.withMaterial(wetFloorMaterial());
+        let glossy = (name: String, color: Color) -> Scene3d.material({ name = name, cycleRate = 0.0, bindings = Nil,
+                out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid(color), alpha = ShaderDoc.Field.Const(1.0) }) })
+            |> Scene3d.withMetallicRoughness(0.0, 0.1) |> Scene3d.withReflections(Scene3d.Reflections.ScreenSpace);
+        let box = (x: Float64) -> boxOf(Vec3.v3(x - 0.6, -2.0, 12.0), Vec3.v3(x + 0.6, 2.0, 13.2), c8(255, 255, 255));
+        let loose = shape(box(-3.6)) |> Scene3d.withMaterial(glossy("parity_mutual_red", c8(220, 40, 40)));
+        let grouped = shape(box(-1.4)) |> Scene3d.withMaterial(glossy("parity_mutual_green", c8(40, 200, 70)));
+        let crowd = MultiMesh3d.build(Mesh3d.fromPolygons(box(0.0)), 2, i -> Mat4.translate(Vec3.v3(0.8 + 1.5 * Int32.toFloat64(i), 0.0, 0.0)))
+            |> MultiMesh3d.withMaterial(glossy("parity_mutual_blue", c8(50, 90, 230)));
+        let cut = shape(box(4.6)) |> Scene3d.withMaterial(glossy("parity_mutual_yellow", c8(230, 200, 60)) |> Scene3d.withCutout(true) |> Scene3d.withDoubleSided(true));
+        { instances = floor :: loose :: cut :: Nil, multiMeshes = crowd :: Nil, groups = Scene3d.staticGroup("parity:mutual", ("green", grouped) :: Nil) :: Nil | base }
+
+    /// 映り込みを持つ物どうしの映り込み。
+    def screenReflectionMutual3d(): Scene =
+        { name = "screenReflectionMutual3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.scene3d({ x = 40.0, y = 20.0 }, mutualReflectionScene({ x = 160.0, y = 120.0 })) :: Nil }
+
+    /// 床と物の全部が映り込みを辿り、頂点と抜きの版が 1 つずつ違う場面。左から、縞で抜いた cutout・骨つきの板・風で揺れる板・網目の透過・2 つを 1 つの形につなぐ staticGroup。
+    /// 描き直しが写しの前の深度と合わないと、その版の面に環境マップの映り込みが残る。
+    def mutualVersionsScene(size: Vec2.Vec2): Scene3d.Scene3dCmd =
+        let base = screenReflectionScene(0.2, size);
+        let floor = Scene3d.meshInstance(Mesh3d.fromPolygons(upQuad(-9.0, 9.0, 4.0, 27.3, -2.0, c8(255, 255, 255)) :: Nil), Mat4.identity()) |> Scene3d.withMaterial(wetFloorMaterial());
+        let glossy = (name: String, color: Color, alpha: ShaderDoc.Field) -> Scene3d.material({ name = name, cycleRate = 0.0, bindings = Nil,
+                out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid(color), alpha = alpha }) })
+            |> Scene3d.withMetallicRoughness(0.0, 0.1) |> Scene3d.withReflections(Scene3d.Reflections.ScreenSpace);
+        let solid = ShaderDoc.Field.Const(1.0);
+        let box = (x: Float64) -> shape(boxOf(Vec3.v3(x - 0.5, -2.0, 12.0), Vec3.v3(x + 0.5, 2.0, 13.0), c8(255, 255, 255)));
+        let cut = box(-4.4) |> Scene3d.withMaterial(glossy("parity_versions_cut", c8(230, 200, 60), worldStripe(ShaderDoc.Axis3.Y)) |> Scene3d.withCutout(true) |> Scene3d.withDoubleSided(true));
+        let skinned = Scene3d.meshInstance(skinPlate(), Mat4.translate(Vec3.v3(-2.2, 1.0, 2.0))) |> Scene3d.withPose(skinBendPose(0.3))
+            |> Scene3d.withMaterial(glossy("parity_versions_skin", c8(220, 40, 40), solid));
+        let swaying = box(0.0) |> Scene3d.withMaterial(glossy("parity_versions_wind", c8(40, 200, 70), solid) |> Scene3d.withWind(windOfStrength(0.35)));
+        let faded = box(2.0) |> Scene3d.withMaterial(glossy("parity_versions_fade", c8(200, 90, 220), solid)) |> Scene3d.withDitherOpacity(0.5);
+        let pair = (k: Int32) -> (Int32.toString(k), box(3.8 + 1.4 * Int32.toFloat64(k)) |> Scene3d.withMaterial(glossy("parity_versions_group", c8(50, 90, 230), solid)));
+        { instances = floor :: cut :: skinned :: swaying :: faded :: Nil, groups = Scene3d.staticGroup("parity:versions", pair(0) :: pair(1) :: Nil) :: Nil, time = 0.6 | base }
+
+    /// 頂点と抜きの版ごとの描き直し。左は標本なし・右は 4 標本の Pass。
+    def screenReflectionVersions3d(): Scene =
+        let p: Render.Pass = { name = "versionsMsaaP", clear = RenderTarget.LoadOp.Clear(c8(0, 0, 0)), items =
+            Render.scene3d({ x = 162.0, y = 30.0 }, mutualVersionsScene({ x = 156.0, y = 117.0 })) :: Nil };
+        { name = "screenReflectionVersions3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map#{ "versionsMsaaP" => RenderTarget.withMsaa(4, RenderTarget.windowDescriptor()) },
+          exact = false, passes = p :: Nil, items =
+            Render.shaderFill(passthroughSpec("versionsMsaaP"), { position = { x = 0.0, y = 0.0 }, size = { x = designW(), y = designH() } }, 0.0, 1)
+                :: Render.scene3d({ x = 2.0, y = 30.0 }, mutualVersionsScene({ x = 156.0, y = 117.0 })) :: Nil }
+
+    /// screenReflectionMutual3d を 4 標本の Pass へ描いて貼る場面（描き直しが標本ごとの深度と合わないと、物の縁か面に穴が開く）。
+    def screenReflectionMutualMsaa3d(): Scene =
+        let p: Render.Pass = { name = "mutualMsaaP", clear = RenderTarget.LoadOp.Clear(c8(0, 0, 0)), items =
+            Render.scene3d({ x = 40.0, y = 20.0 }, mutualReflectionScene({ x = 160.0, y = 120.0 })) :: Nil };
+        { name = "screenReflectionMutualMsaa3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map#{ "mutualMsaaP" => RenderTarget.withMsaa(4, RenderTarget.windowDescriptor()) },
+          exact = false, passes = p :: Nil, items =
+            Render.shaderFill(passthroughSpec("mutualMsaaP"), { position = { x = 0.0, y = 0.0 }, size = { x = designW(), y = designH() } }, 0.0, 1) :: Nil }
 
     /// 写しの 2 段目: 床（映り込みだけを読む）と、その脇の水（奥が透ける）と、床に貼ったデカール 1 枚。水の屈折の縁には床が写り、デカールは床の映り込みには入らない。
     def opaqueCopyTwoStage3d(): Scene =
