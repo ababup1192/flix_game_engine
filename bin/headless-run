@@ -688,11 +688,7 @@ fi
 # GL を開く入口は bin/flix の run と同じく、Darwin だけ -XstartOnFirstThread を付けて headless にしない。
 if [ "$gl" = 1 ]; then
     java_flags="$java_gl_flags -Xss32m -XX:MaxRAMPercentage=50 $java_enc_flags"
-    if [ "$(uname)" = Darwin ]; then
-        java_flags="$java_flags -XstartOnFirstThread"
-        # WhyNot: macOS の malloc に任せない — 絵を解いた大きなバッファを解放しても手元に残し、3D のゲームで 2 GB ほど減らない。
-        export MallocLargeCache="${MallocLargeCache:-0}"
-    fi
+    if [ "$(uname)" = Darwin ]; then java_flags="$java_flags -XstartOnFirstThread"; fi
 else
     # WhyNot: 窓なしに G1（JVM の既定）を使わない — 描き出しとテープの比べを並べると、1 本ずつがゴミで物理メモリの半分まで
     # 膨らみ足し算で溢れる（render-all 4 本で 28.7 → 3.1 GB・時間は +1〜2 %。plans/engine-native-image.md の 2.3）。
