@@ -422,6 +422,7 @@ final class DawnObjects {
 
     /** GLFW のウィンドウの描き先。 */
     static final class DawnSurface implements fge.webgpu.Surface {
+        private final DawnWebGpu gpu;
         private final WGPUSurface surface;
         private final WGPUAdapter adapter;
         private final WGPUDevice device;
@@ -433,7 +434,8 @@ final class DawnObjects {
         private SurfaceStatus status = SurfaceStatus.SUCCESS_OPTIMAL;
         private DawnTexture current;
 
-        DawnSurface(WGPUSurface surface, WGPUAdapter adapter, WGPUDevice device) {
+        DawnSurface(WGPUSurface surface, WGPUAdapter adapter, WGPUDevice device, DawnWebGpu gpu) {
+            this.gpu = gpu;
             this.surface = surface;
             this.adapter = adapter;
             this.device = device;
@@ -490,7 +492,9 @@ final class DawnObjects {
         @Override public SurfaceStatus lastStatus() { return status; }
 
         @Override public void present() {
+            gpu.waitUntilScheduled();
             surface.present();
+            gpu.notePresented();
             dropCurrent();
         }
 

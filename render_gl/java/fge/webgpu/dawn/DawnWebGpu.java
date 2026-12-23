@@ -8,6 +8,7 @@ import java.io.File;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import org.lwjgl.system.JNI;
 import org.lwjgl.system.MemoryUtil;
 
 /**
@@ -34,6 +35,11 @@ public final class DawnWebGpu implements WebGpu {
     private DawnBuffer idleSrc;
     private DawnBuffer idleDst;
     private final ByteBuffer idleRead = ByteBuffer.allocateDirect(16);
+
+    /** 画面へ出さず、GPU の完了も待たずに queue へ書ける量の上限。 */
+    static final long MAX_PENDING_UPLOAD_BYTES = 64L * 1024 * 1024;
+    private long pendingUploadBytes;
+    private int uploadWaits;
 
     private DawnWebGpu(WGPUInstance instance, WGPUAdapter adapter, WGPUDevice device, Limits limits,
                        boolean timestampQuery, boolean coreFeaturesAndLimits, String adapterInfo) {
@@ -659,6 +665,7 @@ public final class DawnWebGpu implements WebGpu {
         // WhyNot: data の position で範囲を渡さない — jWebGPU は ByteBuffer の先頭の番地をそのまま使い、position を見ない。
         ByteBuffer from = dataOffset == 0 ? data : data.slice(dataOffset, size);
         queue.writeBuffer(((DawnBuffer) buffer).buffer, Math.toIntExact(offset), from, size);
+        noteUpload(size);
     }
 
     @Override public void writeTexture(fge.webgpu.Texture texture, int mip, int x, int y, int width, int height,
@@ -685,7 +692,24 @@ public final class DawnWebGpu implements WebGpu {
         dst.dispose();
         layout.dispose();
         extent.dispose();
+        noteUpload(size);
     }
+
+    // WhyNot: Dawn に任せない — Dawn 7458 は 16 MB たまるごとに submit するだけで GPU を待たず、起動時の絵で
+    // 未完了のコマンドバッファが Metal の queue の上限まで積み上がり、転送用の写しも全部残る。
+    private void noteUpload(long bytes) {
+        pendingUploadBytes += bytes;
+        if (pendingUploadBytes < MAX_PENDING_UPLOAD_BYTES) return;
+        uploadWaits++;
+        waitIdle();
+    }
+
+    // WhyNot: 画面へ出しても数え続けない — 毎コマの小さな書き込みが積み重なり、遊んでいる途中で何十コマかに 1 回 GPU の完了を待つ。
+    // 画面へ出す道では、描き先の枚数（CAMetalLayer の drawable）が未完了のコマの数を抑える。
+    void notePresented() { pendingUploadBytes = 0; }
+
+    /** 書き込みの量が上限に届いて GPU の完了を待った回数。 */
+    public int uploadWaitCount() { return uploadWaits; }
 
     @Override public void submit(fge.webgpu.CommandBuffer commands) {
         WGPUCommandBuffer cb = ((DawnCommandBuffer) commands).commands;
@@ -723,6 +747,25 @@ public final class DawnWebGpu implements WebGpu {
         encoder.copyBufferToBuffer(idleSrc, 0, idleDst, 0, 16);
         submit(encoder.finish());
         readBuffer(idleDst, 0, 16, idleRead);
+        pendingUploadBytes = 0;
+    }
+
+    /** ネイティブに、スケジュールだけを待つ関数があるか。 */
+    public static boolean canWaitUntilScheduled() { return DawnNatives.waitScheduledAddress() != 0; }
+
+    /**
+     * submit した命令が全部 GPU にスケジュールされるまで待つ（描き終わりは待たない）。surface の present の直前に呼ぶ。
+     * WhyNot: 省かない — Dawn 7458 の present は MTLDrawable.present を直に呼び、描く命令のスケジュールを追い越しうる。
+     * 上流はこの追い越しが絵の乱れや GPU hang を起こすとして直した（dawn 6c89318c）。その修正の入ったネイティブに替えたら外す。
+     */
+    public void waitUntilScheduled() {
+        long wait = DawnNatives.waitScheduledAddress();
+        if (wait == 0) {
+            waitIdle();
+            return;
+        }
+        // jWebGPU の WGPUQueue は、頭の 8 バイトに Dawn の queue を指すポインタを持つ。
+        JNI.invokePV(MemoryUtil.memGetAddress(queue.native_address), wait);
     }
 
     // ── ウィンドウ（macOS） ──
@@ -732,6 +775,6 @@ public final class DawnWebGpu implements WebGpu {
         NativeObject handle = NativeObject.native_new().native_setAddress(nsWindow);
         WGPUSurface surface = instance.createMacSurface(handle);
         if (surface == null) throw new IllegalStateException("surface を作れない");
-        return new DawnSurface(surface, adapter, device);
+        return new DawnSurface(surface, adapter, device, this);
     }
 }
