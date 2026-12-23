@@ -205,13 +205,14 @@ pub mod App.Internal.Runner {
         case Close
     }
 
-    /// 閉じるボタンが押されたか・withCloseRequest があるか・F8 で止めているかから、閉じるボタンへの答え方を決める。
+    /// 閉じるボタンが押されたか・親のプロセスの終了要求か・withCloseRequest があるか・F8 で止めているかから、閉じるボタンへの答え方を決める。
     ///
+    /// WhyNot: 親のプロセスの終了要求をゲームへ渡さない — 確認に答える人がおらず、閉じないまま親が時間切れになる。
     /// WhyNot: F8 で止めている間はゲームへ渡さない — 止めている間の World は再開の時に履歴から取り直すので、
     /// 渡すと知らせが消える。持ち越すと、F8 を解いた最初のフレームで思い出したように確認が出る。
-    pub def decideClose(input: { closing = Bool, hasCloseRequest = Bool, paused = Bool }): CloseAnswer =
+    pub def decideClose(input: { closing = Bool, stopRequested = Bool, hasCloseRequest = Bool, paused = Bool }): CloseAnswer =
         if (not input#closing) CloseAnswer.Ignore
-        else if (input#paused or not input#hasCloseRequest) CloseAnswer.Close
+        else if (input#stopRequested or input#paused or not input#hasCloseRequest) CloseAnswer.Close
         else CloseAnswer.AskGame
 
     /// F8 と停止状態から、このフレームの進み方と「F8 が今トグルされたか」を決める。
@@ -263,7 +264,8 @@ pub mod App.Internal.Runner {
         let scriptDone = App.Internal.DevTools.playbackOf(st0#tools) |> Option.exists(App.Internal.InputScript.isFinished);
         let closing = Platform.Window.shouldClose();
         let answer = if (scriptDone) CloseAnswer.Close
-                     else decideClose({ closing = closing, hasCloseRequest = st0#flags#hasCloseRequest,
+                     else decideClose({ closing = closing, stopRequested = closing and App.Internal.DevTools.isStopRequested(st0#tools),
+                                        hasCloseRequest = st0#flags#hasCloseRequest,
                                         paused = st0#anno#paused });
         let st = if (answer == CloseAnswer.AskGame) noticeCloseRequest(app, hooks, st0) else st0;
         if (answer == CloseAnswer.Close or wantsQuit(app, frame, st#world)) (st#tools, st#world)

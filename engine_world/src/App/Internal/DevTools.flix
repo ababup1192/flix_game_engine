@@ -5,6 +5,7 @@
 //   TeaVM が道具のコード（HTTP のサーバ・ファイル・プロセス）まで読んで落ちる。値の中の関数なら、作らない入口からは届かない。
 // ゲームからは呼ばない（App の中身。ゲームの src・test で App.Internal. を書くと lint が止める）。
 pub mod App.Internal.DevTools {
+    import java.io.File
     import java.lang.System
     import java.lang.Throwable
 
@@ -25,8 +26,17 @@ pub mod App.Internal.DevTools {
 
     pub def skipClosePrompt(st: State): Bool = recOf(st)#skipClosePrompt
 
+    /// 親のプロセスが stop のファイルで終了を求めているか（人が押した閉じるボタンと見分ける）。
+    pub def isStopRequested(st: State): Bool \ IO = (recOf(st)#stopRequested)()
+
+    /// 監視のフォルダ dir（FGE_WINDOW_CONTROL）に stop が置かれたかを見る関数（絶対パスでなければいつも偽）。
+    // WhyNot: Runner からこの def を直に呼ばない — ブラウザ版から java.io.File まで届き、TeaVM が落ちる。
+    pub def stopRequestedOf(dir: String): Unit -> Bool \ IO =
+        () -> (new File(dir)).isAbsolute() and (new File(dir, "stop")).isFile()
+
     pub type alias StateRec = {
         skipClosePrompt = Bool,
+        stopRequested = Unit -> Bool \ IO,                 // 親のプロセスが終了を求めているか
         bridge = Option[App.RemoteDebug.Bridge],          // リモートデバッグの命令口（DEBUG の起動で DEBUG_HTTP_PORT か空いたポートがある時だけ）
         remoteHold = Bool,                                 // 命令口が止める主導権を持っているか（真の間 F8 は効かない。/resume で戻す）
         ducked = Set[String],                              // POST /duck で 0 へ下げているバス（空 = 下げていない）。World に持たない
@@ -148,7 +158,7 @@ pub mod App.Internal.DevTools {
 
     /// 何も開いていない道具の状態。
     def emptyState(): State =
-        ToolsOf.ToolsOf({ skipClosePrompt = false, bridge = None, remoteHold = false, ducked = Set#{}, recorder = None, hitches = None, watch = freshWatchState(), script = None, frames = 0i64, last = None, lastTouchPreset = None })
+        ToolsOf.ToolsOf({ skipClosePrompt = false, stopRequested = () -> false, bridge = None, remoteHold = false, ducked = Set#{}, recorder = None, hitches = None, watch = freshWatchState(), script = None, frames = 0i64, last = None, lastTouchPreset = None })
 
     // ── 道具なし ──
 
@@ -346,7 +356,7 @@ pub mod App.Internal.DevTools {
             case Err(why)   => (Err("FLIX_GE_INPUT_SCRIPT: ${why}"), emptyState())
             case Ok(script) =>
                 let (booted, opened) = openRecorded(env, captured, app, bootStart);
-                (booted, ToolsOf.ToolsOf({ script = script, skipClosePrompt = managedHidden(env) | recOf(opened) }))
+                (booted, ToolsOf.ToolsOf({ script = script, skipClosePrompt = managedHidden(env), stopRequested = stopRequestedOf(Flow.Cli.getEnvOr(env, "FGE_WINDOW_CONTROL", "")) | recOf(opened) }))
         }
 
     /// 入力の台本（FLIX_GE_INPUT_SCRIPT が空なら None）。

@@ -6,6 +6,8 @@
 // lint-view: 対象外 — スロットと z の並びを数字で固定するための目印。画面に出す絵ではない。
 
 mod TestApp {
+    import java.io.File
+    import java.lang.System
 
     /// Frame を比較できるタプル (down, justPressed, dt) へ射影する。
     def frameTuple(frame: App.Frame): (Set[GameEngine.Key], Set[GameEngine.Key], Float64) =
@@ -678,12 +680,32 @@ mod TestApp {
              App.Internal.DevTools.managedHidden(managed),
              App.Internal.DevTools.managedHidden(Map.insert("FLIX_GE_HIDDEN", "", managed))))
 
+    // stopRequestedOf: 監視のフォルダに stop が置かれた後だけ真。フォルダが無い起動では偽。
+    @Test
+    def testStopRequestedOnlyAfterStopFileAppears(): Unit \ Assert + IO =
+        let folder = new File(System.getProperty("java.io.tmpdir"), "fge-stop-test-${System.nanoTime()}");
+        discard folder.mkdirs();
+        let stop = new File(folder, "stop");
+        let requested = App.Internal.DevTools.stopRequestedOf(folder.getAbsolutePath());
+        let before = requested();
+        discard stop.createNewFile();
+        let after = requested();
+        discard stop.delete();
+        discard folder.delete();
+        Assert.assertEq(expected = (false, true, false), (before, after, App.Internal.DevTools.stopRequestedOf("")()))
+
+    // decideClose: 親のプロセスの終了要求は、withCloseRequest があってもその場で閉じる。
+    @Test
+    def testDecideCloseClosesWithoutAskingWhenParentRequestsStop(): Unit \ Assert =
+        Assert.assertEq(expected = App.Internal.Runner.CloseAnswer.Close,
+            App.Internal.Runner.decideClose({ closing = true, stopRequested = true, hasCloseRequest = true, paused = false }))
+
     // decideClose: 閉じるボタンを押した時、F8 で止めている間はその場で閉じ、止めていない時はゲームの withCloseRequest へ渡す。
     @Test
     def testDecideCloseClosesWhilePausedAndAsksGameOtherwise(): Unit \ Assert =
         Assert.assertEq(expected = (App.Internal.Runner.CloseAnswer.Close, App.Internal.Runner.CloseAnswer.AskGame),
-            (App.Internal.Runner.decideClose({ closing = true, hasCloseRequest = true, paused = true }),
-             App.Internal.Runner.decideClose({ closing = true, hasCloseRequest = true, paused = false })))
+            (App.Internal.Runner.decideClose({ closing = true, stopRequested = false, hasCloseRequest = true, paused = true }),
+             App.Internal.Runner.decideClose({ closing = true, stopRequested = false, hasCloseRequest = true, paused = false })))
 
     // decideBranch: F8 と停止状態から決まる、このフレームの進み方
 
