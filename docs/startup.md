@@ -68,6 +68,12 @@ World にローディング画面（`Screen.Loading` などの case）を持ち�
 `kill -9` とアクティビティモニタの「強制終了」は防げない。描画中に使うと、macOS では WindowServer が落ちて全アプリが閉じることがある。
 ビルド中の Ctrl-C は待たずに止まる。
 
+## macOS のメモリ
+
+macOS でウィンドウを開く時（`bin/fge run`・`debug` と、配布した .app）は、`MallocLargeCache=0` を渡して起動する。
+絵を解いた大きなバッファを、解放した後も macOS の malloc が手元に残すのを止める。4096×4096 の絵を十数枚読む 3D のゲームで 7.5 GB → 5.5 GB になった（コマの間隔は変わらない）。
+止めるには `MallocLargeCache=1` を付けて起動する。
+
 ## デスクトップの自動終了
 
 `bin/fge run --seconds 10`（`make run RUN_SECONDS=10` も同じ）は起動から10秒後に終了を要求する。ビルドや読み込み中に届いた要求は、ゲームが最初に終了を判定するときに読む。

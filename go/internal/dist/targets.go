@@ -87,6 +87,7 @@ var Targets = map[string]Target{
 				DataLabel: "~/Library/Application Support/" + m.Name + "/", DataDefault: "$HOME/Library/Application Support/$game",
 				CacheDefault: "$HOME/Library/Caches/$game",
 				JavaFlags:    "-XstartOnFirstThread -Xdock:name=" + shellQuote(m.Title) + " ",
+				MacOS:        true,
 			})
 			if err != nil {
 				return nil, err
@@ -124,7 +125,7 @@ var TargetKeys = []string{"linux", "macos", "windows"}
 
 type launchVars struct {
 	Game, OSLabel, ToRoot, DataLabel, DataDefault, CacheDefault, JavaFlags string
-	Linux                                                                  bool
+	Linux, MacOS                                                           bool
 }
 
 func render(tmpl string, v launchVars) (string, error) {
