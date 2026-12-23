@@ -7,6 +7,7 @@ package launcher
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/checkfp"
 	"github.com/ababup1192/flix_game_engine/go/internal/explainerror"
 	"github.com/ababup1192/flix_game_engine/go/internal/plugins"
+	"github.com/ababup1192/flix_game_engine/go/internal/proctree"
 	"github.com/ababup1192/flix_game_engine/go/internal/shellrun"
 	"github.com/ababup1192/flix_game_engine/go/internal/shotsdir"
 	"github.com/ababup1192/flix_game_engine/go/internal/status"
@@ -270,13 +272,7 @@ func (l *Launcher) Task(name string, vars map[string]string) int {
 		l.ListTasks(l.Stderr)
 		return 2
 	}
-	env := map[string]string{}
-	for k, v := range t.Env {
-		if _, set := os.LookupEnv(k); !set {
-			env[k] = v
-		}
-	}
-	env = merge(env, vars)
+	env := merge(t.defaults(), vars)
 	if t.Entry != "" {
 		if t.Window {
 			return l.headless(t.Entry, true, env)
@@ -293,6 +289,14 @@ func (l *Launcher) Task(name string, vars map[string]string) int {
 	}
 	cmd.Env = withEnv(os.Environ(), env)
 	return shellrun.Run(l.wire(cmd), t.Cmd[0])
+}
+
+// TaskIn は Task と同じ作業を、ctx が閉じたら子孫ごと止める形で流す（録画の後の作業など、ほかの仕事の途中で流す時）。
+func (l *Launcher) TaskIn(ctx context.Context, name string, vars map[string]string) error {
+	if _, ok := l.Project.Tasks[name]; !ok {
+		return fmt.Errorf("project.json の tasks に %q がありません", name)
+	}
+	return (&stepRun{l: l}).task(ctx, name, vars, false)
 }
 
 // taskCommand は cmd の並びを起こす形。先頭が外のツールの名前（blender・ffmpeg・ffprobe・python3）なら、OS ごとの場所を探して置き換える。
@@ -464,8 +468,8 @@ func (l *Launcher) defaultExplainTestCmd(code int) *exec.Cmd {
 
 func runCode(cmd *exec.Cmd) int {
 	if err := cmd.Run(); err != nil {
-		if ee, ok := err.(*exec.ExitError); ok {
-			return ee.ExitCode()
+		if _, ok := err.(*exec.ExitError); ok {
+			return proctree.ExitCode(err)
 		}
 		fmt.Fprintf(cmd.Stderr, "%s を起動できません: %v\n", cmd.Path, err)
 		return 2

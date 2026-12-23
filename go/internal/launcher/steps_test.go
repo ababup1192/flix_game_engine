@@ -108,3 +108,16 @@ func TestProjectRejectsBadSteps(t *testing.T) {
 		}
 	}
 }
+
+func TestCalledTaskKeepsItsOwnRules(t *testing.T) {
+	t.Setenv("NAME", "外")
+	code, root, out := runTask(t, map[string]Task{
+		"main":  {Steps: []Step{{Task: "raw"}, {Task: "steps"}}},
+		"raw":   {Cmd: helper(t, "add", "a.txt", "${UNSET_IN_SHELL}")},
+		"steps": {Env: map[string]string{"NAME": "既定"}, Steps: []Step{{Cmd: helper(t, "add", "a.txt", "${NAME}")}}},
+	}, nil)
+	got, _ := os.ReadFile(filepath.Join(root, "a.txt"))
+	if code != 0 || string(got) != "${UNSET_IN_SHELL}\n外\n" {
+		t.Fatalf("終了コード %d・%q\n%s", code, got, out)
+	}
+}

@@ -7,6 +7,7 @@ package proctree
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -87,15 +88,14 @@ func Interrupted() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 }
 
-// InterruptedFromMake は Interrupted と同じで、make から呼ばれた時は、呼んだ物が死んだ時にも閉じる。
+// ParentGone は、make から呼ばれた時に、呼んだ物が死んだら閉じる。ctx が閉じたら見るのをやめる。
 //
-// WhyNot: 直に打った時は見ない — 裏へ回して端末を閉じた仕事まで止める。make のレシピは間に sh を挟み、合図が fge に届かない。
-func InterruptedFromMake() (context.Context, context.CancelFunc) {
-	ctx, stop := Interrupted()
+// WhyNot: 直に打った時は見ない — 裏へ回して端末を閉じた仕事まで止める。make のレシピは間に sh を挟み、合図が fge に届かないことがある。
+func ParentGone(ctx context.Context) <-chan struct{} {
+	gone := make(chan struct{})
 	if os.Getenv("MAKELEVEL") == "" || !canWatchParent {
-		return ctx, stop
+		return gone
 	}
-	ctx, cancel := context.WithCancel(ctx)
 	parent := os.Getppid()
 	go func() {
 		tick := time.NewTicker(500 * time.Millisecond)
@@ -106,11 +106,59 @@ func InterruptedFromMake() (context.Context, context.CancelFunc) {
 				return
 			case <-tick.C:
 				if os.Getppid() != parent {
-					cancel()
+					close(gone)
 					return
 				}
 			}
 		}
 	}()
+	return gone
+}
+
+// InterruptedFromMake は Interrupted と ParentGone のどちらかで閉じる文脈。
+func InterruptedFromMake() (context.Context, context.CancelFunc) {
+	outer, stop := Interrupted()
+	ctx, cancel := context.WithCancel(outer)
+	gone := ParentGone(ctx)
+	go func() {
+		select {
+		case <-gone:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
 	return ctx, func() { cancel(); stop() }
+}
+
+// Run は cmd を流して終わりを待つ。ctx が閉じたら子孫ごと止め、その理由を返す。
+func Run(ctx context.Context, cmd *exec.Cmd) error {
+	if err := context.Cause(ctx); err != nil {
+		return err
+	}
+	tree, err := Start(cmd)
+	if err != nil {
+		return err
+	}
+	stopWatch := context.AfterFunc(ctx, tree.Stop)
+	err = tree.Wait()
+	stopWatch()
+	if cause := context.Cause(ctx); cause != nil {
+		return cause
+	}
+	return err
+}
+
+// ExitCode は子の終わり方を終了コードにする。合図で死んだ子は 128+番号、起こせなかった・待てなかった時は 1。
+func ExitCode(err error) int {
+	if err == nil {
+		return 0
+	}
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) {
+		return 1
+	}
+	if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+		return 128 + int(ws.Signal())
+	}
+	return ee.ExitCode()
 }

@@ -5,6 +5,7 @@ package proctree
 import (
 	"os"
 	"os/exec"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -87,7 +88,8 @@ func KillOnClose(p *os.Process) func() {
 		syscall.CloseHandle(syscall.Handle(job))
 		return func() {}
 	}
-	return func() { syscall.CloseHandle(syscall.Handle(job)) }
+	// WhyNot: 2 回閉じさせない — handle の番号は使い回されるので、2 回目が別の子の Job を閉じる。
+	return sync.OnceFunc(func() { syscall.CloseHandle(syscall.Handle(job)) })
 }
 
 func prepare(*exec.Cmd) {}

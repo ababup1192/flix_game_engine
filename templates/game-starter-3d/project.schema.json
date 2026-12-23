@@ -28,6 +28,7 @@
         "steps":  { "type": "json", "label": "順に流す手順の並び（1 つは cmd・entry・task・steps・parallel のどれか・log で出力をファイルへ・${名前} は env の値）", "order": 6 }
       }
     },
+    "tape": { "kind": "field", "type": "json", "label": "bin/fge tape の既定（TAPE_VIEWS・TAPE_PLAY・TAPE_JOBS などの値を文字で。afterExport は書き出しの後に流す tasks の名前）", "group": "作業（bin/fge）", "order": 96 },
     "videos": {
       "kind": "map",
       "label": "時刻だけで絵が決まる動画（bin/fge video <名前>。flow の動画はここに書かない）",

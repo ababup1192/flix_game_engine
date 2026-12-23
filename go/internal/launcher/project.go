@@ -44,6 +44,17 @@ type Task struct {
 	Steps []Step `json:"steps"`
 }
 
+// defaults は env の既定のうち、外の環境変数に無い物。
+func (t Task) defaults() map[string]string {
+	env := map[string]string{}
+	for k, v := range t.Env {
+		if _, set := os.LookupEnv(k); !set {
+			env[k] = v
+		}
+	}
+	return env
+}
+
 // Step は手順の 1 つ。Cmd・Entry・Task（別の作業の名前）・Steps（順に）・Parallel（同時に）のどれか 1 つ。
 type Step struct {
 	Cmd      []string `json:"cmd"`
@@ -53,6 +64,8 @@ type Step struct {
 	Parallel []Step   `json:"parallel"`
 	// Log は出力を書くファイル（ゲームの根から）。無ければ画面へ流す。
 	Log string `json:"log"`
+	// window と raw は、別の作業を呼んだ時にその作業の宣言から来る（ウィンドウありで流す・cmd の ${名前} を開かずシェルへ渡す）。
+	window, raw bool
 }
 
 // LoadProject は root の project.json の bin/fge の欄。project.json が無ければ空の Project（古いゲームは Makefile のまま動く）。

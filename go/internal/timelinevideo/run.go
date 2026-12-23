@@ -113,7 +113,7 @@ func Run(ctx context.Context, o Options, d Deps) int {
 		return fail(2, err)
 	}
 	if p.decl.Audio != "" {
-		if _, err := os.Stat(filepath.Join(d.Root, p.decl.Audio)); err != nil && !filepath.IsAbs(p.decl.Audio) {
+		if _, err := os.Stat(underRoot(d.Root, p.decl.Audio)); err != nil {
 			return fail(2, fmt.Errorf("音 %s が無い（音なしで撮るなら --no-audio）", p.decl.Audio))
 		}
 	}
@@ -292,9 +292,7 @@ func (s *shoot) join(ctx context.Context) (string, error) {
 		}
 		mp4 = filepath.Join("debug", "video", name+".mp4")
 	}
-	if !filepath.IsAbs(mp4) {
-		mp4 = filepath.Join(s.d.Root, mp4)
-	}
+	mp4 = underRoot(s.d.Root, mp4)
 	if err := os.MkdirAll(filepath.Dir(mp4), 0o755); err != nil {
 		return "", err
 	}
@@ -308,8 +306,8 @@ func (s *shoot) join(ctx context.Context) (string, error) {
 	}
 	defer os.Remove(list)
 	audio := s.p.decl.Audio
-	if audio != "" && !filepath.IsAbs(audio) {
-		audio = filepath.Join(s.d.Root, audio)
+	if audio != "" {
+		audio = underRoot(s.d.Root, audio)
 	}
 	fps := float64(s.p.decl.FPS)
 	part := fmt.Sprintf("%s.%d.part", mp4, os.Getpid())
@@ -319,6 +317,14 @@ func (s *shoot) join(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("区間をつなげない: %w\n%s", err, out)
 	}
 	return mp4, os.Rename(part, mp4)
+}
+
+// underRoot は相対の道をゲームの根からの道にする。
+func underRoot(root, path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(root, path)
 }
 
 // removeParts は前の回が残した書きかけを消す。

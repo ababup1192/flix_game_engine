@@ -57,3 +57,11 @@ make の lint は `lint: lint-engine`（中身は `fge lint`）にする。ゲ�
 - 前後の比べ: game-starter の写しで `make tape FLOW=… TAPE_PLAY=0` の tape.json・video.mp4 のハッシュ、`make run RUN_SECONDS=5` の終了コード、`make lint` の結果。home-tape の Makefile の形（TAPE_AFTER_EXPORT・flow-mp4・TAPE_NAME）を `make -n` で前後比べ。
 - 書き出しの Chrome の確かめ中に Ctrl-C を送り、Chrome・java・ffmpeg が残らない。
 - 実機で確かめられない物（報告に書く）: Windows の Ctrl-C と CREATE_NEW_PROCESS_GROUP・stop → done。配った engine の stage-engine --windows は headless-run を入れないので、対象は bundle-zip の engine だけ。
+
+## 最後のレビューで足した決まり
+- `proctree.Stop` は組が空になるまで待ち、先頭のプロセスが終わっていても残りへ KILL を送る（録画の ffmpeg や書き出しの Chrome が残らない）。
+- `fge dist` の前段（jar 作り・font-bake）は `--dir` のフォルダを根にして流す。
+- `flixlint/bin/flixlint` を自前で持つゲームだけ、make の lint の前提に lint-flixlint を残す（`fge lint` の方では流さない）。
+- taperun の割り込みは INT も TERM も 130 で終わる。
+- `project.schema.json`（game-starter 2D・3D）に `tape`。
+- web-pages-stage は、置く元と置き先の一方が他方の中にある時も止める。

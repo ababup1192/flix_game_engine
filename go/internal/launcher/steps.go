@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/ababup1192/flix_game_engine/go/internal/linemark"
 	"github.com/ababup1192/flix_game_engine/go/internal/proctree"
 	"github.com/ababup1192/flix_game_engine/go/internal/shellrun"
 )
@@ -89,11 +90,11 @@ func (r *stepRun) step(ctx context.Context, s Step, env map[string]string, label
 // task は別の作業を、今の環境変数を引き継いで流す。
 func (r *stepRun) task(ctx context.Context, name string, env map[string]string, labeled bool) error {
 	t := r.l.Project.Tasks[name]
-	inner := merge(t.Env, env)
+	inner := merge(t.defaults(), env)
 	if len(t.Steps) > 0 {
 		return r.sequence(ctx, t.Steps, inner, labeled)
 	}
-	return r.process(ctx, Step{Cmd: t.Cmd, Entry: t.Entry}, inner, labeled)
+	return r.process(ctx, Step{Cmd: t.Cmd, Entry: t.Entry, window: t.Window, raw: true}, inner, labeled)
 }
 
 func (r *stepRun) process(ctx context.Context, s Step, env map[string]string, labeled bool) error {
@@ -102,12 +103,19 @@ func (r *stepRun) process(ctx context.Context, s Step, env map[string]string, la
 	var cmd *exec.Cmd
 	var err error
 	if s.Entry != "" {
-		cmd, err = shellrun.Command(l.script("headless-run"), s.Entry)
-		env = merge(HeadlessVars(), env)
+		args := []string{s.Entry}
+		if s.window {
+			args = []string{"--window", s.Entry}
+		} else {
+			env = merge(HeadlessVars(), env)
+		}
+		cmd, err = shellrun.Command(l.script("headless-run"), args...)
 	} else {
-		var argv []string
-		if argv, err = expandAll(s.Cmd, env); err != nil {
-			return err
+		argv := s.Cmd
+		if !s.raw {
+			if argv, err = expandAll(s.Cmd, env); err != nil {
+				return err
+			}
 		}
 		label = strings.Join(argv, " ")
 		cmd, err = l.taskCommand(argv)
@@ -140,17 +148,11 @@ func (r *stepRun) process(ctx context.Context, s Step, env map[string]string, la
 		if labeled {
 			mark = "[" + shortLabel(s) + "] "
 		}
-		w := &markedWriter{r: r, mark: mark}
-		defer w.flush()
+		w := &linemark.Writer{Out: l.Stdout, Mu: &r.outMu, Mark: mark}
+		defer w.Flush()
 		cmd.Stdout, cmd.Stderr = w, w
 	}
-	tree, err := proctree.Start(cmd)
-	if err != nil {
-		return fmt.Errorf("%s を起こせない: %w", label, err)
-	}
-	stopWatch := context.AfterFunc(ctx, tree.Stop)
-	err = tree.Wait()
-	stopWatch()
+	err = proctree.Run(ctx, cmd)
 	if cause := context.Cause(ctx); cause != nil {
 		return cause
 	}
@@ -175,37 +177,6 @@ func shortLabel(s Step) string {
 		return s.Entry
 	}
 	return filepath.Base(s.Cmd[0])
-}
-
-// markedWriter は同時に流れる手順の出力を、行ごとに名前を付けて混ざらないように出す。
-type markedWriter struct {
-	r    *stepRun
-	mark string
-	mu   sync.Mutex
-	buf  []byte
-}
-
-func (w *markedWriter) Write(p []byte) (int, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.buf = append(w.buf, p...)
-	for {
-		i := bytes.IndexByte(w.buf, '\n')
-		if i < 0 {
-			return len(p), nil
-		}
-		w.r.say("%s%s\n", w.mark, w.buf[:i])
-		w.buf = w.buf[i+1:]
-	}
-}
-
-func (w *markedWriter) flush() {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if len(w.buf) > 0 {
-		w.r.say("%s%s\n", w.mark, w.buf)
-		w.buf = nil
-	}
 }
 
 var varRe = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)

@@ -22,7 +22,7 @@ func Run(cmd *exec.Cmd, name string) int {
 	if err := cmd.Wait(); err != nil {
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
-			return ee.ExitCode()
+			return proctree.ExitCode(err)
 		}
 		fmt.Fprintf(os.Stderr, "%s が途中で止まりました: %v\n", name, err)
 		return 2
