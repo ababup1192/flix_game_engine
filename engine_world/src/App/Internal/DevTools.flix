@@ -29,10 +29,13 @@ pub mod App.Internal.DevTools {
     /// 親のプロセスが stop のファイルで終了を求めているか（人が押した閉じるボタンと見分ける）。
     pub def isStopRequested(st: State): Bool \ IO = (recOf(st)#stopRequested)()
 
-    /// 監視のフォルダ dir（FGE_WINDOW_CONTROL）に stop が置かれたかを見る関数（絶対パスでなければいつも偽）。
+    /// 終了の信号（Ctrl-C・kill）を受けたか。書くのは LwjglLayer.Internal.WindowControl。
+    pub def isSignaled(): Bool \ IO = System.getProperty("fge.window.signaled", "") != ""
+
+    /// 監視のフォルダ dir（FGE_WINDOW_CONTROL）に stop が置かれたか、終了の信号を受けたかを見る関数（dir が絶対パスでなければ信号だけを見る）。
     // WhyNot: Runner からこの def を直に呼ばない — ブラウザ版から java.io.File まで届き、TeaVM が落ちる。
     pub def stopRequestedOf(dir: String): Unit -> Bool \ IO =
-        () -> (new File(dir)).isAbsolute() and (new File(dir, "stop")).isFile()
+        () -> isSignaled() or ((new File(dir)).isAbsolute() and (new File(dir, "stop")).isFile())
 
     pub type alias StateRec = {
         skipClosePrompt = Bool,

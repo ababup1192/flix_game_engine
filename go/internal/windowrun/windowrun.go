@@ -1,4 +1,4 @@
-// Package windowrun は、ウィンドウのあるゲームを 1 本見守り、秒数か割り込みで終わるよう頼む（bin/fge run --seconds・replay）。
+// Package windowrun は、ウィンドウのあるゲームを 1 本見守り、秒数か割り込みで終わるよう頼む（bin/fge run・debug・replay）。
 //
 // ゲームとの約束は bin/window-run.pl と同じ: 環境変数 FGE_WINDOW_CONTROL のフォルダに、こちらが stop を、
 // ゲームが started（起動した）と done（GPU とウィンドウの後片付けが済んだ）を置く。
@@ -73,7 +73,7 @@ func Run(cmd *exec.Cmd, o Options) int {
 	if o.After > 0 {
 		timer = time.After(o.After)
 	}
-	interrupt, asked := 0, false
+	interrupt, asked, building := 0, false, false
 	stop := func() {
 		if !asked {
 			asked = true
@@ -81,12 +81,25 @@ func Run(cmd *exec.Cmd, o Options) int {
 			deadline = time.After(o.Grace)
 		}
 	}
+	interrupted := func(code int) {
+		if interrupt != 0 {
+			return
+		}
+		interrupt = code
+		// WhyNot: 起動の前は stop を待たない — ビルド中の子はフォルダを見ないので、Ctrl-C が効かなくなる。
+		// 直後にゲームが起動しても、ゲームは同じ信号を終了要求として受ける。
+		if !has("started") {
+			building = true
+			proctree.Terminate(cmd.Process)
+		}
+		stop()
+	}
 	parentGone, requested := o.ParentGone, o.Stop
 	for {
 		select {
 		case err := <-ended:
 			// WhyNot: started の無い子の終わりを Unfinished にしない — コンパイルの失敗と、この約束を知らない古いゲームがある。
-			if (asked || has("started")) && !has("done") {
+			if (asked && !building || has("started")) && !has("done") {
 				ask()
 				fmt.Fprintf(o.Err, "[window-run] ゲームの解放完了を確認できません（pid=%d, %s）\n", cmd.Process.Pid, dir)
 				return Unfinished
@@ -103,19 +116,14 @@ func Run(cmd *exec.Cmd, o Options) int {
 			}
 			return 0
 		case s := <-o.Signals:
-			if interrupt == 0 {
-				interrupt = 143
-				if s == os.Interrupt {
-					interrupt = 130
-				}
+			if s == os.Interrupt {
+				interrupted(130)
+			} else {
+				interrupted(143)
 			}
-			stop()
 		case <-parentGone:
 			parentGone = nil
-			if interrupt == 0 {
-				interrupt = 143
-			}
-			stop()
+			interrupted(143)
 		case <-requested:
 			requested = nil
 			stop()

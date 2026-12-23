@@ -251,7 +251,12 @@ pub mod LwjglLayer {
             discard args.add("run");
             let pb = new ProcessBuilder(args);
             discard pb.inheritIO();
-            let code = pb.start().waitFor();
+            // WhyNot: 起こした後に受け手を付けるだけにしない — その間に信号が届くと、親だけが終わってウィンドウが残る。
+            discard LwjglLayer.Internal.WindowControl.handleSignals();
+            let child = pb.start();
+            LwjglLayer.Internal.WindowControl.forwardSignals(child);
+            if (LwjglLayer.Internal.WindowControl.isSignaled()) child.destroy() else ();
+            let code = child.waitFor();
             // WhyNot: 終了コードを返して呼び元に終えさせない — 子が 0 で終わっても親はここで必ず終わる（戻ると呼び元が窓を開きにいく）。
             System.exit(code);
             true
@@ -313,16 +318,19 @@ pub mod LwjglLayer {
         // 保存（BufferedImage / Graphics2D / ImageIO）はオフスクリーン描画なので headless でも動く。
         discard System.setProperty("java.awt.headless", "true");
         let control = LwjglLayer.Internal.WindowControl.directory();
-        LwjglLayer.Internal.WindowControl.mark(control, "started");
-        if (not GLFW.glfwInit()) {
-            println("GLFW init failed");
-            bug!("GLFW failed")
-        } else ();
-        let env = LwjglEnv.load();
-        let result = match env#backend {
-            case LwjglEnv.Backend.WebGpu => withWebGpuOrGl(config, env, f)
-            case LwjglEnv.Backend.Gl     => withGl(config, env, f)
-        };
+        let restoreSignals = LwjglLayer.Internal.WindowControl.handleSignals();
+        LwjglLayer.Internal.WindowControl.markStarted(control);
+        let result = LwjglLayer.Internal.WindowControl.withCleanup(() -> {
+            if (not GLFW.glfwInit()) {
+                println("GLFW init failed");
+                bug!("GLFW failed")
+            } else ();
+            let env = LwjglEnv.load();
+            match env#backend {
+                case LwjglEnv.Backend.WebGpu => withWebGpuOrGl(config, env, f)
+                case LwjglEnv.Backend.Gl     => withGl(config, env, f)
+            }
+        }, ("signals", restoreSignals) :: Nil);
         LwjglLayer.Internal.WindowControl.mark(control, "done");
         result
 
