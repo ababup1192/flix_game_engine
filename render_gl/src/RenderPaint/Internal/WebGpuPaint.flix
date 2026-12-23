@@ -907,22 +907,44 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         counts
     }
 
+    /// 画面のコマの読み戻しの置き場。buffer = GPU の側・padded = 行を 256 バイトにそろえたまま受け取る CPU の側。
+    pub type alias FrameReadback = { buffer = Buffer, padded = ByteBuffer, width = Int32, height = Int32 }
+
+    /// copyTextureToBuffer の 1 行のバイト数（256 の倍数）。
+    def frameRowBytes(width: Int32): Int32 = (width * 4 + 255) / 256 * 256
+
+    /// width × height（画面のコマの大きさ）の置き場を作る。使い終わったら buffer を destroy する。
+    pub def freshFrameReadback(paint: Paint, width: Int32, height: Int32): FrameReadback \ IO =
+        let PaintData.PaintData({gpu = gpu | _}) = paint;
+        let size = frameRowBytes(width) * height;
+        { buffer = gpu.createBuffer("fge frame read", Int32.toInt64(size), Int32.bitwiseOr(BufferUsage.COPY_DST, BufferUsage.MAP_READ)),
+          padded = ByteBuffer.allocateDirect(size), width = width, height = height }
+
+    /// 中間の texture を置き場へ写し始める（終わるのを待たない）。present の後に呼ぶ。
+    pub def startFrameRead(paint: Paint, readback: FrameReadback): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        let PaintData.PaintData({gpu = gpu | _}) = paint;
+        let {frameTexture = frameTexture | _} = frameStateOf(paint);
+        let encoder = gpu.createCommandEncoder("fge frame read");
+        encoder.copyTextureToBuffer(Array.get(0, frameTexture), 0, 0, 0, readback#width, readback#height, readback#buffer, 0i64, frameRowBytes(readback#width));
+        gpu.submit(encoder.finish())
+    }
+
+    /// startFrameRead で写したコマを buf へ受け取る（写し終わるまで待つ）。画素の並びは readFrame と同じ。
+    pub def finishFrameRead(paint: Paint, readback: FrameReadback, buf: ByteBuffer): Unit \ IO =
+        let PaintData.PaintData({gpu = gpu | _}) = paint;
+        let bytesPerRow = frameRowBytes(readback#width);
+        discard readback#padded.clear();
+        gpu.readBuffer(readback#buffer, 0i64, bytesPerRow * readback#height, readback#padded);
+        discard buf.clear();
+        copyRowsFlipped(readback#padded, bytesPerRow, buf, readback#width * 4, readback#height, 0)
+
     /// 中間の texture を RGBA の生の画素で buf へ読む（幅 × 高さ × 4 バイト・GlOffscreen.readRgba と同じく下の行から）。present の後に呼ぶ。
     pub def readFrame(paint: Paint, buf: ByteBuffer): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        let PaintData.PaintData({gpu = gpu | _}) = paint;
-        let {frameSize = frameSize, frameTexture = frameTexture | _} = frameStateOf(paint);
-        let width = Array.get(0, frameSize);
-        let height = Array.get(1, frameSize);
-        let bytesPerRow = (width * 4 + 255) / 256 * 256;
-        let readback = gpu.createBuffer("fge frame read", Int32.toInt64(bytesPerRow * height), Int32.bitwiseOr(BufferUsage.COPY_DST, BufferUsage.MAP_READ));
-        let encoder = gpu.createCommandEncoder("fge frame read");
-        encoder.copyTextureToBuffer(Array.get(0, frameTexture), 0, 0, 0, width, height, readback, 0i64, bytesPerRow);
-        gpu.submit(encoder.finish());
-        let padded = ByteBuffer.allocateDirect(bytesPerRow * height);
-        gpu.readBuffer(readback, 0i64, bytesPerRow * height, padded);
-        readback.destroy();
-        discard buf.clear();
-        copyRowsFlipped(padded, bytesPerRow, buf, width * 4, height, 0)
+        let {frameSize = frameSize | _} = frameStateOf(paint);
+        let readback = freshFrameReadback(paint, Array.get(0, frameSize), Array.get(1, frameSize));
+        startFrameRead(paint, readback);
+        finishFrameRead(paint, readback, buf);
+        readback#buffer.destroy()
     }
 
     // WhyNot: 上の行から写さない — GlOffscreen.readRgba が下の行から返し、比べと動画の書き出し（ffmpeg の vflip）がそれを前提にしている。

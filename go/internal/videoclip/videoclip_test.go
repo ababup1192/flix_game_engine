@@ -332,3 +332,52 @@ func TestCaptureOptionsReachEngine(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// narrowOf は jar の状態が status の時に、撮る子プロセスへ渡した FGE_HEADLESS_NARROW。
+func narrowOf(t *testing.T, status string, hasJar bool) string {
+	t.Helper()
+	root, engine := fixture(t)
+	if hasJar {
+		write(t, filepath.Join(root, "build", "headless", "headless.jar"), "jar")
+	}
+	f := ok(root)
+	var out, errOut bytes.Buffer
+	d := f.deps(root, engine, &out, &errOut)
+	shoot := d.Run
+	d.Run = func(c Cmd) (int, error) {
+		if c.Args[0] == "--status" {
+			_, _ = c.Stdout.Write([]byte(status + "\n"))
+			return 0, nil
+		}
+		return shoot(c)
+	}
+	if code := Run(Options{Flow: "e2e/a.flow", FPS: 30}, d); code != 0 {
+		t.Fatalf("code %d: %s", code, errOut.String())
+	}
+	return envOf(f.calls[0], narrowEnv)
+}
+
+func TestStaleJarBuildsOnlyTheVideoEntry(t *testing.T) {
+	if got := narrowOf(t, "stale", true); got != "FlowVideo" {
+		t.Fatalf("%s = %q", narrowEnv, got)
+	}
+}
+
+func TestFreshJarIsReused(t *testing.T) {
+	if got := narrowOf(t, "fresh", true); got != "" {
+		t.Fatalf("%s = %q", narrowEnv, got)
+	}
+}
+
+func TestMissingJarBuildsTheSharedOne(t *testing.T) {
+	if got := narrowOf(t, "stale", false); got != "" {
+		t.Fatalf("%s = %q", narrowEnv, got)
+	}
+}
+
+func TestUserChoiceOfNarrowJarIsKept(t *testing.T) {
+	t.Setenv(narrowEnv, "off")
+	if got := narrowOf(t, "stale", true); got != "" {
+		t.Fatalf("%s = %q", narrowEnv, got)
+	}
+}

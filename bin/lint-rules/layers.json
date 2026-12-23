@@ -1211,6 +1211,7 @@
    "GpuOffscreen.fontTable",
    "GpuOffscreen.openWebGpuOnly",
    "GpuOffscreen.painterOf",
+   "GpuOffscreen.readRgba",
    "GpuOffscreen.refreshTextures",
    "HeadlessLoad.handle",
    "HeadlessRender.generatedTextureInfo",

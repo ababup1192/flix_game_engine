@@ -281,7 +281,7 @@ pub mod App.Internal.Paint {
         { gen = Int32, entries = Map[String, (Int32, String, GpuHandle.TileVao, Int32)], passTargets = Set[String],
           generated = Map[String, GeneratedSeen],
           preload3d = (Option[GameEngine.StaticKey], Scene3d.PreloadProgress), autoPreload = App.Internal.AutoPreload.State, postSkeleton = Option[PostStack.Skeleton], passGraph = PassGraph,
-          specFacts = Render.Internal.SpecFacts.Carried }
+          specFacts = CarriedFacts }
 
     /// 作った絵 1 枚の前のコマの覚え。changedRun = key が前のコマと違った状態が続いたコマ数。
     pub type alias GeneratedSeen = { key = String, changedRun = Int32 }
@@ -442,8 +442,19 @@ pub mod App.Internal.Paint {
 
     /// 通常描画とキャプチャは同じフレームの表を共有し、単独の描画では None を渡す。
     type alias FactsTable = Render.Internal.SpecFacts.Table
+    type alias CarriedFacts = Render.Internal.SpecFacts.Carried
     type alias PassGraph = Option[Render.Internal.PassReads.Compiled]
     type alias FrameFacts = Option[FactsTable]
+
+    /// 前のコマに引いた答えから始める、このコマの表。
+    def factsTableFrom(carried: CarriedFacts): FactsTable = Render.Internal.SpecFacts.tableFrom(carried)
+
+    /// このコマに引いた答え（次のコマの factsTableFrom に渡す）。
+    def carryFacts(facts: FactsTable): CarriedFacts \ IO = Render.Internal.SpecFacts.carry(facts)
+
+    /// known に、描いた Pass の名前を足す。
+    def withPassNames(passes: List[Render.Pass], known: PassTargets): PassTargets =
+        passes |> List.foldLeft((acc, p) -> Set.insert(p#name, acc), known)
 
     /// submitGpuItems の、面の Spec の答えを facts（App の 1 コマの表）から引く形。None は 1 回きりの呼び出し（Render の pub の関数がそれぞれの表で引く）。
     // WhyNot: None の代わりに SpecFacts.fresh() を渡さない — 純粋な表は closure の中へ畳まれて面ごとに空になりうる（Render.drawShaders の WhyNot）。
@@ -572,7 +583,7 @@ pub mod App.Internal.Paint {
                     let swapped = App.Internal.FreeCamera3d.swapSceneCamera(free, design, framed#plan, framed#items);
                     { plan = swapped#plan, items = swapped#items | framed }
             };
-            let facts = Render.Internal.SpecFacts.tableFrom(tileCache#specFacts);
+            let facts = factsTableFrom(tileCache#specFacts);
             let resolved = Render.Internal.PassReads.resolveReusing(facts, tileCache#passTargets, frame#plan, tileCache#passGraph);
             let plan = notePassIssues(warnOnce, { plan = resolved#plan, issues = resolved#issues });
             let letterboxItems = letterboxItemsOf(app, design, ctx, world);
@@ -609,7 +620,7 @@ pub mod App.Internal.Paint {
                 renderPasses(warnOnce, Some(shown#facts), design, shown#plan);
                 Option.forEach(drawLetterbox(warnOnce, Some(shown#facts), design), shown#letterbox);
                 let letterboxItems = Option.getWithDefault(Nil, shown#letterbox);
-                let cacheSeen = { passTargets = passList |> List.foldLeft((acc, p) -> Set.insert(p#name, acc), tileCache#passTargets)
+                let cacheSeen = { passTargets = withPassNames(passList, tileCache#passTargets)
                                   | { generated = generated, preload3d = preloaded, autoPreload = auto, postSkeleton = frame#postSkeleton, passGraph = frame#passGraph | tileCache } };
                 let retained = shown#retained;
                 let items = shown#items;
@@ -632,7 +643,7 @@ pub mod App.Internal.Paint {
                 // 面と 3D の場面は別チャンネル（Platform.Draw2d.drawSurface・Platform.Draw3d.drawScene3d）へ積み、残りの 2D と一緒に描き手が z で合流させる。
                 let (tileCmds, nextCache) = if (retained) tileLayerCmds(app, design, world, shown#tiles, cacheSeen) else (Nil, cacheSeen);
                 submitGpuItemsWith(Some(shown#facts), warnOnce, items, tileCmds, if (retained) staticLayerCmds(app, warnOnce, design, world) else Nil);
-                let carried = Render.Internal.SpecFacts.carry(shown#facts);
+                let carried = carryFacts(shown#facts);
                 // 数えるのは itemsForGlyphs（本編 + レンダーターゲットの中）— headless の
                 // 検査と同じ量にそろえる。タイル層・静的層は GPU 側で 1 層 1 draw call に
                 // なるので、ここには最初から乗っていない（= 正しく静的化した絵は安いまま）。
@@ -846,7 +857,22 @@ pub mod App.Internal.Paint {
             PassTargets \ (Platform.Rendering + RenderTarget.Target) =
         let resolved = notePassIssues(warnOnce, Render.resolvePassReads(known, plan));
         renderPasses(warnOnce, None, design, resolved);
-        resolved#passes |> List.foldLeft((acc, p) -> Set.insert(p#name, acc), known)
+        withPassNames(resolved#passes, known)
+
+    /// 組み立て済みの絵を続けて描く動画が、前のコマから持ち越す物。known = これまでに描いた Pass の名前・facts = 前のコマに引いた面の Spec の答え。
+    pub type alias CarriedFrame = { known = PassTargets, facts = CarriedFacts }
+
+    /// 動画の 1 コマ（Pass の計画の後に本編の items）を今の描き先へ描く。返すのは次のコマへ渡す物。
+    /// warnOnce = 計画の問題の知らせ（毎コマ呼ばれるので、同じ字を 1 回にまとめるのは渡す側）。
+    // WhyNot: drawPassPlan と submitGpuItems を続けて呼ばない — どちらも 1 回きりの表で引くので、同じ面の Spec の木を毎コマ何度も辿る。
+    pub def drawVideoFrame(warnOnce: WarnSink.WarnSink, design: Vec2.Vec2, carried: CarriedFrame, plan: Render.PassPlan, items: List[Render.PlacedItem]):
+            CarriedFrame \ (Platform.Rendering + RenderTarget.Target + IO) =
+        let facts = factsTableFrom(carried#facts);
+        let resolved = if (List.isEmpty(plan#passes)) plan else resolveFramePasses(warnOnce, facts, carried#known, plan);
+        if (List.isEmpty(resolved#passes)) () else renderPasses(warnOnce, Some(facts), design, resolved);
+        submitGpuItemsWith(Some(facts), WarnSink.quiet(), items, Nil, Nil);
+        { known = withPassNames(resolved#passes, carried#known),
+          facts = carryFacts(facts) }
 
     def resolveFramePasses(note: WarnSink.WarnSink, facts: FactsTable, known: PassTargets, plan: Render.PassPlan): Render.PassPlan =
         notePassIssues(note, Render.Internal.PassReads.resolveWith(facts, known, plan))

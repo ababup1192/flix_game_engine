@@ -25,7 +25,6 @@ pub mod TimelineVideo {
     import java.lang.{System => JSystem}
     import java.lang.{Thread => JThread}
     import java.lang.Throwable
-    import java.nio.ByteBuffer
     import java.nio.charset.StandardCharsets
     import java.util.Objects
     import java.util.concurrent.Callable
@@ -186,7 +185,7 @@ pub mod TimelineVideo {
             case Ok(proc) =>
                 discard encoder.put("now", proc);
                 let sink = proc.getOutputStream();
-                let painted = try { paintFrames(clip, session, sink, s); sink.close(); Ok(()) } catch {
+                let painted = try { paintFrames(clip, session, sink, s); Ok(()) } catch {
                     case e: Throwable =>
                         discard proc.destroyForcibly();
                         Err("描く途中で例外: ${e.toString()}")
@@ -214,40 +213,43 @@ pub mod TimelineVideo {
                     s: { id = String, start = Int32, stop = Int32, fps = Int32, samples = Int32, encoder = List[String] }): Unit \ IO =
         region rc {
             let (width, height) = GpuOffscreen.sizeOf(session);
-            let buf = GpuOffscreen.freshBuffer(session);
-            let bytes: Array[Int8, rc] = Array.empty(rc, width * height * 4);
-            // 0 = 描く命令・1 = GPU の仕事と写し・2 = ffmpeg へ書く（ナノ秒）。どこが重いかをログに残す。
-            let spent: Array[Int64, rc] = Array.repeat(rc, 3, 0i64);
-            discard List.range(s#start, s#stop) |> List.foldLeft((cache, frame) -> {
-                let still = (clip#isStill)(Int32.toFloat64(frame) / Int32.toFloat64(s#fps));
-                let count = if (still) 1 else s#samples;
-                let next = samplesAt(frame, { fps = s#fps, samples = count }, (width, height)) |> List.foldLeft((tiles, sample) -> {
-                    let world = (clip#worldAt)(sample);
-                    let begin = JSystem.nanoTime();
-                    let after = GpuShot.paintWorld(session, clip#app, world, tiles);
-                    let submitted = JSystem.nanoTime();
-                    GpuOffscreen.readRgba(session, buf);
-                    let copied = JSystem.nanoTime();
-                    writePixels(buf, bytes, sink, if (still) s#samples else 1);
-                    addTo(spent, 0, submitted - begin);
-                    addTo(spent, 1, copied - submitted);
-                    addTo(spent, 2, JSystem.nanoTime() - copied);
-                    after
-                }, cache);
-                let finished = frame - s#start + 1;
-                if (Int32.modulo(finished, 12) == 0) println("[timeline] frame\t${s#id}\t${finished}") else ();
-                next
-            }, GpuShot.freshPaintCache());
+            // 0 = 描く命令・1 = 読み戻しと ffmpeg を待つ（ナノ秒）。どこが重いかをログに残す。
+            let spent: Array[Int64, rc] = Array.repeat(rc, 2, 0i64);
+            let slots = List.range(0, FrameStream.slotCount()) |> List.map(_ -> GpuOffscreen.freshReadback(session));
+            let stream = FrameStream.open(slots, width * height * 4, sink :: Nil);
+            try {
+                let (_, last) = List.range(s#start, s#stop) |> List.foldLeft((acc, frame) -> {
+                    let still = (clip#isStill)(Int32.toFloat64(frame) / Int32.toFloat64(s#fps));
+                    let count = if (still) 1 else s#samples;
+                    let next = samplesAt(frame, { fps = s#fps, samples = count }, (width, height)) |> List.foldLeft((state, sample) -> {
+                        let (tiles, sent) = state;
+                        let world = (clip#worldAt)(sample);
+                        let begin = JSystem.nanoTime();
+                        let after = GpuShot.paintWorld(session, clip#app, world, tiles);
+                        let painted = JSystem.nanoTime();
+                        let pushed = FrameStream.push(if (still) s#samples else 1, sent);
+                        addTo(spent, 0, painted - begin);
+                        addTo(spent, 1, JSystem.nanoTime() - painted);
+                        (after, pushed)
+                    }, acc);
+                    let finished = frame - s#start + 1;
+                    if (Int32.modulo(finished, 12) == 0) println("[timeline] frame\t${s#id}\t${finished}") else ();
+                    next
+                }, (GpuShot.freshPaintCache(), stream));
+                let begin = JSystem.nanoTime();
+                FrameStream.close(last);
+                addTo(spent, 1, JSystem.nanoTime() - begin)
+            } catch {
+                case e: Throwable =>
+                    FrameStream.abort(stream);
+                    slots |> List.forEach(slot -> (slot#destroy)());
+                    throw e
+            };
+            slots |> List.forEach(slot -> (slot#destroy)());
             let ms = i -> Array.get(i, spent) / 1000000i64;
-            println("[timeline-time] 区間 ${s#id}: 描く命令 ${ms(0)} ms・GPU の仕事と写し ${ms(1)} ms・ffmpeg へ書く ${ms(2)} ms")
+            println("[timeline-time] 区間 ${s#id}: 描く命令 ${ms(0)} ms・読み戻しと ffmpeg を待つ ${ms(1)} ms")
         }
 
     def addTo(spent: Array[Int64, r], i: Int32, more: Int64): Unit \ {Read[r], Write[r]} =
         Array.put(Array.get(i, spent) + more, i, spent)
-
-    // WhyNot: paintFrames の中へ書き戻さない — region の配列を Java の重載メソッドへ渡す式が大きな def にあると、型推論が重くなる（VideoOut.copyFrameBytes と同じ）。
-    def writePixels(buf: ByteBuffer, bytes: Array[Int8, r], sink: OutputStream, times: Int32): Unit \ {IO, Read[r], Write[r]} =
-        discard buf.rewind();
-        discard buf.get(bytes);
-        List.range(0, times) |> List.forEach(_ -> sink.write(bytes))
 }

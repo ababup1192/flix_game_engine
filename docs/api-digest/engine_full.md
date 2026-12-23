@@ -8,6 +8,20 @@
 ## CaptureSize — `engine_full/src/full/ShotOut.flix`
 - `pub def scale(raw: String, w: Int32, h: Int32, fallback: Int32): Int32`
 
+## FrameStream — `engine_full/src/full/FrameStream.flix`
+- idle = 空いている置き場・pending = 写している途中の (置き場, 同じコマを書く回数)（古い順）・free = 書き終わって空いた入れ物・
+  `pub type alias Stream = { idle = List[GlOffscreen.Readback], pending = List[(GlOffscreen.Readback, Int32)], outs = List[OutputStream], free = ArrayBlockingQueue[ByteBuffer], writer = ExecutorService, failure = AtomicReference[Throwable] }`
+- 同時に写す数（置き場の数）。
+  `pub def slotCount(): Int32`
+- slots = 読み戻しの置き場（1 つ以上）・bytes = 1 コマのバイト数・outs = 同じ画素を流す先（close で閉じる）。
+  `pub def open(slots: List[GlOffscreen.Readback], bytes: Int32, outs: List[OutputStream]): Stream \ IO`
+- 最後に描いたコマを times 回ぶん送る。書き込みが失敗していれば、その例外を投げる。
+  `pub def push(times: Int32, stream: Stream): Stream \ IO`
+- 残りを全部書いて流し先を閉じる。書き込みが失敗していれば、その例外を投げる。
+  `pub def close(stream: Stream): Unit \ IO`
+- 途中で止める（描く仕事が例外で抜けた時）。流し先は閉じない。
+  `pub def abort(stream: Stream): Unit \ IO`
+
 ## GpuShot — `engine_full/src/full/GpuShot.flix`
 - 塗る物の選び方（環境変数 FGE_GPU）。Auto = GPU を試し、駄目なら SoftRaster（1 行知らせる）・
   `pub enum Mode with Eq, ToString { case Auto case On case Off }`

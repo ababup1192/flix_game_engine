@@ -205,6 +205,9 @@ func Run(o Options, d Deps) int {
 	if o.CPU {
 		env = append(env, "FGE_GPU=off")
 	}
+	if buildsOnlyFlowVideo(d) {
+		env = append(env, narrowEnv+"=FlowVideo")
+	}
 	seen := false
 	var tail summary
 	stdout := &lineWriter{w: d.Out, on: func(l string) {
@@ -252,6 +255,25 @@ func Run(o Options, d Deps) int {
 		fmt.Fprintln(d.Out, "video: "+rel)
 	}
 	return 0
+}
+
+const narrowEnv = "FGE_HEADLESS_NARROW"
+
+// buildsOnlyFlowVideo は、動画の入口だけの jar（build/headless/narrow-FlowVideo）で撮るか。ソースを直した後の jar 作りが短い。
+//
+// WhyNot: headless-run の既定に FlowVideo を足さない — make tape も同じ入口を流し、全部入りの jar の指紋で「撮り済み」を決めている（mk/tape.mk）。
+// WhyNot: 全部入りの jar が新しい時・まだ無い時は絞らない — 新しければそのまま使えて、無ければ先に作った jar を分け合う道（全部入りだけ）が速い。
+func buildsOnlyFlowVideo(d Deps) bool {
+	if _, set := os.LookupEnv(narrowEnv); set {
+		return false
+	}
+	if !isRegular(filepath.Join(d.Root, "build", "headless", "headless.jar")) {
+		return false
+	}
+	var status bytes.Buffer
+	code, err := d.Run(Cmd{Dir: d.Root, Path: filepath.Join(d.Engine, "bin", "headless-run"),
+		Args: []string{"--status"}, Stdout: &status, Stderr: io.Discard})
+	return err == nil && code == 0 && strings.TrimSpace(status.String()) == "stale"
 }
 
 // summary は Flix の完了行（`[video] N 区間・M コマ（…）→ <mp4>`）を覚える。

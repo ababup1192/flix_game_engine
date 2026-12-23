@@ -2,6 +2,7 @@
 // 組まずに通すのは、Dawn のネイティブを配っていない機種と adapter が無い機械だけ（GL へ落ちた時。`[gpu-offscreen-dawn] SKIP:` の行を出す）。
 // WhyNot: mod TestGpuOffscreenDawn にしない — どちらの描き手で開いたかを、GpuOffscreen の中の pub でない enum で見る。
 mod GpuOffscreen.TestGpuOffscreenDawn {
+    import java.nio.ByteBuffer
     use GpuOffscreen.SessionData
 
     /// 16 × 8 の design・絵もフォントも無い設定。
@@ -37,5 +38,42 @@ mod GpuOffscreen.TestGpuOffscreenDawn {
             case Some((inside, outside, size)) =>
                 // TYPE_INT_RGB は α を 0xFF で返す: 赤 0xFFFF0000 = -65536・黒 0xFF000000 = -16777216。
                 Assert.assertEq(expected = (-65536, -16777216, (32, 16)), (inside, outside, size))
+        }
+
+    /// 色の違う 2 コマを続けて塗り、読み戻しを重ねて受け取った左上の画素の (赤, 緑)。WebGPU で開けなければ None。
+    def overlappedColors(): Option[List[(Int32, Int32)]] \ IO =
+        match GpuOffscreen.open(LwjglEnv.Backend.WebGpu, { config = config(), scale = 2 }) {
+            case Ok(SessionData.WebGpu(w)) =>
+                let session = SessionData.WebGpu(w);
+                let paint = color -> GpuOffscreen.handle(session, () ->
+                    Platform.Draw2d.renderCommands(Rect.toDrawable(Rect.make({ x = 16.0, y = 8.0 }, color), Vec2.zero()) :: Nil, Nil, Nil, Nil));
+                let first = GpuOffscreen.freshReadback(session);
+                let second = GpuOffscreen.freshReadback(session);
+                paint(Color.rgb(1.0, 0.0, 0.0));
+                (first#start)();
+                paint(Color.rgb(0.0, 1.0, 0.0));
+                (second#start)();
+                let colors = (first :: second :: Nil) |> List.map(readback -> {
+                    let buf = ByteBuffer.allocate(32 * 16 * 4);
+                    (readback#finish)(buf);
+                    (readback#destroy)();
+                    (Int32.bitwiseAnd(Int8.toInt32(buf.get(0)), 255), Int32.bitwiseAnd(Int8.toInt32(buf.get(1)), 255))
+                });
+                GpuOffscreen.close(session);
+                Some(colors)
+            case Ok(other) =>
+                GpuOffscreen.close(other);
+                None
+            case Err(_) => None
+        }
+
+    /// 先に写したコマは、次のコマを塗った後に受け取っても混ざらない。
+    @Test
+    def testOverlappedReadbacksKeepTheirOwnFrame(): Unit \ {Assert, IO} =
+        match overlappedColors() {
+            case None =>
+                println("[gpu-offscreen-dawn] SKIP: WebGPU で開かない（GL へ落ちたか、どちらも開かない）");
+                Assert.assertEq(expected = 0, 0)
+            case Some(colors) => Assert.assertEq(expected = (255, 0) :: (0, 255) :: Nil, colors)
         }
 }

@@ -26,12 +26,10 @@ pub mod VideoOut {
     import java.io.File
     import java.io.FileOutputStream
     import java.io.FileWriter
-    import java.io.OutputStream
     import java.lang.Process
     import java.lang.ProcessBuilder
     import java.lang.ProcessBuilder$Redirect
     import java.lang.Throwable
-    import java.nio.ByteBuffer
     import java.nio.file.Files
     import java.nio.file.Paths
     import java.nio.file.StandardCopyOption
@@ -724,7 +722,12 @@ pub mod VideoOut {
             case Err(why) => Err(why)
             case Ok(procs) =>
                 let keys: ConcurrentHashMap[Int32, String] = new ConcurrentHashMap();
-                streamGlFrames(video, passesOf, baked, session, procs, keys, width, height, jobs);
+                try { streamGlFrames(video, passesOf, baked, session, procs, keys, width, height, jobs) } catch {
+                    case e: Throwable =>
+                        // WhyNot: ffmpeg を残して投げない — 入力を待ち続け、SoftRaster で塗り直す回と同じファイルへ後から書く。
+                        procs |> List.forEach(proc -> { discard proc.destroyForcibly(); discard proc.waitFor() });
+                        throw e
+                };
                 let code = procs |> List.foldLeft((worst, proc) -> Int32.max(worst, proc.waitFor()), 0);
                 // 最後のコマ（GL に残っている）を last.png に。
                 discard ImageIO.write(GlOffscreen.readImage(session), "png", new File("${video#outDir}/last.png"));
@@ -750,7 +753,6 @@ pub mod VideoOut {
     def streamGlFrames(video: Video[w], passesOf: PassesOf[w], baked: Baked, session: GlOffscreen.Session, procs: List[Process],
                        keys: ConcurrentHashMap[Int32, String], width: Int32, height: Int32, jobs: List[(Int32, w)]): Unit \ IO =
         let outs = procs |> List.map(proc -> proc.getOutputStream());
-        let buf = GlOffscreen.freshBuffer(session);
         let keySession = RenderCache.freshSession();
         let keyTextures = SoftRaster.freshTextureCache();
         region rc {
@@ -759,32 +761,34 @@ pub mod VideoOut {
                 let (i, w) = p;
                 discard keys.put(i, keyWithoutPainting(keySession, keyTextures, video, passesOf, baked, i, w))
             })) @ rc;
-            let bytes: Array[Int8, rc] = Array.empty(rc, width * height * 4);
-            let warn = WarnSink.deduplicating(WarnSink.printing());
-            discard jobs |> List.foldLeft((known, p) -> {
-                let (i, w) = p;
-                noteProgress(video#outDir, i);
-                let next = paintOne(video, passesOf, warn, session, known, w);
-                GlOffscreen.readRgba(session, buf);
-                copyFrameBytes(buf, bytes, outs);
-                next
-            }, Set.empty());
-            outs |> List.forEach(out -> out.close())
+            let slots = List.range(0, FrameStream.slotCount()) |> List.map(_ -> GlOffscreen.freshReadback(session));
+            let stream = FrameStream.open(slots, width * height * 4, outs);
+            try {
+                FrameStream.close(paintGlFrames(video, passesOf, session, stream, jobs))
+            } catch {
+                case e: Throwable =>
+                    FrameStream.abort(stream);
+                    slots |> List.forEach(slot -> (slot#destroy)());
+                    throw e
+            };
+            slots |> List.forEach(slot -> (slot#destroy)())
         }
 
-    /// GL から読んだ 1 コマの画素を、ffmpeg の全部の入口へ書く。
-    // WhyNot: streamGlFrames の fold の中へ書き戻さない — spawn のある region の中で、region の配列を渡して
-    // Java の重載メソッド（ByteBuffer.get・OutputStream.write）を呼ぶと、Flix 0.80 の型推論が def 1 つに
-    // 1 GB・7.8 秒を使う（engine_full の check の 62%）。型を書いたこの def に出すと 41 MB・0.1 秒。
-    def copyFrameBytes(buf: ByteBuffer, bytes: Array[Int8, r], outs: List[OutputStream]): Unit \ {IO, Read[r], Write[r]} =
-        discard buf.rewind();
-        discard buf.get(bytes);
-        outs |> List.forEach(out -> out.write(bytes))
+    def paintGlFrames(video: Video[w], passesOf: PassesOf[w], session: GlOffscreen.Session, stream: FrameStream.Stream, jobs: List[(Int32, w)]): FrameStream.Stream \ IO =
+        let warn = WarnSink.deduplicating(WarnSink.printing());
+        let (_, last) = jobs |> List.foldLeft((acc, p) -> {
+            let (carried, sent) = acc;
+            let (i, w) = p;
+            noteProgress(video#outDir, i);
+            let next = paintOne(video, passesOf, warn, session, carried, w);
+            (next, FrameStream.push(1, sent))
+        }, ({ known = Set.empty(), facts = Nil }, stream));
+        last
 
     /// 1 コマを GL へ塗る（Pass を宣言順に描いてから本編）。初めて出る字（Pass の中の字も）があればアトラスを育てて組み直す（最大 3 回）。
-    /// known = これまでに描いた Pass の名前。返すのは次の known。
+    /// carried = 前のコマから持ち越す物。返すのは次のコマへ渡す物。
     def paintOne(video: Video[w], passesOf: PassesOf[w], warn: WarnSink.WarnSink, session: GlOffscreen.Session,
-                 known: Set[String], world: w): Set[String] \ IO =
+                 carried: App.Internal.Paint.CarriedFrame, world: w): App.Internal.Paint.CarriedFrame \ IO =
         let scene = video#scene;
         def build(left) = {
             let table = GlOffscreen.fontTable(session);
@@ -800,11 +804,7 @@ pub mod VideoOut {
             }
         };
         let (plan, items) = build(3);
-        GlOffscreen.handle(session, () -> {
-            let next = if (List.isEmpty(plan#passes)) known else App.Internal.Paint.drawPassPlan(warn, video#soft#design, known, plan);
-            App.Internal.Paint.submitGpuItems(WarnSink.quiet(), items, Nil, Nil);
-            next
-        })
+        GlOffscreen.handle(session, () -> App.Internal.Paint.drawVideoFrame(warn, video#soft#design, carried, plan, items))
 
     /// ffmpeg を立てる（標準入力に RGBA の生の画素・下の行から）。video#encoders が空なら ffv1 の可逆で frames.mkv へ 1 本、
     /// あればその数だけ（最後の mp4 を直に書く。frames.mkv は書かない）。
