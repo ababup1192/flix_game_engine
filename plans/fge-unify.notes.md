@@ -29,3 +29,4 @@
 ### シェルの無い Windows で動かない所
 `bin/headless-run`・`bin/flix` がシェルなので、描く・撮る・型検査・テストは Git Bash が要る（fge が自分で探して使う）。`TAPE_AFTER_EXPORT` に書いた 1 文も同じ（`afterExport` に tasks の名前を書けば、`steps` の作業は Git Bash なしで流れる）。
 実機で未確認: Windows の Ctrl-C・Job での停止・`stop` での終わり方、Linux の WebGPU での撮影。`.github/workflows/fge-tools.yml` は push の後に手で起こす。
+PV 全編の仕上げ（空いている時・`--fresh`）: 182 秒。旧手順は見積もりで約 340 秒（描画 約 4 分＋圧縮 約 100 秒。全編を通しては測っていない）。
