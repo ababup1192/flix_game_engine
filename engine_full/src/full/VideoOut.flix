@@ -613,7 +613,7 @@ pub mod VideoOut {
     //   増やすので、tape.json の design の座標と動画の画素は 1:1 のまま（頁の重ね絵もずれない）。
     // WhyNot: scale 倍の後に 1 画素だけ足さない — 塗りのコアは design × scale の描き先しか作らない。辺が奇数になるのは design も scale も
     //   奇数の時だけなので、design に 1 足せば辺は偶数になる。
-    def evenSizedConfig(design: Vec2.Vec2, scale: Int32, config: GameEngine.EngineConfig): GameEngine.EngineConfig =
+    pub def evenSizedConfig(design: Vec2.Vec2, scale: Int32, config: GameEngine.EngineConfig): GameEngine.EngineConfig =
         let sized = sizedConfig(design, config);
         let even = side -> if (Int32.modulo(side * scale, 2) == 0) side else side + 1;
         { designWidth = even(sized#designWidth), designHeight = even(sized#designHeight) | sized }

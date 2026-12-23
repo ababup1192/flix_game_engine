@@ -176,8 +176,15 @@ pub mod GpuOffscreen {
 
     // ── 読み戻す ──
 
+    /// 最後に塗った画面のコマを RGBA の生の画素で buf へ読む（幅 × 高さ × 4 バイト・下の行から）。buf は freshBuffer で作り、呼ぶ側が持ち回す。
+    // WhyNot: 動画を readImage から流さない — 1920×1080 で画像への組み直しが 1 枚 35 ミリ秒かかり、描く手間より重い。
+    pub def readRgba(session: Session, buf: ByteBuffer): Unit \ IO = match session {
+        case SessionData.Gl(s)     => GlOffscreen.readRgba(s, buf)
+        case SessionData.WebGpu(w) => WebGpuPaint.readFrame(w#paint, buf)
+    }
+
     /// 画面のコマの大きさの読み戻しの入れ物（直のメモリ）。
-    def freshBuffer(session: Session): ByteBuffer \ IO =
+    pub def freshBuffer(session: Session): ByteBuffer \ IO =
         let (w, h) = sizeOf(session);
         ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
 

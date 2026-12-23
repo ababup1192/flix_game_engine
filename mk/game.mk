@@ -91,32 +91,16 @@ include $(subst $(fge_space),\$(fge_space),$(ENGINE))/mk/common.mk
 # （START=shot:<場面>。場面の名前は make render の SHOTS と同じ・App.withShots）。F8 で動き出す。
 # run・debug・render・render-all・check・test・flow の中身は bin/fge（Go）が持ち、ここは別名（Windows は make 無しで bin/fge を打つ）。
 # FGE_RUN は、ゲームに配った bin/fge がこれらを持たない古い物なら engine の bin/fge を使う。ENGINE はこの make と同じ engine を渡す。
-FGE_RUN = fge=bin/fge; "$$fge" --list 2>/dev/null | grep -qx headless || fge="$(ENGINE)/bin/fge"; ENGINE="$(ENGINE)" "$$fge"
-# RUN_SECONDS を指定した時だけ、N 秒後にゲームへ終了を頼み、解放とプロセスの終了を待つ。
-ifeq ($(RUN_SECONDS),)
-WITH_RUN_SECONDS = sh -c
-else
-WITH_RUN_SECONDS = perl "$(ENGINE)/bin/window-run.pl" --seconds "$(RUN_SECONDS)" -- sh -c
-endif
+FGE_RUN = fge=bin/fge; "$$fge" --list 2>/dev/null | grep -qx tape-publish || fge="$(ENGINE)/bin/fge"; ENGINE="$(ENGINE)" "$$fge"
+RUN_FOR = $(if $(RUN_SECONDS),--seconds "$(RUN_SECONDS)")
 run: ## [SHOT=<場面>] [RUN_SECONDS=N] | ゲームを起動する（SHOT は描き出しの 1 枚と同じ World から F8 で止めた状態で開く）
-	@$(WITH_RUN_SECONDS) '$(FGE_RUN) run $(if $(SHOT),SHOT="$(SHOT)")'
+	@$(FGE_RUN) run $(RUN_FOR) $(if $(SHOT),SHOT="$(SHOT)")
 
 debug: ## [RUN_SECONDS=N] | 保存即反映（watchFile）と F8 を有効にして起動する
-	@$(WITH_RUN_SECONDS) '$(FGE_RUN) debug'
+	@$(FGE_RUN) debug $(RUN_FOR)
 
-# WhyNot: 新しい窓を作らない — F8 の止めた画面（←→・ホイール・パン・注釈）へ flow の World の列を入れて見返す。
 replay: ## FLOW=<flow> [PERF=1] [PORT=8765] | DEBUG で起動し、flow を流した World の列を止めた画面へ入れる（←→ で動く・Home/End・P 再生・C 自由カメラ。PERF=1 は塗って測り、[ ] で重いコマへ飛ぶ）
-	@test -n "$(FLOW)" || { echo "FLOW=<flow> が要る（例: make replay FLOW=e2e/village_walk.flow）"; exit 1; }
-	@port=$(or $(PORT),8765); export DEBUG_HTTP_PORT=$$port; \
-	perl "$(ENGINE)/bin/window-run.pl" -- sh -c '$(FGE_RUN) debug' & pid=$$!; \
-	trap 'kill "$$pid" 2>/dev/null; wait "$$pid" 2>/dev/null' EXIT; \
-	trap 'exit 130' INT TERM HUP; \
-	tries=0; until curl -sf "http://127.0.0.1:$$port/help" >/dev/null 2>&1; do \
-		kill -0 $$pid 2>/dev/null || { echo "ゲームが起動の途中で終わった"; exit 1; }; \
-		tries=$$((tries + 1)); test $$tries -le 300 || { echo "命令口（127.0.0.1:$${port}）が開かない"; exit 1; }; sleep 1; done; \
-	curl -s -X POST "http://127.0.0.1:$$port/$(if $(PERF),perf,flow)?path=$(FLOW)&$(if $(PERF),,apply=1&)halt=1"; \
-	echo "止めた画面: ← → で動く・Home/End・P 再生・C 自由カメラ（ホイール・中ボタンのドラッグ）・[ ] 重いコマへ・F8 で抜ける。窓を閉じると終わる"; \
-	wait "$$pid"; status=$$?; trap - EXIT; exit "$$status"
+	@$(FGE_RUN) replay "FLOW=$(FLOW)" $(if $(PERF),PERF=1) $(if $(PORT),PORT="$(PORT)")
 
 # 生成したアトラスはデスクトップの起動（glyphs が auto / used の時）とブラウザの書き出しと同じ形。起動はフォント・大きさ・engine が
 # 合う時だけ読み、生成した後に足した字は今まで通り実行中に足す。初回は生成する入口の jar を組むので数分かかる。
@@ -144,7 +128,7 @@ test: ## | テストを headless で流す（記録は .test-logs/）
 	@$(FGE_RUN) test
 
 build: ### | パッケージをビルドする
-	$(FLIX) build
+	@$(FGE_RUN) build
 
 # 現状 1 画面 (テスト記録・スナップショット・チケット・git)。何も実行しない。
 # .claude/settings.json の SessionStart フックがセッション開始時に毎回呼ぶ。
@@ -179,25 +163,13 @@ dist-macos: DIST_OS := macos
 dist-windows: DIST_OS := windows
 dist-all: DIST_OS := all
 dist-linux dist-macos dist-windows dist-all: ## [DIST_OUT=] [DIST_VERSION=] [DIST_NAME=] [DIST_INCLUDE=] | jar・その OS の JRE・起動を build/dist/ へまとめる（置き方は engine の docs/dist.md）
-ifeq ($(FGE_NO_BASH),1)
-	@echo "[dist] Windows では作れません（jar を作る headless-run が bash）。macOS か Linux で流してください"; exit 1
-else
-	FLIX_CMD=$(FLIX) "$(ENGINE)/bin/headless-run" --build-only
-	@"$(ENGINE)/bin/fge" font-bake . build/font-atlas --if-stale --no-gate \
-		|| echo "[dist] フォントのアトラスを作れなかった — 作らずに配る（遊ぶ人の起動で初めて出る字が少し止まる）"
-	"$(ENGINE)/bin/fge" dist $(DIST_OS) $(DIST_ARGS)
-endif
+	@$(FGE_RUN) dist $(DIST_OS) $(DIST_ARGS)
 
 # ブラウザ版を gh-pages の枝の <DEST>/ へ置いてコミットするまで（push は人。打つ 1 行と手元で開く手順を最後に出す）。
 # 書き出しは build/web-pages へ毎回作り直す。音のファイル・sounds・deferred の音が 1 本でもあれば止める（配ってよい音だけなら AUDIO=ok）。
-# SRC=<書き出し済みのフォルダ> なら書き出さずにそれを置く。中身と止める理由は $(ENGINE)/bin/web-pages-stage.sh の頭・docs/web-export.md。
+# SRC=<書き出し済みのフォルダ> なら書き出さずにそれを置く。中身と止める理由は go/internal/webpages・docs/web-export.md。
 web-pages-stage: ## DEST=<サブフォルダ> [SRC=<書き出し済み>] [AUDIO=ok] [BRANCH=] [PAGES_WT=] [NO_BROWSER_CHECK=1] | ブラウザ版を gh-pages の <DEST>/ に置いてコミット（音が残れば止める・push は人）
-ifeq ($(FGE_NO_BASH),1)
-	@echo "[web-pages-stage] Windows では流せません（bash の道具）。macOS か Linux で流してください"; exit 1
-else
-	@AUDIO="$(AUDIO)" BRANCH="$(BRANCH)" PAGES_WT="$(PAGES_WT)" NO_BROWSER_CHECK="$(NO_BROWSER_CHECK)" \
-		"$(ENGINE)/bin/web-pages-stage.sh" "$(ENGINE)" "$(CURDIR)" "$(DEST)" "$(SRC)"
-endif
+	@$(FGE_RUN) web-pages-stage "DEST=$(DEST)" "SRC=$(SRC)" "AUDIO=$(AUDIO)" "BRANCH=$(BRANCH)" "PAGES_WT=$(PAGES_WT)" "NO_BROWSER_CHECK=$(NO_BROWSER_CHECK)"
 
 ##@ 描き出し
 # 色票を持つゲームでは、入力が変わっていれば先に作り直してから描く。
@@ -208,7 +180,7 @@ render-all: $(PALETTE) ## | 比べる全場面を build/shots/ へ（CPU・決�
 # 見る 1 枚を debug/<場面>.png へ GPU で塗る（FGE_GPU=off で CPU）。build/shots/ は render-all だけが書く。
 # SHOTS を決めていないゲームは project.json の shots を読む（help の一覧と使い方に出す）。
 SHOTS ?= $(shell fge=bin/fge; "$$fge" --list 2>/dev/null | grep -qx headless || fge="$(ENGINE)/bin/fge"; "$$fge" render --list 2>/dev/null)
-render: ## SHOT=<場面> | GPU で塗る見る 1 枚を debug/<場面>.png へ（FGE_GPU=off で CPU・場面の名前は一覧の最後）
+render: ## SHOT=<場面> | GPU で塗る見る 1 枚を debug/<場面>.png へ（GPU が使えなければ止まる・FGE_GPU=off で CPU・場面の名前は一覧の最後）
 	@if [ -z "$(SHOT)" ]; then \
 		echo "usage: make render SHOT=<場面>   GPU で塗る見る 1 枚を debug/<場面>.png へ（FGE_GPU=off で CPU）"; \
 		$(if $(word 2,$(SHOTS)),echo "       make render SHOT=\"$(word 1,$(SHOTS)) $(word 2,$(SHOTS))\"  何枚か";) \
@@ -225,21 +197,7 @@ render: ## SHOT=<場面> | GPU で塗る見る 1 枚を debug/<場面>.png へ�
 # WhyNot: build/shots/ へは書かない。そこは比べる描き出しの置き場で、reference-check が
 # 名前の集合を突き合わせるから。debug/ が目視用の置き場。
 gallery-sounds: ## | 効果音を debug/sounds/ に集め、波形とスペクトログラムを debug/sounds.png に描く
-	@$(FGE_PICK); \
-	sfx=$$(ls assets/sfx/*.wav 2>/dev/null); \
-	if [ -z "$$sfx" ]; then \
-		echo "[gallery-sounds] assets/sfx/*.wav がありません (効果音を持つゲームなら先に make render-all)"; \
-		exit 1; \
-	fi; \
-	mkdir -p debug/sounds; \
-	cp $$sfx debug/sounds/; \
-	"$$fge" waveform debug/sounds --out debug/sounds.png || exit 1; \
-	music=$$(ls assets/music/*.wav assets/bgm/*.wav 2>/dev/null); \
-	if [ -z "$$music" ]; then \
-		echo "[gallery-sounds] BGM の WAV が無いので music.png は作りません"; \
-	else \
-		"$$fge" waveform $$music --out debug/music.png || exit 1; \
-	fi
+	@$(FGE_RUN) gallery-sounds
 
 # 仕上げの確認: 基準の絵との差と、絵の値段（render-budget）。中身は bin/fge reference check。
 reference-check: render-all ## | 描き出した絵をリファレンス画像とバイト比較し、絵の値段（render-budget）も見る
@@ -288,7 +246,12 @@ endif
 # 検査の束。エンジンの軽い検査はここに前提として並べ、エンジンを上げると増えた検査もそのまま届く。
 # ゲームの検査はゲームの Makefile に「lint: lint-view lint-palette」のような前提だけの 1 行で足す
 # （make は前提だけの規則を 1 つにまとめる。レシピを書くと makefile-dup が止める）。
-lint: render-lint lint-doc-refs lint-record-wrap lint-forbid $(if $(wildcard lint/rules.flix),lint-flixlint) ## | エンジンの軽い検査（render-lint・lint-doc-refs・lint-record-wrap・lint-forbid・lint/rules.flix があれば lint-flixlint）＋ゲームの Makefile が足した検査
+lint: lint-engine $(if $(wildcard lint/rules.flix),$(if $(wildcard flixlint/bin/flixlint),lint-flixlint)) ## | エンジンの軽い検査（render-lint・lint-doc-refs・lint-record-wrap・lint-forbid・lint/rules.flix があれば lint-flixlint）＋ゲームの Makefile が足した検査
+
+# WhyNot: lint のレシピに直に書かない — ゲームが足した前提が先に流れ、落ちると engine の検査が 1 つも流れない。
+.PHONY: lint-engine
+lint-engine:
+	@$(FGE_RUN) lint FLIXLINT_STAGE=$(FLIXLINT_STAGE) $(if $(filter command line environment,$(origin FLIXLINT_JAR)),FLIXLINT_JAR=$(FLIXLINT_JAR))
 
 # 描き出し（render / render-all）が場面ごとに書いた表を後から読み直して止める（描き直さないので軽い・上の lint が束ねる）。
 # 字の被り・はみ出しの許す物は bin/lint-rules/text-audit.local.json の allow に理由つき、表の置き場と直し方の 1 行は
@@ -347,19 +310,7 @@ endif
 # 規約の配線ずれの軽い検査 (engine 版のうちゲームで見るべき 3 点だけ)。
 # pre-commit (bin/fge precommit) が .md / .flix を触ったコミットで呼ぶ。生成はしない。
 check-docs-sync: ### | 規約の配線ずれの軽い検査（CLAUDE.md・AGENTS.md の刻印・スキルの実在）
-	@ok=1; \
-	if ! grep -q '^@AGENTS.md' CLAUDE.md 2>/dev/null; then \
-	  echo "[check-docs-sync] NG: CLAUDE.md は @AGENTS.md の 1 行にする (作り直しは engine 側の make sync-agents GAME=$(CURDIR))"; ok=0; \
-	fi; \
-	if ! head -n 1 AGENTS.md 2>/dev/null | grep -q 'generated by flix_game_engine agents-pack'; then \
-	  echo "[check-docs-sync] NG: AGENTS.md に agents-pack の刻印がありません (手書きせず engine 側の sync-agents で作り直す)"; ok=0; \
-	fi; \
-	for s in $$(grep -o '\.claude/skills/[a-z][a-z0-9-]*' AGENTS.md 2>/dev/null | sed 's|.*/||' | sort -u); do \
-	  if [ ! -f ".claude/skills/$$s/SKILL.md" ]; then \
-	    echo "[check-docs-sync] NG: AGENTS.md が挙げるスキル $$s が .claude/skills にありません"; ok=0; \
-	  fi; \
-	done; \
-	if [ "$$ok" = "1" ]; then echo "[check-docs-sync] OK"; else exit 1; fi
+	@$(FGE_RUN) check-docs-sync
 
 # ゲームの中から AGENTS.md・skills・rules を配り直す（project.json の agentDocs.topics を直した後など）。中身は engine の sync-agents。
 .PHONY: sync-agents
@@ -375,14 +326,14 @@ flow: ## FLOW=e2e/<名前>.flow | flow を画面なしで最後まで流す（�
 	@$(FGE_RUN) flow run "$(FLOW)"
 
 flow-vocab: ### | flow の語彙 e2e/vocab.json を書き直す（bin/fge flow check が読む）
-	$(HEADLESS_RUN) E2e.vocab
+	@$(FGE_RUN) headless E2e.vocab
 
 # 会話のシナリオ（assets/talk/*.yarn）の語彙（話し手・タグ・コードが開くノード）を、ゲームの Talk.vocab
 # から assets/talk/vocab.json へ書き直す。bin/fge yarn build の check がこれを読む（版 2 の語彙は名前を Doc から集めるので、
 # 書き直すのはコードの側の名前（コマンド）を変えた時だけ）。
 .PHONY: talk-vocab
 talk-vocab: ## | 会話のシナリオの語彙 assets/talk/vocab.json と vocab.std.json を書き直す（bin/fge yarn build が読む）
-	$(HEADLESS_RUN) Talk.vocab
+	@$(FGE_RUN) headless Talk.vocab
 
 # 動画の見回りが流す入口の一覧（bin/lint-rules/video-entries.json の out）を Makefile の動画のターゲットから書き直す。
 video-entries: ### | 動画の見回りが流す入口の一覧を Makefile の $(call video,…) から書き直す

@@ -182,10 +182,10 @@ bin/fge digest debug/my_scene.png                         # 目視の前に数�
 
 | 口 | 描き手 | 置き場 | 誰が使う |
 |---|---|---|---|
-| `make render SHOT=<場面>`（`SHOT="a b c"` で 1 回の JVM に並べる）・`bin/fge render <場面>…` | **GPU が既定**（実機と同じ App の view を WebGPU → GL で塗る。GPU が使えなければ 1 行知らせて CPU） | `debug/<場面>.png`・`.json` | 人と AI が見る |
+| `make render SHOT=<場面>`（`SHOT="a b c"` で 1 回の JVM に並べる）・`bin/fge render <場面>…` | **GPU が既定**（実機と同じ App の view を WebGPU → GL で塗る。GPU が使えなければ止まる） | `debug/<場面>.png`・`.json` | 人と AI が見る |
 | `make render-all`・`bin/fge render --all` | **CPU**（SoftRaster・決定的） | `build/shots/<場面>.png`・`.json`・`.items.tsv`・`.static.tsv` | `reference-check`・`reference-update`・`render-budget`・pre-commit の基準とのずれ・`make compare`・`make diff`。人は見ない |
 
-- `FGE_GPU`: 無し = GPU を試し、駄目なら CPU・`off` = いつも CPU・`on` = GPU だけ（使えなければ止める）。
+- `FGE_GPU`: `bin/fge render` と `make render` は無ければ `on`（GPU だけ・使えなければ止める）・`off` = いつも CPU。入口を `headless-run` で直に起こした時だけ、無し = GPU を試し、駄目なら CPU。
   retro3d の corridor で GPU 2.95 秒・CPU 19.9 秒だった。
 - 比べる全場面を CPU で描くのは、SHA で比べるため。GPU の絵は機械とドライバで縁の画素が変わる
   （[docs/backend-parity.md](backend-parity.md) の「近似の関係」）。`make compare` と `bin/fge resident verify` も CPU に固定する（`FGE_GPU=off`）。

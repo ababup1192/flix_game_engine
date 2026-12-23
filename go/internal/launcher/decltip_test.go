@@ -1,17 +1,27 @@
 package launcher
 
-import "testing"
+import (
+	"path/filepath"
+	"runtime"
+	"testing"
+)
 
 func TestErrorLocationReadsTheFirstFlixLineRelativeToRoot(t *testing.T) {
-	log := "\x1b[31m-- Type Error [E5252] ---\x1b[0m\n>> in /games/g/src/Game.flix:42:7\nsecond /games/g/src/Other.flix:3:1\n"
-	rel, line, ok := errorLocation(log, "/games/g")
+	drive := ""
+	if runtime.GOOS == "windows" {
+		drive = "C:"
+	}
+	at := func(p string) string { return filepath.FromSlash(drive + p) }
+	root := at("/games/g")
+	log := "\x1b[31m-- Type Error [E5252] ---\x1b[0m\n>> in " + at("/games/g/src/Game.flix") + ":42:7\nsecond " + at("/games/g/src/Other.flix") + ":3:1\n"
+	rel, line, ok := errorLocation(log, root)
 	if !ok || rel != "src/Game.flix" || line != 42 {
 		t.Errorf("got %q %d %v", rel, line, ok)
 	}
-	if _, _, ok := errorLocation("-- Error\n/elsewhere/x.flix:1:1\n", "/games/g"); ok {
+	if _, _, ok := errorLocation("-- Error\n"+at("/elsewhere/x.flix")+":1:1\n", root); ok {
 		t.Error("ゲームの外のファイルは案内しない")
 	}
-	if _, _, ok := errorLocation("no location", "/games/g"); ok {
+	if _, _, ok := errorLocation("no location", root); ok {
 		t.Error("場所が無ければ案内しない")
 	}
 }

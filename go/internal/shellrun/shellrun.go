@@ -147,3 +147,16 @@ func winDir(p string) string {
 	}
 	return p[:i]
 }
+
+// Shell は人が書いたシェルの 1 文を流すコマンド。Windows は Git for Windows の bash に渡し、ほかは PATH の bash を使う。
+// WhyNot: 引数の列に割って起こさない — 渡されるのは引用符や環境変数を含んだ人の文（migrate shoot の --run・TAPE_AFTER_EXPORT）。
+func Shell(text string) (*exec.Cmd, error) {
+	bash, err := Native().FindBash()
+	if err != nil {
+		return nil, err
+	}
+	if bash == "" {
+		bash = "bash"
+	}
+	return exec.Command(bash, "-c", text), nil
+}

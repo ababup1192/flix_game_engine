@@ -2,7 +2,7 @@
 // 順（動く物＝ -version が通る物だけ）:
 //
 //	FFMPEG（動かなければ 1 行言って次へ）→ PATH → ゲームの根の devbox → engine の devbox → main の checkout の devbox
-//	→ /opt/homebrew/bin・/usr/local/bin → /nix/store/*-ffmpeg-*-bin（版の新しい物）
+//	→ その OS の決まった置き場（osBins）→ /nix/store/*-ffmpeg-*-bin（版の新しい物。Windows では見ない）
 //
 // WhyNot: 雛形の devbox.json に ffmpeg を足さない — 新しいゲームごとに devbox install が ffmpeg を取りに行き、ゲームを作る時間が延びる。
 // WhyNot: main の checkout の devbox は devbox.json の一致を問わない — java と違い ffmpeg の版違いで絵の画素は変わらない。
@@ -40,11 +40,38 @@ var (
 	getenv   = os.Getenv
 	lookPath = exec.LookPath
 	glob     = filepath.Glob
-	brewBins = []string{"/opt/homebrew/bin", "/usr/local/bin"}
-	nixGlob  = "/nix/store/*-ffmpeg-*-bin/bin/ffmpeg"
+	brewBins = osBins(runtime.GOOS, os.Getenv)
+	nixGlob  = nixGlobOf(runtime.GOOS)
 	// warn は FFMPEG が動かない時の 1 行の出し先。
 	warn io.Writer = os.Stderr
 )
+
+// osBins は OS ごとの、ffmpeg を入れる決まった置き場。
+// Windows は winget（Links）・scoop・chocolatey・人が zip を展開する所の順。
+func osBins(goos string, getenv func(string) string) []string {
+	if goos != "windows" {
+		return []string{"/opt/homebrew/bin", "/usr/local/bin"}
+	}
+	var out []string
+	add := func(env string, rest ...string) {
+		if d := getenv(env); d != "" {
+			out = append(out, filepath.Join(append([]string{d}, rest...)...))
+		}
+	}
+	add("LocalAppData", "Microsoft", "WinGet", "Links")
+	add("USERPROFILE", "scoop", "shims")
+	add("ProgramData", "chocolatey", "bin")
+	add("ProgramFiles", "ffmpeg", "bin")
+	add("SystemDrive", string(filepath.Separator), "ffmpeg", "bin")
+	return out
+}
+
+func nixGlobOf(goos string) string {
+	if goos == "windows" {
+		return ""
+	}
+	return "/nix/store/*-ffmpeg-*-bin/bin/ffmpeg"
+}
 
 func exe() string {
 	if runtime.GOOS == "windows" {
@@ -114,7 +141,7 @@ func Resolve(gameRoot, engineDir string) (path string, tried []string, err error
 
 // NotFound は見つからない時の文（探した所と入れ方）。
 func NotFound(tried []string) error {
-	return fmt.Errorf("ffmpeg が要る。探した所: %s\n入れ方: ゲームのフォルダで `devbox add ffmpeg`・macOS は `brew install ffmpeg`・場所を教えるなら `FFMPEG=<パス>`",
+	return fmt.Errorf("ffmpeg が要る。探した所: %s\n入れ方: ゲームのフォルダで `devbox add ffmpeg`・macOS は `brew install ffmpeg`・Windows は `winget install Gyan.FFmpeg`・場所を教えるなら `FFMPEG=<パス>`",
 		strings.Join(tried, "、"))
 }
 

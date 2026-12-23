@@ -21,7 +21,7 @@ import (
 
 var (
 	ansiRe   = regexp.MustCompile("\x1b\\[[0-9;]*m")
-	flixLoc  = regexp.MustCompile(`([^\s:()]+\.flix):(\d+)`)
+	flixLoc  = regexp.MustCompile(`((?:\b[A-Za-z]:)?[^\s:()]+\.flix):(\d+)`)
 	declWait = 5 * time.Second
 )
 
