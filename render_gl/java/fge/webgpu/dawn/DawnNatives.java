@@ -13,6 +13,7 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Set;
+import org.lwjgl.system.macosx.DynamicLinkLoader;
 
 /**
  * jWebGPU のネイティブ（jParser の runtime と Dawn）を、版と backend ごとの置き場へ書き出して読む。プロセスで 1 回。
@@ -27,6 +28,13 @@ final class DawnNatives {
     private record Library(String resource, String fileName, String loadedKey) {}
 
     private static String loadedDir;
+
+    // dawn::native::metal::Queue::WaitForCommandsToBeScheduled() の Mach-O の名前（dlsym は頭の _ を付けない）。
+    private static final String WAIT_SCHEDULED = "_ZN4dawn6native5metal5Queue28WaitForCommandsToBeScheduledEv";
+    private static long waitScheduled;
+
+    /** Dawn の Metal の queue を引数に取り、送った命令が全部スケジュールされるまで待つ関数の番地。ネイティブに無ければ 0。 */
+    static synchronized long waitScheduledAddress() { return waitScheduled; }
 
     /**
      * dir に書き出して読み、jWebGPU の読み込みを済ませる。dir が空なら、読み済みならそれを・まだなら defaultDir を使う。
@@ -52,7 +60,14 @@ final class DawnNatives {
         Throwable[] why = {null};
         JWebGPULoader.init(JWebGPUBackend.DAWN, (success, e) -> { ok[0] = success; why[0] = e; });
         if (!ok[0]) throw new IllegalStateException("jWebGPU の初期化に失敗", why[0]);
+        waitScheduled = findSymbol(Path.of(canonical).resolve(libs[libs.length - 1].fileName()), WAIT_SCHEDULED);
         loadedDir = canonical;
+    }
+
+    // WhyNot: RTLD_DEFAULT で探さない — 同じ名前の関数を持つ別の Dawn が同じプロセスにあると、そちらを拾う。
+    private static long findSymbol(Path library, String name) {
+        long handle = DynamicLinkLoader.dlopen(library.toString(), DynamicLinkLoader.RTLD_LAZY | DynamicLinkLoader.RTLD_NOLOAD);
+        return handle == 0 ? 0 : DynamicLinkLoader.dlsym(handle, name);
     }
 
     // WhyNot: macOS arm64 のほかを推して名前を作らない — 配っているネイティブの jar がまだ macOS arm64 だけで、確かめていない名前は読めても別の物かもしれない。
