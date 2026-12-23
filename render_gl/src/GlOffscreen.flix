@@ -25,12 +25,14 @@ pub mod GlOffscreen {
     import org.lwjgl.opengl.GL13
     import org.lwjgl.opengl.GL15
     import org.lwjgl.opengl.GL20
+    import org.lwjgl.opengl.GL21
     import org.lwjgl.opengl.GL30
     import org.lwjgl.opengl.GL33
     import org.lwjgl.PointerBuffer
     import org.lwjgl.system.MemoryUtil
     import java.awt.image.BufferedImage
     import java.io.File
+    import java.lang.IllegalStateException
     import java.lang.System
     import java.lang.Throwable
     import java.util.concurrent.Callable
@@ -475,6 +477,43 @@ pub mod GlOffscreen {
         GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
         discard buf.clear();
         GL11.glReadPixels(0, 0, width, height, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buf)
+
+    /// 読み戻しを次のコマと重ねるための置き場。start = 最後に塗った画面のコマを写し始める（終わるのを待たない。続けて次のコマを塗ってよい）・
+    /// finish = 写したコマを受け取る（写し終わるまで待つ。画素の並びは readRgba と同じ）・destroy = 使い終わったら 1 度呼ぶ。
+    pub type alias Readback = { start = Unit -> Unit \ IO, finish = ByteBuffer -> Unit \ IO, destroy = Unit -> Unit \ IO }
+
+    /// 1 コマの大きさの置き場（pixel buffer）を 1 つ作る。
+    pub def freshReadback(session: Session): Readback \ IO =
+        let (w, h) = sizeOf(session);
+        let id = GL15.glGenBuffers();
+        GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, id);
+        GL15.glBufferData(GL21.GL_PIXEL_PACK_BUFFER, Int32.toInt64(w * h * 4), GL15.GL_STREAM_READ);
+        GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
+        { start = () -> startReadback(session, id), finish = buf -> finishReadback(id, buf), destroy = () -> GL15.glDeleteBuffers(id) }
+
+    def startReadback(session: Session, readback: Int32): Unit \ IO =
+        let SessionData.SessionData({fbo = fbo, height = height, width = width | _}) = session;
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
+        GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
+        GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, readback);
+        GL11.glReadPixels(0, 0, width, height, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, 0i64);
+        // WhyNot: 結び付けたまま返さない — 次の readRgba・readImage が CPU のメモリでなくこの置き場へ書く。
+        GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
+        GL11.glFlush()
+
+    def finishReadback(readback: Int32, buf: ByteBuffer): Unit \ IO =
+        GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, readback);
+        let mapped = GL15.glMapBuffer(GL21.GL_PIXEL_PACK_BUFFER, GL15.GL_READ_ONLY);
+        if (Objects.isNull(mapped)) {
+            GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
+            throw new IllegalStateException("GlOffscreen: 読み戻しの置き場を開けない（GL の誤り ${GL11.glGetError()}）")
+        } else {
+            discard buf.clear();
+            discard buf.put(mapped);
+            let kept = GL15.glUnmapBuffer(GL21.GL_PIXEL_PACK_BUFFER);
+            GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
+            if (kept) () else throw new IllegalStateException("GlOffscreen: 読み戻したコマの中身が失われた")
+        }
 
     /// readRgba の大きさの入れ物（直のメモリ）。
     pub def freshBuffer(session: Session): ByteBuffer \ IO =

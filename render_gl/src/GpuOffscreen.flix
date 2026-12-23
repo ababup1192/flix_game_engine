@@ -183,6 +183,16 @@ pub mod GpuOffscreen {
         case SessionData.WebGpu(w) => WebGpuPaint.readFrame(w#paint, buf)
     }
 
+    /// 読み戻しを次のコマと重ねるための置き場を 1 つ作る（使い方は GlOffscreen.Readback）。
+    pub def freshReadback(session: Session): GlOffscreen.Readback \ IO = match session {
+        case SessionData.Gl(s)     => GlOffscreen.freshReadback(s)
+        case SessionData.WebGpu(w) =>
+            let readback = WebGpuPaint.freshFrameReadback(w#paint, w#width, w#height);
+            { start = () -> WebGpuPaint.startFrameRead(w#paint, readback),
+              finish = buf -> WebGpuPaint.finishFrameRead(w#paint, readback, buf),
+              destroy = () -> readback#buffer.destroy() }
+    }
+
     /// 画面のコマの大きさの読み戻しの入れ物（直のメモリ）。
     pub def freshBuffer(session: Session): ByteBuffer \ IO =
         let (w, h) = sizeOf(session);
