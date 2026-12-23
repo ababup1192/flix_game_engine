@@ -371,7 +371,7 @@ bin/fge web-check <書き出したフォルダ>
 
 ## GitHub Pages に出す（`make web-pages-stage`）
 
-ゲームの足元で `make web-pages-stage DEST=<サブフォルダ>`。gh-pages の枝の `<DEST>/` に置いてコミットするまでで、push は人が打つ（最後に 1 行出る）。
+ゲームの足元で `bin/fge web-pages-stage DEST=<サブフォルダ>`（`make web-pages-stage DEST=…` も同じ。make の無い Windows でも前の形で流せる）。gh-pages の枝の `<DEST>/` に置いてコミットするまでで、push は人が打つ（最後に 1 行出る）。
 手で gh-pages の worktree を作って写さない。中でやる事:
 
 1. 書き出し: `build/web-pages` を消して `bin/fge export-web` で作り直す（手元で曲を足した `build/web` の残りを公開へ回さない）。

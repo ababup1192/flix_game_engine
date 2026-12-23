@@ -1,4 +1,4 @@
-<!-- engine v0.148.0 / 生成: 2026-12-22 -->
+<!-- engine v0.148.0 / 生成: 2026-12-23 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_full
@@ -13,12 +13,20 @@
   `pub enum Mode with Eq, ToString { case Auto case On case Off }`
 - 環境変数の表から（入口の頭で読んだ表を渡す）。知らない値は Auto。
   `pub def modeOf(env: Map[String, String]): Mode`
+- 続けて塗る間に持ち回す物（作り置きのタイルなど）。同じ session の間だけ使える。
+  `pub enum PaintCache(App.Internal.Paint.TileCache)`
+- まだ何も塗っていない時の PaintCache。
+  `pub def freshPaintCache(): PaintCache`
+- world の 1 枚を session へ塗る（実機の 1 コマと同じ道）。画素は GpuOffscreen.readImage か readRgba で読む。
+  `pub def paintWorld(session: GpuOffscreen.Session, app: App.App[w, ef], world: w, cache: PaintCache): PaintCache \ (ef - GpuOffscreen.HandledEffects) + IO`
 - App.onShotRequest に渡す撮り方を作る。prepare = 撮る前に World を整える（時計を描き出しの時刻へ置くなど。
   `pub def shotOf(mode: Mode, app: App.App[w, ef], prepare: w -> w, soft: w -> String \ IO): (w -> String \ (ef - GpuOffscreen.HandledEffects) + IO) \ IO`
 - 窓サーバへ先に繋ぐ（renderShots を使う入口の頭で、AWT を使う前に 1 回呼ぶ。Off では何もしない）。
   `pub def connect(mode: Mode): Unit \ IO`
 - 場面の World と書く先の PNG のパスの組を、App の view で GPU に塗って書く（make render SHOT= の 1 枚・人と AI が見る絵）。
   `pub def renderShots(mode: Mode, scale: Int32, app: App.App[w, ef], shots: List[(w, String)]): Option[List[String]] \ (ef - GpuOffscreen.HandledEffects) + IO`
+- 圧縮を軽くして PNG に書く（既定の強さだと 960×600 で数十ミリ秒かかり、1 枚の予算に入らない）。
+  `pub def writeFastPng(image: BufferedImage, path: String): String \ IO`
 
 ## RawTexture3d — `engine_full/src/full/RawTexture3d.flix`
 - `pub def read(path: String, width: Int32, height: Int32): Result[String, Vector[Int32]] \ IO`
@@ -53,6 +61,20 @@
 - project.json の textures から CPU 描き出し用の texturePath マップを組む（先頭の "./" は落とす）。
   `pub def texturePathsOf(textures: List[{ name = String, path = String, hasAlpha = Bool }]): Map[String, String]`
 
+## TimelineVideo — `engine_full/src/full/TimelineVideo.flix`
+- 描く時刻 1 つ。offset は画面の幅・高さを 1 とした、画素の中のずらし（1 コマを何枚か重ねる時だけ 0 でない。カメラの投影をずらすと輪郭がなめらかになる）。
+  `pub type alias Sample = { time = Float64, offset = Vec2.Vec2 }`
+- 1 本の映像。seconds = 長さ・worldAt = その時刻の World・isStill = その時刻の絵が動かないか（真のコマは 1 枚だけ描いて使い回す）。
+  `pub type alias Clip[w: Type] = { app = App.App[w, {}], seconds = Float64, worldAt = Sample -> w, isStill = Float64 -> Bool }`
+- 標準入力の 1 行を読んだ物。
+  `pub enum Job { case Segment({ id = String, start = Int32, stop = Int32, fps = Int32, samples = Int32, encoder = List[String] }) case Still({ id = String, time = Float64, path = String }) case Quit case Unknown(String) }`
+- 映像を描く入口。仕事が quit で終われば 0、GPU が使えない・project.json が読めない時は 1 で終わる。
+  `pub def main(load: Unit -> Clip[w] \ Fs.FileRead + IO): Unit \ IO`
+- 仕事の 1 行を読む。
+  `pub def jobOf(line: String): Job`
+- frame 番目のコマを作るのに描く時刻の列（続けて samples 枚を平均すると 1 コマ）。シャッターはコマの半分の間だけ開く。
+  `pub def samplesAt(frame: Int32, clock: { fps = Int32, samples = Int32 }, size: (Int32, Int32)): List[Sample]`
+
 ## VideoOut — `engine_full/src/full/VideoOut.flix`
 - 何で塗ったか（frames.json の painter）。
   `pub enum Painter with Eq, ToString { case Gl case Soft case WebGpu case KeysOnly }`
@@ -84,6 +106,8 @@
   `pub def flowTake(app: App.App[w, ef], design: Vec2.Vec2, flowPath: String, fps: Int32): Result[String, FlowTake[w]] \ ef + IO`
 - flow を流して、全コマ（間引かない）・音（audio.f64・fps.txt）・tape.json を video#outDir へ書く。video#fps は flow の fps に置き換える。
   `pub def writeTape(settings: Settings, video: Video[w], app: App.App[w, ef], table: Tape.Table[w], flowPath: String): Result[String, Option[String]] \ ef + IO`
+- sizedConfig の、画素の幅と高さを偶数にそろえた形（ffmpeg へ流す描き先）。奇数の辺は design を 1 足し、右か下に 1 列を足す（design の外へはみ出して描いた背景か、無ければ地の色が入る）。
+  `pub def evenSizedConfig(design: Vec2.Vec2, scale: Int32, config: GameEngine.EngineConfig): GameEngine.EngineConfig`
 - tapeMain に渡す物。loadApp = App の組み立て・scale = 描き出しの倍率・title = 表の題（GameDoc の題。project.json の title とは別物）・
   `pub type alias TapeSpec[w: Type] = { loadApp = Unit -> App.App[w, {}] \ Fs.FileRead + IO, scale = Int32, title = String, cfg = HeadlessRender.RenderConfig -> HeadlessRender.RenderConfig, scene = Option[(String -> FontAtlas) -> w -> List[Render.PlacedItem]] }`
 - flow（env の FLOW）を流して、全コマ・音・tape.json を FLOW_OUT（既定 debug/video/tape）へ書き、終了コードで終わる入口。

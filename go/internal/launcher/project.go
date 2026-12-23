@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 )
 
 // Project は project.json のうち bin/fge が読む欄（plans/windows.md の 4 節）。ほかの欄（題・画面・editor など）は読まない。
@@ -29,7 +31,7 @@ type Prebuild struct {
 	Entry string   `json:"entry"`
 }
 
-// Task は 1 つのゲーム固有の作業。Entry（ヘッドレスの入口）か Cmd（コマンドの並び）のどちらか 1 つ。
+// Task は 1 つのゲーム固有の作業。Entry（ヘッドレスの入口）・Cmd（コマンドの並び）・Steps（手順）のどれか 1 つ。
 type Task struct {
 	Entry string   `json:"entry"`
 	Cmd   []string `json:"cmd"`
@@ -38,6 +40,32 @@ type Task struct {
 	Env map[string]string `json:"env"`
 	// Window は Entry をウィンドウありで流すか（GL を開く入口）。
 	Window bool `json:"window"`
+	// Steps は順に流す手順。
+	Steps []Step `json:"steps"`
+}
+
+// defaults は env の既定のうち、外の環境変数に無い物。
+func (t Task) defaults() map[string]string {
+	env := map[string]string{}
+	for k, v := range t.Env {
+		if _, set := os.LookupEnv(k); !set {
+			env[k] = v
+		}
+	}
+	return env
+}
+
+// Step は手順の 1 つ。Cmd・Entry・Task（別の作業の名前）・Steps（順に）・Parallel（同時に）のどれか 1 つ。
+type Step struct {
+	Cmd      []string `json:"cmd"`
+	Entry    string   `json:"entry"`
+	Task     string   `json:"task"`
+	Steps    []Step   `json:"steps"`
+	Parallel []Step   `json:"parallel"`
+	// Log は出力を書くファイル（ゲームの根から）。無ければ画面へ流す。
+	Log string `json:"log"`
+	// window と raw は、別の作業を呼んだ時にその作業の宣言から来る（ウィンドウありで流す・cmd の ${名前} を開かずシェルへ渡す）。
+	window, raw bool
 }
 
 // LoadProject は root の project.json の bin/fge の欄。project.json が無ければ空の Project（古いゲームは Makefile のまま動く）。
@@ -54,8 +82,13 @@ func LoadProject(root string) (Project, error) {
 		return p, fmt.Errorf("project.json を読めない: %w", err)
 	}
 	for name, t := range p.Tasks {
-		if (t.Entry == "") == (len(t.Cmd) == 0) {
-			return p, fmt.Errorf("project.json の tasks.%s は entry か cmd のどちらか 1 つを書く", name)
+		if countSet(t.Entry != "", len(t.Cmd) > 0, len(t.Steps) > 0) != 1 {
+			return p, fmt.Errorf("project.json の tasks.%s は entry・cmd・steps のどれか 1 つを書く", name)
+		}
+	}
+	for _, name := range p.TaskNames() {
+		if err := p.checkSteps(name, p.Tasks[name].Steps, []string{name}); err != nil {
+			return p, err
 		}
 	}
 	for i, pb := range p.Prebuild {
@@ -93,4 +126,43 @@ func (pb Prebuild) Stale(root string) (bool, error) {
 		}
 	}
 	return stale, nil
+}
+
+func countSet(flags ...bool) int {
+	n := 0
+	for _, f := range flags {
+		if f {
+			n++
+		}
+	}
+	return n
+}
+
+// checkSteps は手順の形と、作業どうしの呼び合いが輪になっていないかを見る。path は今たどっている作業の名前。
+func (p Project) checkSteps(name string, steps []Step, path []string) error {
+	at := "project.json の tasks." + name
+	for i, s := range steps {
+		if countSet(len(s.Cmd) > 0, s.Entry != "", s.Task != "", len(s.Steps) > 0, len(s.Parallel) > 0) != 1 {
+			return fmt.Errorf("%s の %d 番目の手順は cmd・entry・task・steps・parallel のどれか 1 つを書く", at, i+1)
+		}
+		if s.Log != "" && len(s.Cmd) == 0 && s.Entry == "" {
+			return fmt.Errorf("%s の %d 番目の手順: log は cmd か entry に付ける", at, i+1)
+		}
+		if s.Task != "" {
+			next, ok := p.Tasks[s.Task]
+			if !ok {
+				return fmt.Errorf("%s が呼ぶ作業 %s が無い", at, s.Task)
+			}
+			if slices.Contains(path, s.Task) {
+				return fmt.Errorf("project.json の tasks が輪になっている（%s → %s）", strings.Join(path, " → "), s.Task)
+			}
+			if err := p.checkSteps(s.Task, next.Steps, append(slices.Clone(path), s.Task)); err != nil {
+				return err
+			}
+		}
+		if err := p.checkSteps(name, append(slices.Clone(s.Steps), s.Parallel...), path); err != nil {
+			return err
+		}
+	}
+	return nil
 }

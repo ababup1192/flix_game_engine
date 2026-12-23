@@ -1,0 +1,36 @@
+name: fge tools
+
+# ゲームを作る人が打つ fge のコマンド（動画・テープ・外のツールの手順・公開前の置き方）の Go のテストを、3 つの OS で流す。
+# 子プロセスの止め方・道の書き方・ツールの置き場は OS ごとに違い、手元の 1 台では確かめられない。
+# WhyNot: push や pull_request で起動しない — ほかの workflow と同じく、関わる変更の後に手で起こす。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      # WhyNot: Windows の既定（改行を CRLF へ替える）のままにしない — mk/tape.mk などの中身を字で比べるテストが落ちる。
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: go vet と go test
+        working-directory: go
+        shell: bash
+        run: |
+          pkgs="./internal/proctree ./internal/timelinevideo ./internal/toolfind ./internal/windowrun ./internal/linemark ./internal/taperun ./internal/webpages ./internal/docsync ./internal/launcher ./internal/dist"
+          go vet . $pkgs
+          go test $pkgs

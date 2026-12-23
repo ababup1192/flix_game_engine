@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/cmdhint"
+	"github.com/ababup1192/flix_game_engine/go/internal/docsync"
 	"github.com/ababup1192/flix_game_engine/go/internal/pxlib"
 	"github.com/ababup1192/flix_game_engine/go/internal/status"
 )
@@ -336,6 +337,17 @@ func (r *runner) checkStagedImages(staged []string) []string {
 // make が無くて Makefile にターゲットが書いてあるときは、1 行出して 1（止める）。
 func (r *runner) runDocsSync() int {
 	t := r.rules.DocsSync.Target
+	// WhyNot: ゲームでは make を起こさない — make の無い Windows で検査が抜ける。自前のターゲットを書いたゲームだけ make に任せる。
+	if docsync.Applies(r.root) && !makefileDefines(r.root, t) {
+		bad := docsync.Check(r.root)
+		for _, b := range bad {
+			fmt.Fprintf(r.parent, "[%s] NG: %s\n", t, b)
+		}
+		if len(bad) > 0 {
+			return 1
+		}
+		return 0
+	}
 	if !lookMake() {
 		if makefileDefines(r.root, t) {
 			r.sayMakeMissing(t)

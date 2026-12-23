@@ -40,9 +40,21 @@ pub mod GpuShot {
     /// GPU の用意の今。
     enum State {
         case NotYet
-        case Ready(GpuOffscreen.Session, App.Internal.Paint.TileCache)
+        case Ready(GpuOffscreen.Session, PaintCache)
         case Unavailable(String)
     }
+
+    /// 続けて塗る間に持ち回す物（作り置きのタイルなど）。同じ session の間だけ使える。
+    pub enum PaintCache(App.Internal.Paint.TileCache)
+
+    /// まだ何も塗っていない時の PaintCache。
+    pub def freshPaintCache(): PaintCache = PaintCache.PaintCache(App.Internal.Paint.freshTileCache())
+
+    /// world の 1 枚を session へ塗る（実機の 1 コマと同じ道）。画素は GpuOffscreen.readImage か readRgba で読む。
+    pub def paintWorld(session: GpuOffscreen.Session, app: App.App[w, ef], world: w, cache: PaintCache):
+            PaintCache \ (ef - GpuOffscreen.HandledEffects) + IO =
+        let PaintCache.PaintCache(tiles) = cache;
+        PaintCache.PaintCache(GpuOffscreen.handle(session, () -> App.Internal.Paint.paintOnce(app, world, tiles)))
 
     /// App.onShotRequest に渡す撮り方を作る。prepare = 撮る前に World を整える（時計を描き出しの時刻へ置くなど。
     /// SoftRaster の撮り方と同じ物を渡す）、soft = GPU が使えない時の撮り方。返す関数は PNG のパスを返す。
@@ -61,7 +73,7 @@ pub mod GpuShot {
                     case State.NotYet =>
                         let opened = openSession(scale);
                         let next = match opened {
-                            case Ok(session) => State.Ready(session, App.Internal.Paint.freshTileCache())
+                            case Ok(session) => State.Ready(session, freshPaintCache())
                             case Err(why)    =>
                                 println("[shot] GPU が使えない: ${why} — SoftRaster で塗る");
                                 State.Unavailable(why)
@@ -74,7 +86,7 @@ pub mod GpuShot {
                     case State.Ready(session, cache) =>
                         // 描き直した PNG が次の 1 枚にすぐ出るように、撮る前に絵のファイルを見直す。
                         Option.forEach(manifest -> discard GpuOffscreen.refreshTextures(session, manifest), textureManifest());
-                        let next = GpuOffscreen.handle(session, () -> App.Internal.Paint.paintOnce(app, prepare(world), cache));
+                        let next = paintWorld(session, app, prepare(world), cache);
                         unsafe { Read[Global], Write[Global] } as IO { Ref.put(State.Ready(session, next), state) };
                         writeFastPng(GpuOffscreen.readImage(session), shotPath())
                     case _ if mode == Mode.On => bug!("FGE_GPU=on だが GPU が使えない")
@@ -120,9 +132,9 @@ pub mod GpuShot {
         let (_, written) = shots |> List.foldLeft((acc, shot) -> {
             let (cache, paths) = acc;
             let (world, path) = shot;
-            let next = GpuOffscreen.handle(session, () -> App.Internal.Paint.paintOnce(app, world, cache));
+            let next = paintWorld(session, app, world, cache);
             (next, writeFastPng(GpuOffscreen.readImage(session), path) :: paths)
-        }, (App.Internal.Paint.freshTileCache(), Nil));
+        }, (freshPaintCache(), Nil));
         List.reverse(written)
 
     def unavailable(mode: Mode, why: String): Option[a] \ IO =
@@ -149,7 +161,7 @@ pub mod GpuShot {
         "debug/shot/shot-${Int64.toString(ProcessHandle.current().pid())}.png"
 
     /// 圧縮を軽くして PNG に書く（既定の強さだと 960×600 で数十ミリ秒かかり、1 枚の予算に入らない）。
-    def writeFastPng(image: BufferedImage, path: String): String \ IO =
+    pub def writeFastPng(image: BufferedImage, path: String): String \ IO =
         let writer = ImageIO.getImageWritersByFormatName("png").next();
         let param = writer.getDefaultWriteParam();
         try {

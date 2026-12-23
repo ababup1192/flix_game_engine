@@ -23,6 +23,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/ababup1192/flix_game_engine/go/internal/toolfind"
 )
 
 // 台本は build.py（入口）と隣の shape_*.py（類ごとに分けた中身）。
@@ -177,7 +179,10 @@ const NoBlenderHelp = "Blender 5.2.x が要る（組む時だけ。遊ぶ人と 
 	"  - FGE_BLENDER=<blender の場所>\n" +
 	"検査だけなら Blender なしで bin/fge shape --check <file|dir>"
 
-// FindBlender は FGE_BLENDER → PATH → 足元から上の .devbox の順に探す。
+// blenderPlaces は OS の決まった置き場の Blender（テストが替える）。
+var blenderPlaces = func() []string { return toolfind.Native().BlenderPlaces() }
+
+// FindBlender は FGE_BLENDER → PATH → 足元から上の .devbox → OS の決まった置き場（版の合う物だけ）の順に探す。
 func FindBlender(o Options) (string, error) {
 	if p := o.Getenv("FGE_BLENDER"); p != "" {
 		if _, err := os.Stat(p); err != nil {
@@ -196,6 +201,12 @@ func FindBlender(o Options) (string, error) {
 		}
 		if d == filepath.Dir(d) {
 			break
+		}
+	}
+	// WhyNot: 版の合わない物をここで返さない — 組める Blender が無いのに「版が違う」で止まり、起動の前の組み直しが遊ぶのを止める。
+	for _, p := range blenderPlaces() {
+		if v, err := BlenderVersion(p); err == nil && CheckVersion(v, o.Getenv) == nil {
+			return p, nil
 		}
 	}
 	return "", ErrNoBlender

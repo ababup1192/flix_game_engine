@@ -149,6 +149,9 @@ func TestDocHashChangesWithValue(t *testing.T) {
 }
 
 func noBlenderOptions(t *testing.T) Options {
+	places := blenderPlaces
+	blenderPlaces = func() []string { return nil }
+	t.Cleanup(func() { blenderPlaces = places })
 	return Options{
 		Getenv:   func(string) string { return "" },
 		LookPath: func(string) (string, error) { return "", exec.ErrNotFound },
