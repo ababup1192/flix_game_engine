@@ -130,7 +130,7 @@ if [ "${KILL:-}" != 1 ]; then
   exit 0
 fi
 
-# 止める: chrome とプロセスの組の頭は組ごと、ほかは子ごと。TERM → 3 秒 → まだ居れば KILL。
+# 止める: chrome とプロセスの組の頭は組ごと、ほかは子ごと。TERM → 3 秒 → まだ居れば KILL（ウィンドウのあるゲームは除く）。
 tree() { local p=$1; echo "$p"; for c in $(pgrep -P "$p"); do tree "$c"; done; }
 targets=()
 for f in "${found[@]}"; do
@@ -147,7 +147,12 @@ if [ ${#targets[@]} -eq 0 ]; then echo "[strays] 止めた物は無い"; exit 0;
 kill -TERM "${targets[@]}" 2>/dev/null
 sleep 3
 left=()
-for p in "${targets[@]}"; do kill -0 "$p" 2>/dev/null && left+=("$p"); done
+for p in "${targets[@]}"; do
+  kill -0 "$p" 2>/dev/null || continue
+  # WhyNot: ウィンドウを持つ java（-XstartOnFirstThread）は KILL しない — 描画中に消すと macOS の WindowServer が落ちることがある。
+  case "$(ps -o command= -p "$p" 2>/dev/null)" in *-XstartOnFirstThread*) echo "  後片付けを待つ（残っていたらウィンドウを閉じる）: $p"; continue ;; esac
+  left+=("$p")
+done
 [ ${#left[@]} -eq 0 ] || { kill -KILL "${left[@]}" 2>/dev/null; sleep 1; }
 still=()
 for p in "${targets[@]}"; do kill -0 "$p" 2>/dev/null && still+=("$p"); done

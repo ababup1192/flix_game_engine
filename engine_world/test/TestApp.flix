@@ -694,6 +694,14 @@ mod TestApp {
         discard folder.delete();
         Assert.assertEq(expected = (false, true, false), (before, after, App.Internal.DevTools.stopRequestedOf("")()))
 
+    // stopRequestedOf: 監視のフォルダが無い起動でも、終了の信号を受けた後は真。
+    @Test
+    def testStopRequestedAfterSignal(): Unit \ Assert + IO =
+        discard System.setProperty("fge.window.signaled", "1");
+        let after = App.Internal.DevTools.stopRequestedOf("")();
+        discard System.clearProperty("fge.window.signaled");
+        Assert.assertEq(expected = true, after)
+
     // decideClose: 親のプロセスの終了要求は、withCloseRequest があってもその場で閉じる。
     @Test
     def testDecideCloseClosesWithoutAskingWhenParentRequestsStop(): Unit \ Assert =

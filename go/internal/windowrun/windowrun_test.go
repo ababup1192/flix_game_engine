@@ -22,6 +22,8 @@ func TestHelper(t *testing.T) {
 		os.Exit(0)
 	case "broken":
 		os.Exit(3)
+	case "building":
+		time.Sleep(20 * time.Second)
 	case "boot":
 		time.Sleep(200 * time.Millisecond)
 	}
@@ -84,6 +86,35 @@ func TestExitCodes(t *testing.T) {
 		if code != c.code || len(left) != c.left {
 			t.Errorf("%s: 終了コード %d（%d のはず）・残ったフォルダ %v", c.name, code, c.code, left)
 		}
+	}
+}
+
+func TestInterruptWhileBuildingStopsAtOnce(t *testing.T) {
+	signals := make(chan os.Signal, 1)
+	signals <- os.Interrupt
+	began := time.Now()
+	code, _, left := runCase(t, "building", Options{Signals: signals})
+	if took := time.Since(began); code != 130 || len(left) != 0 || took > 10*time.Second {
+		t.Fatalf("終了コード %d・残ったフォルダ %v・%v", code, left, took)
+	}
+}
+
+func TestInterruptAfterTimeUpStillStopsBuild(t *testing.T) {
+	signals := make(chan os.Signal, 1)
+	time.AfterFunc(500*time.Millisecond, func() { signals <- os.Interrupt })
+	began := time.Now()
+	code, _, _ := runCase(t, "building", Options{After: 100 * time.Millisecond, Signals: signals})
+	if took := time.Since(began); code != 130 || took > 10*time.Second {
+		t.Fatalf("終了コード %d・%v", code, took)
+	}
+}
+
+func TestInterruptAfterStartWaitsForCleanup(t *testing.T) {
+	signals := make(chan os.Signal, 1)
+	time.AfterFunc(time.Second, func() { signals <- os.Interrupt })
+	code, mark, left := runCase(t, "late", Options{Signals: signals})
+	if _, err := os.Stat(mark); code != 130 || err != nil || len(left) != 0 {
+		t.Fatalf("終了コード %d・後片付け %v・残ったフォルダ %v", code, err, left)
 	}
 }
 

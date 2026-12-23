@@ -16,6 +16,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/linemark"
 	"github.com/ababup1192/flix_game_engine/go/internal/proctree"
 	"github.com/ababup1192/flix_game_engine/go/internal/shellrun"
+	"github.com/ababup1192/flix_game_engine/go/internal/windowrun"
 )
 
 // 手順（project.json の tasks.<名前>.steps）を流す。シェルを通さないので、どの OS でも同じ書き方で動く。
@@ -152,7 +153,14 @@ func (r *stepRun) process(ctx context.Context, s Step, env map[string]string, la
 		defer w.Flush()
 		cmd.Stdout, cmd.Stderr = w, w
 	}
-	err = proctree.Run(ctx, cmd)
+	if s.window && os.Getenv(windowrun.ControlEnv) == "" {
+		// WhyNot: proctree.Run で流さない — 止める時に 5 秒で KILL するので、GPU の後片付けの途中で消える。
+		if code := windowrun.Run(cmd, windowrun.Options{ParentGone: ctx.Done(), Err: l.Stderr}); code != 0 {
+			err = fmt.Errorf("exit status %d", code)
+		}
+	} else {
+		err = proctree.Run(ctx, cmd)
+	}
 	if cause := context.Cause(ctx); cause != nil {
 		return cause
 	}

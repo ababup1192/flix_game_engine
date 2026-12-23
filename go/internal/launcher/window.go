@@ -31,7 +31,7 @@ func (l *Launcher) watch(args []string, env map[string]string, o windowrun.Optio
 	return windowrun.Run(cmd, o)
 }
 
-// RunFor は run か debug（command）を seconds 秒で終える。形の組み直しと jar 作りも秒数に入る。
+// RunFor は run か debug（command）を見守り、seconds 秒で終える（0 なら閉じられるまで待つ）。形の組み直しと jar 作りも秒数に入る。
 func (l *Launcher) RunFor(seconds float64, command string, args []string) int {
 	return l.watch(append([]string{command}, args...), nil, windowrun.Options{After: time.Duration(seconds * float64(time.Second))})
 }

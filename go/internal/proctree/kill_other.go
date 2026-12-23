@@ -14,6 +14,9 @@ const canWatchParent = true
 // Separate は cmd を、端末の Ctrl-C が届かない組で起こす形にする（止めるのは呼ぶ側）。
 func Separate(cmd *exec.Cmd) { prepare(cmd) }
 
+// Terminate は Separate で起こした p の組へ TERM を送る（待たない）。
+func Terminate(p *os.Process) { _ = syscall.Kill(-p.Pid, syscall.SIGTERM) }
+
 // terminate は p の組へ TERM を送り、組が空になるか limit まで待つ。
 func terminate(p *os.Process, limit time.Duration) {
 	if syscall.Kill(-p.Pid, syscall.SIGTERM) != nil {

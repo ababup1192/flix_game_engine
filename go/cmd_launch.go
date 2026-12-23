@@ -13,6 +13,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/plugins"
 	"github.com/ababup1192/flix_game_engine/go/internal/shape"
 	"github.com/ababup1192/flix_game_engine/go/internal/visualfloor"
+	"github.com/ababup1192/flix_game_engine/go/internal/windowrun"
 )
 
 // ゲームの根で流す作業（make の run・debug・render・render-all・check・test と、project.json の tasks）。
@@ -94,7 +95,8 @@ func runPlay(debug bool) func(*launcher.Launcher, []string) int {
 			fmt.Fprint(os.Stderr, launchUsage)
 			return 2
 		}
-		if seconds > 0 {
+		// WhyNot: 見守られている中では見守りを重ねない — 内側が別のフォルダを渡すと、外側は started も done も受け取れない。
+		if seconds > 0 || os.Getenv(windowrun.ControlEnv) == "" {
 			command := "run"
 			if debug {
 				command = "debug"

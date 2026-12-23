@@ -18,6 +18,9 @@ func Separate(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: syscall.CREATE_NEW_PROCESS_GROUP}
 }
 
+// Terminate は p を止める。p が fge なら、p の持つ Job が閉じて、その下のビルドも止まる。
+func Terminate(p *os.Process) { _ = p.Kill() }
+
 // terminate は Windows では待たない（窓の無い子に終わるよう頼む口が無い）。Job を閉じて止める。
 func terminate(*os.Process, time.Duration) {}
 
