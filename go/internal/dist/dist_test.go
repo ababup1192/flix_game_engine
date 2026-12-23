@@ -34,9 +34,9 @@ type fakeEntry struct {
 	mode     int64
 }
 
-// fakeJava は java の代わりに、呼ばれた場所・入口・引数を java.out へ書く。
+// fakeJava は java の代わりに、呼ばれた場所・入口・引数・malloc の設定を java.out へ書く。
 const fakeJava = `#!/bin/sh
-{ pwd; echo "entry=$FGE_ENTRY"; echo "args=$*"; } > java.out
+{ pwd; echo "entry=$FGE_ENTRY"; echo "args=$*"; echo "large_cache=$MallocLargeCache"; } > java.out
 `
 
 // writeFakeJRE は Target と同じ形（tar.gz か zip・頭のフォルダ・root）の小さな JRE を作る。
