@@ -16,10 +16,10 @@
 - `web-pages-stage`: 音で止まる（1）・`AUDIO=ok` でコミットまで・置いた頁を Chrome で開けた（0）。bin/web-pages-stage.sh からも同じ。
 - `fge lint`: templates/game-starter で 0。
 - 束を作り直した後の PV 24 コマ（ffv1）: 旧手順・1 段目・今の 3 つとも同じ MD5。`make test-engine_full` 10 / 0。
-- `run --seconds`: ウィンドウが見えている時は 0。隠れている時は 124（下）。
+- `run --seconds`: 0 で閉じた回と、124 になった回がある（下）。
 
 ### 前からある問題（直していない）
-- macOS でウィンドウがほかのウィンドウの裏にある時、`WGPUSurface.getCurrentTexture` が長く止まり、終了の頼み（`stop`）を読むまで進まない。30 秒で諦めて 124。main の engine・main の fge でも同じ（7 回中 7 回、閉じるまで 12 秒を超えた）。
+- `stop` は閉じるボタンと同じ扱いなので、終了の確認画面を出すゲーム（game-starter）は答えを待ち続けて閉じず、`--seconds` が 124 になる。main の engine・main の fge でも同じ。ウィンドウが隠れていることは原因ではなかった（別の作業で直し方を相談中）。
 - `bin/fge export-web` は `FLIX_JAR` が無いと engine の `bin/flix.jar` を使う。この Mac の main の checkout ではそのリンクが 0.80.0 を指していて、書き出しが「0.82.2 が要る」で止まる。`FLIX_JAR=$(FLIX_PRINT_JAR=1 bin/flix)` を付ければ通る。
 
 ### 実装後のレビュー（80 点 → 指摘 1〜10 を直した）
@@ -28,5 +28,5 @@
 
 ### シェルの無い Windows で動かない所
 `bin/headless-run`・`bin/flix` がシェルなので、描く・撮る・型検査・テストは Git Bash が要る（fge が自分で探して使う）。`TAPE_AFTER_EXPORT` に書いた 1 文も同じ（`afterExport` に tasks の名前を書けば、`steps` の作業は Git Bash なしで流れる）。
-実機で未確認: Windows の Ctrl-C・Job での停止・`stop` での終わり方、Linux の WebGPU での撮影。`.github/workflows/fge-tools.yml` は push の後に手で起こす。
+実機で未確認: Windows の Ctrl-C・Job での停止・`stop` での終わり方、Linux の WebGPU での撮影。Go のテストは `.github/workflows/fge-tools.yml` で 3 つの OS とも緑（2026-12-23）。
 PV 全編の仕上げ（空いている時・`--fresh`）: 182 秒。旧手順は見積もりで約 340 秒（描画 約 4 分＋圧縮 約 100 秒。全編を通しては測っていない）。

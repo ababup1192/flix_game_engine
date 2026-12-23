@@ -2,12 +2,9 @@ name: fge tools
 
 # ゲームを作る人が打つ fge のコマンド（動画・テープ・外のツールの手順・公開前の置き方）の Go のテストを、3 つの OS で流す。
 # 子プロセスの止め方・道の書き方・ツールの置き場は OS ごとに違い、手元の 1 台では確かめられない。
-# WhyNot: どの push でも起動する形にしない — ほかの workflow と同じく、関わる変更の後に手で起こす。
-# 下の枝だけは push で流す（手で起こす口は main に入るまで使えない）。main に入れる時に push の 2 行を消す。
+# WhyNot: push や pull_request で起動しない — ほかの workflow と同じく、関わる変更の後に手で起こす。
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/fge-unify-impl-7d5adb]
 
 permissions:
   contents: read
