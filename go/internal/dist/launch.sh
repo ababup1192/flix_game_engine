@@ -50,11 +50,6 @@ if [ "${FGE_WAYLAND:-}" != 1 ] && [ -n "${DISPLAY:-}" ]; then
     unset WAYLAND_DISPLAY
 fi
 {{- end}}
-{{- if .MacOS}}
-
-# WhyNot: macOS の malloc に任せない — 絵を解いた大きなバッファを解放しても手元に残し、3D のゲームで 2 GB ほど減らない。
-export MallocLargeCache="${MallocLargeCache:-0}"
-{{- end}}
 
 export FGE_ENTRY="${FGE_ENTRY:-main}"
 # WhyNot: --sun-misc-unsafe-memory-access の前に java の版を見ない — 同梱の JRE は targets.go で 25 に固定してあり、

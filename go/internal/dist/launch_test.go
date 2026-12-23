@@ -113,21 +113,6 @@ func TestMacLauncherPassesTheDockName(t *testing.T) {
 	}
 }
 
-func TestOnlyMacLauncherTurnsOffTheMallocLargeCache(t *testing.T) {
-	for key, want := range map[string]string{"macos": "large_cache=0\n", "linux": "large_cache=\n"} {
-		if out := readJavaOut(t, launchOK(t, key).data); !strings.Contains(out, want) {
-			t.Errorf("%s: %q が無い: %s", key, want, out)
-		}
-	}
-}
-
-func TestMacLauncherKeepsAGivenMallocLargeCache(t *testing.T) {
-	l := unpackAndLaunch(t, "macos", t.TempDir(), "MallocLargeCache=1")
-	if out := readJavaOut(t, l.data); !strings.Contains(out, "large_cache=1\n") {
-		t.Errorf("渡した値を上書きした: %s", out)
-	}
-}
-
 func TestLauncherLinksAssetsIntoTheDataDir(t *testing.T) {
 	for _, key := range []string{"linux", "macos"} {
 		l := launchOK(t, key)
