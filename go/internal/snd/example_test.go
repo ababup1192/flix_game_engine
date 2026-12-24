@@ -20,7 +20,7 @@ func TestExampleBuildsClean(t *testing.T) {
 	if code := cmdBuild(&out, &errOut, engineRoot, dir, []string{"art/sound.snd.star"}, true); code != 0 {
 		t.Fatalf("見本が通らない（終了コード %d）\n%s\n%s", code, out.String(), errOut.String())
 	}
-	for _, w := range []string{"sfx/se_blip.wav", "sfx/se_ok.wav", "bgm/bgm_field.wav"} {
+	for _, w := range []string{"sfx/se_blip.wav", "sfx/se_ok.wav"} {
 		if _, err := os.Stat(filepath.Join(dir, "atelier", w)); err != nil {
 			t.Errorf("WAV が書かれていない: %s", w)
 		}
@@ -47,7 +47,7 @@ func TestStartersMatchExample(t *testing.T) {
 		if err != nil || string(got) != exampleScript {
 			t.Errorf("%s: art/sound.snd.star が見本と違う（bin/fge snd example > art/sound.snd.star の後に snd build）: %v", starter, err)
 		}
-		for _, w := range []string{"sfx/se_blip.wav", "sfx/se_ok.wav", "bgm/bgm_field.wav"} {
+		for _, w := range []string{"sfx/se_blip.wav", "sfx/se_ok.wav"} {
 			wantClip := readClip(t, filepath.Join(built, "atelier", w))
 			gotClip := readClip(t, filepath.Join(root, "atelier", w))
 			if len(wantClip.Ints) != len(gotClip.Ints) {

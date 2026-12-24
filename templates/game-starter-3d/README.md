@@ -93,7 +93,7 @@ pub def build(): List[Scene3d.Scene3dCmd -> Scene3d.Scene3dCmd] =
 
 ## 音
 
-最初から効果音 2 つ（始める・終了の確認）と曲 1 本が鳴ります。台本は `art/sound.snd.star`（足すのは 1 行）、WAV は `atelier/`、名前と鳴らす所は `src/Sound.flix`。
+最初から効果音 2 つ（始める・終了の確認）が鳴ります。BGM は入っていません。ゲームに合わせて作ってください（手順は `bin/fge guide BGM`。作らないとコミットが止まります）。効果音の台本は `art/sound.snd.star`（足すのは 1 行）、WAV は `atelier/`、名前と鳴らす所は `src/Sound.flix`。
 
 - `atelier/` の音は試しの置き場です。配る前に人が `assets/` へ写して採用し、`project.json` の `sounds` の path を替えます（`dist` は `assets` と `project.json` だけを入れます）。
 - ブラウザ版へ出す時、自作の音なら `AUDIO=ok` を付けます（付けないと web の書き出しが止まります）。

@@ -22,6 +22,7 @@ var lintSteps = []lintStep{
 	{"video-entries", []string{"video-entries", "--check", "--root", "."}},
 	{"doc-refs", []string{"doc-refs", "--root", "."}},
 	{"record-wrap", []string{"record-wrap", "--all", "--root", "."}},
+	{"bgm", []string{"bgm", "check"}},
 	{"forbid", []string{"forbid", "--all", "--root", "."}},
 }
 

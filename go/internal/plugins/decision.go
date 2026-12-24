@@ -17,6 +17,7 @@ const nextStep = "bin/fge plugin list brief → bin/fge plugin plan <ID> 名前=
 
 type baseline struct {
 	VisualInitial string `json:",omitempty"`
+	BgmInitial    string `json:",omitempty"`
 	Initial       []string
 	Source        string
 }
@@ -91,8 +92,8 @@ func sourceID(game string) (string, error) {
 }
 
 // StartSelection records only the template or an existing game's initial state.
-func StartSelection(game string) error { return StartTemplate(game, "") }
-func StartTemplate(game, visualInitial string) error {
+func StartSelection(game string) error { return StartTemplate(game, "", "") }
+func StartTemplate(game, visualInitial, bgmInitial string) error {
 	path := filepath.Join(game, baselineFile)
 	if _, e := os.Lstat(path); e == nil {
 		return nil
@@ -107,7 +108,7 @@ func StartTemplate(game, visualInitial string) error {
 	if e != nil {
 		return e
 	}
-	return writeJSON(path, baseline{Initial: initial, Source: src, VisualInitial: visualInitial})
+	return writeJSON(path, baseline{Initial: initial, Source: src, VisualInitial: visualInitial, BgmInitial: bgmInitial})
 }
 func (p decision) allowed(ds []Decl) (map[string]bool, error) {
 	allow := map[string]bool{}
@@ -249,10 +250,21 @@ func VerifySelection(game, engine, add string) error {
 }
 
 func VisualInitial(game string) (string, error) {
+	b, err := readBaseline(game)
+	return b.VisualInitial, err
+}
+
+// BgmInitial は作った時のゲームの指紋。空なら、BGM の計画を求める前の版で作ったゲーム。
+func BgmInitial(game string) (string, error) {
+	b, err := readBaseline(game)
+	return b.BgmInitial, err
+}
+
+func readBaseline(game string) (baseline, error) {
 	var b baseline
 	err := readJSON(filepath.Join(game, baselineFile), &b)
 	if os.IsNotExist(err) {
-		return "", nil
+		return baseline{}, nil
 	}
-	return b.VisualInitial, err
+	return b, err
 }

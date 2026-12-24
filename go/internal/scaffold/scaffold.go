@@ -386,15 +386,15 @@ func Create(r Request, d Deps) error {
 	if err := d.SyncAgents(r.Engine, r.Game, version); err != nil {
 		return err
 	}
+	stamp, e := visualfloor.Stamp(r.Game)
+	if e != nil {
+		return e
+	}
 	visualInitial := ""
 	if r.Template == DefaultTemplate {
-		stamp, e := visualfloor.Stamp(r.Game)
-		if e != nil {
-			return e
-		}
 		visualInitial = stamp
 	}
-	if e := plugins.StartTemplate(r.Game, visualInitial); e != nil {
+	if e := plugins.StartTemplate(r.Game, visualInitial, stamp); e != nil {
 		return e
 	}
 	line, err := SyncFgeGo(r.Engine, r.Game, r.GOOS, r.GOARCH)

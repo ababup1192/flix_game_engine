@@ -7,17 +7,9 @@ mod Sound {
         case Ok
     }
 
-    pub enum Bgm with Eq, ToString {
-        case Field
-    }
-
     pub def seName(se: Se): String = match se {
         case Se.Blip => "se_blip"
         case Se.Ok   => "se_ok"
-    }
-
-    pub def bgmName(bgm: Bgm): String = match bgm {
-        case Bgm.Field => "bgm_field"
     }
 
     /// 前後の World の差から、このフレームで鳴らし始める効果音。
@@ -26,15 +18,12 @@ mod Sound {
         let asked = not World.isAskingQuit(ws#before) and World.isAskingQuit(ws#after);
         (if (began) Se.Ok :: Nil else Nil) ++ (if (asked) Se.Blip :: Nil else Nil)
 
-    pub def bgmOf(_w: World.World): List[Bgm] = Bgm.Field :: Nil
-
-    def bgmVolume(): Float64 = 0.6
-
     pub def cueNames(ws: { before = World.World, after = World.World }): List[String] =
         cuesOf(ws) |> List.map(seName)
 
-    pub def sustainOf(w: World.World): List[App.Sustain] =
-        bgmOf(w) |> List.map(b -> { name = bgmName(b), volume = bgmVolume(), pitch = 1.0 })
+    // WhyNot: 仮の曲を置かない。残ったまま配られるので、BGM はこのゲームのために作ってから足す（bin/fge guide BGM）。
+    /// このフレームで鳴り続けていてほしい音（BGM・環境音）。
+    pub def sustainOf(_w: World.World): List[App.Sustain] = Nil
 
     pub def bedNamesOf(beds: List[App.Sustain]): List[String] =
         beds |> List.map(b -> b#name)

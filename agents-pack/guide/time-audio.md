@@ -1,6 +1,6 @@
 ### 時刻表・時計・音
 summary: 時刻表（Timeline）・時計・拍と小節・音（Sfx・Loop・外の素材）
-keywords: Timeline, TimeScale, SceneSeq, 攻撃演出, 命中音, ダメージ表示, addClock, ポーズ, ヒットストップ, 拍, Sfx, Loop, audioSeconds, snd
+keywords: BGM, 曲, 作曲, 音楽, Timeline, TimeScale, SceneSeq, 攻撃演出, 命中音, ダメージ表示, addClock, ポーズ, ヒットストップ, 拍, Sfx, Loop, audioSeconds, snd
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
@@ -22,6 +22,8 @@ keywords: Timeline, TimeScale, SceneSeq, 攻撃演出, 命中音, ダメージ�
 | 曲の頭を 1 回だけ鳴らし本編をループ | `SfxSynth.renderLooped` + `App.withSustained` |
 | 音の長さ（秒）を使う | `GameEngine.Audio.audioSeconds(name)`（WAV を `Fs.FileRead.readBytes` で読まない） |
 | 効果音を作る・直す（音割れも検査） | スターターなら `art/sound.snd.star` に `sfx(...)` を 1 行足して `bin/fge snd build art/sound.snd.star`。無ければ `bin/fge snd example > art/sound.snd.star`（調え済みの見本）。個別の `*.sndsrc.json` も `snd build` |
-| 曲（BGM）を台本で書く | 見本の `bgm(...)` 1 行（速さ・和音・旋律）。部品は `mus.chords`・`mus.mml` → `snd.write_chip` → `op.song`。表は `bin/fge snd ops --md` の末尾 |
-| 作った音を鳴らす（作る → 置く → 登録 → 鳴らす） | `snd build` が `atelier/…wav` を書く → project.json の `sounds` に name・path・looping を手で書く（曲は `"looping": true`）→ スターターなら `Sound.Se`/`Sound.Bgm` に名前・`cuesOf`/`bgmOf` に 1 行（配線は `Game.app` に済み）。録音素材は `assets/` に置いて同じく手で `sounds` へ |
-| BGM・効果音を外のフリー素材から選ぶ（規約） | engine の `docs/audio.md`「外から持ってくる BGM・効果音」（クレジットは `CREDITS.md` とゲームの中） |
+| BGM をこのゲームのために作る（必須・手順） | engine の `docs/audio.md`「BGM はゲームごとに作る」。場面ごとのイメージを決める → 作曲 → `sounds` に `"looping": true` で登録 → `Sound.sustainOf` で鳴らす → `bin/fge bgm plan 曲名="使う場面とイメージ"` → `bin/fge bgm check`。テンプレートや見本の曲は使わない |
+| 曲（BGM）を台本で書く | `mus.chords`・`mus.mml`・`mus.bass`・`mus.arp` → `snd.write_chip` → `op.song`。関数と譜面の形は `bin/fge snd ops --md` の末尾。`"style": "neo"` なら響き・ノコギリ・FM も使える |
+| 場面や時間帯で曲の雰囲気を変える（途切れさせない） | 同じ速さ・同じ長さの編曲を何本か作り、`App.withSustained` で全部を鳴らし続けて `volume` だけ混ぜる |
+| 作った音を鳴らす（作る → 置く → 登録 → 鳴らす） | `snd build` が `atelier/…wav` を書く → project.json の `sounds` に name・path・looping を手で書く（曲は `"looping": true`）→ スターターなら効果音は `Sound.Se` と `cuesOf`、曲は `Sound.sustainOf` に 1 行（配線は `Game.app` に済み）。録音素材は `assets/` に置いて同じく手で `sounds` へ |
+| 人が指定した時だけ、BGM・効果音を外のフリー素材から選ぶ（規約） | engine の `docs/audio.md`「外から持ってくる BGM・効果音」（クレジットは `CREDITS.md` とゲームの中） |
