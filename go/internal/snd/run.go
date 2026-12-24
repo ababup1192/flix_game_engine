@@ -29,7 +29,7 @@ const usage = `使い方: bin/fge snd <口> ...   音の指定（*.sndsrc.json�
 
   snd library add <ID> <WAV> --allow-web   完成 Web ゲームへの利用を確認した外部 WAV（PCM16 mono/stereo）をゲーム単位で登録。原音はゲーム外に保管。
   snd library list / remove <ID>    ID 一覧・登録解除。op.external の出力先は //build/licensed-audio/<ID>.wav。
-  snd example                   調え済みの台本の見本（効果音 2・曲 1）を出す。> art/sound.snd.star で使える
+  snd example                   調え済みの台本の見本（効果音 2）を出す。> art/sound.snd.star で使える
   snd build <x.snd.star か x.sndsrc.json>... [--check]
       鳴らして検査し、gate を通れば target の WAV を書く（--check は検査だけ。既定はステレオ・"channels": "mono" で 1 本）。
       検査の結果は debug/snd/<名前>/report.json（check に score・next・1 件ずつの code・got・want・gap・fix）・

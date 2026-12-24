@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/anim"
+	"github.com/ababup1192/flix_game_engine/go/internal/bgm"
 	"github.com/ababup1192/flix_game_engine/go/internal/docrefs"
 	"github.com/ababup1192/flix_game_engine/go/internal/docshape"
 	"github.com/ababup1192/flix_game_engine/go/internal/f32"
@@ -80,6 +81,16 @@ func cmdPrecommit(out, errOut *strings.Builder, rest []string, asJSON bool) int 
 	}
 	if !early && initial != "" {
 		if e = visualfloor.VerifyCommit(abs, initial); e != nil {
+			return orAbort(errOut, 0, e)
+		}
+	}
+	if !early {
+		// WhyNot: 前の版で作ったゲーム（required でない）はコミットを止めない。lint の知らせで直してもらう。
+		problems, required, e := bgm.Problems(abs)
+		if e == nil && required {
+			e = bgm.Gate(problems)
+		}
+		if e != nil {
 			return orAbort(errOut, 0, e)
 		}
 	}
