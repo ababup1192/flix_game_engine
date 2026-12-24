@@ -1,0 +1,10 @@
+{
+  "brief": "視線やカーソルの先の3Dの物を1つ選ぶ。外れても近い角度なら拾う",
+  "name": "aim-pick",
+  "summary": "視線やカーソルの先にある3Dの物を1つ選ぶ。線が外れても、近い角度で見えて届く物なら拾う。Plugin.AimPick",
+  "code": "copy",
+  "uses": ["core", "3d"],
+  "requires": [],
+  "engine": "",
+  "usage": "World に Plugin.AimPick.noFocus() を持ち、毎フレーム AimPick.step(AimPick.settings(), dt, Camera3d.forwardRay(camera), walls, targets, focus) に通す。戻り値の target が今の対象。targets は {id, box, reach = AimPick.within(2.0)} の列。"
+}

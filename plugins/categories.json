@@ -2,6 +2,7 @@
   "action-graph": "Core",
   "action-history": "Core",
   "action-input": "Core",
+  "aim-pick": "Core",
   "assembly-kit": "Kit",
   "auto-skip": "Feature",
   "backdrop": "Feature",
