@@ -507,11 +507,13 @@
     "Radial",
     "Ray",
     "Reflections",
+    "Root",
     "Scene",
     "Simulation",
     "Skinning",
     "Spherical",
     "Splash",
+    "Sync",
     "Text",
     "Texture",
     "Uvs"

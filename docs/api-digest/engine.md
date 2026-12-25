@@ -1719,6 +1719,26 @@
 - Float64 → Int32 (四捨五入)
   `pub def floatToInt32(v: Float64): Int32`
 
+## RootMotion — `engine/src/scene3d/RootMotion.flix`
+- 移動の差。side = 右（m）・forward = 前（m）は区間の始めに向いていた方から見た長さ。yaw = 向きの変化（ラジアン。heading と同じ回り）。
+  `pub type alias Delta = { side = Float64, forward = Float64, yaw = Float64 }`
+- 道のりの 1 点。クリップの始めの向きから見た位置（m）と向き。yaw は折り返さず続きの値。
+  `pub type alias Key = { time = Float64, side = Float64, forward = Float64, yaw = Float64 }`
+- `pub type alias RootMotion = MotionData`
+- duration = 姿勢のクリップの長さ（AnimationClip3d.duration(clip)）。keys の time は 0 以上で増える順。最後の time が 0.001 秒以内で超える分は duration に丸める。
+  `pub def make(spec: { duration = Float64, keys = Vector[Key] }): Result[String, RootMotion]`
+- `pub def zero(): Delta`
+- 時刻 t0 から t1 までの移動。loop が真なら、終わりをまたいだ分も何ループでも続けて数える（t1 は折り返さずに渡す）。偽なら範囲の外は端で止まる。
+  `pub def between(m: RootMotion, t0: Float64, t1: Float64, loop: Bool): Delta`
+- first で動いた後に second で動いた移動。
+  `pub def compose(first: Delta, second: Delta): Delta`
+- 2 つの移動を混ぜる（t = 0 で a・1 で b）。立ちとの混合は a に zero() を渡す。
+  `pub def blend(a: Delta, b: Delta, t: Float64): Delta`
+- 体の大きさを k 倍にした時の移動（長さだけが k 倍。向きの変化はそのまま）。有限でない k は 0。
+  `pub def scaled(k: Float64, d: Delta): Delta`
+- 向き heading の体が d だけ動く、ワールドの移動（y は 0）。heading は 0 で +Z・π/2 で +X（ラジアン）。動いた後の向きは heading + d#yaw。
+  `pub def worldOffset(heading: Float64, d: Delta): Vec3.Vec3`
+
 ## Rot2 — `engine/src/core/Rot2.flix`
 - 向き。中身は cos・sin の読む口からだけ見える。
   `pub type alias Rot2 = Rot2Of`
@@ -2997,6 +3017,21 @@
   `pub def roundedRectSdf(radius: Float64): ShaderDoc.Field`
 - 距離場の内側を盛り上げる面取り。withBumpField の高さやマスクに使う。
   `pub def bevel(distance: ShaderDoc.Field, width: Float64): ShaderDoc.Field`
+
+## SyncTrack — `engine/src/scene3d/SyncTrack.flix`
+- `pub type alias SyncTrack = TrackData`
+- 混ぜるクリップの組。1 サイクルの印の並びがそろった物だけ（group が確かめる）。
+  `pub type alias SyncGroup = GroupData`
+- duration = ループの長さ（秒。AnimationClip3d.duration(clip) を渡す）。markers = (名前, 秒) の列。秒は増える順で 0 以上 duration 未満（終わりちょうどの印は 0 秒と書く）。
+  `pub def make(spec: { duration = Float64, cycles = Int32, first = String, markers = List[(String, Float64)] }): Result[String, SyncTrack]`
+- 混ぜるクリップの組を作る。1 サイクルの印の並びが 1 本でも違えば Err。サイクルの数は違ってよい。読み込みで 1 回作る。
+  `pub def group(tracks: List[SyncTrack]): Result[String, SyncGroup]`
+- weights の割合で混ぜた時の、dt 秒後の位相。weights は group に渡した順（足りない分は 0・余りは捨てる）。
+  `pub def advance(g: SyncGroup, weights: List[Float64], dt: Float64, phase: Float64): Float64`
+- 位相 phase から next までの、クリップの時刻の組 (t0, t1)。t0 は 0 以上 duration 未満。
+  `pub def timeSpanAt(t: SyncTrack, phase: Float64, next: Float64): (Float64, Float64)`
+- 印 name の位相（0 以上 1 未満）。動作の終わりで着いている足から歩き出す時などに、位相の始まりへ使う。同じ名前が 2 つあれば前の物。
+  `pub def phaseOf(t: SyncTrack, name: String): Option[Float64]`
 
 ## Text — `engine/src/render2d/Text.flix`
 - テキストとフォントアトラスから Text を生成する。

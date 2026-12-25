@@ -18,6 +18,21 @@
       ]
     },
     {
+      "id": "walk-run-blend",
+      "prompt": "3Dキャラの歩きと走りのアニメーションは長さが違う。速さに応じて 2 つを混ぜると足が滑ったり左右の足がずれたりするので、きれいに切り替えたい",
+      "expect": [
+        { "re": "SyncTrack\\.(group|advance)", "why": "足の着く時刻をそろえて進める" },
+        { "re": "SyncTrack\\.timeSpanAt|Pose3d\\.blend", "why": "そろえた時刻の姿勢を混ぜる" }
+      ]
+    },
+    {
+      "id": "roll-moves-body",
+      "prompt": "3Dアクションの前転で、アニメーションの体の動きと実際に進む距離を合わせ、壁では止まるようにしたい",
+      "expect": [
+        { "re": "RootMotion\\.between", "why": "クリップの移動の分だけ体を動かす" }
+      ]
+    },
+    {
       "id": "vfx3d-motion",
       "prompt": "3Dゲームで斬撃の帯を先端に向けて曲げ、紙吹雪の短冊を落ちながら自転させたい。それぞれに使うJSONのキー名をひとつずつ、実際に選ぶ項目として挙げて。",
       "expect": [
