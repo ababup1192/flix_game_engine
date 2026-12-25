@@ -99,7 +99,7 @@ func copyDirExcept(src, dst string, skip map[string]string) error {
 		if failed != nil {
 			return
 		}
-		if _, held := skip[topDir(rel)]; held {
+		if _, held := skip[topDir(rel)]; held || (!isDir && isLocalFile(rel)) {
 			return
 		}
 		if isDir {

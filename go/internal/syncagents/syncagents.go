@@ -357,17 +357,22 @@ func syncGame(out, errOut *strings.Builder, root string, r *Rules, gameArg, vers
 		if err != nil {
 			return 2, err
 		}
+		files, _ = splitLocal(files)
+		before, distributed := splitLocal(prev[e.dst])
+		if err := cleanDistributedLocal(out, game, src, dst, distributed); err != nil {
+			return 2, err
+		}
 		skip := map[string]string{}
 		if isSkillsEntry(r, e) {
 			skip = held
-			files = unionSorted(filterTop(files, skip, false), filterTop(prev[e.dst], skip, true))
+			files = unionSorted(filterTop(files, skip, false), filterTop(before, skip, true))
 		}
 		if !canPrune(game, src, dst) {
 			// 消し込めない回は前の一覧も持ち越す (配り元が戻ったときに消し忘れない)。
-			next[e.dst] = unionSorted(prev[e.dst], files)
+			next[e.dst] = unionSorted(before, files)
 		} else {
 			if hasLedger {
-				if err := pruneDistributed(out, game, dst, prev[e.dst], files); err != nil {
+				if err := pruneDistributed(out, game, dst, before, files); err != nil {
 					return 2, err
 				}
 			}
