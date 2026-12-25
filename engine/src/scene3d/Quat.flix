@@ -26,6 +26,34 @@ pub mod Quat {
         if (len < 1.0e-12) identity()
         else { x = q#x / len, y = q#y / len, z = q#z / len, w = q#w / len }
 
+    /// b で回してから a で回す回転（Mat4.mul と同じ並び。Rot2.mul とは逆）。
+    pub def mul(a: Quat, b: Quat): Quat =
+        { x = a#w * b#x + a#x * b#w + a#y * b#z - a#z * b#y,
+          y = a#w * b#y - a#x * b#z + a#y * b#w + a#z * b#x,
+          z = a#w * b#z + a#x * b#y - a#y * b#x + a#z * b#w,
+          w = a#w * b#w - a#x * b#x - a#y * b#y - a#z * b#z }
+
+    /// 逆の回転。q は長さ 1 として読む。
+    pub def inverse(q: Quat): Quat = { x = 0.0 - q#x, y = 0.0 - q#y, z = 0.0 - q#z, w = q#w }
+
+    /// ベクトル v を q で回す。q は長さ 1 として読む。
+    pub def rotate(q: Quat, v: Vec3.Vec3): Vec3.Vec3 =
+        let u = Vec3.v3(q#x, q#y, q#z);
+        let t = Vec3.mul(Vec3.cross(u, v), 2.0);
+        Vec3.add(Vec3.add(v, Vec3.mul(t, q#w)), Vec3.cross(u, t))
+
+    /// 向き a を向き b へ最短で回す回転（長さは問わない）。どちらかが長さ 0 なら identity。
+    /// 真逆の時は、a に垂直な軸を 1 つ選んで半周回す。
+    // WhyNot: 真逆とみなす幅を広げない — 真逆の手前で回る軸が急に替わり、向きが飛ぶ。
+    pub def rotationArc(a: Vec3.Vec3, b: Vec3.Vec3): Quat =
+        let (na, nb) = (Vec3.normalized(a), Vec3.normalized(b));
+        if (Vec3.length(na) < 0.5 or Vec3.length(nb) < 0.5) identity()
+        else {
+            let w = 1.0 + Vec3.dot(na, nb);
+            let (axis, real) = if (w < 1.0e-10) (Vec3.anyPerpendicular(na), 0.0) else (Vec3.cross(na, nb), w);
+            normalized({ x = axis#x, y = axis#y, z = axis#z, w = real })
+        }
+
     /// a から b へ球面の上をなめらかにつなぐ（t = 0 で a・1 で b。結果は長さ 1）。
     /// 内積が負なら b を反転して短い側の弧を通る（q と −q は同じ回転）。
     // WhyNot: ほぼ同じ向きの時に sin で割らない — 角が 0 に近いと割る数が 0 に近づいて値が暴れるので、そこは成分ごとにつないで長さを直す。

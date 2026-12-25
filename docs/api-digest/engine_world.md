@@ -1,4 +1,4 @@
-<!-- engine v0.151.0 / 生成: 2026-12-24 -->
+<!-- engine v0.151.0 / 生成: 2026-12-25 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -3041,6 +3041,30 @@
   `pub def buildBy(minCellSize: Float64, items: List[a], posOf: a -> (Float64, Float64)): SpatialGrid`
 - (x, y) から `radius` 以内（ちょうど `radius` の物も入る）の物を畳む。`f` は (蓄積, 番号, その物の x, その物の y) を受ける。
   `pub def foldNearIndex(grid: SpatialGrid, x: Float64, y: Float64, radius: Float64, init: b, f: (b, Int32, Float64, Float64) -> b \ ef): b \ ef`
+
+## Spring — `engine_world/src/Spring.flix`
+- value = 今の値 / velocity = 1 秒あたりの変わり方。World に持ち、毎コマ step で進める。
+  `pub type alias State = { value = Float64, velocity = Float64 }`
+- `pub type alias State2 = { value = Vec2.Vec2, velocity = Vec2.Vec2 }`
+- `pub type alias State3 = { value = Vec3.Vec3, velocity = Vec3.Vec3 }`
+- stiffness = 目標へ引く強さ（1/秒²）/ damping = 速さを抑える強さ（1/秒）。負は 0 と読む。
+  `pub type alias Settings = { stiffness = Float64, damping = Float64 }`
+- value で止まっている状態。
+  `pub def atRest(value: Float64): State`
+- `pub def atRest2(value: Vec2.Vec2): State2`
+- `pub def atRest3(value: Vec3.Vec3): State3`
+- 止まった所からなら、行き過ぎずに最も早く着く設定。速さが付いたまま目標が近くへ替わると、一度通り過ぎる。
+  `pub def critical(halfLife: Float64): Settings`
+- 揺れの速さと収まりやすさから作る設定。hertz = 抑えが無い時の 1 秒の往復の数 /
+  `pub def fromFrequency(hertz: Float64, dampingRatio: Float64): Settings`
+- dt 秒だけ target へ進める。目標が同じなら dt をどう分けても同じ所へ着き、長い dt でも発散しない。
+  `pub def step(cfg: Settings, dt: Float64, target: Float64, s: State): State`
+- 角（ラジアン）を近い側から追う。value は −π〜π へ折り返さず、続いた値のまま返す。
+  `pub def stepAngle(cfg: Settings, dt: Float64, target: Float64, s: State): State`
+- step を成分ごとに行う。
+  `pub def step2(cfg: Settings, dt: Float64, target: Vec2.Vec2, s: State2): State2`
+- step を成分ごとに行う。
+  `pub def step3(cfg: Settings, dt: Float64, target: Vec3.Vec3, s: State3): State3`
 
 ## Steering — `engine_world/src/Steering.flix`
 - target から流した距離場を 1 歩下る = target へ最短で近づく隣のマス。
