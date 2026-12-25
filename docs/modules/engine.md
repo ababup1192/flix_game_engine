@@ -119,6 +119,8 @@
 | 3D の形に骨を入れる（関節の並び・頂点ごとの重み） | Skin3d |
 | 骨の動き（キーフレームの並び）を持つ・ある時刻の姿勢を取り出す | AnimationClip3d |
 | 骨ごとの姿勢を混ぜる・Scene3d へ渡す | Pose3d（Scene3d.withPose） |
+| 長さの違う歩きと走りを足並みをそろえて混ぜる（足の着く時刻をそろえる・sync marker・sync group・blend tree） | SyncTrack（make / group → 毎コマ advance → timeSpanAt。使い方は `engine/src/scene3d/SyncTrack.flix` の頭） |
+| 前転・踏み込み・歩きなど、クリップが体を運ぶ動きで体を動かす（root motion・ルートモーション） | RootMotion（make → between → worldOffset を dt で割って CharacterBody3d へ） |
 | 手や足を決めた点へ届かせる・足を床に着ける・肘と膝を曲げる（IK・inverse kinematics・two bone） | Ik3d.solveTwoBone → Quat.mul(Quat.rotationArc(今, 新しい), 今の向き) → Skin3d.withWorldRotations（例は `engine/src/scene3d/Skin3d.flix` の withWorldRotations） |
 | 骨の「根からの向き」を取り出す・その向きになるように姿勢を直す | Skin3d（jointWorldRotations / withWorldRotations） |
 | Blender などで書き出した .glb を読む（形・骨・動き・絵・材質） | Model3d.loader（読み込みの頭で 1 回）→ Model3d.load(loader, 道) / decode(loader, 道, バイト)（X を反転して左手系へ・読み方は project.json の "gltf"・中身は Gltf.decodeWith） |
