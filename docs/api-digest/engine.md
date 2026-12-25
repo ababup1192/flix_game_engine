@@ -1,4 +1,4 @@
-<!-- engine v0.151.0 / 生成: 2026-12-24 -->
+<!-- engine v0.151.0 / 生成: 2026-12-25 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -747,6 +747,12 @@
 - 世代を 1 つ進める（1 つ前の世代を捨て、今の世代を 1 つ前にする）。描き手の画面のコマの終わりに 1 回。
   `pub def advance(c: IdentityCache): Unit \ IO`
 
+## Ik3d — `engine/src/scene3d/Ik3d.flix`
+- root = 根元（肩・股）/ target = 先を届かせたい点 / upper・lower = 上と下の骨の長さ（負は 0 と読む）/
+  `pub type alias TwoBone = { root = Vec3.Vec3, target = Vec3.Vec3, upper = Float64, lower = Float64, bend = Vec3.Vec3, maxExtension = Float64 }`
+- 真ん中の関節 mid と先 tip。骨の長さは必ず保つ。
+  `pub def solveTwoBone(i: TwoBone): { mid = Vec3.Vec3, tip = Vec3.Vec3 }`
+
 ## ImageData — `engine/src/core/ImageData.flix`
 - width × height・argb = ARGB（行優先・行 0 が絵の上）。数の食い違いは使う側（Texture3d.fromImage など）が確かめる。
   `pub type alias ImageData = { width = Int32, height = Int32, argb = Vector[Int32] }`
@@ -1292,6 +1298,10 @@
   `pub def fract(x: Float64): Float64`
 - 0 以上 period 未満へ折り返す。画面の端から端へ回り込む物（流れる雲・スクロールする床・
   `pub def wrapTo(period: Float64, x: Float64): Float64`
+- 角（ラジアン）を −π 以上 π 未満へ折り返す。
+  `pub def wrapAngle(a: Float64): Float64`
+- 角 a から b への近い側の回り（ラジアン。−π 以上 π 未満）。a + angleDelta(a, b) は b と同じ向き。
+  `pub def angleDelta(a: Float64, b: Float64): Float64`
 - a と b の間を t（0〜1）で混ぜる。範囲外の t は伸ばしたまま（外挿）— 収めたいなら
   `pub def lerp(a: Float64, b: Float64, t: Float64): Float64`
 - 床へ丸めて Int32 に落とす（-1.5 → -2）。ゼロ向き切り捨てではない — 負の座標でも
@@ -1549,6 +1559,14 @@
   `pub def fromAxisAngle(axis: Vec3.Vec3, radians: Float64): Quat`
 - 長さ 1 に直した物。長さ 0 の時は identity。
   `pub def normalized(q: Quat): Quat`
+- b で回してから a で回す回転（Mat4.mul と同じ並び。Rot2.mul とは逆）。
+  `pub def mul(a: Quat, b: Quat): Quat`
+- 逆の回転。q は長さ 1 として読む。
+  `pub def inverse(q: Quat): Quat`
+- ベクトル v を q で回す。q は長さ 1 として読む。
+  `pub def rotate(q: Quat, v: Vec3.Vec3): Vec3.Vec3`
+- 向き a を向き b へ最短で回す回転（長さは問わない）。どちらかが長さ 0 なら identity。
+  `pub def rotationArc(a: Vec3.Vec3, b: Vec3.Vec3): Quat`
 - a から b へ球面の上をなめらかにつなぐ（t = 0 で a・1 で b。結果は長さ 1）。
   `pub def slerp(a: Quat, b: Quat, t: Float64): Quat`
 - 回転の行列（平行移動なし）。q は長さ 1 として読む。
@@ -2836,6 +2854,10 @@
   `pub def make(spec: { names = Vector[String], parents = Vector[Int32], rest = Vector[JointPose], inverseBinds = Option[Vector[Mat4.Mat4]], rootTransform = Mat4.Mat4 }): Result[String, Skin3d]`
 - ジョイントごとの「根からの行列」（rootTransform は掛けない）。parents は親が子より先の並び。
   `pub def jointWorlds(parents: Vector[Int32], local: Vector[JointPose]): Vector[Mat4.Mat4]`
+- ジョイントごとの「根からの向き」（回転だけを親から順に重ねた物。rootTransform と倍率は入らない）。
+  `pub def jointWorldRotations(parents: Vector[Int32], local: Vector[JointPose]): Vector[Quat.Quat]`
+- rotationOf が向きを返すジョイントの「根からの向き」がその値になるように、局所の姿勢 local の回転を直す。
+  `pub def withWorldRotations(parents: Vector[Int32], rotationOf: Int32 -> Option[Quat.Quat], local: Vector[JointPose]): Vector[JointPose]`
 - 局所の姿勢の行列（平行移動 × 回転 × 倍率）。
   `pub def jointPoseToMat4(p: JointPose): Mat4.Mat4`
 - `pub def jointCount(s: Skin3d): Int32`
@@ -3293,6 +3315,8 @@
 - `pub def distanceSquared(a: Vec3, b: Vec3): Float64`
 - 長さ 1 にした向き。長さ 0 の時は 0 のまま返す。
   `pub def normalized(v: Vec3): Vec3`
+- v に垂直な、長さ 1 の向きを 1 つ。どれになるかは v だけで決まる。長さ 0 の時は 0 のまま返す。
+  `pub def anyPerpendicular(v: Vec3): Vec3`
 
 ## Visual — `engine/src/render2d/Visual.flix`
 - 既定の見た目（白で色変調なし・表示・重なり順 0）。

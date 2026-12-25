@@ -76,6 +76,7 @@
 | 凹みのある多角形を三角形に分割したい | Triangulate |
 | GL の uniform に渡す前の数値変換・丸めをしたい | RenderUtil |
 | 0〜1 に収める・小数部だけ残す（core 側の基礎計算） | Num |
+| 角の差を求める・近い側へ回る・角を −π〜π に収める（DeltaAngle・angle_difference・wrapf） | Num.angleDelta / Num.wrapAngle |
 | 中心 1 → 縁 0 になめらかに落ちる濃さ（縁の傾きが 0。lo/hi を取る smoothstep とは向きが逆） | Num.smoothFalloff |
 | 列を安定に並べ替える（同じ鍵は来た順・どんな入力でも n log n） | Sort |
 | 物理の向きを角度でなく cos・sin の組で持つ・回す・角度から作る（JVM と wasm で同じビット） | Rot2（docs/physics.md） |
@@ -89,6 +90,7 @@
 | 3D の 4×4 行列（移動・回転・拡大・視点・透視）を組みたい | Mat4 |
 | 3D の物の置き場所（位置・回転・拡大）を 1 つの値で持ちたい | Transform3d |
 | 3D の回転を四元数で持つ・2 つの向きの間をなめらかにつなぐ | Quat |
+| 3D の回転を重ねる・戻す・ベクトルを回す・ある向きを別の向きへ最短で回す（FromToRotation・from_rotation_arc） | Quat（mul / inverse / rotate / rotationArc） |
 | 3D の形（頂点・法線・色・三角形）を作る・箱や板を組む・uv を付ける（withUvs・withBoxUvs） | Mesh3d |
 | 箱・円柱・円錐・床の板をコードで作る（プリミティブ・Godot の BoxMesh/CylinderMesh/PlaneMesh・Unity の GameObject.CreatePrimitive・Bevy の Cuboid/Cylinder/Cone）・形を行列で動かして 1 つにまとめる | Mesh3dShapes.box・cylinder・cone・plane・transformed（原点中心。Mesh3d.fromPolygons へ渡す） |
 | 壁・床・道に汚れ・血・弾痕・標示を貼る（形の上の薄い板・mesh decal。読み込みか当たった時に 1 回・毎コマ呼ばない・骨つきの的には貼らない） | Decal3d.buildInstances（値は Decal3d.decal） |
@@ -117,6 +119,8 @@
 | 3D の形に骨を入れる（関節の並び・頂点ごとの重み） | Skin3d |
 | 骨の動き（キーフレームの並び）を持つ・ある時刻の姿勢を取り出す | AnimationClip3d |
 | 骨ごとの姿勢を混ぜる・Scene3d へ渡す | Pose3d（Scene3d.withPose） |
+| 手や足を決めた点へ届かせる・足を床に着ける・肘と膝を曲げる（IK・inverse kinematics・two bone） | Ik3d.solveTwoBone → Quat.mul(Quat.rotationArc(今, 新しい), 今の向き) → Skin3d.withWorldRotations（例は `engine/src/scene3d/Skin3d.flix` の withWorldRotations） |
+| 骨の「根からの向き」を取り出す・その向きになるように姿勢を直す | Skin3d（jointWorldRotations / withWorldRotations） |
 | Blender などで書き出した .glb を読む（形・骨・動き・絵・材質） | Model3d.loader（読み込みの頭で 1 回）→ Model3d.load(loader, 道) / decode(loader, 道, バイト)（X を反転して左手系へ・読み方は project.json の "gltf"・中身は Gltf.decodeWith） |
 | .glb の絵と材質（baseColorTexture・normalTexture・emissive）も読んで primitive ごとに置く | Model3d.load / decode（Model3d の parts と textures・材質の情報は part#gltfMaterial・止めるなら Scene3d.withoutEmission） |
 | Blender で名前を付けたノード（扉・当たり判定の箱・印の点）を .glb から名前で引く | Model3d.findNode / nodesWithPrefix / nodesByName（node#world・node#localBounds・docs/scene3d.md） |

@@ -1,10 +1,11 @@
 ### 時刻表・時計・音
 summary: 時刻表（Timeline）・時計・拍と小節・音（Sfx・Loop・外の素材）
-keywords: BGM, 曲, 作曲, 音楽, Timeline, TimeScale, SceneSeq, 攻撃演出, 命中音, ダメージ表示, addClock, ポーズ, ヒットストップ, 拍, Sfx, Loop, audioSeconds, snd
+keywords: BGM, 曲, 作曲, 音楽, Timeline, TimeScale, SceneSeq, 攻撃演出, 命中音, ダメージ表示, addClock, ポーズ, ヒットストップ, 拍, Sfx, Loop, audioSeconds, snd, ばね, Spring, 追従, なめらか
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
 |---|---|
+| 動く目標をなめらかに追う（3D カメラ・狙い・遅れて揺れる物。2D カメラの追従は `CameraRig`） | 状態を World に持ち毎コマ `Spring.step(Spring.critical(半分に近づく秒), dt, 目標, s)`・3D は `step3`・角は `stepAngle`・揺らすなら `Spring.fromFrequency(回/秒, 0.3)` |
 | 演出の時刻表を書く・アニメーションと効果音を同期する | `Timeline.build`+`withSound` → `soundsOn`（時計のあるゲームは `soundsOnClock`）→ `App.withAudio` |
 | 攻撃演出・攻撃モーション・被弾・命中音・ダメージ表示を同期する | `Timeline.withSound(name, step)` で音を付け、表示は `progressOf`、音は `Timeline.soundsOn(Timeline.Playback.Play, prev, now, tl)`。前後の秒を `playheadAt` で変換 |
 | 命中・回収などのタイミングで状態を1回だけ更新する | 更新側で `Timeline.eventsOn(Timeline.Playback.Play, prev, now, tl)` のタグを順に処理。描画は `stateOf`・`progressOf`、SE は `soundsOn` に同じ再生位置を渡す。開始時だけ `Enter`、シークは `Seek` |

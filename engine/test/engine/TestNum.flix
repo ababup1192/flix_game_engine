@@ -59,4 +59,25 @@ mod TestNum {
     @Test
     def testPiIsHalfOfTau(): Unit \ Assert =
         Assert.assertEq(expected = Num.tau(), Num.pi() * 2.0)
+
+    /// 奇数 × π の前後の値でも、−π 以上 π 未満に収まる
+    @Test
+    def testWrapAngleStaysInRangeNearTheEdges(): Unit \ Assert =
+        let bad = List.range(-200, 200) |> List.flatMap(i -> {
+            let edge = Num.pi() * Int32.toFloat64(2 * i + 1);
+            List.range(-6, 7) |> List.map(k -> edge + Int32.toFloat64(k) * Float64.max(1.0, Float64.abs(edge)) * 1.2e-16)
+        }) |> List.map(Num.wrapAngle) |> List.count(r -> r < 0.0 - Num.pi() or r >= Num.pi());
+        Assert.assertEq(expected = 0, bad)
+
+    /// π は −π になり、内側の角は変わらない
+    @Test
+    def testWrapAngleKeepsTheInside(): Unit \ Assert =
+        Assert.assertTrue(Num.wrapAngle(Num.pi()) == 0.0 - Num.pi() and Float64.abs(Num.wrapAngle(1.25) - 1.25) < 1.0e-12
+            and Float64.abs(Num.wrapAngle(1.25 - 3.0 * Num.tau()) - 1.25) < 1.0e-12)
+
+    /// 境をまたぐ 2 つの角は、近い側の小さい差になる（向きは a から b）
+    @Test
+    def testAngleDeltaTakesTheShortWay(): Unit \ Assert =
+        Assert.assertTrue(Float64.abs(Num.angleDelta(3.0, -3.0) - (Num.tau() - 6.0)) < 1.0e-12
+            and Float64.abs(Num.angleDelta(-3.0, 3.0) + (Num.tau() - 6.0)) < 1.0e-12)
 }

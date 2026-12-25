@@ -44,6 +44,15 @@ pub mod Num {
             if (f < 0.0) f + period else f
         }
 
+    /// 角（ラジアン）を −π 以上 π 未満へ折り返す。
+    // WhyNot: a − τ·floor((a + π) / τ) と書かない — 大きい角の丸めで −π を割る値が漏れる。
+    pub def wrapAngle(a: Float64): Float64 =
+        let r = wrapTo(tau(), a + pi()) - pi();
+        if (r >= pi()) 0.0 - pi() else r
+
+    /// 角 a から b への近い側の回り（ラジアン。−π 以上 π 未満）。a + angleDelta(a, b) は b と同じ向き。
+    pub def angleDelta(a: Float64, b: Float64): Float64 = wrapAngle(b - a)
+
     /// a と b の間を t（0〜1）で混ぜる。範囲外の t は伸ばしたまま（外挿）— 収めたいなら
     /// clamp01 を通してから渡す。
     pub def lerp(a: Float64, b: Float64, t: Float64): Float64 =

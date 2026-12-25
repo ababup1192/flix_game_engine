@@ -9,6 +9,7 @@
 |---|---|
 | 値を滑らかに動かす（tween・補間） | EcsTween / Curve |
 | 2 つの値の間をどんな速さでつなぐか（ease の名前: linear・smoothstep・Penner の inOutCubic など） | Curve（Ease・ease・easeTable）/ EcsTween（toEase） |
+| 途中で動く目標を、速さを保ったままなめらかに追う（ばね・追従・SmoothDamp・カメラや狙い・遅れて揺れる物） | Spring（critical / fromFrequency → step / step2 / step3 / stepAngle） |
 | 整数を 1 つずつ動かす（数え下がり・数え上がり・巡って止まるルーレット） | EcsTween（steppedInt） |
 | 演出の時刻表（動き・効果音・待ちを 1 本に書く。拍・小節で書いて秒はテンポから。音を絵と同じクリップに付ける） | Timeline（build / buildOrPanic / append / join / atEndOf / insert / withSound / waitFor → stateOf / progressOf / soundsOn / soundsOnClock。手順は `engine_world/src/Timeline.flix` 冒頭） |
 | 演出をスキップで飛ばす・読み終えを待つ・続きを後から足す（飛ばした音は鳴らさず、飛ばした所の命令は当てる） | Timeline.PlaybackLog（playbackLog / resumeOn / seekOn / skipToNextWait → playheadOn / isWaitingOn / waitedOn / soundsOnWall / startedOnWall） |

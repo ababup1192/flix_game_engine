@@ -1,10 +1,11 @@
 ### 3D の一人称・当たり・Ray
 summary: 3D の一人称・当たり・Ray
-keywords: 一人称, 当たり, Ray3d, 視点, 照準, walk, 歩き試し, places, near
+keywords: 一人称, 当たり, Ray3d, 視点, 照準, walk, 歩き試し, places, near, IK, Ik3d, 足, 手, 膝, 肘, Quat
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
 |---|---|
+| 手や足を決めた点へ届かせる（IK） | `Ik3d.solveTwoBone` → 骨の向きは `Quat.mul(Quat.rotationArc(今の骨の向き, 新しい骨の向き), 今の根からの向き)` → `Skin3d.withWorldRotations(parents, 番号 -> Some(向き) か None, 姿勢)` → `Pose3d.compute`（例は `Skin3d.withWorldRotations` の doc） |
 | 一人称でマウスで視点を回す（キャプチャ） | `App.withMouseCapture(w -> ..)` + `frame#mouseDelta`（ドラッグで代えない） |
 | Blender で名前を付けた物（扉・当たりの箱）を glb から引く | `Model3d.findNode(name, model)` / `nodesWithPrefix("COL_", model)`・多いなら `nodesByName` → `node#world`・`node#localBounds`（位置や大きさで探さない・座標を手で写さない） |
 | glb の印の点（`MK_*`）を引く | 読み込みで 1 回 `Model3d.nodeOrigins(名前の一覧, model)`（欠けは `Err`・`Map.getWithDefault` の既定で黙って続けない）・1 つは `Model3d.nodeOrigin` |

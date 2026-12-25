@@ -36,4 +36,11 @@ pub mod Vec3 {
     pub def normalized(v: Vec3): Vec3 =
         let len = length(v);
         if (len < 1.0e-12) zero() else mul(v, 1.0 / len)
+
+    /// v に垂直な、長さ 1 の向きを 1 つ。どれになるかは v だけで決まる。長さ 0 の時は 0 のまま返す。
+    // WhyNot: 決まった 1 本の軸と外積を取らない — v がその軸と平行な時に長さ 0 になる。
+    pub def anyPerpendicular(v: Vec3): Vec3 =
+        let (x, y, z) = (Float64.abs(v#x), Float64.abs(v#y), Float64.abs(v#z));
+        let axis = if (x <= y and x <= z) v3(1.0, 0.0, 0.0) else if (y <= z) v3(0.0, 1.0, 0.0) else v3(0.0, 0.0, 1.0);
+        normalized(cross(normalized(v), axis))
 }

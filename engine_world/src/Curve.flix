@@ -50,7 +50,7 @@ pub mod Curve {
     /// 減衰バネ: 振幅 `amp` から始まり、`decay`（1 秒あたりの減り・大きいほど早く静まる）で
     /// 小さくなりながら `freq`（1 秒あたりの角速度・ラジアン）で往復する波。
     /// 式は amp · e^(−decay·t) · cos(freq·t)。t=0 で amp、時間とともに 0 へ落ち着く。
-    /// 着地のあとの「ぷるん」、UI が跳ねて収まる動きに使う。
+    /// 着地のあとの「ぷるん」、UI が跳ねて収まる動きに使う。途中で動く目標を追うなら Spring。
     pub def dampedSpring(amp: Float64, decay: Float64, freq: Float64, t: Float64): Float64 =
         amp * Float64.exp(-decay * t) * Num.cos(freq * t)
 
