@@ -117,7 +117,6 @@ Each template is a complete, playable game with its own art style, Docs, and tes
 | **game-starter** | The bare skeleton: move a pixel-art hero with the arrow keys. The default for `fge new` |
 | **rpg-starter** | FC-style classic RPG: a village whose spring has run dry, a world map, a mine dungeon and command battles |
 | **sound-novel-starter** | Sound novel in the countryside: blurred photos, Mincho prose with ruby, NVL/ADV, log, auto, skip, save/load — scripted in Yarn |
-| **tidepool-starter** | Turn-based tide-pool puzzle: push rocks to reroute channels as the tide moves each turn; undo, retry and a look-ahead preview |
 | **game-starter-3d** | Third-person movement, jumping, a follow camera and automatic fading of objects blocking the player |
 
 ## Game data (Docs)
@@ -283,7 +282,6 @@ cd my-game && bin/fge run                  # 遊ぶ（bin/fge test でテスト�
 | **game-starter** | 骨組みだけ。主人公（ドット絵）を矢印キーで動かせる。`fge new` の既定 |
 | **rpg-starter** | FC 風の王道 RPG。泉の枯れた村から、ワールドマップと坑道を抜け、コマンドバトルで進む |
 | **sound-novel-starter** | 田舎のサウンドノベル。写真をぼかした背景・明朝とルビ・NVL/ADV・ログ・オート・スキップ・セーブとロード。台本は Yarn |
-| **tidepool-starter** | 潮だまりのターン制パズル。1 手ごとに潮が満ち引きする磯で岩を押して水路を作り変える。取り消し・やり直し・先読みつき |
 | **game-starter-3d** | 三人称の移動とジャンプ。追従カメラと、主人公を隠す物の自動フェード付き |
 
 ## ゲームデータ（Doc）

@@ -485,7 +485,8 @@ dialog .symbol,.icon-btn .symbol{width:19px;height:19px;flex:none}
       toast.textContent=tr('コピーしました。あなたのAIツールに貼り付けてください。',"Copied. Paste it into your AI chat.");
     }},icon('ai'),tr('AIで制作を再開',"Resume with AI"),icon('copy')),
       h('button',{class:'icon-btn',title:tr('ゲームを管理','Manage game'),
-        'aria-label':tr('ゲームを管理','Manage game')+' · '+label(g),onclick:()=>manage(g)},icon('gear')),toast);
+        'aria-label':tr('ゲームを管理','Manage game')+' · '+label(g),onclick:()=>manage(g)},icon('gear')),
+      g.hasCatalog && h('a',{class:'btn small ghost',href:'/'+encodeURIComponent(g.name)+'/catalog/',target:'_blank',rel:'noopener noreferrer'},tr('カタログ','Catalog')),toast);
   };
   const shortcut = st => {
     const mac=st.platform==='darwin';

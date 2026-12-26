@@ -1,11 +1,13 @@
 ### 道具（引いて使う）
 summary: 道具（engine の版上げ・片付け・書き換え・配る・テープ・ダッシュボード）と言語の小道具
-keywords: sheet, 並べた 1 枚, contact sheet, engine-upgrade, worktree, rename, tape, dashboard, refactor, Sort, TextSplit, Num.sqrt, renderFrames, RENDER_FRAMES, sips, 切り抜き, 1 コマの ms, 乱数, ランダム, seed, 命中, Hash01, 地図, マップ, 1 字 1 マス, Grid, JSON を読む, JsonCodec
+keywords: カタログ, GameCatalog, sheet, 並べた 1 枚, contact sheet, engine-upgrade, worktree, rename, tape, dashboard, refactor, Sort, TextSplit, Num.sqrt, renderFrames, RENDER_FRAMES, sips, 切り抜き, 1 コマの ms, 乱数, ランダム, seed, 命中, Hash01, 地図, マップ, 1 字 1 マス, Grid, JSON を読む, JsonCodec
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
 |---|---|
 | engine を最新の版に上げる | `bin/fge engine-upgrade TO=<版>`（版は `bin/fge status`） |
+| 増えたルール・素材に名前を付けて一覧（カタログ）にする・名前から今の値と直す所を引く・名前の書き忘れを止める | `bin/fge catalog find <語>`・`catalog build`（名前は `GameCatalog.Entry` の enum に持たせる。作り方は `docs/game-catalog.md`） |
+| 増えた HUD の部品を何と呼べば良いか分からない・部品 1 つずつに名前を付け、画面の絵のどこがその部品かを一覧で見る | 描画物を `NamedItems.named(名前, …)` で包み、`bin/fge catalog build`（`docs/game-catalog.md` の 2 章。描く順番と見た目は変わらない） |
 | status に「engine <版> が手元にありません」 | `fge engines install <版>` |
 | 同じ版で engine の束を新しくする | `bin/fge engine-upgrade`（lib の fpkg や packages.lock を手で替えない） |
 | 残ったプロセス（ヘッドレスの Chrome）を止める | `make strays` → `make strays KILL=1`（ps や pkill で名前から止めない） |

@@ -12,7 +12,7 @@
 | ドット絵のコマの大きさを知る（当たり・置き場所を絵に追随させる） | PxSprite.sizeOf / PxSpriteDoc.gridSizeOf |
 | ドット絵の塗りに光を当てる（ふち光・接地影・ディザ・地肌の粒） | PxShade（実例: `templates/game-starter/src/doc/ThemeDoc.flix`） |
 | ドット絵を左上でそろえて並べる | PxSprite.drawQuadTopLeft |
-| 生成したドット絵アトラスを名前付きテクスチャとして使う（1 体 = 1 クアッド） | App.withSpriteAtlases（実例: `templates/tidepool-starter/src/Main.flix`） |
+| 生成したドット絵アトラスを名前付きテクスチャとして使う（1 体 = 1 クアッド） | App.withSpriteAtlases（実例: `templates/game-starter/src/Game.flix`） |
 | コードで作った画素を名前付きテクスチャとして使う（一覧から外れた名前は捨てる・描き出しは RenderConfig#generated） | App.withGeneratedTextures / App.generatedOfAtlases / HeadlessRender.generatedTextureInfo |
 | ドット絵の輪郭をにじませない（カメラと頂点を画素の升目に載せる） | App.withPixelSnap / Render.snapped（実例: `templates/rpg-starter/src/Game.flix`） |
 | スプライトアニメ・スプライトシート（SpriteRenderer・AnimatedSprite2D・Animator・texture atlas） | Anim / PxSprite / PxSpriteAtlas |

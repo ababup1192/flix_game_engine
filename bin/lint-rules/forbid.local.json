@@ -218,6 +218,7 @@
         "engine_full/src/engine_world/Flow/Record.flix": 37,
         "engine_full/src/engine_world/Flow/SaveLoad.flix": 15,
         "engine_full/src/engine_world/FxDoc.flix": 51,
+        "engine_full/src/engine_world/GameCatalog.flix": 7,
         "engine_full/src/engine_world/GridSearch.flix": 11,
         "engine_full/src/engine_world/HitDoc.flix": 8,
         "engine_full/src/engine_world/InputMap.flix": 2,
@@ -290,6 +291,7 @@
         "engine_full/src/full/GpuShot.flix": 2,
         "engine_full/src/full/SceneCapture3d.flix": 2,
         "engine_full/src/full/ShaderVariants.flix": 6,
+        "engine_full/src/full/CatalogOut.flix": 4,
         "engine_full/src/full/ShotOut.flix": 12,
         "engine_full/src/full/VideoOut.flix": 68,
         "engine_full/src/render_gl/Audio.flix": 2,
@@ -433,6 +435,7 @@
         "engine_world/src/Flow/Record.flix": 37,
         "engine_world/src/Flow/SaveLoad.flix": 15,
         "engine_world/src/FxDoc.flix": 51,
+        "engine_world/src/GameCatalog.flix": 7,
         "engine_world/src/GridSearch.flix": 11,
         "engine_world/src/HitDoc.flix": 8,
         "engine_world/src/InputMap.flix": 2,
@@ -600,6 +603,8 @@
     }
   ],
   "exempt": {
+    "engine_world/src/NamedItems.flix::core-tree-collections": "misplacedIn は一覧を書き出す時（CatalogOut.measureShots）だけ流れ、毎コマは通らない。List で探すと描画物の数の二乗になるため",
+    "engine_full/src/engine_world/NamedItems.flix::core-tree-collections": "engine_world/src/NamedItems.flix への symlink のため",
     "plugins/live2d/desktop/src/Live2dDesktop.flix::game-unsafe": "Desktop FFM 評価器（ロック＋全パラメータリセットによる決定的・実質ステートレス計算）を App[w, {}] の Resources 境界へ包むプラットフォーム層のため",
     "plugins/live2d/demo/src/Live2dDesktop.flix::game-unsafe": "plugins/live2d/desktop/src/Live2dDesktop.flix への symlink のため",
     "plugins/live2d/web/src/Live2dWeb.flix::game-unsafe": "Web TeaVM 評価器（1 エントリメモ化＋全パラメータリセットによる決定的計算）を App[w, {}] の Resources 境界へ包むプラットフォーム層のため",

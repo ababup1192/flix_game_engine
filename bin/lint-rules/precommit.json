@@ -265,6 +265,20 @@
       }
     },
     {
+      "id": "catalog",
+      "sub": "catalog",
+      "flags": [],
+      "pass": "matched",
+      "when": {
+        "suffixes": [
+          ".flix"
+        ],
+        "exceptPrefixes": [
+          "testdata/"
+        ]
+      }
+    },
+    {
       "id": "verb-names",
       "sub": "verb-names",
       "flags": [],

@@ -174,7 +174,7 @@ web-pages-stage: ## DEST=<サブフォルダ> [SRC=<書き出し済み>] [AUDIO=
 ##@ 描き出し
 # 色票を持つゲームでは、入力が変わっていれば先に作り直してから描く。
 # パレットなどの作り置きは、project.json の prebuild なら bin/fge が先に作り直す（PALETTE は project.json に移す前のゲームの分）。
-render-all: $(PALETTE) ## | 比べる全場面を build/shots/ へ（CPU・決定的・人が見る絵は make render SHOT=）
+render-all: $(PALETTE) ## | 比べる全場面を build/shots/ へ（GPU が既定・FGE_GPU=off で CPU・人が見る絵は make render SHOT=）
 	@$(FGE_RUN) render --all
 
 # 見る 1 枚を debug/<場面>.png へ GPU で塗る（FGE_GPU=off で CPU）。build/shots/ は render-all だけが書く。
@@ -184,7 +184,7 @@ render: ## SHOT=<場面> | GPU で塗る見る 1 枚を debug/<場面>.png へ�
 	@if [ -z "$(SHOT)" ]; then \
 		echo "usage: make render SHOT=<場面>   GPU で塗る見る 1 枚を debug/<場面>.png へ（FGE_GPU=off で CPU）"; \
 		$(if $(word 2,$(SHOTS)),echo "       make render SHOT=\"$(word 1,$(SHOTS)) $(word 2,$(SHOTS))\"  何枚か";) \
-		echo "       make render-all           比べる全場面を build/shots/ へ（CPU・決定的）"; \
+		echo "       make render-all           比べる全場面を build/shots/ へ（GPU が既定）"; \
 		echo "  場面: $(SHOTS)"; \
 		$(if $(RENDER_NOTE),echo "  $(RENDER_NOTE)";) \
 		exit 1; \

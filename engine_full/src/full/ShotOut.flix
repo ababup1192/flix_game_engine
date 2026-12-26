@@ -122,7 +122,7 @@ pub mod ShotOut {
         path
 
     /// App の view（無ければ何も描かない）。
-    def viewOf(app: App.App[w, {}]): (App.ViewCtx, w) -> List[Render.PlacedItem] =
+    pub def viewOf(app: App.App[w, {}]): (App.ViewCtx, w) -> List[Render.PlacedItem] =
         match App.Internal.RecFields.lookOf(App.rec(app))#view {
             case Some(v) => App.Internal.RecFields.viewFnOf(v)
             case None    => (_, _) -> Nil

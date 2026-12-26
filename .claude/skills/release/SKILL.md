@@ -62,7 +62,7 @@ gl-capture-check が基準との字のふちのような小さい差を「小さ
 止まった時だけ `build/gl-capture/diff/` の絵を見て、意図した変化なら `make gl-capture-baseline` で撮り直して基準の .sha256 を同じコミットに入れる。
 
 配る物を手元で組まないのは、作業ツリーを写すと git の管理外の `debug/`・`build/`・`gallery/`（古い置き場）・`packages.lock` まで
-同梱 zip に入るため（0.67.0・0.68.0 は tidepool-starter の録画で 1.2 GB になった）。CI のきれいな checkout から
+同梱 zip に入るため（0.67.0・0.68.0 はテンプレートの録画で 1.2 GB になった）。CI のきれいな checkout から
 組んだ物が正。
 
 `make bundle-zip`（単体でも打てる）は Studio に同梱する engine 一式（`bin/fge stage-engine`）を

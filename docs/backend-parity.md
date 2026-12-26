@@ -64,8 +64,8 @@ CPU の描き手は道を分けず、置いた順で先の物が勝つ。重ね�
 
 この開発の流儀は 3 つとも「SoftRaster が実機と同じ絵を写している」前提に乗っている:
 
-- 絵の開発ループの前後の比べ（`make compare`・`make diff` は SoftRaster の絵どうしを並べる。見る 1 枚の `make render SHOT=` は GPU が既定で、
-  下の表の「近似」の所（字・多角形の縁）が SoftRaster と少し違う。前後を並べる時は compare の絵どうしで見る）
+- 絵の開発ループの前後の比べ（`make compare SHOTS=` は SoftRaster の絵どうしを並べる。`make render SHOT=` と `make render-all` は GPU が既定で、
+  下の表の「近似」の所（字・多角形の縁）が SoftRaster と少し違う。前後を並べる時は同じ描き手の絵どうしで見る）
 - リグレッション防護（比べる描き出しの `build/shots/` と reference のバイト比較。docs/headless-render-recipe.md の 9 節）
 - 「挙動を変えていない」の機械証明（生成前後のバイト一致）
 
@@ -171,7 +171,7 @@ gl-parity は 1 コマずつの場面を GL と CPU で比べる。こちらは*
 画面へ出す直前の絵）を、テンプレの場面ごとに頭の 6 コマ撮って SHA-256 で控える。render_gl の書き換えの前後で、
 同じ機械の同じ場面が同じ絵かを見る物差し。描き手は既定の WebGPU で、`BACKEND=gl` で GL の backend を撮る（make の口と script の名前は gl-capture のまま）。
 
-- `make gl-capture OUT=<フォルダ> [BACKEND=gl]` — 撮る。場面は `bin/gl-capture.sh` の既定（rpg・ノベル・tidepool の START の場面と bench/scene3d の 3D の部屋）
+- `make gl-capture OUT=<フォルダ> [BACKEND=gl]` — 撮る。場面は `bin/gl-capture.sh` の既定（rpg・ノベルの START の場面と bench/scene3d の 3D の部屋）
 - `make gl-capture-check [BACKEND=gl]` — 同じ場面を 2 回撮り、全部のコマがバイト一致するかを見て、この機械の基準とも比べる（基準の無い機械は 2 回撮りの一致だけ）。
   2 回撮りの比べはバイト一致のまま（同じ機械で揺れるのは決まった絵を出せていない証拠なので緩めない）。基準との比べは下の「小さい差で通す」。
   基準は描き手ごとに別: WebGPU は `bench/baseline/0.99.0/gl-capture-webgpu-jwebgpu<版>-<機械>.sha256`（名前に jWebGPU の版＝Dawn の版を入れて pin。頭の `#` の行に撮った adapter）・

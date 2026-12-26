@@ -175,7 +175,7 @@ bin/fge digest debug/my_scene.png                         # 目視の前に数�
 `HeadlessRender.silhouettePng`（シルエットの描き出し — 対象を黒・背景を白）で形だけを取り出して見る
 （写経例は [docs/drawing-floor.md](drawing-floor.md)）。
 
-## 9. ゲームの描き出し: 見る 1 枚（GPU）と比べる全場面（CPU）
+## 9. ゲームの描き出し: 見る 1 枚と比べる全場面（どちらも GPU が既定）
 
 テンプレートから作ったゲームの描き出し（`<ゲーム>/src/dev/render/SceneRender.flix`）は、用途の違う 2 つの口を持つ。
 ほかの文書で「比べる描き出し」「見る 1 枚」と書いた時は、この節を指す。
@@ -183,14 +183,18 @@ bin/fge digest debug/my_scene.png                         # 目視の前に数�
 | 口 | 描き手 | 置き場 | 誰が使う |
 |---|---|---|---|
 | `make render SHOT=<場面>`（`SHOT="a b c"` で 1 回の JVM に並べる）・`bin/fge render <場面>…` | **GPU が既定**（実機と同じ App の view を WebGPU → GL で塗る。GPU が使えなければ止まる） | `debug/<場面>.png`・`.json` | 人と AI が見る |
-| `make render-all`・`bin/fge render --all` | **CPU**（SoftRaster・決定的） | `build/shots/<場面>.png`・`.json`・`.items.tsv`・`.static.tsv` | `reference-check`・`reference-update`・`render-budget`・pre-commit の基準とのずれ・`make compare`・`make diff`。人は見ない |
+| `make render-all`・`bin/fge render --all` | **GPU が既定**（`ShotOut.writeAll`。GPU が使えなければ 1 行知らせて CPU・`FGE_GPU=off` で CPU）。自前の SceneRender で SoftRaster を呼ぶゲームは CPU | `build/shots/<場面>.png`・`.json`（CPU で描いた時は `.items.tsv`・`.static.tsv` も） | `reference-check`・`reference-update`・`render-budget`・pre-commit の基準とのずれ・`make compare`・`make diff`。人は見ない |
 
 - `FGE_GPU`: `bin/fge render` と `make render` は無ければ `on`（GPU だけ・使えなければ止める）・`off` = いつも CPU。入口を `headless-run` で直に起こした時だけ、無し = GPU を試し、駄目なら CPU。
   retro3d の corridor で GPU 2.95 秒・CPU 19.9 秒だった。
-- 比べる全場面を CPU で描くのは、SHA で比べるため。GPU の絵は機械とドライバで縁の画素が変わる
-  （[docs/backend-parity.md](backend-parity.md) の「近似の関係」）。`make compare` と `bin/fge resident verify` も CPU に固定する（`FGE_GPU=off`）。
-- 見る 1 枚（GPU）と、compare・`make diff` が並べる絵（CPU）は、字と縁の画素が少し違う。前後を並べて比べる時は compare の絵どうしで。
-- 全場面を GPU で眺める口は無い。見る物は欲しい分だけ撮る: 1 枚は `make render SHOT=`、動きはその場面の動画かテープ。
+- リファレンス（`reference/SHA256SUMS.txt`）は SHA で比べるので、**登録した時と同じ描き手・同じ機械で描いた時だけ一致する**。
+  GPU の絵は機械とドライバで縁の画素が変わり、CPU の絵とは字と縁が違う（[docs/backend-parity.md](backend-parity.md) の「近似の関係」）。
+  ほかの機械や GPU の無い所で全場面が違うと出たら、絵の退行と決めずに、直す前のコミットをその機械で描いた絵と比べる。
+- `make compare SHOTS=` と `bin/fge resident verify` は CPU に固定する（`FGE_GPU=off`）。場面を絞らない `make compare` と `make diff` は
+  `make render-all` の描き手のまま。前と後は同じ描き手の絵どうしで並べる。
+- 絵の値段（`render-budget`）は CPU で描いた時の `.items.tsv` を読む。GPU で描いた場面は「未計測」と出るだけで、上限を超えても止まらない。
+  測る時は `FGE_GPU=off make render-all` の後に `make render-budget`。GPU で `make reference-update` すると `reference/ITEMS.tsv` が空になるので、前の数を残す。
+- 見る物は欲しい分だけ撮る: 1 枚は `make render SHOT=`、動きはその場面の動画かテープ。
 - `build/shots/` は `make render-all` が描く前に空にする（`build/` の生成物）。古いゲームが `gallery/` に書いていても読み手は両方を読み、
   PNG の新しい方を使って 1 行知らせる。
 - 常駐（`HEADLESS_RESIDENT=1`）は CPU の入口だけを流す。GPU で塗る入口（`App.Headless.gpuJob`。動画と見る 1 枚）は常駐を通らず、
@@ -214,7 +218,7 @@ mod SceneRender {
 
 `ShotOut`（engine_full）が場面の名前（`App.withShots`）・World（`App.buildStart`）・指紋（`App.withFingerprint`）・絵（App の view・HUD・後がけ・静的な層。
 `App.buildFrame`）・字（project.json の fonts）・地の色（project.json の clearColor）を App から読む。ゲームが渡すのは App の組み方・倍率・
-`RenderConfig` の上書き（ドット絵の `shapeAntialias = false` など）だけ。GPU の道（見る 1 枚）と CPU の道（比べる全場面）が同じ App を通る。
+`RenderConfig` の上書き（ドット絵の `shapeAntialias = false` など）だけ。GPU の道と CPU の道が同じ App を通る。
 動画（`make tape`）は `VideoOut.tapeMain`（`FlowVideo.play`）。後がけを通さない絵にしたい時だけ `TapeSpec#scene` に `Some(…)` を渡す。
 描き出しの表（`debug/ui-overflow.tsv`・`z-audit.tsv`）を書くゲームは、表を CPU の組み立てから書く形を残す。
 古い版からの直し方は [docs/migrations/0.124.0.md](migrations/0.124.0.md)。古い自前の SceneRender・FlowVideo もそのまま動く（直さなくてよい）。

@@ -16,7 +16,7 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 | `make check`  | 型検査だけ走らせる（一番速い確認） |
 | `make test`   | テストを実行する |
 | `bin/fge visual-check <role>` | main で操作できる入力を e2e/vocab.json から選ぶ。クリックは role の代わりに x,y、20 フレームの長押しは --hold。FFmpeg が必要。debug/visual-check/ の待機と操作の動画を確認し、visual-quality.json を変更と一緒にコミットする。 |
-| `make render-all`   | 比べる全場面を `build/shots/` へ描き出す（CPU・決定的。人は見ない） |
+| `make render-all`   | 比べる全場面を `build/shots/` へ描き出す（GPU が既定・`FGE_GPU=off` で CPU。人は見ない） |
 | `make render SHOT=main` | その場面だけ `debug/main.png` へ描き出す（GPU が既定・CPU に固定は `FGE_GPU=off`） |
 | `make reference-check`  | 描き出した絵をリファレンス画像とバイト比較する |
 | `make reference-update` | いまの `build/shots/` をリファレンス画像として更新する |
@@ -81,7 +81,7 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 - **画風は最初に決めて `AGENTS.local.md` に書く**。この骨組みの見た目は一例で、
   作品の画風は自由です。`bin/fge guide 潮灯り` で作画例の目次を引けます。
 - 見る絵は直した場面だけ `make render SHOT=<場面>`（GPU・`debug/`）、動きは動画かテープ。
-- `make render-all` で `build/shots/` に決定的な PNG を描き出し、`make reference-update` で更新、`make reference-check` で防護。
+- `make render-all` で `build/shots/` に同じ場面の PNG を描き出し、`make reference-update` で更新、`make reference-check` で防護。
 
 ## AI エージェント向け指針の配布（sync-agents）
 

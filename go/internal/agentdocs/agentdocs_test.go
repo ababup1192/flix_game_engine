@@ -41,10 +41,9 @@ func write(t *testing.T, path, body string) {
 func TestDetectOnTemplates(t *testing.T) {
 	root := engineRoot(t)
 	want := map[string][]string{
-		"game-starter-3d":  {"3d", "web"},
-		"rpg-starter":      {"2d-pixel", "web"},
-		"tidepool-starter": {"2d-pixel", "2d-smooth"}, // 古い game-starter の sprite.json の写しを持つので、今の雛形との違いが 2d-pixel の目印に数えられる
-		"game-starter":     {"web"},                   // web/WebMain.flix（ブラウザ版の門）を持つ。絵の目印は無い
+		"game-starter-3d": {"3d", "web"},
+		"rpg-starter":     {"2d-pixel", "web"},
+		"game-starter":    {"web"}, // web/WebMain.flix（ブラウザ版の門）を持つ。絵の目印は無い
 	}
 	for name, w := range want {
 		got := topicsOf(Detect(filepath.Join(root, "templates", name), root))
@@ -58,10 +57,9 @@ func TestDetectOnTemplates(t *testing.T) {
 func TestChooseOnTemplatesFollowsProjectJSON(t *testing.T) {
 	root := engineRoot(t)
 	want := map[string]string{
-		"game-starter-3d":  "全部",
-		"rpg-starter":      "2d-pixel・web",
-		"tidepool-starter": "2d-smooth",
-		"game-starter":     "全部",
+		"game-starter-3d": "全部",
+		"rpg-starter":     "2d-pixel・web",
+		"game-starter":    "全部",
 	}
 	for name, w := range want {
 		if got := Choose(filepath.Join(root, "templates", name), root).Label(); got != w {

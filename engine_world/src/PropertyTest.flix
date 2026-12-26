@@ -12,7 +12,7 @@
 //   4. forAll(app, setup, { seeds, length, spec }, 始まりの World, rule) が None なら全部の種で通った
 //   崩れた列を見たいときは generate で列を作り firstBroken で崩れた所を、traceOf で全フレームを引く。
 //
-// 利用例（tidepool-starter の test/TestTrace.flix に全文）:
+// 利用例:
 //   let rule = (step: App.TraceStep[Run]) ->
 //       if (heardOf("tide_high" :: "tide_low" :: Nil, step) <= 1) None
 //       else Some("1 フレームに潮の音が 2 つ鳴った");

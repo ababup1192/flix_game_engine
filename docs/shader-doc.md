@@ -13,7 +13,7 @@ vignette・熱い溶岩を **JSON の保存だけで即調整できる**形で�
 - 呼び方: `Render.shaderFill(spec, rect, t, z)` / `Render.shaderFillMasked(spec, rect, polys, t, z)`
 - 面全体の濃さは `Render.overItem(Render.fade(k), 面)`（0..1・場の alpha に掛かる）。Spec の場に `Const` で書き込んで毎コマ変えない — Spec が変わるたびに GL のシェーダーを作り直す
 - 読み方: `ShaderJson.load(path)` は **fail-open**。`Result.getWithDefault(既定の Spec)` で受ける
-- 保存即反映: Spec を Res の欄に置き、game-starter では `Res.docRows` に `DocRow.docRow(id, path, load, set)` を 1 行足す（古い形は `Controls.docTable` に `Resources.reloadRow(id, path, …)`。手本は `templates/tidepool-starter/src/Controls.flix`）
+- 保存即反映: Spec を Res の欄に置き、game-starter では `Res.docRows` に `DocRow.docRow(id, path, load, set)` を 1 行足す（古い形は `Controls.docTable` に `Resources.reloadRow(id, path, …)`）
 
 ## 全体の形
 
@@ -156,8 +156,7 @@ vignette・熱い溶岩を **JSON の保存だけで即調整できる**形で�
 ### 2. 水面のコースティクス（網目）
 
 `worley` の `out` を `"f2mf1"` にして `smoothstep` で細く締め、`ramp` で 2 色。
-完成形は `templates/tidepool-starter/assets/caustics.shader.json`（水底の光の網を `shared` で
-網とうねりに分けて組む実践形）。
+水底の光の網のように重ねるなら、`shared` で網とうねりに分けて組む。
 
 ### 3. vignette（画面の四隅を落とす）— `radialAspect` **[新]** が要る
 

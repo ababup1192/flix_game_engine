@@ -1,5 +1,5 @@
 // ShaderDoc の式の往復: read(write(t)) と canon(t) が JSON でも ShaderGen の字でも一致し、t と canon(t) の CPU の画素の差が 0。
-// テンプレの 4 本と、docs/shader-doc.md の「world の座標で絵を読む」の地面で確かめる。括り出しの冪等と、括り出しの決まりもここ。
+// test/assets の 4 本と、docs/shader-doc.md の「world の座標で絵を読む」の地面で確かめる。括り出しの冪等と、括り出しの決まりもここ。
 mod TestShaderExprRoundTrip {
     import java.nio.file.Files
     import java.nio.file.Paths
@@ -12,8 +12,6 @@ mod TestShaderExprRoundTrip {
 
     def jsonOf(text: String): Json =
         Util.Json.parse(text) |> Result.getWithDefault(Util.Json.Json.JNull)
-
-    def templateDoc(path: String): Json \ IO = jsonOf(readText("../templates/${path}"))
 
     def g2GroundDoc(): Json = jsonOf(String.replace({ src = "'" }, { dst = "\"" },
         "{ 'version': 1, 'name': 'ground_and_cliff', 'cycleRate': 0.0," +
@@ -66,12 +64,12 @@ mod TestShaderExprRoundTrip {
         case _ => false
     }
 
-    // ── テンプレの 4 本 ────────────────────────────────────
+    // ── test/assets の 4 本 ────────────────────────────────────
 
     def background(): Json \ IO = jsonOf(readText("test/assets/background.shader.json"))
-    def rock(): Json \ IO = templateDoc("tidepool-starter/assets/rock.shader.json")
-    def water(): Json \ IO = templateDoc("tidepool-starter/assets/water.shader.json")
-    def caustics(): Json \ IO = templateDoc("tidepool-starter/assets/caustics.shader.json")
+    def rock(): Json \ IO = jsonOf(readText("test/assets/rock.shader.json"))
+    def water(): Json \ IO = jsonOf(readText("test/assets/water.shader.json"))
+    def caustics(): Json \ IO = jsonOf(readText("test/assets/caustics.shader.json"))
 
     @Test
     def testBackgroundRoundTripJson(): Unit \ IO + Assert = let t = background(); Assert.assertEq(expected = true, same(readBack(t), canon(t)))

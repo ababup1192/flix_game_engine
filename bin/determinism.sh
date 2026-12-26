@@ -25,7 +25,6 @@ wait_seconds=${WAIT_SECONDS:-300}
 
 default_targets=(
 	"templates/rpg-starter:testdata/determinism/rpg-starter.flow"
-	"templates/tidepool-starter:testdata/determinism/tidepool-starter.flow"
 )
 
 # 再生の仕方（名前|java へ足す旗）。どの行でも記録の expect が全部立ち、最後の指紋の行が同じこと。

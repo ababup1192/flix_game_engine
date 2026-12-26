@@ -108,8 +108,17 @@ pub mod GpuShot {
     // WhyNot: WebGPU の誤りが出た絵を返さない — 誤りの出た命令は描かれず、欠けた絵を見て判断させてしまう。
     pub def renderShots(mode: Mode, scale: Int32, app: App.App[w, ef], shots: List[(w, String)]):
             Option[List[String]] \ (ef - GpuOffscreen.HandledEffects) + IO =
+        renderAll(() -> openSession(scale), mode, app, shots)
+
+    /// renderShots と同じだが、project.json の design でなく size の大きさで塗る（素材の見本のような小さい絵）。
+    pub def renderShotsWith(size: { width = Int32, height = Int32 }, mode: Mode, scale: Int32, app: App.App[w, ef], shots: List[(w, String)]):
+            Option[List[String]] \ (ef - GpuOffscreen.HandledEffects) + IO =
+        renderAll(() -> openSessionWith(config -> { designWidth = size#width, designHeight = size#height | config }, scale), mode, app, shots)
+
+    def renderAll(open: Unit -> Result[String, GpuOffscreen.Session] \ IO, mode: Mode, app: App.App[w, ef], shots: List[(w, String)]):
+            Option[List[String]] \ (ef - GpuOffscreen.HandledEffects) + IO =
         if (mode == Mode.Off) None
-        else match openSession(scale) {
+        else match open() {
             case Err(why) => unavailable(mode, why)
             case Ok(session) =>
                 println("[render] GPU で塗る（${GpuOffscreen.painterOf(session)}）");
@@ -144,10 +153,12 @@ pub mod GpuShot {
             None
         }
 
-    def openSession(scale: Int32): Result[String, GpuOffscreen.Session] \ IO =
+    def openSession(scale: Int32): Result[String, GpuOffscreen.Session] \ IO = openSessionWith(config -> config, scale)
+
+    def openSessionWith(f: GameEngine.EngineConfig -> GameEngine.EngineConfig, scale: Int32): Result[String, GpuOffscreen.Session] \ IO =
         match (run { ProjectLoader.loadProject(".") } with Fs.FileRead.runWithIO) {
             case Err(why)   => Err("project.json を読めない: ${why}")
-            case Ok(loaded) => GpuOffscreen.open(LwjglEnv.fromMap(ProcessEnv.snapshot())#backend, { config = loaded#config, scale = scale })
+            case Ok(loaded) => GpuOffscreen.open(LwjglEnv.fromMap(ProcessEnv.snapshot())#backend, { config = f(loaded#config), scale = scale })
         }
 
     /// 今の project.json の textures（読めなければ None = 見直さない）。

@@ -10,7 +10,7 @@ allowed-tools: Read, Grep, Glob, Bash, Edit, Write
 
 ## 2 系統ある
 
-- **具体値式**（rpg / sound-novel / tidepool-starter）: 値をそのまま書く。**in-repo で
+- **具体値式**（今は 1 本も無い）: 値をそのまま書く。**in-repo で
   `make -C templates/<name> check / test / render-all` が通りリファレンス画像を持つ**作り込み例。
   凝った演出もテストも載せられる。Studio の「はじめる」は複製で始まる。
 - **骨組み**（game-starter）: 既定の名前 `mygame`・題 `My Game`・480×300 を本物の値として持つ最小の骨組み。
@@ -28,7 +28,7 @@ allowed-tools: Read, Grep, Glob, Bash, Edit, Write
 **どれか欠けると Studio で「出ない / 絵がない / 作れない」になる。**
 
 ```
-- [ ] 1. templates/<genre>-starter/ を作った（World の形は game-starter・tidepool-starter を写経元に。具体値式ならリファレンス画像も生成する）
+- [ ] 1. templates/<genre>-starter/ を作った（World の形は game-starter を写経元に。具体値式ならリファレンス画像も生成する）
 - [ ] 1a. World は遊びの状態だけ（Doc と描く元は src/Res.flix・画面は enum。docs/flix-conventions.md「World は遊びの状態だけを持つ」。bin/fge record-wrap が止める）
 - [ ] 1b. Makefile は共有 mk を include するだけにした（共通ターゲットを書かない）
 - [ ] 2. reference/title.png を用意した
@@ -56,7 +56,7 @@ allowed-tools: Read, Grep, Glob, Bash, Edit, Write
 Studio のジャンルカードのサムネイルは `GET /genesis/title` がこれを読む（無いと空絵になる）。
 生成に `title` シーンを 1 枚足してリファレンス画像を更新する。
 
-更新は `make -C templates/<name> reference-update`。これが `make render-all` の比べる全場面（CPU・`build/shots/*.png`）を `reference/` へ写し、
+更新は `make -C templates/<name> reference-update`。これが `make render-all` の比べる全場面（GPU が既定・`build/shots/*.png`）を `reference/` へ写し、
 **`reference/SHA256SUMS.txt` まで作り直す**。git に入るのはこの一覧と `title.png` だけで、
 他のリファレンス画像 PNG は管理外（`make reference-check` は一覧と突き合わせて退行を見る）。
 `SHA256SUMS.txt` を作り忘れると、clone した人の `make reference-check` が「リファレンス画像がまだ作られていません」で止まる。
