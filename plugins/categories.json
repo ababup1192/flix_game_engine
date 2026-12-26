@@ -12,6 +12,7 @@
   "daylight": "Feature",
   "drivetrain": "Core",
   "gait-motion": "Feature",
+  "grid-level": "Core",
   "grid-move": "Core",
   "grid-pick": "Core",
   "grid-ray": "Core",

@@ -1,0 +1,10 @@
+{
+  "brief": "マス目のダンジョンと洞窟を作る、部屋を通路でつなぐ、段差や一方通行のある経路、歩けるかの検査",
+  "name": "grid-level",
+  "summary": "マス目の間取りを自動で作って調べる。重ならない部屋と通路のダンジョン、自然な形の洞窟、段差・階段・一方通行のある経路、行けない場所や戻れない場所の検査。2D・3D 共通。Plugin.GridLevel",
+  "code": "copy",
+  "uses": ["core"],
+  "requires": [],
+  "engine": "",
+  "usage": "use Plugin.GridLevel。初期化時に let cave = GridLevel.buildCave(GridLevel.caveSettings(40, 40, seed))。床は GridLevel.isOpen((x, y), cave)、広間は GridLevel.hallsOf(cave)、なめらかな壁の線は GridLevel.signedDistanceAt(x, y, cave) が 0 の所。部屋は GridLevel.placeRooms(settings)、つなぐ組は GridLevel.linksOf(近道の数, 中心)、通路は GridLevel.corridorOf(幅, 先に横か, a, b)。経路は let reach = GridLevel.exploreFrom({columns = 40, rows = 40, canStep = (here, next) -> 移れるか}, start) の後に GridLevel.pathTo(goal, reach)。"
+}
