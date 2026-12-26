@@ -1,0 +1,10 @@
+{
+  "brief": "草・石・敵をばらけて置く、石畳の輪郭、同じ物を近くに並べない",
+  "name": "scatter",
+  "summary": "大小の物を重ねずにばらけて置く。草・石・敵・アイテムの配置、石畳や石積みの不揃いな輪郭、近くに同じ種類を並べない割り当て。2D・3D 共通。Plugin.Scatter",
+  "code": "copy",
+  "uses": ["core"],
+  "requires": [],
+  "engine": "",
+  "usage": "use Plugin.Scatter。初期化時に let layout = Scatter.place(p -> if (道の上か(p)) 0.0 else 1.0, {size = Vec2.v2(幅, 奥行き), sizes = (大きい半径, 量) :: (小さい半径, 量) :: Nil, spacing = 1.0, seed = 7})。場所は Scatter.spotsOf(layout)（各 {id, at, radius}）、種類は Scatter.assignKinds((重み, 種類) :: Nil, 離す距離, layout)、石の輪郭は Scatter.outlineOf({gap = 0.03, spread = 2.0}, spot, layout)。"
+}
