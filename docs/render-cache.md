@@ -14,7 +14,7 @@ reference-check・make compare・動画のコマで、**前に塗ったのと同
 
 | 口 | 何もしなくても効くか |
 |---|---|
-| `SoftRaster.render`（= `HeadlessRender.renderPng*`） | **効く**。雛形の render-all はこの口なので直さなくてよい |
+| `SoftRaster.render`（= `HeadlessRender.renderPng*`） | **効く**。雛形の render-all は `FGE_GPU=off` の時だけこの口を通る（既定の GPU はキャッシュを使わず毎回塗る） |
 | 動画・自前のギャラリーで `Filmstrip.renderFrame(SoftRaster.renderToImage(…), path)` と書いている所 | 効かない。下の `RenderCache.writeFramePng` へ置き換える |
 | `HeadlessRender.renderGif*` | 効かない（GIF を組むのに全部のコマの画像が要る） |
 

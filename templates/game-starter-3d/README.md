@@ -18,7 +18,7 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 | `make debug`  | 保存即反映(watchFile)と F8 を有効にして起動 |
 | `make check`  | 型検査だけ走らせる（一番速い確認） |
 | `make test`   | テストを実行する |
-| `make render-all`   | 比べる全場面を `build/shots/` へ描き出す（CPU・決定的。人は見ない） |
+| `make render-all`   | 比べる全場面を `build/shots/` へ描き出す（GPU が既定・`FGE_GPU=off` で CPU。人は見ない） |
 | `make render SHOT=main` | その場面だけ `debug/main.png` へ描き出す（GPU が既定・CPU に固定は `FGE_GPU=off`） |
 | `make reference-check`  | 描き出した絵をリファレンス画像とバイト比較する |
 | `make flow FLOW=e2e/walk.flow` | 手順書（1 行 1 手）を画面なしで実機と同じ道に流す（場所の名前へ歩く） |
@@ -109,7 +109,7 @@ pub def build(): List[Scene3d.Scene3dCmd -> Scene3d.Scene3dCmd] =
 - **画風は最初に決めて `AGENTS.local.md` に書く**。この骨組みの見た目（昼の低ポリ）は一例で、
   そのまま引き継ぐ物ではありません（好みの聞き取りは `/style-interview`、部品選びは engine の `docs/art-ref/visual-dict.md`）。
 - 見る絵は直した場面だけ `make render SHOT=<場面>`（GPU・`debug/`）。
-- `make render-all` で `build/shots/` に決定的な PNG を描き出し、`make reference-update` で更新、`make reference-check` で防護。
+- `make render-all` で `build/shots/` に同じ場面の PNG を描き出し、`make reference-update` で更新、`make reference-check` で防護。
 
 ## AI エージェント向け指針の配布（sync-agents）
 

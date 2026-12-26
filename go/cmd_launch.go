@@ -29,7 +29,7 @@ const launchUsage = `使い方（ゲームの根で）:
   bin/fge render <場面>… [--resolution WxH] [K=V…]           見る 1 枚ずつ debug/<場面>.png へ GPU で塗る（GPU が使えなければ止まる。FGE_GPU=off と書いた時だけ CPU）
                                           2 場面以上は並べた 1 枚 debug/sheet.png も書く（左上の番号が並び順）
   bin/fge render --at <秒>,<秒>… [--video <名前>] [--resolution WxH] [K=V…]   project.json の videos の、その時刻の絵を debug/at/ へ GPU で塗る
-  bin/fge render --all [--resolution WxH] [K=V…]             比べる全場面を build/shots/ へ描き出す（CPU・決定的）
+  bin/fge render --all [--resolution WxH] [K=V…]             比べる全場面を build/shots/ へ描き出す（GPU が既定・使えなければ CPU・FGE_GPU=off で CPU）
     --resolution WxH は project.json の設計サイズの整数倍（例 1920x1200、各辺8192まで）
   bin/fge render --list                   場面の名前（project.json の shots）
   bin/fge headless <Mod.entry> [K=V…]     ヘッドレスの入口を 1 つ流す（K=V は環境変数）

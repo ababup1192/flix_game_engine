@@ -250,7 +250,7 @@ test-%: ## <名前> | 1 つだけテスト（例: make test-rpg-starter / test-e
 
 ##@ 描き出し
 # ── render ────────────────────────────────────────────────
-# 各テンプレの比べる全場面（build/shots/・CPU）を一括で描き出し直す。
+# 各テンプレの比べる全場面（build/shots/）を一括で描き出し直す。
 # 対象は「Makefile に render-all ターゲットを持つ template」だけ。
 # テンプレ側の素の `render` は場面名 (SHOT) を要求して失敗するので、ここからは必ず render-all を打つ。
 # $$dir のテンプレが render-all を持つか (自前で書いたか game.mk を取り込んだか)。

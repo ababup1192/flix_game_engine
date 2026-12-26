@@ -75,7 +75,7 @@ bin/fge migrate fill <記録>
 - 比べのコマの PNG は既定で画面なしの WebGPU（GPU）で塗る（基準を撮る回。開けなければ CPU で塗って 1 行知らせる）
 - `make migrate-new` は基準と同じ描き手で塗り、描き手（`logs/shoot.json` の painter）が違う記録は画素を比べずに止める
 - GPU の基準は機械ごとに違うので、その機械で前の版のフォルダから `make migrate-baseline MIGRATE_OVERWRITE=1 MIGRATE_PAINT=gpu` で撮り直す。CPU で塗るなら `MIGRATE_PAINT=cpu`
-- テンプレートの `reference-check` は CPU のまま
+- テンプレートの `reference-check` は `make render-all` の描き手のまま（GPU が既定・`FGE_GPU=off` で CPU）
 
 ## テープ（flow の動画に注釈を付けてもらう頁）
 

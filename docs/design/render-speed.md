@@ -285,7 +285,7 @@ agent-eval のお題 1 本と、リリース前の 1 回に入れる。毎回は
 | 動画の mp4（`*-video`・flow の動画） | **GPU**。使えなければ SoftRaster | 人が見る物で、塗りが 93% を占める |
 | 動画の比べ（compare の動画の行） | 柱 2 の鍵の列で比べる。違うコマだけ SoftRaster で塗って並べる（3.5 節） | GPU と SoftRaster は、文字と多角形の縁が近似の関係（`docs/backend-parity.md`） |
 | 見る 1 枚（`make render SHOT=`。人と AI が見る） | **GPU が既定**（`GpuShot.renderShots` で App の view を塗る。使えなければ 1 行知らせて SoftRaster） | 実機と同じ道で速い（retro3d の corridor で GPU 2.95 s・SoftRaster 19.9 s） |
-| 比べる全場面（render-all・reference-check・reference-update・render-budget・compare・`fge resident verify`） | SoftRaster のまま（compare と verify は `FGE_GPU=off` で固定） | 基準とバイトで比べるので。速くするのは柱 2 のキャッシュ（[docs/headless-render-recipe.md](../headless-render-recipe.md) の 9 節） |
+| 比べる全場面（render-all・reference-check・reference-update・render-budget・compare・`fge resident verify`） | 設計では SoftRaster のまま。**今は `ShotOut` を使うゲームで GPU が既定**（`compare SHOTS=` と verify は `FGE_GPU=off` で固定） | 今の決まりと比べる時の注意は [docs/headless-render-recipe.md](../headless-render-recipe.md) の 9 節 |
 | 会話のプレビュー（`GpuShot.shotOf`・Studio） | GPU | device を待ち受けの間持つ |
 
 **GPU の道は、View から実機と同じ形で組み直す。** 理由は 3 つ。
@@ -375,7 +375,7 @@ pub mod VideoOut {
 
 ### 3.3 GL は 1 本の糸で
 
-- **GL の動画は常駐で流さない。** 常駐は GL を持たず、`VideoOut.open` が GL を選ぶ要求には `x needs-gl` と答える。
+- **GL の動画は常駐で流さない。** 常駐は GL を持たず、`VideoOut.settingsOf` が GL を選ぶ要求には `x needs-gl` と答える。
   クライアントはその入口を素の道（`java -jar`）で流し直す。このとき Darwin では `-XstartOnFirstThread` を付ける（`bin/flix:21-27` と同じ分け方）。
   動画 1 本は GL でも数十秒かかるので、JVM の立ち上げ（数秒）は 1 割以下。その代わりに、常駐から 3 つの危険を外せる。
   1 つ目は最初の糸の取り合い（会話の列・仕事の列・GL）。2 つ目は `-XstartOnFirstThread` の下で AWT が固まる危険（`bin/flix:29-31`）が
@@ -425,11 +425,11 @@ pub mod VideoOut {
   mp4 では比べず（GL と Soft は画素が合わない）、両側を Soft で塗り直してから比べる。
 - **基準の写し（basecache）の鍵**に、エンジンの fpkg の SHA と painter を足す。今の鍵の `engine` は local.mk の名前だけで中身を見ていないので、
   `use-engine` で作業場へ向けると古い写しを使ってしまう。写しには drawhash.txt と frames.json も入れる。
-- reference-check と `RenderCache` は、SoftRaster の `BufferedImage` からしか書かない。GL の画素が SHA256SUMS やキャッシュに入る道は、型の上で無い。
+- `RenderCache` は、SoftRaster の `BufferedImage` からしか書かない。GPU の画素がキャッシュに入る道は、型の上で無い（SHA256SUMS には入る。[docs/headless-render-recipe.md](../headless-render-recipe.md) の 9 節）。
 
 ## 4. 柱 2 との口合わせ（drawhash のブランチを読んで）
 
-- 1 コマの鍵は `DrawHash.computeKey(inputs, encoding, frame): Option[Key]` で、`Frame = { req, surfaces, extraFonts }`。`VideoOut.write` は Soft の Frame を 1 回組み、
+- 1 コマの鍵は `DrawHash.computeKey(inputs, encoding, frame): Option[Key]` で、`Frame = { req, surfaces, extraFonts }`。`VideoOut.writeFrames` は Soft の Frame を 1 回組み、
   鍵と Soft の塗りの両方に同じ値を渡す（`RenderCache.writePng` の WhyNot と同じ約束）。GL の塗りは 3.1 節のとおり、別に組み直す。
 - 鍵は**座標を丸めない**。drawhash の WhyNot のとおり、丸めた幅の中で画素が動いても同じ鍵になり、偽の緑になるから。
   依頼文にあった「格子に丸める案」は採らない。1 本の中で 910 種になる件は、柱 3 で塗りを安くして受け止める。

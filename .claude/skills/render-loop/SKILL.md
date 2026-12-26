@@ -24,7 +24,7 @@ allowed-tools: Read, Grep, Glob, Bash, Edit, Write
 3. **画像を開くのは最終確認の 1 回だけ**
 
 - 機械的リファクタ（分割・Doc 化）は「前後の PNG バイト一致」で見た目不変を証明する
-- リグレッション防護はリファレンス画像（`make render-all` が CPU で描く `build/shots/` と `reference/` のバイト比較）に任せる。
+- リグレッション防護はリファレンス画像（`make render-all` が描く `build/shots/` と `reference/` のバイト比較。GPU が既定なので、登録した時と同じ機械で比べる）に任せる。
   `build/shots/` は比べるための置き場で、人は見ない（docs/headless-render-recipe.md）
 
 ## 描き出すのは触った 1 枚だけ
@@ -35,7 +35,7 @@ allowed-tools: Read, Grep, Glob, Bash, Edit, Write
 |---|---|
 | 直した場面 1 枚だけ | `make render SHOT=title` |
 | 何枚か | `make render SHOT="title walk clear"`（1 回の JVM で並べて撮る） |
-| 比べる全場面（リファレンス画像と突き合わせる直前・CPU・`build/shots/`） | `make render-all` |
+| 比べる全場面（リファレンス画像と突き合わせる直前・GPU が既定・`build/shots/`） | `make render-all` |
 
 素の `make render` は使い方を出して失敗する。**どの場面を見たいかは自分で決めてから打つ。**
 
@@ -69,8 +69,8 @@ engine リポでテンプレを横断するときも同じで、ルートの `ma
 ## 直したら前後を並べて見せる
 
 `make diff DIR=<game>`（またはゲームの `make compare BASE=<ref>`）。変わった絵だけ `debug/diff/` に「左=前・右=後」で生成できる。
-どちらも CPU の絵どうしを並べる。`make render SHOT=` の見る 1 枚（GPU）は字と縁の画素が少し違う（docs/backend-parity.md）ので、
-前後の比べには見る 1 枚を混ぜない。
+前と後は同じ描き手の絵どうしで並べる。CPU と GPU は字と縁の画素が少し違う（docs/backend-parity.md）ので、
+`FGE_GPU=off` で撮った絵と既定の絵を混ぜない。
 **ファイル名を並べるだけにしない** — 人が 2 枚を切り替えて差を探す羽目になる。
 
 **画素の差が出たら、入れる前に止めて報告する。** 狙っていない場面の差は退行かもしれない。人が「その差でよい」と言ってから

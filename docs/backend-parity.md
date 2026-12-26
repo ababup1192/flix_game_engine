@@ -64,8 +64,8 @@ CPU の描き手は道を分けず、置いた順で先の物が勝つ。重ね�
 
 この開発の流儀は 3 つとも「SoftRaster が実機と同じ絵を写している」前提に乗っている:
 
-- 絵の開発ループの前後の比べ（`make compare`・`make diff` は SoftRaster の絵どうしを並べる。見る 1 枚の `make render SHOT=` は GPU が既定で、
-  下の表の「近似」の所（字・多角形の縁）が SoftRaster と少し違う。前後を並べる時は compare の絵どうしで見る）
+- 絵の開発ループの前後の比べ（`make compare SHOTS=` は SoftRaster の絵どうしを並べる。`make render SHOT=` と `make render-all` は GPU が既定で、
+  下の表の「近似」の所（字・多角形の縁）が SoftRaster と少し違う。前後を並べる時は同じ描き手の絵どうしで見る）
 - リグレッション防護（比べる描き出しの `build/shots/` と reference のバイト比較。docs/headless-render-recipe.md の 9 節）
 - 「挙動を変えていない」の機械証明（生成前後のバイト一致）
 

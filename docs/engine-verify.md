@@ -64,7 +64,7 @@ lint 群（矩形だけの View・色票・画像の量・画素の並び・コ�
 
 生成した絵（`debug/`・`build/shots/`）と `reference/*.png` は git 管理外。
 見る絵は欲しい分だけ撮る: 直した場面を `make render SHOT=<場面>`（GPU が既定・`debug/<場面>.png`）で 1 枚、動きはその場面の動画かテープ。
-`make render-all` は退行を止めるための比べる全場面（CPU・`build/shots/`・人は見ない。[docs/headless-render-recipe.md](headless-render-recipe.md)）。
+`make render-all` は退行を止めるための比べる全場面（GPU が既定・`build/shots/`・人は見ない。登録した時と同じ機械で比べる。[docs/headless-render-recipe.md](headless-render-recipe.md)）。
 人に見せる絵は [docs/gallery/](gallery/README.md) へ選んでコピー、退行検知は
 `templates/*/reference/SHA256SUMS.txt`（例外は Studio が読む `reference/title.png` のみ）。
 違反はコミット時に pre-commit ゲートが止める（配線 `make hooks`、理屈ごと `bin/fge precommit`）。
