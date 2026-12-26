@@ -1,4 +1,4 @@
-mod TestGridLevel {
+mod TestPluginGridLevel {
     use Plugin.GridLevel
 
     def seeds(): List[Int32] = List.range(1, 201)
@@ -152,4 +152,37 @@ mod TestGridLevel {
         let steps = { columns = 4, rows = 1, canStep = (origin, to) -> not (fst(origin) == 2 and fst(to) == 1) };
         let problems = needsReturn -> GridLevel.check(steps, (0, 0), { cell = (3, 0), needsReturn = needsReturn } :: Nil);
         Assert.assertEq(expected = (GridLevel.Problem.NoWayBack((3, 0)) :: Nil, Nil), (problems(true), problems(false)))
+
+    // ── 壁の線 ──
+
+    def areaOf(polygon: List[GridLevel.Point]): Float64 =
+        List.zip(polygon, List.append(List.drop(1, polygon), List.take(1, polygon)))
+            |> List.foldLeft((sum, e) -> { let ((ax, ay), (bx, by)) = e; sum + (ax * by - bx * ay) / 2.0 }, 0.0)
+
+    /// 床と岩の多角形を合わせると、盤の広さとちょうど同じになる（重なりもすき間も無い）。
+    @Test
+    def testFloorAndRockFillTheBoard(): Unit \ Assert =
+        let outline = GridLevel.outlineOf(2, cave(7));
+        let areas = List.append(outline#floor, outline#rock) |> List.map(areaOf);
+        Assert.assertEq(expected = (true, true), (List.forAll(a -> a >= 0.0, areas), Float64.abs(List.foldLeft((a, b) -> a + b, 0.0, areas) - 1600.0) < 1.0e-6))
+
+    /// 壁の線はどこも途切れず、輪になって閉じる。
+    @Test
+    def testWallsCloseIntoLoops(): Unit \ Assert =
+        let isClosed = seed -> {
+            let walls = GridLevel.outlineOf(2, cave(seed))#walls;
+            (walls |> List.map(w -> w#a) |> List.toSet) == (walls |> List.map(w -> w#b) |> List.toSet)
+        };
+        Assert.assertEq(expected = Nil, List.range(1, 21) |> List.filter(seed -> not isClosed(seed)))
+
+    /// outward は岩の側を向く。
+    @Test
+    def testOutwardPointsIntoTheRock(): Unit \ Assert =
+        let built = cave(7);
+        let isRight = (w: GridLevel.Wall) -> {
+            let middle = side -> (fst(w#a) + fst(w#b)) / 2.0 + side * fst(w#outward);
+            let across = side -> (snd(w#a) + snd(w#b)) / 2.0 + side * snd(w#outward);
+            GridLevel.signedDistanceAt(middle(0.1), across(0.1), built) > GridLevel.signedDistanceAt(middle(-0.1), across(-0.1), built)
+        };
+        Assert.assertEq(expected = 0, GridLevel.outlineOf(2, built)#walls |> List.count(w -> not isRight(w)))
 }

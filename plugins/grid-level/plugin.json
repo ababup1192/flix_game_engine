@@ -6,5 +6,5 @@
   "uses": ["core"],
   "requires": [],
   "engine": "",
-  "usage": "use Plugin.GridLevel。初期化時に let cave = GridLevel.buildCave(GridLevel.caveSettings(40, 40, seed))。床は GridLevel.isOpen((x, y), cave)、広間は GridLevel.hallsOf(cave)、なめらかな壁の線は GridLevel.signedDistanceAt(x, y, cave) が 0 の所。部屋は GridLevel.placeRooms(settings)、つなぐ組は GridLevel.linksOf(近道の数, 中心)、通路は GridLevel.corridorOf(幅, 先に横か, a, b)。経路は let reach = GridLevel.exploreFrom({columns = 40, rows = 40, canStep = (here, next) -> 移れるか}, start) の後に GridLevel.pathTo(goal, reach)。"
+  "usage": "use Plugin.GridLevel。初期化時に let cave = GridLevel.buildCave(GridLevel.caveSettings(40, 40, seed))。床は GridLevel.isOpen((x, y), cave)、広間は GridLevel.hallsOf(cave)、なめらかな壁は GridLevel.outlineOf(2, cave) の floor・rock（多角形）と walls（岩の側の向きつきの線）、壁までの距離は GridLevel.signedDistanceAt(x, y, cave)。部屋は GridLevel.placeRooms(settings)、つなぐ組は GridLevel.linksOf(近道の数, 中心)、通路は GridLevel.corridorOf(幅, 先に横か, a, b)。経路は let reach = GridLevel.exploreFrom({columns = 40, rows = 40, canStep = (here, next) -> 移れるか}, start) の後に GridLevel.pathTo(goal, reach)。"
 }

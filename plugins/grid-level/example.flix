@@ -1,8 +1,10 @@
 // use Plugin.GridLevel。間取りは初期化時に 1 回作り、結果を World か Res に持つ。
 // 部屋と通路のダンジョンは GridLevelExample.dungeon(columns, rows, seed)、洞窟は GridLevelExample.cave(columns, rows, seed)。
 // 返る floor にあるマスが床。壁・水・草の見た目と当たりはゲームで決める。
+// 洞窟の壁はマスの箱で作らない（角が並ぶ）。GridLevel.outlineOf(2, 洞窟) が床・岩の多角形と壁の線を返す。3D の当たりは下の wallBoxes。
 mod GridLevelExample {
     use Plugin.GridLevel
+    use fge::{CollisionShape3d, Vec3}
 
     /// floor = 床のマス・start, goal = 始めと終わり・route = その間の一番短い道・treasures = 宝や敵を置く場所。
     pub type alias Level = { floor = Set[GridLevel.Cell], start = GridLevel.Cell, goal = GridLevel.Cell, route = List[GridLevel.Cell], treasures = List[GridLevel.Cell] }
@@ -33,17 +35,32 @@ mod GridLevelExample {
             // 段差や一方通行があるゲームは、canStep で今のマスの高さと隣のマスの高さを比べる。
             let steps = { columns = columns, rows = rows, canStep = (_, next) -> Set.memberOf(next, floor) };
             let reach = GridLevel.exploreFrom(steps, start);
-            let goal = GridLevel.farthestOf(reach);
+            // WhyNot: GridLevel.farthestOf を終わりにしない。行き止まりの角になり、宝箱や出口が壁にめり込む。
+            let goal = places |> List.maximumBy((a, b) -> Order.compare(GridLevel.distanceTo(a, reach), GridLevel.distanceTo(b, reach))) |> Option.getWithDefault(start);
             let problems = GridLevel.check(steps, start, places |> List.map(c -> { cell = c, needsReturn = true }));
             if (not List.isEmpty(problems)) None
             else GridLevel.pathTo(goal, reach) |> Option.map(route -> { floor = floor, start = start, goal = goal, route = route, treasures = List.drop(1, places) })
         })
 
-    // 条件を満たすまで seed を 1 ずつずらす。
+    /// 洞窟の壁の線に沿って立てる、当たりの箱（3D）。origin = マス (0, 0) の角の場所・cell = 1 マスの長さ・height = 壁の高さ・thickness = 岩の側の厚み（どれも m）。
+    /// 見た目の壁も同じ walls から作ると、当たりとずれない。CollisionWorld3d.build へ床の箱と一緒に渡す。
+    pub def wallBoxes(origin: Vec3.Vec3, cell: Float64, height: Float64, thickness: Float64, walls: List[GridLevel.Wall]): List[CollisionShape3d.Box3d] =
+        walls |> List.map(wall -> {
+            let ((ax, ay), (bx, by)) = (wall#a, wall#b);
+            let (nx, ny) = wall#outward;
+            let center = Vec3.v3(origin#x + cell * (ax + bx) / 2.0 + nx * thickness / 2.0, origin#y + height / 2.0, origin#z + cell * (ay + by) / 2.0 + ny * thickness / 2.0);
+            // 線の長さは、outward に直角な向きで測る。0.02 は、曲がり角で箱の間に線の太さのすき間を残さないための重なり。
+            let length = cell * Float64.abs((bx - ax) * ny - (by - ay) * nx);
+            let box = CollisionShape3d.box3d(center, Vec3.v3(length / 2.0 + 0.02, height / 2.0, thickness / 2.0));
+            { ax = Vec3.v3(ny, 0.0, 0.0 - nx), ay = Vec3.v3(0.0, 1.0, 0.0), az = Vec3.v3(nx, 0.0, ny) | box }
+        })
+
+    // 条件を満たすまで作り直す。
+    // WhyNot: seed を 1 ずつずらさない。作り直した時に、隣の seed と同じ間取りになる。
     def firstGood(tries: Int32, seed: Int32, build: Int32 -> Option[Level]): Option[Level] =
         if (tries <= 0) None
         else match build(seed) {
             case Some(level) => Some(level)
-            case None => firstGood(tries - 1, seed + 1, build)
+            case None => firstGood(tries - 1, seed + 100003, build)
         }
 }
