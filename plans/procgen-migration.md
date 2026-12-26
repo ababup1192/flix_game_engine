@@ -2,7 +2,7 @@
 
 2026-12-26（3 版。レビューは 1 版 70 点、2 版 81 点。2 版の指摘を反映した後の採点はしていない）。
 見本（素の JavaScript の頁。手元だけに置き、このリポジトリには入れていない）で確かめた作り方を、FlixGE で使える形にする計画。
-段階 0 の測定と、`scatter` の実装まで終わった（2026-12-26）。`shape-grammar` と `grid-level` の型は案で、コンパイルしていない。
+段階 0 の測定と、`scatter`・`grid-level` の実装まで終わった（2026-12-26）。`shape-grammar` の型は案で、コンパイルしていない。
 下調べは [procgen-migration.notes.md](procgen-migration.notes.md)。
 
 ## 1. 結論
@@ -97,44 +97,16 @@ pub mod Plugin.ShapeGrammar {
 - 最初の案の `buildRows`（段で割る石積み）はやめた。段で割ると、整列した四角に戻る。遺跡では「大きい順に置いて、重み付きの境目で切る」計算 1 つで、壁・床・壁の上・奥の岩が全部できた。
 - 点に大きさを持たせた。大小を混ぜると、小さい物が大きい物のすき間に入る。
 
-### 4.3 `grid-level` — 升目の間取りを作って調べる
+### 4.3 `grid-level` — マス目の間取りを作って調べる（2026-12-26 に作った）
 
-迷宮、洞窟、村、ローグライク、タワーディフェンスの地形に使う。返すのは升の集合だけで、升が床か水か草かはゲームが決める。
+口と使い方は [plugins/grid-level/README.md](../plugins/grid-level/README.md)。案から変えた所:
 
-```flix
-pub mod Plugin.GridLevel {
-    pub type alias Cell = (Int32, Int32)
-    pub type alias RoomArea = { center = Cell, radius = Cell }
-    pub type alias RoomSettings = { columns = Int32, rows = Int32, count = Int32, minRadius = Int32, maxRadius = Int32, gap = Int32 }
-    pub type alias CaveSettings = { columns = Int32, rows = Int32, openRatio = Float64, smoothing = Int32 }
-    pub type alias Steps = { columns = Int32, rows = Int32, canStep = (Cell, Cell) -> Bool }
-    pub enum Problem with Eq, ToString {
-        case Unreachable(Cell)                      // start から行けない
-        case NoWayBack(Cell)                        // 行けるが start へ戻れない
-    }
-    pub def placeRooms(s: RoomSettings, seed: Int32): List[RoomArea]
-    pub def buildCave(s: CaveSettings, seed: Int32): Set[Cell]
-    pub def distancesFrom(steps: Steps, start: Cell): Map[Cell, Int32]
-    pub def pathTo(steps: Steps, start: Cell, goal: Cell): Option[List[Cell]]
-    pub def findViewpoints(blocksView: Cell -> Bool, count: Int32, path: List[Cell]): List[{ cell = Cell, yaw = Float64 }]
-    pub def check(steps: Steps, start: Cell, required: List[{ cell = Cell, needsReturn = Bool }]): List[Problem]
-}
-```
-
-- `placeRooms` は重ならない部屋を置く。部屋は中心の升と半径で表すので、幅は 2 × 半径 + 1 の奇数になる。
-  `Plugin.RoguelikeKit.Room` と同じ表し方で、形の番号と反転を足せば `contains` に渡せる。通路は中心の一覧を `Plugin.Corridor.connect` に渡して作る。
-- `buildCave` は、つながった 1 つの洞窟だけを返す。離れた小さな穴は捨てる。
-- **小さすぎる結果**: 盤が狭いと、`placeRooms` は `count` より少なく、`buildCave` は少ない升を返す。返した数を見て、足りなければ seed を 1 足して作り直す。回数の上限も持つ。この例を README と `example.flix` に入れる。
-- `Steps` の `canStep` が受けるのは「どこから、どこへ」。段差、階段、一方通行を扱える。隣は上下左右の 4 つ。盤の外は関数の側で断るので、探索は必ず終わる。
-- `findViewpoints` は、道の上で奥まで見通せて、目の前が壁でない向きを選ぶ。見る距離は 64 升までで止める。
-- `check` の `needsReturn` が偽の升は、戻れなくても問題に数えない。飛び降りた先が出口の間取りに使う。
-
-経路を引く口の使い分け:
-
-| 場面 | 使う物 |
-|---|---|
-| 入れる升かどうかだけで決まる | コアの `GridSearch`、`grid-pick` の `pathTo` |
-| 段差や一方通行がある | `grid-level` |
+- 部屋は「角と大きさ」の `Rect` で表す。中心と半径では、遺跡にある偶数の幅の部屋を作れない。
+- 通路は `linksOf`（どの部屋をつなぐか）と `corridorOf`（幅のある通路）に分けた。`Plugin.Corridor.connect` は幅 1 だけで、枝分かれも作れない。
+- 洞窟は、まばらな穴をならす方法ではなく、広間と曲がった通路の形に、ゆがみを足して作る。広間の場所が分かるので、始点・宝・敵の置き場に使える。
+- `signedDistanceAt` を足した。マスの角が出ない、なめらかな壁を描くのに要る。床の中心を結ぶ線から壁の線まで、必ず 0.35 マス空ける。
+- 探索は 1 回だけ行い（`exploreFrom`）、距離・道・一番遠いマスは結果から引く。
+- `findViewpoints` は入れていない。遺跡でも洞窟でも使う所が無かった。
 
 ### 4.4 まだ作らない物
 
@@ -233,11 +205,37 @@ pub mod Plugin.GridLevel {
 - `shape-grammar` は、この遺跡では使う所が無かった。作るなら、建物か棚を主役にした場面を先に決める。
 - まだの物: AI での小さい試し、`outlineOf` の輪郭を 2D の画面で使う例の確認。
 
-### 段階 2　`grid-level`
+### 段階 2　`grid-level`（AI での試しを除いて終わった）
 
-- 段階 0 の間取りを置き換え、洞窟の例を足す。見つけてもらうための物は段階 1 と同じ。
-- 200 個の seed で、`check` が空、部屋の数が指定どおり、洞窟の床が盤の 25% 以上になるまで直す（割合は案）。
-- **AI での小さい試し**: 「歩ける洞窟を 1 つ」を頼み、段階 1 と同じ所を見る。
+遺跡の間取りをプラグインに置き換え、同じゲームの設定（`ruins.json` の `place`）で洞窟に切り替えられるようにした。
+
+| 確かめた事 | 結果 |
+|---|---|
+| 遺跡の間取り（種 1〜200） | 196 個は前と 1 マスも違わない。4 個は部屋が 1 つ増えた（置けない時にあきらめる回数を、部屋の種類ごとに数えるため） |
+| 遺跡の絵（種 7・5 場面） | 画素の差 0 |
+| 部屋（種 1〜200） | 全部で、頼んだ 7 部屋が入り、どの部屋へも行って戻れる |
+| 洞窟（40 × 40 マス・種 1〜200） | 全部で、広間が 7 つ、床が盤の 25% 以上、床の全部へ行って戻れる |
+| 洞窟を歩く（種 1〜24） | 全部で、始めの広間から一番遠い広間まで歩ける |
+| デスクトップとブラウザ | 遺跡も洞窟も指紋が一致 |
+
+ブラウザ（ヘッドレスの Chrome・1440 × 900・公開版 0.151.0・2 回ずつ）:
+
+| | 遺跡 | 洞窟 |
+|---|---|---|
+| 間取りを作る | 5 ms | 10〜15 ms |
+| 場面を作る合計 | 1.7〜2.2 秒 | 1.0〜1.4 秒 |
+| 最初のコマまで | 3.3〜3.9 秒 | 1.8〜2.4 秒 |
+| 最初のコマまで（CPU 4 倍遅い） | 11.6 秒 | 6.7〜7.2 秒 |
+| 1 コマの CPU（CPU 4 倍遅い） | 14〜19 ms | 13〜16 ms |
+
+測っている間はほかの処理も動いていたので、遺跡の値は段階 1 の時より遅めに出ている。
+
+分かった事:
+
+- **マスの上で歩けても、なめらかな壁では引っかかる。** 初めは種 24 個のうち 9 個で道の途中に止まった。壁の線を床の中心から離す決まりを、プラグインの側に入れて直した。
+- **上から見た高さの表だけでは、岩の壁にならない。** 縦の面が布のように見える。斜面に大きい岩を埋めて直した。この部分はゲームの側（`CaveLevel.wallRocks`）にある。
+
+まだの物: AI に「歩ける洞窟を 1 つ」を頼む小さい試し。
 
 ### 段階 3　画風を変えて 2 本目
 
