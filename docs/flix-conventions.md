@@ -91,7 +91,7 @@ World に Doc・アトラス・シェーダーの Spec・音の Mixer を平ら�
   `Eq` を derive できない
 - **どの画面でも使う値（時刻・終了の確認・出来事・セーブ）は World の欄に残す。** 時計も World の欄
   （`Resources.addClock`）
-- 手本: エンジンの `templates/game-starter`（1 画面）・`tidepool-starter`（題名・遊び・終わり）・
+- 手本: エンジンの `templates/game-starter`（題名と遊びの 2 画面）・
   `sound-novel-starter`（場面の enum と、Doc の束を Res に）
 - `bin/fge record-wrap` がコミット時と `make lint` で止める: **world-resource**（World の欄に Doc・描く元がある。
   型エイリアスと 1 case の enum の中までたどる）・**world-fields**（World の一番上の欄が多すぎる）。

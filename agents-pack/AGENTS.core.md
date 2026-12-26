@@ -54,7 +54,7 @@
 | 動きと音のタイミングを合わせる | 同じ演出の進捗と SE は `Timeline`、更新中のイベントは `Emit`。手書きする前に `bin/fge guide time-audio` |
 | 物を重ねる・手前と奥を決める | `ZStack.of` / `leaf` の木を根で `SortingLayer.compose` |
 | 隠れてはいけない表示（スコア・案内）・押せるボタンと板 | `App.withHudView`・ボタンと板は `UiButton`（`make` は描いて押されたかを返す・入力を World で読む作りは `isHovered` と `panel`） |
-| 画面（表紙・遊ぶ・クリア）を足す・その画面だけの値を持つ | World の `screen` の enum に case と payload（手本 game-starter・tidepool-starter） |
+| 画面（表紙・遊ぶ・クリア）を足す・その画面だけの値を持つ | World の `screen` の enum に case と payload（手本 game-starter） |
 | Doc・アトラス・シェーダーを World に平らに持たず外に出す | App の w を `Resources.With[res, w]`・`Resources.system` / `view` / `read`・読み直しは `Resources.reloadRow`（game-starter は `Res.docRows` の行から作る） |
 | Doc が壊れたら既定値で続けて知らせる | `DocJson.loadOr` + `Log.fellBackThen` / `warnThen` |
 | 直した後に絵を確かめる（見る 1 枚） | `bin/fge render <場面>`（`make render SHOT="a b"`・GPU が既定で `debug/<場面>.png`・CPU に固定は `FGE_GPU=off`）。動きはその場面の動画かテープ → 仕上げ `bin/fge reference check` |

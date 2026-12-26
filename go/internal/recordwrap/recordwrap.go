@@ -520,7 +520,7 @@ func reportResource(errOut *strings.Builder, rules *Rules, bad []Hit) {
 		fmt.Fprintf(errOut, "   %s:%d %s = %s (%s)\n", h.Path, h.Line, h.Field, h.Type, strings.Join(h.Found, ", "))
 	}
 	fmt.Fprintf(errOut, "[lint-record-wrap] %s %d 件。Doc と描く元は World の外へ"+
-		"（engine の Resources・手本 engine の templates/game-starter と templates/tidepool-starter の src/Res.flix、"+
+		"（engine の Resources・手本 engine の templates/game-starter の src/Res.flix、"+
 		"読み直しは Resources.reloadRow）。"+
 		"\n  詳しくは %s。"+
 		"\n  どうしても残すなら %sの exemptRules へ \"<パス>::%s\" と理由 1 行\n",
@@ -536,7 +536,7 @@ func reportFields(errOut *strings.Builder, rules *Rules, bad []Hit) {
 		fmt.Fprintf(errOut, "   %s:%d %s の欄 %d 個\n", h.Path, h.Line, h.Root, h.Size)
 	}
 	fmt.Fprintf(errOut, "[lint-record-wrap] %s %d 件。その画面だけの値は画面の enum の payload へ"+
-		"（手本 engine の templates/tidepool-starter の Screen）。"+
+		"（手本 engine の templates/game-starter の Screen）。"+
 		"\n  詳しくは %s。"+
 		"\n  どうしても残すなら %sの exemptRules へ \"<パス>::%s\" と理由 1 行\n",
 		RuleWorldFields, len(bad), worldShapeDoc, exemptFile, RuleWorldFields)

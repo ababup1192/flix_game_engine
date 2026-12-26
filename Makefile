@@ -158,7 +158,7 @@ TEST_DIRS := $(ENGINE_DIR) $(LAYER_DIRS)
 # 1 つのパッケージ ($$dir) のテストを流す形 (test・test-<名前> が共有する)。
 # 短いテストは JVM を C1 で止める（bin/flix の FGE_TEST_C1。測りは plans/layer-test-c1.notes.md）。
 # WhyNot: render_gl・engine には付けない — C2 頼みの重いテストが遅くなり、render_gl は 1 件落ちた。
-PKG_TEST = (cd "$$dir" && case "$$dir" in */engine_tools|*/engine_world|templates/game-starter|templates/game-starter-3d|templates/tidepool-starter|bench/hd2d_town|bench/swarm2d_example) export FGE_TEST_C1=1;; esac; "$(CURDIR)/bin/with-sample-tests" . "$(FLIX_TEST)" test)
+PKG_TEST = (cd "$$dir" && case "$$dir" in */engine_tools|*/engine_world|templates/game-starter|templates/game-starter-3d|bench/hd2d_town|bench/swarm2d_example) export FGE_TEST_C1=1;; esac; "$(CURDIR)/bin/with-sample-tests" . "$(FLIX_TEST)" test)
 # WhyNot: JOBS と ALL をシェルの環境から受けない — 環境に JOBS がある機械で make test が黙って並列になる。コマンド行から来た時だけ効かせる。
 # 既定は 8（12 コア・64 GB の機械で JOBS=6・8・12 を測り、8 で最遅のパッケージ 1 本の時間に届き、12 は JVM が 10 本同時になってメモリだけ 1.5 倍になった）。逐次は JOBS=1。
 TEST_JOBS := $(if $(filter command line,$(origin JOBS)),$(JOBS),8)
@@ -717,7 +717,7 @@ baseline-check: ### [SHOTS_CHECK=1] [ONLY_2D=1] [ONLY_KNOWN=1] [SHOTS_BASE=<dir>
 	@# WhyNot: gl-parity が exit 1 でも止めない — 差の数が許容を超えた行も、基準との違いとして下で並べて見せる。組めずに止まった時は行が無いので下が落とす。
 	@$(MAKE) --no-print-directory gl-parity > build/baseline/gl-parity.log 2>&1; echo "[baseline] make gl-parity の終わり: $$?"
 	@FGE_RENDER_CACHE=off $(MAKE) --no-print-directory bench B=scene3d-still > build/baseline/scene3d-still.log 2>&1
-	@if [ -n "$(SHOTS_CHECK)" ]; then for t in rpg-starter tidepool-starter; do \
+	@if [ -n "$(SHOTS_CHECK)" ]; then for t in rpg-starter; do \
 		$(MAKE) --no-print-directory -C templates/$$t render-all > build/baseline/render-$$t.log 2>&1 || exit 1; done; fi
 	@bin/baseline-check.sh $(PARITY_BASELINE) build/baseline/gl-parity.log $(if $(SHOTS_CHECK),--shots) $(if $(SHOTS_BASE),--shots-base $(SHOTS_BASE)) \
 		$(if $(ONLY_2D),--only-2d) $(if $(ONLY_KNOWN),--only-known) $(if $(COMPARE_MAX),--compare-max $(COMPARE_MAX))
@@ -1291,7 +1291,7 @@ fpkg-store-gc: ### [DRY=1] | 束の置き場（build/fpkg-store）から、ど�
 #   終了後、lib/ を消したコピーで外部 fetch を検証する。
 #
 # WhyNot: 手元で配る物を組まない。stage-engine は作業ツリーを写すので、git の管理外の debug/・gallery/・
-# packages.lock まで同梱 zip に入る (0.67.0・0.68.0 は templates/tidepool-starter/debug/video で 1.2 GB)。
+# packages.lock まで同梱 zip に入る (0.67.0・0.68.0 は テンプレートの debug/video で 1.2 GB)。
 # CI のきれいな checkout から組んだ物だけを正にする。
 #
 # release-guard の安全策:

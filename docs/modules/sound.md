@@ -7,9 +7,9 @@
 
 | やりたいこと | モジュール |
 |---|---|
-| 効果音を鳴らしたい | App.withAudio（前後 World の差分から鳴らす名前の List を返す。詳しくは [audio.md](../audio.md)。実例: `templates/tidepool-starter/src/Game.flix`） |
-| 規則の奥の出来事（行を消した・頁を送った）で音を鳴らす・固定刻みでも 1 回ずつ鳴らす | Emit（規則は effect の op `emit` で出し・系は `Emit.collectInto` で World の Emit.Events に溜め・audio は `Emit.since(before, after)`。実例: `templates/tidepool-starter/src/Controls.flix`） |
-| 鳴り続ける音を出したい（走行音・風・雨・炎・足音のループ） | App.withSustained（World から「鳴り続けていてほしい音」を宣言。音量と高さを毎フレーム与える。詳しくは [audio.md](../audio.md)。実例: `templates/tidepool-starter/src/Controls.flix` の ambience） |
+| 効果音を鳴らしたい | App.withAudio（前後 World の差分から鳴らす名前の List を返す。詳しくは [audio.md](../audio.md)。実例: `templates/game-starter/src/Game.flix`） |
+| 規則の奥の出来事（行を消した・頁を送った）で音を鳴らす・固定刻みでも 1 回ずつ鳴らす | Emit（規則は effect の op `emit` で出し・系は `Emit.collectInto` で World の Emit.Events に溜め・audio は `Emit.since(before, after)`） |
+| 鳴り続ける音を出したい（走行音・風・雨・炎・足音のループ） | App.withSustained（World から「鳴り続けていてほしい音」を宣言。音量と高さを毎フレーム与える。詳しくは [audio.md](../audio.md)。つなぎ方の実例: `templates/game-starter/src/Game.flix`） |
 | 音の名前の綴り違い・一発の音と鳴り続ける音の取り違えを型で止めたい | Sfx（effect の op `play` で鳴らし、`Sfx.collect` で withAudio へ）/ Loop（op `hold` で宣言し、`Loop.collect` で withSustained へ）。一発と鳴り続ける音は別の enum。 |
 | BGM を流す・止める・音量やループを変える | AudioStreamPlayer（play / stop / setVolume / setLooping。詳しくは [audio.md](../audio.md)） |
 | 曲の頭（イントロ）を 1 回だけ鳴らし、後ろの輪だけを回す | WAV のループ点（SfxSynth.renderLooped で smpl チャンクを書く・実機と AudioMixdown.mixdownLooped が読む。[audio.md](../audio.md) の「ループ点」） |

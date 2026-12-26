@@ -24,7 +24,7 @@
 
 録音・素材は `assets/sfx/push.wav` のように assets/ の path を手で書く。
 
-3. 「前後の World から鳴らす音名を導く」純関数を書く（templates/tidepool-starter/src/Controls.flix の `sounds` と同じ形）。
+3. 「前後の World から鳴らす音名を導く」純関数を書く（templates/game-starter/src/Sound.flix の `cuesOf` と同じ形）。
 
 ```flix
 mod Sfx {

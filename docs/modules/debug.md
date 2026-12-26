@@ -14,14 +14,14 @@
 | 好きな場面を窓なしで 1 枚撮る・起動中のゲームを動かさずに見る（会話のプレビュー） | App.Headless（ゲームの E2e.serveHeadless を bin/headless-run で）+ App.onShotRequest（`view=shot`） |
 | DEBUG で起動したゲームの命令口を外から見つける | App.GameRegistry（~/.flix_ge_studio/games.json・`bin/fge talk goto` が読む） |
 | 画面の部品・ルール・素材に名前を付けた一覧（カタログ）を作り、名前から値と直す所を引く | GameCatalog（Entry・section・detail・link）+ NamedItems.named + CatalogOut.write。引くのは `bin/fge catalog find <語>`（docs/game-catalog.md） |
-| Studio に「いま表示中の Doc」を名乗る（表示中バッジ） | App.withDocTable（中身は ActiveDocs。実例: `templates/tidepool-starter/src/Game.flix`） |
-| 好きな場面から起動する・テストと flow が場面を名前で組む | App.withStarts（START="名前 k=v"・GET /starts・POST /start・App.startOrBug。実例: `templates/tidepool-starter/src/Starts.flix`） |
+| Studio に「いま表示中の Doc」を名乗る（表示中バッジ） | App.withDocTable（中身は ActiveDocs。実例: `templates/game-starter/src/Game.flix`） |
+| 好きな場面から起動する・テストと flow が場面を名前で組む | App.withStarts（START="名前 k=v"・GET /starts・POST /start・App.startOrBug。実例: `templates/game-starter/src/dev/Starts.flix`） |
 | 知らない名前に「もしかして」の候補を付ける | Suggest.hint / near |
 | 生成した絵に出ない指定を知る（実機との食い違い防止） | SoftRaster（dropped）/ [対応表](../backend-parity.md) |
 | 描き出した 1 枚に「この塊は何として描いたか」の目録を添える（材質の色の潰れ・主役の埋没を数で出す） | RenderManifest（検査を鳴らす条件は intent。実行中の矩形の記録は Annotate、UI の幾何破綻は RenderLint） |
 | 開発の道具（命令口・flow の記録・名簿・ヒッチの見張り・保存検知・F8 の注釈）を持たずにゲームを走らせる（ブラウザ版の入口・配る版） | App.DevTools（`App.launchWithDevTools(App.DevTools.none(), app)`） |
 | 実機（スマホ）の頁から fps・CPU・F3 の数・誤りを開発の機械へ流す・実機の頁へ場面と操作を命令して測らせる | App.DevTools（`browserWithTelemetry`）+ `bin/fge export-web --telemetry` + `bin/fge web-serve`（実機・同じ Wi-Fi・QR・`push`・`tail`・WebGPU の実機は `--tls`・[docs/live-device.md](../live-device.md)） |
-| 走行中に生成した絵を静止画の描き出しでも同じ絵にする | App.generatedOfAtlases → RenderConfig#generated → HeadlessRender.generatedTextureInfo（実例: `templates/tidepool-starter/src/render/SceneRender.flix`） |
+| 走行中に生成した絵を静止画の描き出しでも同じ絵にする | App.generatedOfAtlases → RenderConfig#generated → HeadlessRender.generatedTextureInfo |
 | プロファイラ・メモリ・FPS 表示・負荷を測る（profiler・GC・フレーム時間） | FrameDiagnostics / AllocMeter |
 | ログ・デバッグ表示（print・log・デバッグ出力） | GameLogger / Log / WarnSink |
 | 決定論ライブ・リプレイ（巻き戻し・区間ループ・フロー差し替え・軌跡先読み・2D/3D 共通） | Replay |

@@ -8,7 +8,7 @@
 // 使い方（ゲーム側は mixer.json を用意して App に繋ぐだけ）:
 //
 //     App.make(initialWorld)
-//         |> App.withAudio(Controls.sounds)       // 手本は templates/tidepool-starter の Controls.sounds
+//         |> App.withAudio(Controls.sounds)
 //         |> App.withSustained(Controls.ambience)
 //         |> App.withMixer(w -> w.mixer)   // AudioMixerDoc.load で読んだ Mixer。場面で差し替えてよい
 //

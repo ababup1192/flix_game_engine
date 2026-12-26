@@ -41,8 +41,6 @@ default_scenes=(
 	"templates/rpg-starter:field"
 	"templates/rpg-starter:battle"
 	"templates/rpg-starter:talk"
-	"templates/tidepool-starter:title"
-	"templates/tidepool-starter:level"
 	"bench/scene3d:"
 )
 
