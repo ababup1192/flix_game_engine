@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ababup1192/flix_game_engine/go/internal/catalog"
 	"github.com/ababup1192/flix_game_engine/go/internal/posts"
 	"github.com/ababup1192/flix_game_engine/go/internal/proposal"
 	"github.com/ababup1192/flix_game_engine/go/internal/tape"
@@ -108,6 +109,8 @@ func (g *GameServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.post(w, r, strings.TrimPrefix(rest, "posts/"))
 	case strings.HasPrefix(rest, "tapes/"):
 		g.tapeFile(w, r, strings.TrimPrefix(rest, "tapes/"))
+	case strings.HasPrefix(rest, "catalog/"):
+		g.catalogFile(w, r, strings.TrimPrefix(rest, "catalog/"))
 	default:
 		http.NotFound(w, r)
 	}
@@ -241,6 +244,29 @@ func (g *GameServer) tapeFile(w http.ResponseWriter, r *http.Request, rest strin
 		return
 	}
 	http.NotFound(w, r)
+}
+
+// catalogFile は catalog/ を bin/fge catalog build のページで、catalog/<道> をその絵で返す。
+func (g *GameServer) catalogFile(w http.ResponseWriter, r *http.Request, rest string) {
+	page := filepath.Join(g.roots.MainRoot, filepath.FromSlash(catalog.PageFile))
+	dir := filepath.Dir(page)
+	if rest == "" {
+		if p, ok := insideDir(dir, page); ok {
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'")
+			w.Header().Set("Cache-Control", "no-cache")
+			serveFile(w, r, p)
+			return
+		}
+		http.NotFound(w, r)
+		return
+	}
+	p, ok := insideDir(dir, filepath.Join(dir, filepath.FromSlash(rest)))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-cache")
+	serveMedia(w, r, p)
 }
 
 func byline(p posts.Post) string {

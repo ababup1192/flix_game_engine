@@ -1,4 +1,4 @@
-<!-- engine v0.151.0 / 生成: 2026-12-25 -->
+<!-- engine v0.151.0 / 生成: 2026-12-26 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -1687,6 +1687,60 @@
 - パレット付きの parse。emitter の color に "@名前" と書くと palette から解決する
   `pub def parseWith(palette: Map[String, Color], json: Json): Result[JsonError, Spec]`
 
+## GameCatalog — `engine_world/src/GameCatalog.flix`
+- 画面に出す名前と、一覧で並べる時の分類。
+  `pub type alias Label = { name = String, group = String }`
+- 載せるセクションの題（ページのタブ）。k の値で変えない。引数は型を決めるため。
+  `pub def section(k: k): String pub def all(): List[k] pub def label(k: k): Label } enum FactData { case Doc(String, String) case Code(String, String, String) case Computed(String, String) case ModelNode(String, String) case Image(String) case FileText(String, String, String) } pub type alias Fact = FactData pub def docFact(path: String, key: String): Fact = FactData.Doc(path, key) pub def codeFact(name: String, label: String, value: String): Fact = FactData.Code(name, label, value) pub def computedFact(label: String, value: String): Fact = FactData.Computed(label, value) pub def modelNodeFact(path: String, node: String): Fact = FactData.ModelNode(path, node) pub def imageFact(path: String): Fact = FactData.Image(path) pub def fileTextFact(label: String, path: String, text: String): Fact = FactData.FileText(label, path, text) enum LinkData(String) pub type alias Link = LinkData pub def link(k: k): Link with Entry[k] = LinkData.LinkData(idOf(k)) pub def screenLink(shot: String): Link = LinkData.LinkData(screenId(shot)) pub type alias Detail = { text`
+- `pub def all(): List[k] pub def label(k: k): Label } enum FactData { case Doc(String, String) case Code(String, String, String) case Computed(String, String) case ModelNode(String, String) case Image(String) case FileText(String, String, String) } pub type alias Fact = FactData pub def docFact(path: String, key: String): Fact = FactData.Doc(path, key) pub def codeFact(name: String, label: String, value: String): Fact = FactData.Code(name, label, value) pub def computedFact(label: String, value: String): Fact = FactData.Computed(label, value) pub def modelNodeFact(path: String, node: String): Fact = FactData.ModelNode(path, node) pub def imageFact(path: String): Fact = FactData.Image(path) pub def fileTextFact(label: String, path: String, text: String): Fact = FactData.FileText(label, path, text) enum LinkData(String) pub type alias Link = LinkData pub def link(k: k): Link with Entry[k] = LinkData.LinkData(idOf(k)) pub def screenLink(shot: String): Link = LinkData.LinkData(screenId(shot)) pub type alias Detail = { text`
+- `pub def label(k: k): Label } enum FactData { case Doc(String, String) case Code(String, String, String) case Computed(String, String) case ModelNode(String, String) case Image(String) case FileText(String, String, String) } pub type alias Fact = FactData pub def docFact(path: String, key: String): Fact = FactData.Doc(path, key) pub def codeFact(name: String, label: String, value: String): Fact = FactData.Code(name, label, value) pub def computedFact(label: String, value: String): Fact = FactData.Computed(label, value) pub def modelNodeFact(path: String, node: String): Fact = FactData.ModelNode(path, node) pub def imageFact(path: String): Fact = FactData.Image(path) pub def fileTextFact(label: String, path: String, text: String): Fact = FactData.FileText(label, path, text) enum LinkData(String) pub type alias Link = LinkData pub def link(k: k): Link with Entry[k] = LinkData.LinkData(idOf(k)) pub def screenLink(shot: String): Link = LinkData.LinkData(screenId(shot)) pub type alias Detail = { text`
+- 項目に載せる値か、直す所 1 つ（docFact・codeFact・computedFact・modelNodeFact・imageFact・fileTextFact で作る）。
+  `pub type alias Fact = FactData`
+- Doc（JSON）の欄。場所だけを書き、見出しと値は bin/fge catalog が schema と Doc から読む。key の入れ子は a.b。
+  `pub def docFact(path: String, key: String): Fact`
+- Flix に書いた値。name はその数が書いてある関数（"Court.dashTicks"）で、直す時に開く所。
+  `pub def codeFact(name: String, label: String, value: String): Fact`
+- 計算や、動きを進めて測って出た値。直す所が 1 つに決まらない物。
+  `pub def computedFact(label: String, value: String): Fact`
+- glb（path）の node。ページに、その node だけを描いた見本の絵が出る。
+  `pub def modelNodeFact(path: String, node: String): Fact`
+- 絵のファイル。
+  `pub def imageFact(path: String): Fact`
+- Flix と Doc 以外の直す所（素材を作るスクリプトなど）。text はその行を見つけるための、ファイルの中の字。
+  `pub def fileTextFact(label: String, path: String, text: String): Fact`
+- ほかの項目か画面へのつながり。片方に書けば、相手のページにも逆向きで出る。
+  `pub type alias Link = LinkData`
+- `pub def link(k: k): Link with Entry[k]`
+- 画面へのつながり。shot は Screen の shot。
+  `pub def screenLink(shot: String): Link`
+- 項目の説明・値・つながり。
+  `pub type alias Detail = { text = String, facts = List[Fact], links = List[Link] }`
+- 説明だけの Detail。値とつながりは withFacts・withLinks で足す。
+  `pub def detail(text: String): Detail`
+- 値を、今ある値の後ろに足す。
+  `pub def withFacts(facts: List[Fact], d: Detail): Detail`
+- つながりを、今あるつながりの後ろに足す。
+  `pub def withLinks(links: List[Link], d: Detail): Detail`
+- 一覧の 1 つのセクション（ページのタブ 1 つ）。
+  `pub type alias Section = SectionData`
+- Entry を持つ enum の全部の項目を、all の順に並べたセクション。項目の ID は「セクションの題/case」。
+  `pub def section(detail: k -> Detail): Section with Entry[k]`
+- どのゲームでも最初に聞かれる事。当てはまらない欄にも「勝ち負けは無い」のように書く。
+  `pub type alias Overview = { pitch = String, camera = Detail, pacing = Detail, controls = Detail, winCondition = Detail, loseCondition = Detail }`
+- 画面 1 つ。shot は App.withShots で繋いだ場面の名前（bin/fge render が描く絵の名前）。
+  `pub type alias Screen = { name = String, howToOpen = String, shot = String }`
+- `pub type alias Book = { title = String, overview = Overview, sections = List[Section], screens = List[Screen] }`
+- 画面に出ている名前つきの描画物の範囲（design の座標）。id は項目の ID。
+  `pub type alias PartBounds = { id = String, rects = List[Rect2.Rect2] }`
+- 場面 1 つを測った物。
+  `pub type alias Measured = { shot = String, parts = List[PartBounds], unnamed = List[(String, Int32)], outside = Int32, misplaced = List[String] }`
+- 項目の ID（「セクションの題/case」）。
+  `pub def idOf(k: k): String with Entry[k]`
+- 一覧に出てくる (glb の道, node の名前)。重なりは 1 つにする。
+  `pub def modelNodesOf(book: Book): List[(String, String)]`
+- 一覧の JSON。shots は App に繋いである場面の名前。画面の shot がその中に無ければ、近い名前を添えた行を返す。
+  `pub def toJson(book: Book, shots: List[String], measured: List[Measured]): Result[List[String], Json]`
+
 ## GameLogger — `engine_world/src/GameLogger.flix`
 - `pub eff GameLogger`
 - プレイヤー側のメッセージを白色で 1 行積む
@@ -1953,6 +2007,22 @@
   `pub type alias Swing = { axis = Vec2.Vec2, amplitude = Float64, period = Float64, phase = Float64 }`
 - 時刻 t での基準位置からのずれ。triWave で駆動するので速さは一定（4×amplitude/period）。
   `pub def swingOffset(osc: Swing, t: Float64): Vec2.Vec2`
+
+## NamedItems — `engine_world/src/NamedItems.flix`
+- 描画物のまとまり 1 つ。named か unnamed でしか作れない。
+  `pub type alias Group = GroupData`
+- 名前の付いた部品。items が空なら、その画面には出ていない事になる。
+  `pub def named(k: k, items: List[Render.PlacedItem]): Group with GameCatalog.Entry[k]`
+- 画面を暗くする幕のように、名前で呼ぶ事の無い物。what は何かの 1 語（"画面を暗くする幕"）で、一覧に数と一緒に出る。
+  `pub def unnamed(what: String, items: List[Render.PlacedItem]): Group`
+- 並べた順のままの描画物（App.withView が返す物）。
+  `pub def itemsOf(groups: List[Group]): List[Render.PlacedItem]`
+- 名前ごとの範囲。named 1 回が 1 つの範囲になる。sizeOf は絵の名前から寸法を引く。
+  `pub def boundsOf(sizeOf: String -> Option[GameEngine.TextureInfo], groups: List[Group]): List[GameCatalog.PartBounds]`
+- 名前を付けていない描画物の、what ごとの数。
+  `pub def unnamedCountsOf(groups: List[Group]): List[(String, Int32)]`
+- 画面に描いた物（drawn）の中に、同じ場所の物が 1 つも無い名前。カメラで動く層に置いた部品や、描いていない部品。
+  `pub def misplacedIn(drawn: List[Render.PlacedItem], sizeOf: String -> Option[GameEngine.TextureInfo], groups: List[Group]): List[String]`
 
 ## Painter — `engine_world/src/Painter.flix`
 - items を距離の遠い順に並べ、(zIndex, item) を返す。zIndex は

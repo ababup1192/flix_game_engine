@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ababup1192/flix_game_engine/go/internal/catalog"
 	"github.com/ababup1192/flix_game_engine/go/internal/fetchengine"
 	"github.com/ababup1192/flix_game_engine/go/internal/fgehome"
 	"github.com/ababup1192/flix_game_engine/go/internal/fgeinstall"
@@ -300,6 +301,7 @@ type GameCard struct {
 	CoverVersion    string       `json:"coverVersion,omitempty"`
 	AIUpdatedAt     string       `json:"aiUpdatedAt,omitempty"`
 	WebBuiltAt      string       `json:"webBuiltAt,omitempty"`
+	HasCatalog      bool         `json:"hasCatalog,omitempty"` // bin/fge catalog build のページがある
 	Desktop         DesktopState `json:"desktop"`
 	Live            LiveState    `json:"live"`
 	Name            string       `json:"name"`
@@ -410,8 +412,10 @@ func (s *Server) scanGame(dir string) *gameScan {
 			scan.card.Denied = true
 			return
 		}
+		_, noCatalog := os.Stat(filepath.Join(dir, filepath.FromSlash(catalog.PageFile)))
 		scan.card = GameCard{
-			Exists: true, ProjectModified: projectModified(dir), Title: gameTitle(dir),
+			HasCatalog: noCatalog == nil,
+			Exists:     true, ProjectModified: projectModified(dir), Title: gameTitle(dir),
 			CoverVersion:  activityTime(dir, "shots/main.png", "shots/title.png"),
 			AIUpdatedAt:   activityTime(dir, "last-ai-edit"),
 			WebBuiltAt:    activityTime(dir, "last-web-build", "web-telemetry-export/export.inputs"),

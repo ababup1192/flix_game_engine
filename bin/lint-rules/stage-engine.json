@@ -201,6 +201,10 @@
       "dest": "docs/migrate-diff.md"
     },
     {
+      "src": "docs/game-catalog.md",
+      "dest": "docs/game-catalog.md"
+    },
+    {
       "src": "docs/save-compat.md",
       "dest": "docs/save-compat.md"
     },

@@ -54,6 +54,35 @@ func gameServer(dir, base string) *GameServer {
 	return NewGameServer(testPort, base, strings.Trim(base, "/"), posts.Resolve(dir), func() time.Time { return fixedNow })
 }
 
+func TestCatalogPageAndItsImagesAreServed(t *testing.T) {
+	dir := t.TempDir()
+	for rel, text := range map[string]string{"index.html": "<title>一覧</title>", "shots/main.png": "png", "shots/x.html": "<script>1</script>"} {
+		p := filepath.Join(dir, "build", "catalog", filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "project.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gs := gameServer(dir, "/tide/")
+	if rec := do(gs, "GET", "/tide/catalog/", nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), "一覧") {
+		t.Errorf("ページ %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(gs, "GET", "/tide/catalog/shots/main.png", nil); rec.Code != 200 || rec.Header().Get("Content-Type") != "image/png" {
+		t.Errorf("絵 %d %v", rec.Code, rec.Header())
+	}
+	if rec := do(gs, "GET", "/tide/catalog/shots/x.html", nil); !strings.HasPrefix(rec.Header().Get("Content-Security-Policy"), "sandbox") {
+		t.Errorf("絵でない物が script を動かせる: %v", rec.Header())
+	}
+	if rec := do(gs, "GET", "/tide/catalog/..%2f..%2fproject.json", nil); rec.Code == 200 {
+		t.Error("ページのフォルダの外を返した")
+	}
+}
+
 func postBody(srv http.Handler, target, origin, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest("POST", "http://127.0.0.1:"+strconv.Itoa(testPort)+target, strings.NewReader(body))
 	req.Header.Set("Origin", origin)

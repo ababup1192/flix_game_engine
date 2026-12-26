@@ -38,13 +38,7 @@ func Blank(src string) string {
 			blank(i, end)
 			i = end
 		case b[i] == '"':
-			j := i + 1
-			for j < n && b[j] != '"' {
-				if b[j] == '\\' {
-					j++
-				}
-				j++
-			}
+			j := stringEnd(src, i)
 			blank(i+1, j)
 			i = j + 1
 		case b[i] == '\'' && i+2 < n && (b[i+2] == '\'' || (b[i+1] == '\\' && i+3 < n && b[i+3] == '\'')):
@@ -61,8 +55,41 @@ func Blank(src string) string {
 	return string(b)
 }
 
-// closeOf は code[open] の括弧と対になる位置。閉じなければ len(code)。
-func closeOf(code string, open int) int {
+// stringEnd は src[open] の " と対になる位置（閉じなければ len(src) 以上）。${ } の中の文字列は数えない。
+func stringEnd(src string, open int) int {
+	for j := open + 1; j < len(src); j++ {
+		switch {
+		case src[j] == '"':
+			return j
+		case src[j] == '\\':
+			j++
+		case src[j] == '$' && j+1 < len(src) && src[j+1] == '{':
+			j = InterpolationEnd(src, j) - 1
+		}
+	}
+	return len(src)
+}
+
+// InterpolationEnd は src[at] から始まる ${ … } の } の次の位置（閉じなければ、${ の次）。
+func InterpolationEnd(src string, at int) int {
+	depth := 0
+	for k := at + 1; k < len(src); k++ {
+		switch src[k] {
+		case '{':
+			depth++
+		case '}':
+			if depth--; depth == 0 {
+				return k + 1
+			}
+		case '"':
+			k = stringEnd(src, k)
+		}
+	}
+	return at + 2
+}
+
+// CloseOf は code[open] の括弧と対になる位置。閉じなければ len(code)。
+func CloseOf(code string, open int) int {
 	depth := 0
 	for k := open; k < len(code); k++ {
 		switch code[k] {
@@ -117,7 +144,7 @@ func enums(code string) []enumDecl {
 	var out []enumDecl
 	for _, m := range enumRe.FindAllStringSubmatchIndex(code, -1) {
 		open := m[1] - 1
-		end := closeOf(code, open)
+		end := CloseOf(code, open)
 		body := code[open+1 : end]
 		cases := map[string]bool{}
 		for _, c := range caseNameRe.FindAllStringSubmatchIndex(body, -1) {
@@ -189,12 +216,12 @@ func defs(code string) []def {
 func effectOf(s string) string {
 	i := skipSpace(s, 0)
 	if i < len(s) && s[i] == '[' {
-		i = skipSpace(s, closeOf(s, i)+1)
+		i = skipSpace(s, CloseOf(s, i)+1)
 	}
 	if i >= len(s) || s[i] != '(' {
 		return ""
 	}
-	i = skipSpace(s, closeOf(s, i)+1)
+	i = skipSpace(s, CloseOf(s, i)+1)
 	if i >= len(s) || s[i] != ':' {
 		return ""
 	}
@@ -289,7 +316,7 @@ func matches(code string) []matchBlock {
 			continue
 		}
 		open += m[1]
-		end := closeOf(code, open)
+		end := CloseOf(code, open)
 		body := code[open+1 : end]
 		var arms []arm
 		depth := 0

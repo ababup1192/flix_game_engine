@@ -1,4 +1,4 @@
-<!-- engine v0.151.0 / 生成: 2026-12-24 -->
+<!-- engine v0.151.0 / 生成: 2026-12-26 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_full
@@ -7,6 +7,23 @@
 
 ## CaptureSize — `engine_full/src/full/ShotOut.flix`
 - `pub def scale(raw: String, w: Int32, h: Int32, fallback: Int32): Int32`
+
+## CatalogOut — `engine_full/src/full/CatalogOut.flix`
+- 書き先。bin/fge catalog と同じ字。
+  `pub def path(): String`
+- 素材の見本の絵の置き場。0.png から、JSON の modelNodes の順。
+  `pub def modelShotsDir(): String`
+- 一覧と見本の絵を書く入口。groups は view が描く物と同じ、名前つきの列（まだ名前を付けていないゲームは (_, _) -> Nil）。
+  `pub def write(book: GameCatalog.Book, groups: (App.ViewCtx, w) -> List[NamedItems.Group], app: App.App[w, {}]): Unit \ IO`
+- measureAll の、project.json と字のファイルを読んだ後。組めない場面が 1 つでもあれば、その全部の理由を返す。
+  `pub def measureShots(book: GameCatalog.Book, groups: (App.ViewCtx, w) -> List[NamedItems.Group], app: App.App[w, {}], design: Vec2.Vec2, ctx: App.ViewCtx, sizeOf: String -> Option[GameEngine.TextureInfo]): Result[List[String], List[GameCatalog.Measured]] \ IO`
+
+## CatalogOut.ModelShot — `engine_full/src/full/CatalogOut/ModelShot.flix`
+- 絵の一辺（px）。
+  `pub def size(): Int32`
+- `pub def farCamera(): Camera3d.Camera3d`
+- node とその子孫だけを、全体が入る距離から斜めに見た場面。形が 1 つも無ければ None。
+  `pub def sceneOf(node: String, model: Model3d.Model3d): Option[Scene3d.Scene3dCmd]`
 
 ## FrameStream — `engine_full/src/full/FrameStream.flix`
 - idle = 空いている置き場・pending = 写している途中の (置き場, 同じコマを書く回数)（古い順）・free = 書き終わって空いた入れ物・
@@ -39,6 +56,8 @@
   `pub def connect(mode: Mode): Unit \ IO`
 - 場面の World と書く先の PNG のパスの組を、App の view で GPU に塗って書く（make render SHOT= の 1 枚・人と AI が見る絵）。
   `pub def renderShots(mode: Mode, scale: Int32, app: App.App[w, ef], shots: List[(w, String)]): Option[List[String]] \ (ef - GpuOffscreen.HandledEffects) + IO`
+- renderShots と同じだが、project.json の design でなく size の大きさで塗る（素材の見本のような小さい絵）。
+  `pub def renderShotsWith(size: { width = Int32, height = Int32 }, mode: Mode, scale: Int32, app: App.App[w, ef], shots: List[(w, String)]): Option[List[String]] \ (ef - GpuOffscreen.HandledEffects) + IO`
 - 圧縮を軽くして PNG に書く（既定の強さだと 960×600 で数十ミリ秒かかり、1 枚の予算に入らない）。
   `pub def writeFastPng(image: BufferedImage, path: String): String \ IO`
 
@@ -70,6 +89,8 @@
   `pub def oneMain(spec: Spec[w]): Unit \ IO`
 - 場面を全部 build/shots/ へ書く入口。
   `pub def allMain(spec: Spec[w]): Unit \ IO`
+- App の view（無ければ何も描かない）。
+  `pub def viewOf(app: App.App[w, {}]): (App.ViewCtx, w) -> List[Render.PlacedItem]`
 - project.json の fonts の "default"（無ければ先頭）の字のパス。rootDir の "./" は落とす（ゲームが書く "assets/…" と同じ字にする）。
   `pub def fontPathOf(fonts: List[{ name = String, path = String, fontSize = Float64 }]): Option[String]`
 - project.json の textures から CPU 描き出し用の texturePath マップを組む（先頭の "./" は落とす）。

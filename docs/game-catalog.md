@@ -1,0 +1,167 @@
+# ゲームのカタログ — 部品・ルール・素材に名前を付け、名前から直す所を引く
+
+ゲームに出てくる物の名前をコードに持たせて、人と AI が同じ名前で話せるようにする。
+「自分の予測を大きく」「礼拝堂の床 0 番を消して」「コヨーテタイムを長く」と言われたら、
+`bin/fge catalog find <名前>` で、今の値と直すファイルの行が出る。
+
+| コマンド | する事 |
+|---|---|
+| `bin/fge catalog build` | 一覧を書き出し、無いか古い場面と素材の見本を描き、`build/catalog/index.html` を作って check を流す。Dashboard のゲームのカードにもリンクが出る |
+| `bin/fge catalog check` | 名前の書き忘れ・無い物を指す値やつながり・古い一覧を止める（JVM なし） |
+| `bin/fge catalog find <語>` | 名前・ID・説明で探し、値・直す所・使う所・出る画面・つながりを出す（JVM なし） |
+
+find は、語の全部に当たる物が無い時、名前だけか説明だけに当たる物を「全部に当たる物は無い」と断って出す。
+「の」と「を」で語を分け、数だけの語は番号として名前だけから探す。ページの検索も同じ規則。
+
+ページでは、画面の絵の上の枠を押すと部品の名前が出る。「名前を写す」で、AI への頼み事にそのまま貼れる。
+
+Doc の schema の `"kind": "catalog"`（同じ種類の行を並べた JSON）とは別の物。
+
+## 1. 名前を付ける
+
+載せる物の種類（セクション）・分類・説明・値は、ゲームごとに自由に決める。1 つのセクションが 1 つの enum。
+
+```flix
+mod Rule {
+    use fge::GameCatalog
+
+    pub enum Kind with Eq, ToString { case HighGround, case Herb }
+
+    instance GameCatalog.Entry[Kind] {
+        pub def section(_: Kind): String = "ルール"
+        pub def all(): List[Kind] = List#{Kind.HighGround, Kind.Herb}
+        pub def label(k: Kind): GameCatalog.Label = match k {
+            case Kind.HighGround => { name = "高台", group = "地形" }
+            case Kind.Herb       => { name = "薬草", group = "補給" }
+        }
+    }
+
+    /// 計算と画面の字が読む値。
+    pub def amount(k: Kind): Int32 = match k {
+        case Kind.HighGround => 2
+        case Kind.Herb       => 12
+    }
+
+    pub def detail(k: Kind): GameCatalog.Detail =
+        let value = GameCatalog.codeFact("Rule.amount", "値", "${amount(k)}");
+        match k {
+            case Kind.HighGround => GameCatalog.detail("高台の上から攻撃すると、攻撃力が ${amount(k)} 上がる。")
+                |> GameCatalog.withFacts(value :: Nil) |> GameCatalog.withLinks(GameCatalog.link(Hud.Part.Terrain) :: Nil)
+            case Kind.Herb => GameCatalog.detail("HP を ${amount(k)} 回復する。") |> GameCatalog.withFacts(value :: Nil)
+        }
+}
+```
+
+`label` は引数を直に `match` で分ける（別の関数に任せると、書き忘れを数えられないので check が止める）。
+case を足すと、`label` と `detail` に書くまでコンパイルが通らない。`all` への入れ忘れは check とコミット時の検査が止める。
+
+**数を書き写さず、ゲームの計算が読む物と同じ物を読む**（書き写すと、片方だけ直した時にずれる）。
+
+| 値の作り方 | 使う時 |
+|---|---|
+| `docFact(Doc の道, 欄)` | Doc（JSON）の欄。見出しと値は schema と Doc から毎回引く。入れ子は `a.b` |
+| `codeFact(関数の名前, 見出し, 値)` | Flix に書いた数や字。**それが書いてある関数**を指す。`case` ごとの表なら、その項目の行だけを見る。`if` や Map で分けていて行を決められない時は、関数の頭の行を出してそう書く |
+| `computedFact(見出し, 値)` | 計算や、動きを進めて測って出た値 |
+| `modelNodeFact(glb の道, node)` | 3D の素材。その node だけを描いた見本の絵がページに出る |
+| `imageFact(絵の道)` | 絵の素材 |
+| `fileTextFact(見出し, 道, 字)` | 素材を作るスクリプトや、同じ数が書いてある別の文。字が何行にあるかを引く |
+
+`links` には `link(項目)`・`screenLink(場面)` を書く。片方に書けば、相手の側にも出る。
+
+台詞・手引き・テストの中の同じ数は、書かなくてよい。項目の名前と値の数が同じ行にあれば、find が一緒に出す。
+
+名前は一覧のためだけに置かず、**動きを分ける所でも使う**（`match` を番号ではなく `Act.Kind.Dash` で分ける）。
+そうしておくと「ダッシュを速く」から、動きを決めている行へたどり着ける。
+
+## 2. 画面の部品に名前を付ける
+
+部品の enum も同じ形で書き、view は名前つきの列を返す。
+
+```flix
+    pub def layers(ctx: App.ViewCtx, w: World): List[NamedItems.Group] =
+        List#{
+            NamedItems.unnamed("画面を暗くする幕", shade()),
+            NamedItems.named(Hud.Part.Terrain, terrain(ctx, w)),
+            NamedItems.named(Hud.Part.Log, log(ctx, w))
+        }
+
+    pub def hud(ctx: App.ViewCtx, w: World): List[Render.PlacedItem] = NamedItems.itemsOf(layers(ctx, w))
+```
+
+- 描く時も枠を測る時も `layers` を使うので、名前と絵がずれない。
+- `named` 1 回が枠 1 つ。離れた 2 か所に描く物は、`named` を 2 回に分ける。
+- 人が指さす単位で分ける（「装備画面」ではなく「武器枠」「共有ストック」）。
+- 描く物は `named(名前, 関数(…))` の形にする。find が、その関数の行まで出す。
+- 名前で呼ぶ事の無い物は `unnamed` に入れ、何かを 1 語で書く。画面のページと知らせに、数と一緒に出る。
+- 範囲は画面の座標で測る。`withCamera` で動く物は枠がずれるので、`withHudView` に出す物に付ける。
+  測った場所に描かれていない部品は知らせに出る。
+- メニューの項目のように別の enum に持つ名前も、同じ列に混ぜられる。
+
+## 3. 素材に名前を付ける
+
+盤に置く口が enum だけを受け取るようにして、node の名前は 1 つの関数に集める。
+
+```flix
+    pub enum Kind with Eq, ToString { case Floor(Int32), case Torch }
+
+    /// 並べる床の番号。ここから外した番号は、盤に出なくなる。
+    pub def floors(): Vector[Int32] = Vector#{0, 1, 2}
+
+    pub def node(k: Kind): String = match k {
+        case Kind.Floor(n) => "floor_${n}"
+        case Kind.Torch    => "torch"
+    }
+```
+
+「0 番を消して」に答えられるよう、並べる番号の列を `codeFact` で載せる。
+1 つだけ作り直せるスクリプトなら、そのやり方を説明の文に書く。
+
+## 4. 書き出しの入口を置く
+
+`<ゲーム>/src/dev/CatalogBook.flix`:
+
+```flix
+mod CatalogBook {
+    use fge::{CatalogOut, GameCatalog, HeadlessLoad}
+
+    def overview(): GameCatalog.Overview = {
+        pitch = "どんなゲームかを 1 文で。",
+        camera = GameCatalog.detail("斜め上から見下ろす。"),
+        pacing = GameCatalog.detail("1 人ずつの手番制。"),
+        controls = GameCatalog.detail("方向キーで移動、Z で決定。"),
+        winCondition = GameCatalog.detail("最後の階から脱出する。"),
+        loseCondition = GameCatalog.detail("味方全員の HP が 0 になる。")
+    }
+
+    pub def write(): Unit \ IO =
+        let res = run { HeadlessLoad.handle(Controls.loadDocs) } with Fs.FileRead.runWithIO;
+        CatalogOut.write({
+            title = "ゲームの題",
+            overview = overview(),
+            sections = List#{ GameCatalog.section(Hud.detail), GameCatalog.section(Rule.detail) },
+            screens = List#{ { name = "戦闘画面", howToOpen = "階に入ると出る", shot = "main" } }
+        }, (ctx, w) -> View.layers(ctx, w), Game.app(res) |> DevHooks.attach)
+}
+```
+
+`shot` は `App.withShots` で繋いだ場面の名前。登録に無い名前は、近い名前を添えて失敗する。
+部品にまだ名前を付けていないゲームは、2 つ目の引数を `(_, _) -> Nil` にする。
+
+`project.json` の `tasks` に 1 行足す:
+
+```json
+"catalog": { "entry": "CatalogBook.write", "about": "ゲームの一覧を build/catalog.json に書く" }
+```
+
+## 5. check が止める物・知らせる物
+
+止める: `all` の抜け・`label` の `case _`・空の名前や分類や説明・名前を付けたのに `sections` に無い enum・
+無い Doc の欄・範囲の外の値・無い関数・無い node や絵や字・相手の無いつながり・画面に出ているのに一覧に無い部品・
+同じ ID で違う名前・何かを書いていない `unnamed`・組めない場面・一覧がソースか Doc か素材より古い。
+
+知らせるだけ: どの画面の絵にも出ていない部品・`unnamed` にした物と数・測った場所に描かれていない部品・view が描くのに名前つきの列に入っていない数・
+見本の絵が無い素材・画面の外の枠・どの項目にも出てこない場面や Doc の欄や node・項目が 1 つだけの分類・
+指した関数に無い値・名前を書いたファイルの外で 1 つも使っていないセクション・case の名前が 1 つも出てこない `all`（抜けを数えられない）。
+
+止められない: 説明の文が実際の動きと違うこと・一覧に入れていないルール。
+find の「使う所」は名前の字で探した候補で、型は見ていない。

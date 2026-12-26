@@ -9,6 +9,7 @@ import (
 
 	"github.com/ababup1192/flix_game_engine/go/internal/anim"
 	"github.com/ababup1192/flix_game_engine/go/internal/bgm"
+	"github.com/ababup1192/flix_game_engine/go/internal/catalog"
 	"github.com/ababup1192/flix_game_engine/go/internal/docrefs"
 	"github.com/ababup1192/flix_game_engine/go/internal/docshape"
 	"github.com/ababup1192/flix_game_engine/go/internal/f32"
@@ -115,6 +116,7 @@ func cmdPrecommit(out, errOut *strings.Builder, rest []string, asJSON bool) int 
 		"max-lines":     lintOf(maxlines.Run, abs),
 		"verb-names":    lintOf(verbnames.Run, abs),
 		"state-shape":   lintOf(stateshape.Run, abs),
+		"catalog":       lintOf(catalog.Lint, abs),
 		"enum-catch-all": func(o, e *strings.Builder, _ []string) int {
 			return cmdEnumCatchAll(o, e, []string{"--root", abs}, false)
 		},
