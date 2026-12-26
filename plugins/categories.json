@@ -35,6 +35,7 @@
   "rpg2d-kit": "Kit",
   "save": "Feature",
   "save-slots": "Feature",
+  "scatter": "Core",
   "scene-focus": "Core",
   "spline-sweep": "Core",
   "stat-growth": "Core",
