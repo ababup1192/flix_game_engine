@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # determinism.sh — 決定性の門（make determinism）: 実機の道で遊んだ記録が、画面なしの再生で同じ World になるか。
 #
-#   bin/determinism.sh [<フォルダ>:<台本> ...]   場面を省くと下の既定（テンプレ 3 本）
+#   bin/determinism.sh [<フォルダ>:<台本> ...]   既定の対象は無い（台本はゲームごとに渡す）
 #
 # 1 本ごとに:
 #   (a) 記録: 隠しウィンドウ（FLIX_GE_HIDDEN）の DEBUG の起動に、台本（FLIX_GE_INPUT_SCRIPT。実機のキー・マウスの代わり）を流す。
@@ -16,16 +16,11 @@
 # 窓を開くので CI には載せない。リリースの全量のゲートで回す（先に make sync-engine-full）。
 #
 # 出力: build/determinism/<フォルダの名前>/record.flow（記録）・run.log（記録の起動）・replay-<名前>.log（再生）。
-# WhyNot: game-starter を今は既定に入れない — 入力の台本（testdata/determinism/）を足す段（templates-out の段 5）で入れる。
 # WhyNot: リポジトリの外のゲーム（night_apartment など）を既定に入れない — その場の lib は自分の版の engine。引数で渡せば流せる。
 set -euo pipefail
 
 engine=$(cd "$(dirname "$0")/.." && pwd)
 wait_seconds=${WAIT_SECONDS:-300}
-
-default_targets=(
-	"templates/rpg-starter:testdata/determinism/rpg-starter.flow"
-)
 
 # 再生の仕方（名前|java へ足す旗）。どの行でも記録の expect が全部立ち、最後の指紋の行が同じこと。
 # 並列の度合いを変えた行は、Par（C10a）が入った後にここへ 1 行足す: "one-cpu|-XX:ActiveProcessorCount=1"
@@ -37,7 +32,8 @@ replays=(
 reset_env=(FLIX_GE_SPLASH_SHOT FLIX_GE_FRAME_STATS FLIX_GE_FRAME_SHOT FLIX_GE_FIXED_DT FLIX_GE_GLYPHS FLIX_GE_NO_FONT_CACHE
 	FGE_SOFT_SERIAL HEADLESS_RESIDENT HEADLESS_JAVA_OPTS JAVA_TOOL_OPTIONS FLIX_GE_CACHE_DIR START DEBUG_HTTP_PORT FLOW FLOW_MODE)
 
-if [ $# -gt 0 ]; then targets=("$@"); else targets=("${default_targets[@]}"); fi
+if [ $# -eq 0 ]; then echo "usage: $0 <フォルダ>:<台本> ...（make determinism TARGETS=…）" >&2; exit 2; fi
+targets=("$@")
 "$engine/bin/check-fpkg-fresh.sh"
 
 # 起動の時に読むセーブ（saves/）は App を組む外の値で、画面なしの再生（E2e）は空のセーブで組む。記録と再生の間だけ外し、終わったら戻す。

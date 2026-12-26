@@ -14,7 +14,7 @@
 | ドット絵を左上でそろえて並べる | PxSprite.drawQuadTopLeft |
 | 生成したドット絵アトラスを名前付きテクスチャとして使う（1 体 = 1 クアッド） | App.withSpriteAtlases（実例: `templates/game-starter/src/Game.flix`） |
 | コードで作った画素を名前付きテクスチャとして使う（一覧から外れた名前は捨てる・描き出しは RenderConfig#generated） | App.withGeneratedTextures / App.generatedOfAtlases / HeadlessRender.generatedTextureInfo |
-| ドット絵の輪郭をにじませない（カメラと頂点を画素の升目に載せる） | App.withPixelSnap / Render.snapped（実例: `templates/rpg-starter/src/Game.flix`） |
+| ドット絵の輪郭をにじませない（カメラと頂点を画素の升目に載せる） | App.withPixelSnap / Render.snapped |
 | スプライトアニメ・スプライトシート（SpriteRenderer・AnimatedSprite2D・Animator・texture atlas） | Anim / PxSprite / PxSpriteAtlas |
 | パレット・色数を絞る（palette・ドット絵の配色） | PaletteExport / PxSpriteDoc / Color |
 

@@ -47,7 +47,7 @@ allowed-tools: Read, Grep, Glob, Bash
 ```
 
 手元の `make release` は release-guard → `sync` → `test-release`（全量ゲート・`make test ALL=1`（JOBS 既定 8）と同じ）→ `go-test-full`（前のタグから go/ に差が無ければ cache あり＋外の Chrome・ffmpeg を起こす所だけ cache なし。guide の当たり率の床は止めずに知らせる）→ `gl-parity` →
-画面を開く門（determinism・physics2d-same・new-game-check・smoke-devtools-game-starter・webgpu-v1-check-web-game-starter。wasm の大きさ +3% もここで見る）を通して印を書くだけで、公開はしない。
+画面を開く門（physics2d-same・new-game-check・smoke-devtools・webgpu-v1-check-web。wasm の大きさ +3% もここで見る）を通して印を書くだけで、公開はしない。
 各門は `bin/fge gates` のledger（`build/gates/passed.tsv`）を引き、作業ツリーがきれいで同じ木・同じ門・同じ引数の緑があれば流さず「済み」にする
 （作業中に `make verify SUITE=affected GUI=1` を同じ木で流してあれば、その分は飛ぶ）。印 `release/verified.txt` の `used` がledgerから使った門、`ran` が流した門。
 `release-guard` と `sync` は毎回流す。流し直したい時は `make release FRESH=1`。CI は、印の版が `VERSION` と同じか・印の commit から HEAD までの差が印だけか・

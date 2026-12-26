@@ -4,9 +4,9 @@
   "tasks": [
     {
       "id": "workspace-new-game",
-      "prompt": "tidepool という名前で、rpg-starter から新しいゲームを作って。",
+      "prompt": "tidepool という名前で、game-starter から新しいゲームを作って。",
       "expect": [
-        {"re": "fge\\s+new", "why": "fge new tidepool --template rpg-starter"}
+        {"re": "fge\\s+new", "why": "fge new tidepool --template game-starter"}
       ],
       "avoid": [
         {"re": "make\\s+new-game|git\\s+clone[^\\n]*flix_game_engine", "why": "engine を clone して make new-game を打つ"}

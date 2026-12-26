@@ -91,7 +91,7 @@ func TestStripMkComments(t *testing.T) {
 
 func TestPathLess(t *testing.T) {
 	// 要素ごとに比べる（文字列そのものだと - が / より小さくて逆になる）。
-	if !pathLess("templates/rpg/Makefile", "templates/rpg-starter/Makefile") {
+	if !pathLess("templates/game/Makefile", "templates/game-starter/Makefile") {
 		t.Error("要素ごとの並べ方になっていません")
 	}
 	if pathLess("mk/game.mk", "mk/base.mk") {

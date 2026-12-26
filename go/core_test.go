@@ -146,7 +146,7 @@ func TestToGrayUsesLumaWeights(t *testing.T) {
 }
 
 func TestImageAllowedTitleException(t *testing.T) {
-	if !imageAllowed("templates/rpg-starter/reference/title.png") {
+	if !imageAllowed("templates/game-starter/reference/title.png") {
 		t.Error("Studio が読む title.png は例外として通すはず")
 	}
 }
@@ -158,7 +158,7 @@ func TestImageAllowedTopLevelAssets(t *testing.T) {
 }
 
 func TestImageAllowedRejectsGeneratedGallery(t *testing.T) {
-	if imageAllowed("templates/rpg-starter/gallery/battle.png") {
+	if imageAllowed("templates/game-starter/gallery/battle.png") {
 		t.Error("生成した絵の置き場は通さないはず")
 	}
 }

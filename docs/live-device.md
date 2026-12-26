@@ -167,11 +167,11 @@ Tape の頁の「ここから遊ぶ」・ライブエディタが、`talk` の�
   telemetry の頁だけの現象かを見分けたい時は、同じゲームの出す版を `?fge=errors` で開いて並べる。
 - 起動の予算は赤になり得るので `--telemetry` は `--draft` を含み、書き出しに draft の印を付ける（理由「telemetry の書き出し」）。`bin/fge web-check` は拒む（出す版は `--telemetry` を付けずに書き出す）。
 
-差（headless の Chrome・WebGL2・rpg-starter（2D）と 旧校舎デモ（3D））:
+差（headless の Chrome・WebGL2・2D の RPG と 旧校舎デモ（3D））:
 
 | ゲーム | wasm（`classes.wasm.br`）出す版 → telemetry | 1 コマの CPU の中央値 診断あり / なし |
 |---|---|---|
-| rpg-starter（2D） | 1,075,256 → 1,233,766 バイト（+14.7%） | 1.70 ms / 1.60 ms |
+| 2D の RPG | 1,075,256 → 1,233,766 バイト（+14.7%） | 1.70 ms / 1.60 ms |
 | 旧校舎デモ（3D） | 1,503,226 → 1,663,705 バイト（+10.7%） | 9.90 ms / 9.80 ms |
 
 CPU は `make web-telemetry-check` が交互に 3 回ずつ測った中央値（Apple M2・WebGL2・3 秒ずつ）。差は 0.1 ms ほどで測りのゆらぎの内。

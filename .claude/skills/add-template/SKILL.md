@@ -44,7 +44,7 @@ allowed-tools: Read, Grep, Glob, Bash, Edit, Write
 
 `run` / `test` / `check` / `render` / `status` などの共通の口は engine の `mk/game.mk` が持つ。
 テンプレの Makefile はそれを include し、`SHOTS`・`PALETTE`・`PALETTE_DEPS`・`RENDER_NOTE` と
-そのテンプレ固有のターゲットだけを持つ（写経元は `templates/rpg-starter/Makefile`。
+そのテンプレ固有のターゲットだけを持つ（写経元は `templates/game-starter/Makefile`。
 `-include local.mk` → `ENGINE ?= ../..` → ENGINE 不在の `$(error)` ガード → 空白を退避した
 `include` の順で、この 4 つはそのまま写す）。
 

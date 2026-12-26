@@ -2,11 +2,11 @@
 # 開発の道具（App.DevTools のデスクトップの組）の smoke: テンプレを隠しウィンドウの DEBUG で起こし、
 # 名簿（~/.flix_ge_studio/games.json）に載る・命令口が /help・/halt・/step・/resume・/perf に答える・flow の記録ができる・
 # 閉じたら名簿から消える、を 1 回ずつ確かめる。make test と flow は App.Headless を通り、実機の launch と loop をほとんど通らない。
-# 使い方: bin/smoke-devtools.sh [テンプレの名前（既定 rpg-starter）]。先に make sync-engine-full。
+# 使い方: bin/smoke-devtools.sh [テンプレの名前（既定 game-starter）]。先に make sync-engine-full。
 # WhyNot: DEBUG_HTTP_PORT を渡さない — 渡さない起動だけが空いたポートを自分で取って名簿に書くので、名簿と命令口を 1 回で確かめられる。
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-T=${1:-rpg-starter}
+T=${1:-game-starter}
 cd "$ROOT/templates/$T" || exit 2
 REG=$HOME/.flix_ge_studio/games.json
 DIR=$(pwd -P)

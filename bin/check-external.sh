@@ -34,7 +34,6 @@ default_games=(
 	"${FGE_STUDIO:-$HOME/Desktop/flix_ge_studio}/server"
 	"${FGE_DESKTOP_GAMES:-$HOME/Desktop}/internet_dungeon"
 	"$engine/templates/game-starter"
-	"$engine/templates/rpg-starter"
 )
 
 if [ "${1:-}" = "--compare" ]; then
@@ -45,7 +44,10 @@ if [ "${1:-}" = "--compare" ]; then
 	awk -F'\t' '$2 == "ok" { print $1 }' "$base" | sort > "$tmp/base-ok"
 	awk -F'\t' '$2 == "ok" { print $1 }' "$now" | sort > "$tmp/now-ok"
 	missing=$(awk -F'\t' '$2 == "(missing)" { print $1 }' "$now")
-	broke=$(comm -23 "$tmp/base-ok" "$tmp/now-ok" | grep -vxF -f <(printf '%s\n' "$missing") || true)
+	# WhyNot: 基準にあって今の一覧に 1 行も無いゲームを「止まった」にしない — 調べる顔ぶれに無いだけで、型検査はしていない。
+	unlisted=$(comm -23 <(cut -f1 "$base" | sort -u) <(cut -f1 "$now" | sort -u))
+	broke=$(comm -23 "$tmp/base-ok" "$tmp/now-ok" | grep -vxF -f <(printf '%s\n' "$missing" "$unlisted") || true)
+	[ -n "$unlisted" ] && printf '%s\n' "$unlisted" | sed 's/^/[check-external] 調べる一覧に無いので比べていない: /'
 	[ -n "$missing" ] && printf '%s\n' "$missing" | sed 's/^/[check-external] この機械に無いので比べていない: /'
 	# 写しの中身の指紋が基準と違うゲームは、増えたエラーがゲーム側の直しから来ることがある。
 	if [ -f "$base.revs" ] && [ -f "$now.revs" ]; then

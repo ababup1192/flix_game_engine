@@ -138,23 +138,25 @@ func TestDocsOnlySelectsNoHeldGates(t *testing.T) {
 	}
 }
 
-// T2 rpg-starter の src は、そのテンプレートのテストと門だけで、engine 側も go のテストも流さない。
+// T2 game-starter の src は、そのテンプレートのテストと門だけで、engine 側も go のテストも流さない。
 func TestTemplateSrcRunsOnlyThatTemplate(t *testing.T) {
-	p := plan(t, env, Options{FilesFrom: filesFrom}, files("templates/rpg-starter/src/Battle.flix")...)
+	p := plan(t, env, Options{FilesFrom: filesFrom}, files("templates/game-starter/src/View.flix")...)
 	eq(t, lines(p), []string{
 		"make check-docs-sync",
+		"make go-test PKG=hooks",
 		"make lint",
 		"make lint ONLY=template-rules",
+		"make new-game-check",
 		"make precommit-dry FILES_FROM=" + filesFrom,
 		"make render-par",
-		"make test JOBS=1 PKGS=rpg-starter",
+		"make test JOBS=1 PKGS=game-starter",
 	})
 }
 
-// T2 の画面を開く門は rpg-starter が使う 4 本で、別の欄に出る。
+// T2 の画面を開く門は game-starter が使う 3 本で、別の欄に出る。
 func TestTemplateSrcListsItsGUIGates(t *testing.T) {
-	p := plan(t, env, Options{}, files("templates/rpg-starter/src/Battle.flix")...)
-	eq(t, ids(p.GUI), []string{"determinism", "gl-capture-check", "smoke-devtools", "webgpu-v1-check-web"})
+	p := plan(t, env, Options{}, files("templates/game-starter/src/View.flix")...)
+	eq(t, ids(p.GUI), []string{"gl-capture-check", "smoke-devtools", "webgpu-v1-check-web"})
 }
 
 // T3 engine_world の src は engine と他の 2 層を流さず、下流のテンプレート・bench・game-starter を全部流す。
@@ -173,7 +175,7 @@ func TestEngineWorldSrcSkipsOtherLayers(t *testing.T) {
 		"make sync-engine-full",
 		"make sync-engine-full-web",
 		"make tape-check",
-		"make test JOBS=4 PKGS='engine_world hd2d_town rpg-starter swarm2d_example'",
+		"make test JOBS=5 PKGS='engine_world game-starter game-starter-3d hd2d_town swarm2d_example'",
 		"make web-load-check",
 	})
 }
@@ -185,8 +187,8 @@ func TestWebLoadCheckFollowsThreeDAndWebChanges(t *testing.T) {
 			t.Errorf("%s: run %v", f, lines(p))
 		}
 	}
-	if p := plan(t, env, Options{}, files("templates/rpg-starter/src/Battle.flix")...); has(runIDs(p), "web-load-check") {
-		t.Errorf("rpg-starter: run %v", lines(p))
+	if p := plan(t, env, Options{}, files("templates/game-starter/src/View.flix")...); has(runIDs(p), "web-load-check") {
+		t.Errorf("game-starter: run %v", lines(p))
 	}
 }
 
@@ -199,7 +201,7 @@ func TestEngineWorldSrcHoldsExternalGates(t *testing.T) {
 // T4 render_gl の WGSL を持つ src は、render_gl のテストと下流（T3 の engine_world を render_gl に替えた形）。
 func TestRenderGlWgslRunsRenderGlAndDownstream(t *testing.T) {
 	p := plan(t, env, Options{}, files("render_gl/src/Render3dWgsl.flix")...)
-	if !hasVar(p, "test", "PKGS", "hd2d_town render_gl rpg-starter swarm2d_example") || !has(runIDs(p), "gl-parity", "sync-engine-full") {
+	if !hasVar(p, "test", "PKGS", "game-starter game-starter-3d hd2d_town render_gl swarm2d_example") || !has(runIDs(p), "gl-parity", "sync-engine-full") {
 		t.Errorf("run %v", lines(p))
 	}
 }
@@ -245,15 +247,15 @@ func TestRootWiringSelectsEverything(t *testing.T) {
 // 安全側: 全部の時のテストは全パッケージ。
 func TestEverythingTestsAllPackages(t *testing.T) {
 	p := plan(t, env, Options{}, files("Makefile")...)
-	if !hasVar(p, "test", "PKGS", "engine engine_tools engine_world game-starter game-starter-3d hd2d_town render_gl rpg-starter swarm2d_example") {
+	if !hasVar(p, "test", "PKGS", "engine engine_tools engine_world game-starter game-starter-3d hd2d_town render_gl swarm2d_example") {
 		t.Errorf("run %v", lines(p))
 	}
 }
 
 // 安全側: 持ち主のある配線（テンプレートの Makefile）はそのパッケージと下流で、全部にはしない。
 func TestOwnedWiringRunsThatPackage(t *testing.T) {
-	p := plan(t, env, Options{}, files("templates/rpg-starter/Makefile")...)
-	if len(p.AllBecause) != 0 || !hasVar(p, "test", "PKGS", "rpg-starter") {
+	p := plan(t, env, Options{}, files("templates/game-starter/Makefile")...)
+	if len(p.AllBecause) != 0 || !hasVar(p, "test", "PKGS", "game-starter") {
 		t.Errorf("all=%v run=%v", p.AllBecause, lines(p))
 	}
 }
@@ -277,7 +279,7 @@ func TestVersionOnlyTomlRunsSyncOnly(t *testing.T) {
 // flix.toml の version 以外の差（--files で見えない時も）はそのパッケージと下流の全部。
 func TestTomlOtherThanVersionRunsDownstream(t *testing.T) {
 	p := plan(t, env, Options{}, files("engine/flix.toml")...)
-	if !hasVar(p, "test", "PKGS", "engine engine_tools engine_world hd2d_town render_gl rpg-starter swarm2d_example") {
+	if !hasVar(p, "test", "PKGS", "engine engine_tools engine_world game-starter game-starter-3d hd2d_town render_gl swarm2d_example") {
 		t.Errorf("run %v", lines(p))
 	}
 }
@@ -370,8 +372,8 @@ func TestGoEmbedAssetRunsItsPackage(t *testing.T) {
 
 // 消したファイルも差に数える（消した src の下流を流す）。
 func TestDeletedFileCounts(t *testing.T) {
-	p := plan(t, env, Options{}, Change{Path: "templates/rpg-starter/src/Old.flix", Deleted: true})
-	if !hasVar(p, "test", "PKGS", "rpg-starter") {
+	p := plan(t, env, Options{}, Change{Path: "templates/game-starter/src/Old.flix", Deleted: true})
+	if !hasVar(p, "test", "PKGS", "game-starter") {
 		t.Errorf("run %v", lines(p))
 	}
 }
@@ -380,7 +382,7 @@ func TestDeletedFileCounts(t *testing.T) {
 func TestStaleFpkgAddsSync(t *testing.T) {
 	stale := env
 	stale.stale = true
-	p := plan(t, stale, Options{}, files("templates/rpg-starter/src/Main.flix")...)
+	p := plan(t, stale, Options{}, files("templates/game-starter/src/Main.flix")...)
 	if p.Run[0].ID != "sync-engine-full" {
 		t.Errorf("run %v", runIDs(p))
 	}
@@ -388,8 +390,8 @@ func TestStaleFpkgAddsSync(t *testing.T) {
 
 // --gui の時は画面を開く門も流す並びに入り、流さない門が残らない。
 func TestGUIOptionRunsGUIGates(t *testing.T) {
-	p := plan(t, env, Options{GUI: true}, files("templates/rpg-starter/src/Main.flix")...)
-	if !has(runIDs(p), "determinism", "gl-capture-check") || len(p.NotRun(true)) != 0 {
+	p := plan(t, env, Options{GUI: true}, files("templates/game-starter/src/Main.flix")...)
+	if !has(runIDs(p), "smoke-devtools", "gl-capture-check") || len(p.NotRun(true)) != 0 {
 		t.Errorf("run %v notRun %v", runIDs(p), p.NotRun(true))
 	}
 }
@@ -484,16 +486,16 @@ func timeOf(p *Plan, id string) string {
 
 // test の目安は選んだパッケージの 1 本の目安（1 本なら名前を添えない）。
 func TestTestTimeOfOnePackage(t *testing.T) {
-	p := plan(t, env, Options{FilesFrom: filesFrom}, files("templates/rpg-starter/src/Main.flix")...)
-	if got := timeOf(p, "test"); got != "1m52s" {
+	p := plan(t, env, Options{FilesFrom: filesFrom}, files("templates/game-starter/src/Main.flix")...)
+	if got := timeOf(p, "test"); got != "10s" {
 		t.Errorf("time %q", got)
 	}
 }
 
 // test の目安は並べた中で一番長い 1 本で決まる。
 func TestTestTimeOfManyPackagesIsLongest(t *testing.T) {
-	p := plan(t, env, Options{FilesFrom: filesFrom}, files("bench/hd2d_town/src/Main.flix", "templates/rpg-starter/src/Main.flix")...)
-	if got := timeOf(p, "test"); got != "1m52s（2 本を並べた中の rpg-starter で決まる）" {
+	p := plan(t, env, Options{FilesFrom: filesFrom}, files("templates/game-starter/src/Main.flix", "bench/hd2d_town/src/Main.flix")...)
+	if got := timeOf(p, "test"); got != "17s（2 本を並べた中の hd2d_town で決まる）" {
 		t.Errorf("time %q", got)
 	}
 }
@@ -509,8 +511,8 @@ func TestCheckPkgsTimeIsSum(t *testing.T) {
 // 目安を持たないパッケージがあれば門の文のまま。
 func TestTestTimeWithoutPackageTimeKeepsGateText(t *testing.T) {
 	tb := table(t)
-	tb.pkgs["hd2d_town"].TestTime = ""
-	if got := testTimeOf(tb, []string{"hd2d_town", "rpg-starter"}, "門の文"); got != "門の文" {
+	tb.pkgs["game-starter"].TestTime = ""
+	if got := testTimeOf(tb, []string{"game-starter", "hd2d_town"}, "門の文"); got != "門の文" {
 		t.Errorf("time %q", got)
 	}
 }
@@ -541,7 +543,7 @@ func TestNarrowGatesFollowOnlyTheirOwnFiles(t *testing.T) {
 // 根の flix.toml の差が GL の jar の pin の行だけなら、全部にせず render_gl と下流だけ（engine 単独のテストは選ばない）。
 func TestJarPinOnlyRootTomlRunsRenderGlDownstream(t *testing.T) {
 	p := plan(t, env, Options{}, Change{Path: "flix.toml", JarPinOnly: true})
-	if len(p.AllBecause) != 0 || !hasVar(p, "test", "PKGS", "hd2d_town render_gl rpg-starter swarm2d_example") {
+	if len(p.AllBecause) != 0 || !hasVar(p, "test", "PKGS", "game-starter game-starter-3d hd2d_town render_gl swarm2d_example") {
 		t.Errorf("all=%v run=%v", p.AllBecause, lines(p))
 	}
 }

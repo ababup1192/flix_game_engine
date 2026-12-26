@@ -5,11 +5,11 @@ import (
 	"testing"
 )
 
-const testOut = "[test] PASS .layers/engine_world\n[test] FAIL templates/rpg-starter\n[test] PASS bench/hd2d_town\n[test] PASS engine\n"
+const testOut = "[test] PASS .layers/engine_world\n[test] FAIL templates/game-starter\n[test] PASS bench/hd2d_town\n[test] PASS engine\n"
 
 // make test の行をパッケージ id → 緑か にする（.layers・templates・bench の頭を外す）。
 func TestParseTestLinesMapsDirsToPackages(t *testing.T) {
-	want := map[string]bool{"engine_world": true, "rpg-starter": false, "hd2d_town": true, "engine": true}
+	want := map[string]bool{"engine_world": true, "game-starter": false, "hd2d_town": true, "engine": true}
 	if got := ParseTestLines(testOut); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v", got)
 	}
@@ -28,7 +28,7 @@ func TestIsRevertSourceKeepsTests(t *testing.T) {
 	got := []bool{
 		IsRevertSource("engine_world/src/Timeline.flix"),
 		IsRevertSource("engine_world/test/TestTimeline.flix"),
-		IsRevertSource("templates/rpg-starter/sample-test/TestX.flix"),
+		IsRevertSource("templates/game-starter/sample-test/TestX.flix"),
 		IsRevertSource("gates.json"),
 	}
 	if !reflect.DeepEqual(got, []bool{true, false, false, false}) {
@@ -46,15 +46,15 @@ func set(xs ...string) map[string]bool {
 
 func judgeBase() JudgeInput {
 	return JudgeInput{FullTestFail: set(), FullCheckFail: set(), SelectedTest: set(), SelectedCheck: set(), SelectedRed: set(), TypeRed: set(),
-		AllTest: set("engine_world", "rpg-starter"), AllCheck: set("crowd2d")}
+		AllTest: set("engine_world", "game-starter"), AllCheck: set("crowd2d")}
 }
 
 // 全量で赤のパッケージを選ばず、型検査も赤にならなければ拾い漏れ。
 func TestJudgeCountsMissed(t *testing.T) {
 	in := judgeBase()
-	in.FullTestFail = set("rpg-starter")
+	in.FullTestFail = set("game-starter")
 	in.SelectedTest = set("engine_world")
-	if v := Judge(in); !reflect.DeepEqual(v.Missed, []string{"rpg-starter"}) {
+	if v := Judge(in); !reflect.DeepEqual(v.Missed, []string{"game-starter"}) {
 		t.Errorf("verdict %+v", v)
 	}
 }
@@ -62,10 +62,10 @@ func TestJudgeCountsMissed(t *testing.T) {
 // 選んで流して赤なら「選んで拾った」。
 func TestJudgeCountsCaughtBySelect(t *testing.T) {
 	in := judgeBase()
-	in.FullTestFail = set("rpg-starter")
-	in.SelectedTest = set("rpg-starter")
-	in.SelectedRed = set("rpg-starter")
-	if v := Judge(in); !reflect.DeepEqual(v.BySelect, []string{"rpg-starter"}) || len(v.Missed) != 0 {
+	in.FullTestFail = set("game-starter")
+	in.SelectedTest = set("game-starter")
+	in.SelectedRed = set("game-starter")
+	if v := Judge(in); !reflect.DeepEqual(v.BySelect, []string{"game-starter"}) || len(v.Missed) != 0 {
 		t.Errorf("verdict %+v", v)
 	}
 }
@@ -73,9 +73,9 @@ func TestJudgeCountsCaughtBySelect(t *testing.T) {
 // 選ばなくても、選んだ型検査の門の赤が覆えば「型検査で拾った」。
 func TestJudgeCountsCaughtByType(t *testing.T) {
 	in := judgeBase()
-	in.FullTestFail = set("rpg-starter")
-	in.TypeRed = set("rpg-starter")
-	if v := Judge(in); !reflect.DeepEqual(v.ByType, []string{"rpg-starter"}) || len(v.Missed) != 0 {
+	in.FullTestFail = set("game-starter")
+	in.TypeRed = set("game-starter")
+	if v := Judge(in); !reflect.DeepEqual(v.ByType, []string{"game-starter"}) || len(v.Missed) != 0 {
 		t.Errorf("verdict %+v", v)
 	}
 }
@@ -83,9 +83,9 @@ func TestJudgeCountsCaughtByType(t *testing.T) {
 // 選んで流したのに全量と答えが違えば食い違い（拾ったに数えない）。
 func TestJudgeCountsMismatch(t *testing.T) {
 	in := judgeBase()
-	in.FullTestFail = set("rpg-starter")
-	in.SelectedTest = set("rpg-starter")
-	if v := Judge(in); !reflect.DeepEqual(v.Mismatch, []string{"rpg-starter"}) || len(v.BySelect) != 0 {
+	in.FullTestFail = set("game-starter")
+	in.SelectedTest = set("game-starter")
+	if v := Judge(in); !reflect.DeepEqual(v.Mismatch, []string{"game-starter"}) || len(v.BySelect) != 0 {
 		t.Errorf("verdict %+v", v)
 	}
 }
@@ -112,7 +112,7 @@ func TestJudgeCountsMissedCheck(t *testing.T) {
 // 全量と同じ物を選んだら倒れた。
 func TestJudgeFellBackWhenAllSelected(t *testing.T) {
 	in := judgeBase()
-	in.SelectedTest = set("engine_world", "rpg-starter")
+	in.SelectedTest = set("engine_world", "game-starter")
 	in.SelectedCheck = set("crowd2d")
 	if v := Judge(in); !v.FellBack {
 		t.Errorf("verdict %+v", v)

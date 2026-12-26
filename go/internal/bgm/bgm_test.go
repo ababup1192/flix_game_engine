@@ -79,7 +79,7 @@ func problemsOf(t *testing.T, root string) string {
 
 func starterWAV(t *testing.T) []byte {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(engineRoot, "templates/rpg-starter/assets/bgm/bgm_village.wav"))
+	b, err := os.ReadFile("testdata/bgm_village.wav")
 	if err != nil {
 		t.Fatal(err)
 	}

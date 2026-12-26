@@ -40,8 +40,8 @@ func TestWebManifestOrientationDefaultsToAny(t *testing.T) {
 }
 
 func TestWebManifestNameIsProjectTitle(t *testing.T) {
-	m := buildWebManifest("ルーネの泉", "")
-	if m.Name != "ルーネの泉" || m.ShortName != "ルーネの泉" {
+	m := buildWebManifest("はじめてのゲーム", "")
+	if m.Name != "はじめてのゲーム" || m.ShortName != "はじめてのゲーム" {
 		t.Errorf("name と short_name は題のはず: %q %q", m.Name, m.ShortName)
 	}
 }

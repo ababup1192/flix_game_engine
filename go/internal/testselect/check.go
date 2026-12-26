@@ -44,7 +44,7 @@ func CheckTable(root string, t *Table, testPkgs []string, tracked []string, link
 		if pk.Check && !hasCheck(root, pk.Dir) {
 			add("packages %s: check: true なのに flix.toml も Makefile の check の入口もありません", pk.ID)
 		}
-		for _, g := range pk.Gates {
+		for _, g := range append(append([]string{}, pk.Gates...), pk.DirectGates...) {
 			owned[g] = true
 			if t.gates[g] == nil {
 				add("packages %s: 門 %s がありません", pk.ID, g)

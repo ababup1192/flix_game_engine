@@ -78,6 +78,8 @@ type Package struct {
 	Test  bool               `json:"test"`
 	Check bool               `json:"check"`
 	Gates []string           `json:"gates"`
+	// DirectGates を Gates に混ぜないのは、feeds の下流として当たっただけの回に流さないため。
+	DirectGates []string `json:"directGates"`
 	// TestTime・CheckTime は make test・make check-pkgs で流す 1 本の目安（time.ParseDuration の形）。
 	TestTime  string `json:"testTime"`
 	CheckTime string `json:"checkTime"`

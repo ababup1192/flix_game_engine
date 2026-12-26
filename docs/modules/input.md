@@ -20,7 +20,7 @@
 | 3D の部屋の見た目と当たりの食い違い（見えない壁・見えるのに通れる物・外へ抜ける穴）をテストで止める | Scene3dCheck.check（docs/scene3d.md の「置いた物と当たりの食い違いを調べる」） |
 | 当たり判定を JSON で宣言する | HitDoc + Hit |
 | キーが押された瞬間を取る | InputEdge |
-| 複数キーを 1 つの操作にまとめる（WASD と矢印の両対応） | InputMap（実例: `templates/rpg-starter/src/KeysDoc.flix`） |
+| 複数キーを 1 つの操作にまとめる（WASD と矢印の両対応） | InputMap |
 | 円・箱の形どうし（点は幅高 0 の箱）の重なりを聞く（接するのは外） | Hit.overlaps |
 | テスト用の入力フレームを組む | App.frameOf |
 | パッドのスティックで 360 度に動かす・右スティックでカメラを回す | `frame#leftStick` / `frame#rightStick`（長さ 0..1・右が +x・上が +y・遊び 0.18 を外した値・小数 4 桁・パッドが無ければ (0, 0)・1 台目だけ）。上下左右のキーへの読み替え（GamepadMap.table）も今までどおり残る。キーボードからスティックの値は作らない（ゲームの側）・flow は `lstick=x,y` `rstick=x,y` |
