@@ -91,8 +91,8 @@ func TestDimensionsHitEveryLineOfTheRealStarter(t *testing.T) {
 
 func TestStyleNoteTakesTheBlankLineAfterTheHeading(t *testing.T) {
 	in := "x\n## この画面の画風\n\n<!-- 注文 -->\n"
-	want := "x\n## この画面の画風\n\n（テンプレ rpg-starter の画風の仮置き。**最初に決めて、ここに** 自分の画風を書き直す — 決め方は画風の聞き取りスキル）\n<!-- 注文 -->\n"
-	if got := WithStyleNote(in, "rpg-starter"); got != want {
+	want := "x\n## この画面の画風\n\n（テンプレ game-starter-3d の画風の仮置き。**最初に決めて、ここに** 自分の画風を書き直す — 決め方は画風の聞き取りスキル）\n<!-- 注文 -->\n"
+	if got := WithStyleNote(in, "game-starter-3d"); got != want {
 		t.Errorf("got %q", got)
 	}
 }
@@ -160,7 +160,7 @@ func bundleEngine(t *testing.T) string {
 	put(t, e, "bin/fge-go.exe", "fge-go-windows")
 	put(t, e, "lib/external/a.jar", "a")
 	put(t, e, "lib/cache/https/x", "c")
-	tpl := "templates/rpg-starter/"
+	tpl := "templates/game-starter-3d/"
 	put(t, e, tpl+"flix.toml", `name = "__NAME__"`)
 	put(t, e, tpl+"project.json", `{"title": "__TITLE__", "w": __W__, "ww": __WW__}`)
 	put(t, e, tpl+"Makefile", "# __NAME__\n")
@@ -202,7 +202,7 @@ func (w *world) deps() Deps {
 
 func (w *world) create(t *testing.T, goos string) error {
 	t.Helper()
-	return Create(Request{Engine: w.engine, Game: w.game, Name: "tide_pool", Template: "rpg-starter", GOOS: goos, GOARCH: "amd64", PackNote: true, NextSteps: true}, w.deps())
+	return Create(Request{Engine: w.engine, Game: w.game, Name: "tide_pool", Template: "game-starter-3d", GOOS: goos, GOARCH: "amd64", PackNote: true, NextSteps: true}, w.deps())
 }
 
 func TestCreateReplacesTokensWithDefaultSize(t *testing.T) {
@@ -220,9 +220,9 @@ func TestCreateReplacesTokensWithDefaultSize(t *testing.T) {
 
 func TestCreateWritesTopicsIntoProjectJSON(t *testing.T) {
 	e := bundleEngine(t)
-	put(t, e, "templates/rpg-starter/project.json", "{\n  \"version\": 1,\n  \"agentDocs\": { \"topics\": [\"2d-pixel\", \"web\"] },\n  \"title\": \"__TITLE__\"\n}\n")
+	put(t, e, "templates/game-starter-3d/project.json", "{\n  \"version\": 1,\n  \"agentDocs\": { \"topics\": [\"2d-pixel\", \"web\"] },\n  \"title\": \"__TITLE__\"\n}\n")
 	w := newWorld(t, e)
-	err := Create(Request{Engine: e, Game: w.game, Name: "tide_pool", Template: "rpg-starter", Topics: "3d,web", GOOS: "linux", GOARCH: "amd64"}, w.deps())
+	err := Create(Request{Engine: e, Game: w.game, Name: "tide_pool", Template: "game-starter-3d", Topics: "3d,web", GOOS: "linux", GOARCH: "amd64"}, w.deps())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +233,7 @@ func TestCreateWritesTopicsIntoProjectJSON(t *testing.T) {
 
 func TestValidateRefusesUnknownTopic(t *testing.T) {
 	e := bundleEngine(t)
-	_, err := Validate(Request{Engine: e, Game: filepath.Join(t.TempDir(), "g"), Name: "g", Template: "rpg-starter", Topics: "3d,vr"})
+	_, err := Validate(Request{Engine: e, Game: filepath.Join(t.TempDir(), "g"), Name: "g", Template: "game-starter-3d", Topics: "3d,vr"})
 	if err == nil {
 		t.Error("知らない分野を通した")
 	}
@@ -424,7 +424,7 @@ func TestStyleNoteIsWrittenIntoAgentsLocal(t *testing.T) {
 	if err := w.create(t, "linux"); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(get(t, w.game, "AGENTS.local.md"), "（テンプレ rpg-starter の画風の仮置き。") {
+	if !strings.Contains(get(t, w.game, "AGENTS.local.md"), "（テンプレ game-starter-3d の画風の仮置き。") {
 		t.Error("画風の仮置きがありません")
 	}
 }
@@ -472,7 +472,7 @@ func TestWindowsNextStepsUseBinFge(t *testing.T) {
 
 func TestNoNextStepsWhenTheCallerPrintsItsOwn(t *testing.T) {
 	w := newWorld(t, bundleEngine(t))
-	if err := Create(Request{Engine: w.engine, Game: w.game, Name: "tide_pool", Template: "rpg-starter", GOOS: "linux", GOARCH: "amd64"}, w.deps()); err != nil {
+	if err := Create(Request{Engine: w.engine, Game: w.game, Name: "tide_pool", Template: "game-starter-3d", GOOS: "linux", GOARCH: "amd64"}, w.deps()); err != nil {
 		t.Fatal(err)
 	}
 	if got := w.out.String(); strings.Contains(got, "次にやること") {
@@ -520,7 +520,7 @@ func TestCreateMakesTheFirstCommitAfterTheBirthChecks(t *testing.T) {
 	if err := w.create(t, "linux"); err != nil {
 		t.Fatal(err)
 	}
-	want := "check,test,lint-flixlint,render-all | rpg-starter から作った最初の版"
+	want := "check,test,lint-flixlint,render-all | game-starter-3d から作った最初の版"
 	if len(w.commits) != 1 || w.commits[0] != want {
 		t.Errorf("commits=%v", w.commits)
 	}

@@ -238,13 +238,32 @@ type Affected map[string][]Why
 const maxWhy = 3
 
 func (a Affected) add(id string, w Why) {
-	if len(a[id]) < maxWhy {
+	// 上限を超えても最初の直の理由は残す（directGates を流すかをこれで決める）。
+	if len(a[id]) < maxWhy || !hasStep(w, "feeds") && !hasDirect(a[id]) {
 		a[id] = append(a[id], w)
 	}
 }
 
 // DownstreamFunc は「下流の決め方」の段階。B は呼び手のたどりで同じ形の物を作る。
 type DownstreamFunc func(t *Table, classes []FileClass) Affected
+
+func hasStep(w Why, kind string) bool {
+	for _, s := range w {
+		if s.Kind == kind {
+			return true
+		}
+	}
+	return false
+}
+
+func hasDirect(whys []Why) bool {
+	for _, w := range whys {
+		if !hasStep(w, "feeds") {
+			return true
+		}
+	}
+	return false
+}
 
 // ByFeeds は案 A の下流: パッケージの差は feeds の閉包へ伝え、local と reads は伝えない。全部のファイルは全パッケージ。
 func ByFeeds(t *Table, classes []FileClass) Affected {
@@ -479,6 +498,11 @@ func Assemble(t *Table, classes []FileClass, aff Affected, env Env, opt Options)
 		}
 		for _, g := range pk.Gates {
 			add(g, why)
+		}
+		if hasDirect(aff[id]) {
+			for _, g := range pk.DirectGates {
+				add(g, why)
+			}
 		}
 		if consumers[id] {
 			needFresh = true

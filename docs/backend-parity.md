@@ -171,7 +171,7 @@ gl-parity は 1 コマずつの場面を GL と CPU で比べる。こちらは*
 画面へ出す直前の絵）を、テンプレの場面ごとに頭の 6 コマ撮って SHA-256 で控える。render_gl の書き換えの前後で、
 同じ機械の同じ場面が同じ絵かを見る物差し。描き手は既定の WebGPU で、`BACKEND=gl` で GL の backend を撮る（make の口と script の名前は gl-capture のまま）。
 
-- `make gl-capture OUT=<フォルダ> [BACKEND=gl]` — 撮る。場面は `bin/gl-capture.sh` の既定（rpg・ノベルの START の場面と bench/scene3d の 3D の部屋）
+- `make gl-capture OUT=<フォルダ> [BACKEND=gl]` — 撮る。場面は `bin/gl-capture.sh` の既定（game-starter の表紙と遊びの場面と bench/scene3d の 3D の部屋）
 - `make gl-capture-check [BACKEND=gl]` — 同じ場面を 2 回撮り、全部のコマがバイト一致するかを見て、この機械の基準とも比べる（基準の無い機械は 2 回撮りの一致だけ）。
   2 回撮りの比べはバイト一致のまま（同じ機械で揺れるのは決まった絵を出せていない証拠なので緩めない）。基準との比べは下の「小さい差で通す」。
   基準は描き手ごとに別: WebGPU は `bench/baseline/0.99.0/gl-capture-webgpu-jwebgpu<版>-<機械>.sha256`（名前に jWebGPU の版＝Dawn の版を入れて pin。頭の `#` の行に撮った adapter）・

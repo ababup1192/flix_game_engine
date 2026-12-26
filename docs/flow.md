@@ -211,9 +211,9 @@ rewind 30                                    F8 の巻き戻しから再開し�
 
 ### 決定性の門（make determinism）
 
-記録の再生が「実機と同じ World になる」ことを、リリースの前に確かめる（`bin/determinism.sh`・engine の作業場で。先に `make sync-engine-full`）。
+記録の再生が「実機と同じ World になる」ことを確かめる（`make determinism TARGETS="<フォルダ>:<台本>"`・`bin/determinism.sh`・engine の作業場で。先に `make sync-engine-full`）。
 
-1. テンプレを隠しウィンドウ（`FLIX_GE_HIDDEN=1`）の DEBUG で起こし、台本（`FLIX_GE_INPUT_SCRIPT=<flow>`・`testdata/determinism/<テンプレ>.flow`）を流す。
+1. ゲームを隠しウィンドウ（`FLIX_GE_HIDDEN=1`）の DEBUG で起こし、台本（`FLIX_GE_INPUT_SCRIPT=<flow>`）を流す。
    台本は `Platform.Input`（キー・マウス・パッド・フォーカス）の handler を 1 枚重ねて実機の入力の代わりに答え、`Platform.FrameClock` を数えてコマを区切る
    （ループは 1 周に 1 回、入力の前に `getDeltaTime` を呼ぶ）。dt は実時間のまま。流し終えた周で App は自分で閉じ、記録の最後に `expect world=` を書く。
 2. 書いた記録を画面なしで再生し（`E2e.play`）、全部の `expect`（60 コマごとの指紋と World 全体の要約）が立てば一致。
@@ -226,8 +226,8 @@ rewind 30                                    F8 の巻き戻しから再開し�
 画面なしで同じ flow を 2 回流して同じになる軽い方は engine_world のテスト（TestDeterminism）が見る。GL の絵の側は `make gl-capture-check`（`FLIX_GE_FIXED_DT` で 2 回撮ってバイトで比べる）。
 起動の時に読むセーブ（`saves/`）は App を組む外の値なので、門は記録と再生の間だけ外して戻す。
 
-今はやらない事: game-starter（src に make new-game が埋める字が残り、その場で組めない）と、リポジトリの外のゲーム（night_apartment など。
-その版の engine に追随した後に `make determinism TARGETS="<フォルダ>:<台本>"` で流す）は既定の対象に入れない。再生の最後の World を CPU で描いた絵の hash は控えない
+今はやらない事: 既定の対象は持たない（リポジトリの外のゲームは、その版の engine に追随した後に `TARGETS` で渡して流す）。
+リリースの門にも入れない。再生の最後の World を CPU で描いた絵の hash は控えない
 （View は World から純粋に作るので、World 全体の要約が同じなら絵も同じ）。並列の度合いを変えた再生の行は `Par` が入った後に足す。
 
 ### セーブの読み直しの門（saveload・Flow.Table の saveRoundTrip）
@@ -253,8 +253,6 @@ rewind 30                                    F8 の巻き戻しから再開し�
 - `unsaved` はわざとセーブに書かない値の問いの名前（セーブの回数・遊んだ時間など）。読み直すと変わるので比べない。
   セーブに書いている値は挙げない（挙げると読み落としが見えなくなる）。probes に無い名前を挙げると止める（問いの名前を変えた後の古い名前）。
   ok の行には、比べなかった問いと 2 本で分かれたか（`saved（分かれた: 1.0 → 0.0）`）を毎回出す。
-
-手本は rpg-starter の `E2e.table` と `e2e/inn_saveload.flow`（宿に泊まってセーブを書き、宿の前へ出た所で読み直す）。
 
 flow には読み直す所に `saveload` の 1 行を書く。`make flow` はその flow を 2 本流す（`saveload` の無い flow は今までどおり 1 本）:
 

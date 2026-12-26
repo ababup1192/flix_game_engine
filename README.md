@@ -101,7 +101,7 @@ Without the dashboard:
 
 ```bash
 fge new --list                             # the templates
-fge new my-game --template rpg-starter     # create ./my-game (its own git repository)
+fge new my-game --template game-starter-3d # create ./my-game (its own git repository)
 cd my-game && bin/fge run                  # play it (bin/fge test runs its tests; PowerShell: bin\fge.cmd run)
 ```
 
@@ -115,8 +115,6 @@ Each template is a complete, playable game with its own art style, Docs, and tes
 | Template | Description |
 |---|---|
 | **game-starter** | The bare skeleton: move a pixel-art hero with the arrow keys. The default for `fge new` |
-| **rpg-starter** | FC-style classic RPG: a village whose spring has run dry, a world map, a mine dungeon and command battles |
-| **sound-novel-starter** | Sound novel in the countryside: blurred photos, Mincho prose with ruby, NVL/ADV, log, auto, skip, save/load — scripted in Yarn |
 | **game-starter-3d** | Third-person movement, jumping, a follow camera and automatic fading of objects blocking the player |
 
 ## Game data (Docs)
@@ -151,7 +149,7 @@ Re-run `make sync` after editing an engine package. Run a template with
 `cd templates/<name> && flix run` (`flix test` for its tests). To make a game from this clone:
 
 ```bash
-make new-game GAME=/abs/path/to/mygame NAME=mygame TITLE="My Game" TEMPLATE=rpg-starter
+make new-game GAME=/abs/path/to/mygame NAME=mygame TITLE="My Game" TEMPLATE=game-starter-3d
 ```
 
 ```
@@ -266,7 +264,7 @@ fge dashboard        # ブラウザで http://127.0.0.1:8790/ が開く
 
 ```bash
 fge new --list                             # テンプレートの一覧
-fge new my-game --template rpg-starter     # ./my-game を作る（独立した git リポジトリ）
+fge new my-game --template game-starter-3d # ./my-game を作る（独立した git リポジトリ）
 cd my-game && bin/fge run                  # 遊ぶ（bin/fge test でテスト。PowerShell は bin\fge.cmd run）
 ```
 
@@ -280,8 +278,6 @@ cd my-game && bin/fge run                  # 遊ぶ（bin/fge test でテスト�
 | テンプレ | 内容 |
 |---|---|
 | **game-starter** | 骨組みだけ。主人公（ドット絵）を矢印キーで動かせる。`fge new` の既定 |
-| **rpg-starter** | FC 風の王道 RPG。泉の枯れた村から、ワールドマップと坑道を抜け、コマンドバトルで進む |
-| **sound-novel-starter** | 田舎のサウンドノベル。写真をぼかした背景・明朝とルビ・NVL/ADV・ログ・オート・スキップ・セーブとロード。台本は Yarn |
 | **game-starter-3d** | 三人称の移動とジャンプ。追従カメラと、主人公を隠す物の自動フェード付き |
 
 ## ゲームデータ（Doc）
@@ -315,7 +311,7 @@ go -C go build -ldflags="-s -w" -o ../bin/fge-go.exe .
 `cd templates/<name> && flix run`（テストは `flix test`）。この clone からゲームを作るには:
 
 ```bash
-make new-game GAME=/abs/path/to/mygame NAME=mygame TITLE=題名 TEMPLATE=rpg-starter
+make new-game GAME=/abs/path/to/mygame NAME=mygame TITLE=題名 TEMPLATE=game-starter-3d
 ```
 
 ```

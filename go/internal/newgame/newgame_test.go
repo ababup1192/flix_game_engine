@@ -40,8 +40,8 @@ func TestPackageNameRefusesALeadingDigit(t *testing.T) {
 }
 
 func TestParseArgsReadsFlagsAfterTheFolder(t *testing.T) {
-	o, err := parseArgs([]string{"tidepool", "--template", "rpg-starter", "--title", "潮"}, &strings.Builder{})
-	if err != nil || o.folder != "tidepool" || o.template != "rpg-starter" || o.title != "潮" {
+	o, err := parseArgs([]string{"tidepool", "--template", "game-starter-3d", "--title", "潮"}, &strings.Builder{})
+	if err != nil || o.folder != "tidepool" || o.template != "game-starter-3d" || o.title != "潮" {
 		t.Fatalf("o=%+v err=%v", o, err)
 	}
 }
@@ -63,8 +63,8 @@ func makeEngine(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	for name, readme := range map[string]string{
-		"game-starter": "# __TITLE__\n\nスターター。\n",
-		"rpg-starter":  "# ルーネの泉\n\n王道 RPG のスターター。\n",
+		"game-starter":    "# __TITLE__\n\nスターター。\n",
+		"game-starter-3d": "# 立体の見本\n\n3D のスターター。\n",
 	} {
 		td := filepath.Join(dir, "templates", name)
 		if err := os.MkdirAll(td, 0o755); err != nil {
@@ -72,7 +72,7 @@ func makeEngine(t *testing.T) string {
 		}
 		os.WriteFile(filepath.Join(td, "README.md"), []byte(readme), 0o644)
 	}
-	os.WriteFile(filepath.Join(dir, "templates", "rpg-starter", "project.json"), []byte(`{"title": "ルーネの泉"}`), 0o644)
+	os.WriteFile(filepath.Join(dir, "templates", "game-starter-3d", "project.json"), []byte(`{"title": "立体の見本"}`), 0o644)
 	os.WriteFile(filepath.Join(dir, "templates", "game-starter", "project.json"), []byte(`{"title": "__TITLE__"}`), 0o644)
 	return dir
 }
@@ -82,7 +82,7 @@ func TestListTemplatesReadsTitleAndSummary(t *testing.T) {
 	if err != nil || len(list) != 2 {
 		t.Fatalf("list=%v err=%v", list, err)
 	}
-	want := Template{Name: "rpg-starter", Title: "ルーネの泉", Summary: "王道 RPG のスターター。"}
+	want := Template{Name: "game-starter-3d", Title: "立体の見本", Summary: "3D のスターター。"}
 	if list[1] != want {
 		t.Fatalf("got %+v", list[1])
 	}
@@ -130,10 +130,10 @@ func TestRunPassesTheRequestToScaffold(t *testing.T) {
 	cwd, _ := d.Getwd()
 
 	var out, errOut strings.Builder
-	if code := Run(&out, &errOut, []string{"tide-pool", "--template", "rpg-starter", "--title", "潮"}, false, d); code != 0 {
+	if code := Run(&out, &errOut, []string{"tide-pool", "--template", "game-starter-3d", "--title", "潮"}, false, d); code != 0 {
 		t.Fatalf("code=%d %s", code, errOut.String())
 	}
-	want := scaffold.Request{Engine: engine, Game: filepath.Join(cwd, "tide-pool"), Name: "tide_pool", Template: "rpg-starter", Title: "潮", GOOS: "linux"}
+	want := scaffold.Request{Engine: engine, Game: filepath.Join(cwd, "tide-pool"), Name: "tide_pool", Template: "game-starter-3d", Title: "潮", GOOS: "linux"}
 	if r.req == nil || *r.req != want {
 		t.Fatalf("got %+v", r.req)
 	}
@@ -244,7 +244,7 @@ func TestRunRefusesAnUnknownTemplate(t *testing.T) {
 
 	var out, errOut strings.Builder
 	code := Run(&out, &errOut, []string{"tidepool", "--template", "shmup-starter"}, false, d)
-	if code == 0 || r.req != nil || !strings.Contains(errOut.String(), "rpg-starter") {
+	if code == 0 || r.req != nil || !strings.Contains(errOut.String(), "game-starter-3d") {
 		t.Fatalf("code=%d err=%s", code, errOut.String())
 	}
 }

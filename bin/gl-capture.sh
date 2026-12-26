@@ -6,9 +6,9 @@
 #                                                                      起動の後に足せなかった字の知らせがある時は止める
 #   bin/gl-capture.sh --backend gl|webgpu <出力のフォルダ> [...]       描き手を選んで撮る（gl は FLIX_GE_BACKEND=gl の GL の backend）
 #   bin/gl-capture.sh --compare <A> <B> [--skip <フォルダ名> ...]       2 回の SHA を比べる（フォルダか SHA の一覧のファイル。違えば exit 1）
-#                                                                      --skip は撮った物のフォルダ名（例 scene3d・rpg-starter__title）と完全に一致する場面を比べない
+#                                                                      --skip は撮った物のフォルダ名（例 scene3d・game-starter__title）と完全に一致する場面を比べない
 #   --only <名前>（撮る時は出力のフォルダの前・比べる時は --skip と同じ所。何度でも）  撮る場面と比べる行をその名前だけにする。名前は撮った物の
-#                                                                      フォルダ名（rpg-starter__title）か、その __ の前（rpg-starter = その場面全部）。
+#                                                                      フォルダ名（game-starter__title）か、その __ の前（game-starter = その場面全部）。
 #                                                                      下の named_scenes（PS1 風の部屋 scene3d-psx など）は --only で名前を挙げた時だけ撮る
 #
 # 組む口: FLIX_GE_HIDDEN（framebuffer を design の大きさに固定）・FLIX_GE_FRAME_SHOT（swap の直前の絵を frame-N.png へ）・
@@ -26,10 +26,9 @@
 # 揃わない物: マウスの位置は実のカーソルを読む。撮っている間はマウスを触らない（hover で絵が変わる場面がある）。
 # --compare が落ちたら、まずその回にマウスを動かしていないかを疑う（docs/flow.md の「実機の dt を固定する」）。
 #
-# WhyNot: rpg・ノベルの menu を既定に入れない — START の登録簿に menu を開いた始まりが無い（開くには操作の記録が要り、C6 の仕事）。
+# WhyNot: ノベルの menu を既定に入れない — START の登録簿に menu を開いた始まりが無い（開くには操作の記録が要り、C6 の仕事）。
 # WhyNot: fps3d_lab などリポジトリの外のゲームを既定に入れない — その場の lib は自分の版の engine で、写して lib を替えると
 # 撮る物がゲームの版と別物になる。3D の実機の道は bench/scene3d で撮る。
-# WhyNot: game-starter を今は既定に入れない — 場面の基準を取り直す段（templates-out の段 5）で入れる。
 # WhyNot: ゲームの終わりを待たない — 撮る口は 64 枚で止まるだけで、ゲームは閉じない。FRAMES+1 枚目が出たら
 # （FRAMES 枚目を書き終えた印）プロセスの組ごと止める。headless-run が java を子として起こすので、子だけ残さない。
 set -euo pipefail
@@ -37,10 +36,8 @@ set -euo pipefail
 engine=$(cd "$(dirname "$0")/.." && pwd)
 
 default_scenes=(
-	"templates/rpg-starter:title"
-	"templates/rpg-starter:field"
-	"templates/rpg-starter:battle"
-	"templates/rpg-starter:talk"
+	"templates/game-starter:title"
+	"templates/game-starter:play"
 	"bench/scene3d:"
 )
 
@@ -149,7 +146,7 @@ scenes=()
 for scene in "${all_scenes[@]}"; do
 	if selected "$(scene_name "$scene")"; then scenes+=("$scene"); fi
 done
-if [ ${#scenes[@]} -eq 0 ]; then echo "[gl-capture] --only $only に当たる場面がありません（名前は rpg-starter か rpg-starter__title の形・名前で選ぶ場面は $(for s in "${named_scenes[@]}"; do printf '%s ' "$(scene_name "$s")"; done)）" >&2; exit 2; fi
+if [ ${#scenes[@]} -eq 0 ]; then echo "[gl-capture] --only $only に当たる場面がありません（名前は game-starter か game-starter__title の形・名前で選ぶ場面は $(for s in "${named_scenes[@]}"; do printf '%s ' "$(scene_name "$s")"; done)）" >&2; exit 2; fi
 
 # 絵・時間・起動の道を変えうる環境変数。撮る時は外して、誰が撮っても同じ条件にする。
 reset_env=(FLIX_GE_SPLASH_SHOT FLIX_GE_FRAME_STATS FLIX_GE_NO_SPLASH FLIX_GE_GLYPHS FLIX_GE_NO_FONT_CACHE

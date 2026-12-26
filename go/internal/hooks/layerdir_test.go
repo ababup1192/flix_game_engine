@@ -27,7 +27,7 @@ func TestCheckDirUsesTheLayerFolder(t *testing.T) {
 
 func TestCheckDirKeepsAPackageWithoutALayer(t *testing.T) {
 	root := layerRepo(t)
-	pkg := filepath.Join(root, "templates", "rpg-starter")
+	pkg := filepath.Join(root, "templates", "game-starter")
 	if got := CheckDir(root, pkg); got != pkg {
 		t.Fatalf("got %s want %s", got, pkg)
 	}

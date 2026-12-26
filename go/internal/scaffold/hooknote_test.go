@@ -32,7 +32,7 @@ func TestNextStepsStayQuietAboutHooksOutsideClaudeCode(t *testing.T) {
 func TestNextStepsPointAtTheSampleRemovalSectionWhenTheGameHasIt(t *testing.T) {
 	t.Setenv("CLAUDECODE", "")
 	w := newWorld(t, bundleEngine(t))
-	put(t, w.engine, "templates/rpg-starter/AGENTS.local.md", "## この画面の画風\n\n本文\n\n## 見本の部分（外したらこの節を消す）\n")
+	put(t, w.engine, "templates/game-starter-3d/AGENTS.local.md", "## この画面の画風\n\n本文\n\n## 見本の部分（外したらこの節を消す）\n")
 	if err := w.create(t, "linux"); err != nil {
 		t.Fatal(err)
 	}

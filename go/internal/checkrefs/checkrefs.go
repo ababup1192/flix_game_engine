@@ -59,7 +59,7 @@ func parentsOf(p string) []string {
 // pathLess はパスどうしの大小（/ で切った要素ごとに比べる）。
 //
 // WhyNot: 文字列そのものを比べないのは、区切りの / (0x2f) より小さい字が名前に入ると
-// 並びが入れ替わるため（rpg/Makefile と rpg-starter/Makefile）。
+// 並びが入れ替わるため（game/Makefile と game-starter/Makefile）。
 func pathLess(a, b string) bool {
 	as, bs := strings.Split(a, "/"), strings.Split(b, "/")
 	for i := 0; i < len(as) && i < len(bs); i++ {

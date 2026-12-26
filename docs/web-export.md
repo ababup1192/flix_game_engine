@@ -7,7 +7,7 @@
 ## 書き出す
 
 - ゲームに `web/WebMain.flix` を置く: `mod WebMain` の `pub def main` で、Main と同じ App を `App.launchWithDevTools(App.DevTools.none(), app)` で、
-  `with WebLayer.withProject(".") with WebFs.runFileRead with WebFs.runFileWrite` の上に起こす（rpg-starter の物が写経元）
+  `with WebLayer.withProject(".") with WebFs.runFileRead with WebFs.runFileWrite` の上に起こす（game-starter の物が写経元）
 - `bin/fge export-web <ゲーム>`: 出力は `<ゲーム>/build/web`。静的なサーバーで配る。セーブは localStorage。型検査だけは `--check`
 - TeaVM の JSO は `fge.web` の外へ出さない（lint `teavm-jso-outside-fge-web`）
 - 書き出しの最後にヘッドレスの Chrome で頁を開き、wasm の compile と最初の数コマで止まれば exit 1（TeaVM は通るのに真っ白になる形を止める）。
@@ -116,7 +116,7 @@ Flix はゲームの .flix の位置（`bug!`・match の網羅漏れ・`???` �
 ## スマホで遊べるようにする（十字キー・ボタン・指）
 
 project.json の `web`（`keysDoc`・`virtualPad: { dpad: true, buttons: [{label, action}] }`・`touchGestures: { longPress, swipeLeft, swipeRight, swipeUp, swipeDown }`・`orientation`）を
-`bin/fge export-web` が解く（操作の名前はキーの Doc の名前・手本 rpg-starter と sound-novel-starter）。スティックは [startup.md](startup.md) の「ブラウザ版の画面のスティック」。
+`bin/fge export-web` が解く（操作の名前はキーの Doc の名前・手本 game-starter）。スティックは [startup.md](startup.md) の「ブラウザ版の画面のスティック」。
 スティックとボタンの大きさと置き場所をゲームの HUD の絵にそろえる（`size`・`anchor`・`offset`・`visible`）のも同じ節。
 
 ゲームの側はキーとクリックのまま。canvas の指は次のように読み替わる:
@@ -488,7 +488,7 @@ Worker はゲームと同じ wasm を起こし、`WebLayer.withProject3d` の入
 
 ### 頁の旗（どのゲームの書き出しでも同じに使える）
 
-`bin/fge export-web` の頁（`engine_web/js/fge-web.js`）が読む物。テンプレート（rpg-starter・sound-novel-starter）でも bench でも同じに使える。
+`bin/fge export-web` の頁（`engine_web/js/fge-web.js`）が読む物。テンプレートでも bench でも同じに使える。
 旗は URL の 1 つの鍵 `?fge=` にコンマで並べる（`?fge=fps,webgl2`）。読み手は `engine_web/js/fge-switches.js`（書き出しが index.html の頭と `sw.js` に埋める）。
 
 - 語は `名前` か `名前:値`。値が決まった語の旗は値だけを書けばよい（`webgl2`・`4g`・`small`・`touch`・`portrait`）

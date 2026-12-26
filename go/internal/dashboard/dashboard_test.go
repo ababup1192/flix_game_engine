@@ -42,8 +42,8 @@ func setup(t *testing.T, withEngine bool) string {
 		eng := fgehome.EngineDir("0.108.0")
 		write(t, filepath.Join(eng, fgehome.CompleteMarker), "")
 		write(t, filepath.Join(eng, "Makefile"), "")
-		write(t, filepath.Join(eng, "templates/rpg-starter/README.md"), "# rpg\n\n町と戦闘のある RPG\n")
-		write(t, filepath.Join(eng, "templates/rpg-starter/reference/title.png"), "PNG")
+		write(t, filepath.Join(eng, "templates/game-starter-3d/README.md"), "# 3d\n\n3D の最小のゲーム\n")
+		write(t, filepath.Join(eng, "templates/game-starter-3d/reference/title.png"), "PNG")
 		write(t, filepath.Join(eng, "templates/game-starter/README.md"), "# game\n\n最小のゲーム\n")
 		write(t, filepath.Join(eng, "agents-pack/workspace/AGENTS.md"), "# ws v1\n")
 	}
@@ -183,8 +183,8 @@ func TestStateListsTemplatesOfTheNewestEngineWithImageOnlyWhenPresent(t *testing
 	for _, c := range st.Templates {
 		got[c.Name] = c.ImageURL
 	}
-	want := map[string]string{"game-starter": "", "rpg-starter": "/_api/templates/rpg-starter/title.png"}
-	if len(got) != 2 || got["game-starter"] != want["game-starter"] || got["rpg-starter"] != want["rpg-starter"] {
+	want := map[string]string{"game-starter": "", "game-starter-3d": "/_api/templates/game-starter-3d/title.png"}
+	if len(got) != 2 || got["game-starter"] != want["game-starter"] || got["game-starter-3d"] != want["game-starter-3d"] {
 		t.Fatalf("templates=%v", got)
 	}
 }
@@ -216,7 +216,7 @@ func srv(t *testing.T) *Server {
 
 func TestTemplateImageIsServed(t *testing.T) {
 	setup(t, true)
-	rec := do(srv(t), "GET", "/_api/templates/rpg-starter/title.png", nil)
+	rec := do(srv(t), "GET", "/_api/templates/game-starter-3d/title.png", nil)
 	if rec.Code != 200 || rec.Body.String() != "PNG" {
 		t.Fatalf("code=%d body=%q", rec.Code, rec.Body.String())
 	}

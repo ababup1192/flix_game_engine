@@ -42,7 +42,6 @@ func TestDetectOnTemplates(t *testing.T) {
 	root := engineRoot(t)
 	want := map[string][]string{
 		"game-starter-3d": {"3d", "web"},
-		"rpg-starter":     {"2d-pixel", "web"},
 		"game-starter":    {"web"}, // web/WebMain.flix（ブラウザ版の門）を持つ。絵の目印は無い
 	}
 	for name, w := range want {
@@ -58,12 +57,32 @@ func TestChooseOnTemplatesFollowsProjectJSON(t *testing.T) {
 	root := engineRoot(t)
 	want := map[string]string{
 		"game-starter-3d": "全部",
-		"rpg-starter":     "2d-pixel・web",
 		"game-starter":    "全部",
 	}
 	for name, w := range want {
 		if got := Choose(filepath.Join(root, "templates", name), root).Label(); got != w {
 			t.Errorf("%s: %s, want %s", name, got, w)
+		}
+	}
+}
+
+func TestDetectCountsSmoothAndPixelDocs(t *testing.T) {
+	game := t.TempDir()
+	write(t, filepath.Join(game, "assets", "pond.shader.json"), `{}`)
+	write(t, filepath.Join(game, "assets", "hero.sprite.json"), `{}`)
+	got := topicsOf(Detect(game, engineRoot(t)))
+	sort.Strings(got)
+	if !reflect.DeepEqual(got, []string{"2d-pixel", "2d-smooth"}) {
+		t.Errorf("目印 %v, want [2d-pixel 2d-smooth]", got)
+	}
+}
+
+func TestChooseFollowsProjectJSONTopics(t *testing.T) {
+	for topics, want := range map[string]string{`"2d-pixel", "web"`: "2d-pixel・web", `"2d-smooth"`: "2d-smooth"} {
+		game := t.TempDir()
+		write(t, filepath.Join(game, "project.json"), `{"agentDocs": {"topics": [`+topics+`]}}`)
+		if got := Choose(game, engineRoot(t)).Label(); got != want {
+			t.Errorf("%s: %s, want %s", topics, got, want)
 		}
 	}
 }

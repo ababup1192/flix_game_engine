@@ -231,13 +231,13 @@ test-par-all: ### | 古い口（make test ALL=1 JOBS=6 を呼ぶ）
 	@echo "[test] 次から make test ALL=1 JOBS=$(OLD_PAR_JOBS)"
 	@$(MAKE) --no-print-directory test ALL=1 JOBS=$(OLD_PAR_JOBS)
 
-# 個別テスト: make test-rpg-starter (templates/ を先に探し、無ければルート直下のパッケージ名)
+# 個別テスト: make test-game-starter (templates/ を先に探し、無ければルート直下のパッケージ名)
 # engine の上の 3 層は .layers/<層> の作業場で流す (make test と同じ。張り方は sync-layers)。
 # 出力は .test-logs/ に落とし (並列の make test と同じ命名)、緑なら末尾 5 行だけ見せる。
 # make status が「最後にいつ・どれが緑/赤だったか」をこの記録から読む。
 # WhyNot: 層を素のフォルダで流さない — 層のフォルダは engine のソースを持たず、use flix_engine_core の名前が解けずに落ちる。
 $(addprefix test-,$(LAYER_PKGS)): sync-layers
-test-%: ## <名前> | 1 つだけテスト（例: make test-rpg-starter / test-engine / test-engine_world）
+test-%: ## <名前> | 1 つだけテスト（例: make test-game-starter / test-engine / test-engine_world）
 	@mkdir -p .test-logs; \
 	$(if $(filter $*,$(LAYER_PKGS)),dir="$(LAYER_ROOT)/$*",if [ -d "templates/$*" ]; then dir="templates/$*"; elif [ -d "bench/$*" ]; then dir="bench/$*"; else dir="$*"; fi); \
 	name=$$(printf "%s" "$$dir" | tr / _ | tr -d .); \
@@ -334,7 +334,7 @@ render-par: ### [RENDER_PAR_JOBS=4] | make render-all を並べて流す
 # 「前」が手元に無い。その時は一度 make render-all && make reference-update で今の絵を基準に置く。
 .PHONY: diff
 diff: sync-layers ## DIR=<dir> | 直す前（リファレンス画像）と後（build/shots）を左右に並べて <dir>/debug/diff/ に描き出す
-	@test -n "$(DIR)" || { echo "使い方: make diff DIR=templates/rpg-starter"; exit 1; }
+	@test -n "$(DIR)" || { echo "使い方: make diff DIR=templates/game-starter"; exit 1; }
 	@ls "$(DIR)"/reference/*.png > /dev/null 2>&1 || { \
 		echo "[diff] $(DIR)/reference に比べる前の絵がありません。"; \
 		echo "       リファレンス画像の PNG は git 管理外です。まず make -C $(DIR) render-all && make -C $(DIR) reference-update で基準を置いてください。"; \
@@ -409,7 +409,7 @@ shader-dump: sync-layers ## OUT=<名前> | 3D のシェーダーの字を全部�
 
 # WebGPU の 2D の描き手 (V1・plans/webgpu-v1.md の 8.1) の PC の門。順に:
 #   1. 画面なし: bench/webgpu_v1 で GlOffscreen と同じ場面を描いて比べる (箱・スプライト・幕・放射の絵・字・Pass・生成の絵。WebGPU の誤りの数と submit の数も見る)
-#   2. 実機の窓 (隠して起動): rpg-starter の title を --backend webgpu で 2 回撮り、SHA が同じ
+#   2. 実機の窓 (隠して起動): game-starter の title を --backend webgpu で 2 回撮り、SHA が同じ
 #   3. GL と WebGPU: 同じ場面を CAPTURE_GLYPHS=used の GL でも撮り、bin/fge pixel-diff で比べる
 #   4. bench/gl_parity の V1 の scene を WebGPU で流し、SoftRaster と GL に比べる
 #   5. bench/webgpu_v2（3D の比べ・render_gl の pub でない関数を呼ぶ）が組めるかだけを見る（流すのは make -C bench/webgpu_v2 run）
@@ -420,27 +420,27 @@ WEBGPU_V1_TOL := bench/webgpu_v1/tolerance.tsv
 webgpu-v1-check: ### | WebGPU の 2D の描き手の PC の門（画面なしの比べ・実機のウィンドウの 2 回・GL との pixel-diff・gl_parity の V1 の scene。NG で exit 1）
 	@$(MAKE) -C bench/webgpu_v1 run
 	@rm -rf $(WEBGPU_V1_OUT)/w1 $(WEBGPU_V1_OUT)/w2 $(WEBGPU_V1_OUT)/gl
-	@bin/gl-capture.sh --backend webgpu $(WEBGPU_V1_OUT)/w1 templates/rpg-starter:title
-	@bin/gl-capture.sh --backend webgpu $(WEBGPU_V1_OUT)/w2 templates/rpg-starter:title
+	@bin/gl-capture.sh --backend webgpu $(WEBGPU_V1_OUT)/w1 templates/game-starter:title
+	@bin/gl-capture.sh --backend webgpu $(WEBGPU_V1_OUT)/w2 templates/game-starter:title
 	@bin/gl-capture.sh --compare $(WEBGPU_V1_OUT)/w1 $(WEBGPU_V1_OUT)/w2
-	@CAPTURE_GLYPHS=used bin/gl-capture.sh --backend gl $(WEBGPU_V1_OUT)/gl templates/rpg-starter:title
-	@bad=; for f in $(WEBGPU_V1_OUT)/gl/rpg-starter__title/frame-*.png; do n=$$(basename $$f .png); \
-		bin/fge pixel-diff $$f $(WEBGPU_V1_OUT)/w1/rpg-starter__title/$$n.png --name rpg-starter__title --tolerance $(WEBGPU_V1_TOL) \
+	@CAPTURE_GLYPHS=used bin/gl-capture.sh --backend gl $(WEBGPU_V1_OUT)/gl templates/game-starter:title
+	@bad=; for f in $(WEBGPU_V1_OUT)/gl/game-starter__title/frame-*.png; do n=$$(basename $$f .png); \
+		bin/fge pixel-diff $$f $(WEBGPU_V1_OUT)/w1/game-starter__title/$$n.png --name game-starter__title --tolerance $(WEBGPU_V1_TOL) \
 			--out $(WEBGPU_V1_OUT)/diff/title-$$n.png || bad="$$bad $$n"; \
 	done; [ -z "$$bad" ] || { echo "[webgpu-v1-check] GL と違う:$$bad"; exit 1; }
 	@$(MAKE) -C bench/gl_parity webgpu
 	@$(MAKE) -C bench/webgpu_v2 check
 	@echo "[webgpu-v1-check] OK"
 
-# 同じ V1 の門のブラウザ版: rpg-starter を書き出し、web-capture --dev capture:6 の頁を webgl2・既定（WebGPU）・WebGPU の無い頁
+# 同じ V1 の門のブラウザ版: game-starter を書き出し、web-capture --dev capture:6 の頁を webgl2・既定（WebGPU）・WebGPU の無い頁
 # (navigator.gpu と GPU* の大域の名前を消した頁・bench/webgpu_v1/web/nogpu-head.html) で撮って比べる。
 # 既定の頁の renderer に webgpu: が無い・webgl2 の頁か WebGPU の無い頁の renderer に webgpu: がある・WebGL2 の絵と違う・console の誤りがある、のどれかで exit 1。
 # PC の WebGPU (make webgpu-v1-check の w1) があれば、それとも比べる (alpha は見ない)。書き出しを省くなら WEB_EXPORT=off。先に make sync-engine-full-web。
 WEBGPU_V1_WEB := $(WEBGPU_V1_OUT)/web
 # 書き出しは web-load-check-2d と同じ場所・同じ旗（--draft --no-browser-check --reuse）で、指紋が同じなら 2 本目は使い回す（約 1 分 15 秒の TeaVM を 1 回にする）。
-# WhyNot: この門だけ別の置き場・別の旗で書き出さない — 指紋の入力（--out・--draft・--no-browser-check）が分かれて、同じ rpg-starter を 2 回組む。
-# WEBGPU_V1_GAME は書き出して撮るテンプレート（既定 rpg-starter・2D の骨組みは webgpu-v1-check-web-game-starter）。
-WEBGPU_V1_GAME ?= rpg-starter
+# WhyNot: この門だけ別の置き場・別の旗で書き出さない — 指紋の入力（--out・--draft・--no-browser-check）が分かれて、同じ game-starter を 2 回組む。
+# WEBGPU_V1_GAME は書き出して撮るテンプレート（既定 game-starter）。
+WEBGPU_V1_GAME ?= game-starter
 WEBGPU_V1_PAGE = $(WEB_LOAD_OUT)/$(WEBGPU_V1_GAME)
 # $(call web-renderer-is,<web-capture のログ>,webgpu|webgl2) は頁が名乗った描き手が合うかの shell の式（webgpu-v1-check-web と web-load-check）。
 # WhyNot: webgl2 を「webgpu: が無い」だけで見ない — 撮れずに renderer の行が無いログでも通る。
@@ -450,7 +450,7 @@ WEB_CONSOLE_ALLOW := '^WebFs fail-open: '
 web-renderer-is = { if [ "$(2)" = webgpu ]; then grep -q 'renderer: webgpu:' $(1); else grep -q 'renderer: ' $(1) && ! grep -q 'renderer: webgpu:' $(1); fi; }
 # WhyNot: /bin/sh に任せない — pipefail を持たない sh（古い dash など）では撮れなかった回が通る。
 webgpu-v1-check-web: SHELL := /bin/bash
-webgpu-v1-check-web: ### [WEB_EXPORT=off] | 同じ門のブラウザ版（rpg-starter の 6 コマ目を webgl2・既定の WebGPU・WebGPU の無い頁で撮って比べる）
+webgpu-v1-check-web: ### [WEB_EXPORT=off] | 同じ門のブラウザ版（game-starter の表紙の 6 コマ目を webgl2・既定の WebGPU・WebGPU の無い頁で撮って比べる）
 	@# WhyNot: 既定の縮めた字のアトラス（fontAtlasScale 0.5）で PC と比べない — 距離場の辺が半分で、字の縁が PC の絵と数百画素ずれる。縮める道は上の gl・nogpu どうしの比べが通る。旗が指紋に入るので web-load-check-2d の書き出しとは使い回さない。
 	@mkdir -p $(WEBGPU_V1_WEB) $(WEB_LOAD_OUT)
 	@if [ "$(WEB_EXPORT)" != off ]; then bin/fge export-web templates/$(WEBGPU_V1_GAME) --out $(WEBGPU_V1_PAGE) --work $(CURDIR)/$(WEB_LOAD_OUT)/$(WEBGPU_V1_GAME)-work --draft --no-browser-check --reuse --font-atlas-scale 1 > $(WEB_LOAD_OUT)/$(WEBGPU_V1_GAME)-export.log 2>&1 \
@@ -482,11 +482,6 @@ webgpu-v1-check-web: ### [WEB_EXPORT=off] | 同じ門のブラウザ版（rpg-st
 	@rm -f $(WEBGPU_V1_PAGE)/nogpu.html
 	@echo "[webgpu-v1-check-web] OK"
 
-# 2D の骨組み（game-starter）の同じ門。rpg-starter の分は段 6b まで外さない。
-.PHONY: webgpu-v1-check-web-game-starter
-webgpu-v1-check-web-game-starter: ### [WEB_EXPORT=off] | webgpu-v1-check-web を game-starter（表紙の 6 コマ目）で
-	@$(MAKE) --no-print-directory webgpu-v1-check-web WEBGPU_V1_GAME=game-starter
-
 # 3D のゲームをブラウザ版へ書き出し、ヘッドレスの Chrome の WebGPU と WebGL2 の頁で数コマ描けて、console の誤りが 0 件かを見る。
 # 止めたい事故: engine が JDK の新しいメソッドや TeaVM の classlib に無いクラスを呼び、書き出し（TeaVM）か読み込み（wasm）で落ちる
 # （Float.float16ToFloat の時は 2D の門しか書き出していなかったので、どの門も気づけなかった）。絵の画素は比べない（gl-capture-check・webgpu_v2 が見る）。
@@ -502,7 +497,7 @@ webgpu-v1-check-web-game-starter: ### [WEB_EXPORT=off] | webgpu-v1-check-web を
 # 予算を超えたら止め、余裕が 1 秒を切ったら知らせる（engine の wasm が 200 KB 増えると 4G で約 1 秒延びる）。
 # WhyNot: 書き出しそのもの（--draft なし）で止めない — 止まると書き出しが消え、頁が描けるかの確かめまで進めない。
 # wasm の大きさ（classes.wasm.br）も書き出したゲームごとに testdata/web-size.tsv の記録と比べ、WEB_SIZE_GROWTH（既定 3）% を超えて増えたら止める
-# （bin/web-size-check.sh）。増えを受け入れるのは make web-size-update。2D（rpg-starter）は web-load-check-2d でリリースの門にだけ流す。
+# （bin/web-size-check.sh）。増えを受け入れるのは make web-size-update。2D は web-load-check-2d で手で流す。
 # WhyNot: 前の版の Release の wasm と比べない — 版を跨いだ取り物が要り、手元で作業中に差を見られない。記録はコミットの差で追える。
 # WhyNot: 大きさを決まった値に揃えようとしない — 同じ jar を TeaVM に 2 回渡しても classes.wasm のクラス番号の範囲がずれ、.br が 1.5 MB のうち約 ±1 KB（±0.1%）揺れる。
 # flix の fatjar を --threads 1 にしても、TeaVM の側を JVM の CPU 1 つにしても止まらなかった（実測）。上限 WEB_SIZE_GROWTH の 3% の方が揺れより 30 倍大きいので門としては足りる。
@@ -547,27 +542,22 @@ web-load-check: ### [WEB_LOAD_GAMES=<ゲーム…>] [WEB_EXPORT=off] | 3D のテ
 	@echo "[web-load-check] OK"
 
 .PHONY: web-load-check-2d
-web-load-check-2d: ### | web-load-check を 2D の rpg-starter と game-starter で（頁が描けるか・wasm の大きさ。手で流す）
-	@$(MAKE) --no-print-directory web-load-check WEB_LOAD_GAMES="templates/rpg-starter templates/game-starter"
+web-load-check-2d: ### | web-load-check を 2D の game-starter で（頁が描けるか・wasm の大きさ。手で流す）
+	@$(MAKE) --no-print-directory web-load-check WEB_LOAD_GAMES=templates/game-starter
 
-# 実機の頁と開発の機械をつなぐ口（telemetry）の往復: rpg-starter を --telemetry で書き出し、受け手（web-serve と同じ物）の中で配って
+# 実機の頁と開発の機械をつなぐ口（telemetry）の往復: game-starter を --telemetry で書き出し、受け手（web-serve と同じ物）の中で配って
 # ヘッドレスの Chrome 2 頁から hello・sample・rd・keys・measure・--sid・鍵と Origin の 403 を確かめる（bin/fge web-telemetry-check）。
 # 出す版の wasm に telemetry が入らない確かめは web-load-check が持つ。画面を開く門なので release-verify の中でも 1 本ずつ流す。
 # WhyNot: 出す版の書き出し（build/web）と同じ置き場に書かない — telemetry の書き出しは draft の印が付き、web-check が拒む。
 WEB_TELEMETRY_OUT := build/web-telemetry-check
-# 書き出して確かめるテンプレート（既定 rpg-starter・2D の骨組みは web-telemetry-check-game-starter）。
-WEB_TELEMETRY_GAME ?= rpg-starter
+# 書き出して確かめるテンプレート（既定 game-starter）。
+WEB_TELEMETRY_GAME ?= game-starter
 .PHONY: web-telemetry-check
-web-telemetry-check: ### | rpg-starter を --telemetry で書き出し、ヘッドレスの Chrome 2 頁と受け手で telemetry の往復を確かめる（engine のリポだけ・約 2 分・画面を開く門）
+web-telemetry-check: ### | game-starter を --telemetry で書き出し、ヘッドレスの Chrome 2 頁と受け手で telemetry の往復を確かめる（engine のリポだけ・約 2 分・画面を開く門）
 	@mkdir -p $(WEB_TELEMETRY_OUT)
 	@bin/fge export-web templates/$(WEB_TELEMETRY_GAME) --telemetry --reuse --out $(WEB_TELEMETRY_OUT)/$(WEB_TELEMETRY_GAME) --work $(CURDIR)/$(WEB_TELEMETRY_OUT)/$(WEB_TELEMETRY_GAME)-work --no-browser-check > $(WEB_TELEMETRY_OUT)/export.log 2>&1 \
 		|| { tail -30 $(WEB_TELEMETRY_OUT)/export.log; echo "[web-telemetry-check] $(WEB_TELEMETRY_GAME) を --telemetry で書き出せない ($(WEB_TELEMETRY_OUT)/export.log)"; exit 1; }
 	@bin/fge web-telemetry-check $(WEB_TELEMETRY_OUT)/$(WEB_TELEMETRY_GAME)
-
-# 2D の骨組み（game-starter）の同じ往復。rpg-starter の分は段 6b まで外さない。
-.PHONY: web-telemetry-check-game-starter
-web-telemetry-check-game-starter: ### | web-telemetry-check を game-starter で
-	@$(MAKE) --no-print-directory web-telemetry-check WEB_TELEMETRY_GAME=game-starter
 
 # tape の頁の確かめの表（go/internal/tapecheck の Cases・UISuites）を、GPU オフの本物の Chrome（view ごとに 1 つ）で流す。
 # WhyNot: go test に入れない — go/ のテストから本物の Chrome を無くす方針で、tape の頁を守るのはこの門が受け持つ。
@@ -717,28 +707,23 @@ baseline-check: ### [SHOTS_CHECK=1] [ONLY_2D=1] [ONLY_KNOWN=1] [SHOTS_BASE=<dir>
 	@# WhyNot: gl-parity が exit 1 でも止めない — 差の数が許容を超えた行も、基準との違いとして下で並べて見せる。組めずに止まった時は行が無いので下が落とす。
 	@$(MAKE) --no-print-directory gl-parity > build/baseline/gl-parity.log 2>&1; echo "[baseline] make gl-parity の終わり: $$?"
 	@FGE_RENDER_CACHE=off $(MAKE) --no-print-directory bench B=scene3d-still > build/baseline/scene3d-still.log 2>&1
-	@if [ -n "$(SHOTS_CHECK)" ]; then for t in rpg-starter; do \
+	@if [ -n "$(SHOTS_CHECK)" ]; then for t in game-starter; do \
 		$(MAKE) --no-print-directory -C templates/$$t render-all > build/baseline/render-$$t.log 2>&1 || exit 1; done; fi
 	@bin/baseline-check.sh $(PARITY_BASELINE) build/baseline/gl-parity.log $(if $(SHOTS_CHECK),--shots) $(if $(SHOTS_BASE),--shots-base $(SHOTS_BASE)) \
 		$(if $(ONLY_2D),--only-2d) $(if $(ONLY_KNOWN),--only-known) $(if $(COMPARE_MAX),--compare-max $(COMPARE_MAX))
 
-# 開発の道具（App.DevTools）の smoke (bin/smoke-devtools.sh): テンプレ (SMOKE_TEMPLATE・既定 rpg-starter) を隠しウィンドウの DEBUG で起こし、
+# 開発の道具（App.DevTools）の smoke (bin/smoke-devtools.sh): テンプレ (SMOKE_TEMPLATE・既定 game-starter) を隠しウィンドウの DEBUG で起こし、
 # 名簿に載る・命令口が /help・/halt・/step・/resume・/perf に答える・flow の記録ができる・閉じたら名簿から消える、を確かめる。
 # 先に make sync-engine-full。App のループや開発の道具を触ったら回す。
 .PHONY: smoke-devtools
 smoke-devtools: ### [SMOKE_TEMPLATE=<テンプレ>] | 隠しウィンドウの DEBUG 起動で、名簿・命令（/help・/halt・/step・/resume・/perf）・flow の記録・閉じた後の名簿を確かめる
+	@perl bin/window-run.t
 	@bin/smoke-devtools.sh $(SMOKE_TEMPLATE)
 
-# 2D の骨組み（game-starter）の同じ smoke。rpg-starter の分は段 6b まで外さない。
-.PHONY: smoke-devtools-game-starter
-smoke-devtools-game-starter: ### | smoke-devtools を game-starter で
-	@perl bin/window-run.t
-	@bin/smoke-devtools.sh game-starter
-
-# 決定性の門 (bin/determinism.sh): テンプレを隠しウィンドウの DEBUG で起こして台本 (testdata/determinism/*.flow) を流し、
+# 決定性の門 (bin/determinism.sh): TARGETS のゲームを隠しウィンドウの DEBUG で起こして台本 (.flow) を流し、
 # 書いた記録を画面なしで再生して指紋と World 全体の要約が同じかを見る。窓を開くので CI には載せない。先に make sync-engine-full。
 .PHONY: determinism
-determinism: ### [TARGETS="<フォルダ>:<シナリオ> …"] | 隠しウィンドウのテンプレにシナリオを流して記録を書き、画面なしの再生が同じ World になるか（リリースの前）
+determinism: ### TARGETS="<フォルダ>:<シナリオ> …" | 隠しウィンドウのゲームにシナリオを流して記録を書き、画面なしの再生が同じ World になるか
 	@bin/determinism.sh $(TARGETS)
 
 # 実機の窓の絵をテンプレの場面ごとに撮る (bin/gl-capture.sh)。隠しウィンドウ・FLIX_GE_FIXED_DT で dt を固定し、
@@ -772,7 +757,7 @@ GL_CAPTURE_BASELINE_FILE ?= $(if $(GL_CAPTURE_PSX_SELECTED),$(GL_CAPTURE_BASELIN
 # 基準の絵（PNG）は git の外の手元に置く（全部で 14 MB ほど・生成した絵は git に入れない決まり）。基準の SHA と同じバイトの絵が撮れた回に
 # gl-capture-check が置き、SHA が基準と違うコマだけこの絵と画素で比べる（物差しは docs/backend-parity.md の「小さい差で通す」）。
 GL_CAPTURE_BASELINE_IMAGES ?= build/gl-capture/baseline/$(notdir $(basename $(GL_CAPTURE_BASELINE_FILE)))
-# SCENES は撮った物のフォルダ名（rpg-starter__title）か、テンプレートのフォルダ名（rpg-starter = その場面全部）を , で並べる。
+# SCENES は撮った物のフォルダ名（game-starter__title）か、テンプレートのフォルダ名（game-starter = その場面全部）を , で並べる。
 # PS1 風の部屋は SCENES=scene3d-psx（dither と full の 2 つ）か scene3d-psx__dither のように名前を挙げた時だけ撮る。
 GL_CAPTURE_ONLY = $(foreach n,$(GL_CAPTURE_SCENE_LIST),--only $(n))
 gl-capture-check: ### [BACKEND=gl] [BASE=off] [SKIP=<フォルダ名>] [SCENES=<名前>,…] | 同じ場面を 2 回撮って 2 コマ目以降までバイトで比べ、基準とも比べる（基準との小さい差は通す・超えたら exit 1。SCENES=scene3d-psx で PS1 風の部屋を別の基準と比べる）
@@ -1360,9 +1345,9 @@ GATE_JOBS ?= 3
 # new-game-check は bin/fge-go を作り直すので go-test-full と分ける。
 # WhyNot: gl-capture-check・web-telemetry-check（game-starter 版も）・tape-check を毎回の門に入れない — 12 月までの記録で不具合を止めた回が 0 で、
 #   基準の撮り直しと門の側の誤りだけだった（plans/release-gates-value.notes.md）。それぞれを直した時に手で流す。
-# WhyNot: web-load-check（game-starter-3d）・rpg-starter の smoke-devtools と webgpu-v1-check-web を入れない — 門の対象は game-starter に寄せた。
-#   web-load-check は作業中の affected に残る。wasm の大きさ（+3%）は webgpu-v1-check-web-game-starter が見る。
-RELEASE_GATES := release-guard sync $(RELEASE_TEST) go-test-full physics2d-same smoke-devtools-game-starter gl-parity determinism new-game-check webgpu-v1-check-web-game-starter
+# WhyNot: web-load-check（game-starter-3d）を入れない — 書き出しの重い門は game-starter の webgpu-v1-check-web の 1 本にする。
+#   web-load-check は作業中の affected に残る。wasm の大きさ（+3%）は webgpu-v1-check-web が見る。
+RELEASE_GATES := release-guard sync $(RELEASE_TEST) go-test-full physics2d-same smoke-devtools gl-parity new-game-check webgpu-v1-check-web
 .PHONY: release
 release: release-verify ### [JOBS=1] | release-verify と同じ
 

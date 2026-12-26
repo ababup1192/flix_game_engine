@@ -205,7 +205,7 @@ func TestStyleHintWhenPlaceholderLeft(t *testing.T) {
 
 func TestTemplatesRepoSkipsGameOnlySections(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "templates", "rpg-starter", "keep"), "")
+	write(t, filepath.Join(root, "templates", "game-starter", "keep"), "")
 	write(t, filepath.Join(root, "flix.toml"),
 		"\"github:ababup1192/flix_game_engine\" = { version = \"0.0.1\" }\n")
 	lines := build(t, root)

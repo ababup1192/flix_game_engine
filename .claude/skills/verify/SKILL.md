@@ -22,7 +22,7 @@ Maven の取り物の置き場（lib/cache）を通らず、依存を取りに�
 ### ステップ 1: テスト
 
 変更が波及したパッケージだけ `make test-<name>` を流す（例: `make test-engine`・`make test-engine_world`・
-`make test-rpg-starter`）。テストを持たないパッケージ（templates など）は `make check` か、そのフォルダで `bin/flix check` で足りる。
+`make test-game-starter`）。テストを持たないパッケージ（templates など）は `make check` か、そのフォルダで `bin/flix check` で足りる。
 
 - **緑**: ステップ 2 へ
 - **赤**: `.test-logs/<名前>.log` から失敗したテストとエラーを省かずに報告して**止まる**。ステップ 2 には進まない。
