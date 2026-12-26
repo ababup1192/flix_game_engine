@@ -72,3 +72,4 @@
 - 公開版 0.151.0 には `scatter` と `grid-level` が無いので、遺跡のゲームでは `bin/fge check` が「プラグイン一覧が変わりました」で止まる。リリースまでは `<engine>/bin/flix check`・`test` を流す。
 - `web-perf --cpu 4` は `--settle 12` で測る。3 秒では起動の続きが混ざり、1 コマが 55 ms と出た。
 - Flix の予約語に当たった名前: `from`・`run`。
+- AI での試しのゲームは `~/flix-games/cave-trial-a`（1 回目）と `cave-trial-b`（2 回目）。`local.mk` が一時フォルダのエンジンを指すので、再起動の後は `local.mk` の `ENGINE` を直すか、`scatter`・`grid-level` の入った版へ上げる。
