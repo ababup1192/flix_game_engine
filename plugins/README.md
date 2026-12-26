@@ -8,7 +8,7 @@
 
 ### Core　計算や状態の更新に使う小さな部品
 
-[action-graph](action-graph/README.md)、[action-input](action-input/README.md)、[action-history](action-history/README.md)、[aim-pick](aim-pick/README.md)、[drivetrain](drivetrain/README.md)、[grid-move](grid-move/README.md)、[grid-pick](grid-pick/README.md)、[grid-ray](grid-ray/README.md)、[hit-stop](hit-stop/README.md)、[influence-map](influence-map/README.md)、[joint-builder3d](joint-builder3d/README.md)、[message-page](message-page/README.md)、[netplay-core](netplay-core/README.md)、[param-sweep](param-sweep/README.md)、[physics-grab3d](physics-grab3d/README.md)、[profile-mesh](profile-mesh/README.md)、[scene-focus](scene-focus/README.md)、[spline-sweep](spline-sweep/README.md)、[stat-growth](stat-growth/README.md)、[turn-gauge](turn-gauge/README.md)、[utility-ai](utility-ai/README.md)、[vitals](vitals/README.md)
+[action-graph](action-graph/README.md)、[action-input](action-input/README.md)、[action-history](action-history/README.md)、[aim-pick](aim-pick/README.md)、[drivetrain](drivetrain/README.md)、[grid-move](grid-move/README.md)、[grid-pick](grid-pick/README.md)、[grid-ray](grid-ray/README.md)、[hit-stop](hit-stop/README.md)、[influence-map](influence-map/README.md)、[joint-builder3d](joint-builder3d/README.md)、[message-page](message-page/README.md)、[netplay-core](netplay-core/README.md)、[param-sweep](param-sweep/README.md)、[physics-grab3d](physics-grab3d/README.md)、[profile-mesh](profile-mesh/README.md)、[scatter](scatter/README.md)、[scene-focus](scene-focus/README.md)、[spline-sweep](spline-sweep/README.md)、[stat-growth](stat-growth/README.md)、[turn-gauge](turn-gauge/README.md)、[utility-ai](utility-ai/README.md)、[vitals](vitals/README.md)
 
 ### Feature　ゲームの機能をまとめた部品
 

@@ -323,54 +323,103 @@ pub mod Mesh3d {
     ///   t = (e1·dv2 − e2·dv1) / det（u が増える向き）・b = (e2·du1 − e1·du2) / det（v が増える向き）
     /// を、その頂点を使う三角形の分だけ足し、法線に直交させて長さ 1 にする。w は cross(n, t) が −b（絵の上）の側なら +1。
     /// |det| < 1e−12 の三角形は足さない。足した t が法線と平行（長さ 0）なら、法線に直交する決まった向き。
+    // WhyNot: Vec3・組・List を使わない — 三角形と頂点ごとに小さい入れ物ができ、大きい形では作る時間の大半になる（ブラウザで目立つ）。
+    // WhyNot: 掛け算・足し算の順を変えない — 値の最後の桁が変わると、鍵（contentHash）と絵が変わる。
     def computeTangents(positions: Vector[Float64], normals: Vector[Float64], uvs: Vector[Float64], indices: Vector[Int32]): Vector[Float64] = region rc {
         let count = Vector.length(positions) / 3;
+        let triangles = Vector.length(indices) / 3;
         let tSum: Array[Float64, rc] = Array.repeat(rc, count * 3, 0.0);
         let bSum: Array[Float64, rc] = Array.repeat(rc, count * 3, 0.0);
-        let uvAt = (k: Int32) -> (Vector.get(k * 2, uvs), Vector.get(k * 2 + 1, uvs));
-        Vector.range(0, Vector.length(indices) / 3) |> Vector.forEach(t -> {
-            let (i0, i1, i2) = (Vector.get(t * 3, indices), Vector.get(t * 3 + 1, indices), Vector.get(t * 3 + 2, indices));
-            let p0 = vec3At(positions, i0);
-            let e1 = Vec3.sub(vec3At(positions, i1), p0);
-            let e2 = Vec3.sub(vec3At(positions, i2), p0);
-            let (u0, v0) = uvAt(i0);
-            let (u1, v1) = uvAt(i1);
-            let (u2, v2) = uvAt(i2);
-            let (du1, dv1, du2, dv2) = (u1 - u0, v1 - v0, u2 - u0, v2 - v0);
-            let det = du1 * dv2 - du2 * dv1;
-            if (Float64.abs(det) < 1.0e-12) ()
+        def sumFaces(t) =
+            if (t >= triangles) ()
             else {
-                let tangent = Vec3.mul(Vec3.sub(Vec3.mul(e1, dv2), Vec3.mul(e2, dv1)), 1.0 / det);
-                let bitangent = Vec3.mul(Vec3.sub(Vec3.mul(e2, du1), Vec3.mul(e1, du2)), 1.0 / det);
-                (i0 :: i1 :: i2 :: Nil) |> List.forEach(k -> { addVec3(k, tangent, tSum); addVec3(k, bitangent, bSum) })
-            }
-        });
+                let i0 = Vector.get(t * 3, indices);
+                let i1 = Vector.get(t * 3 + 1, indices);
+                let i2 = Vector.get(t * 3 + 2, indices);
+                let u0 = Vector.get(i0 * 2, uvs);
+                let v0 = Vector.get(i0 * 2 + 1, uvs);
+                let du1 = Vector.get(i1 * 2, uvs) - u0;
+                let dv1 = Vector.get(i1 * 2 + 1, uvs) - v0;
+                let du2 = Vector.get(i2 * 2, uvs) - u0;
+                let dv2 = Vector.get(i2 * 2 + 1, uvs) - v0;
+                let det = du1 * dv2 - du2 * dv1;
+                if (Float64.abs(det) < 1.0e-12) ()
+                else {
+                    let x0 = Vector.get(i0 * 3, positions);
+                    let y0 = Vector.get(i0 * 3 + 1, positions);
+                    let z0 = Vector.get(i0 * 3 + 2, positions);
+                    let e1x = Vector.get(i1 * 3, positions) - x0;
+                    let e1y = Vector.get(i1 * 3 + 1, positions) - y0;
+                    let e1z = Vector.get(i1 * 3 + 2, positions) - z0;
+                    let e2x = Vector.get(i2 * 3, positions) - x0;
+                    let e2y = Vector.get(i2 * 3 + 1, positions) - y0;
+                    let e2z = Vector.get(i2 * 3 + 2, positions) - z0;
+                    let scale = 1.0 / det;
+                    let tx = (e1x * dv2 - e2x * dv1) * scale;
+                    let ty = (e1y * dv2 - e2y * dv1) * scale;
+                    let tz = (e1z * dv2 - e2z * dv1) * scale;
+                    addAt(i0 * 3, tx, ty, tz, tSum);
+                    addAt(i1 * 3, tx, ty, tz, tSum);
+                    addAt(i2 * 3, tx, ty, tz, tSum);
+                    let bx = (e2x * du1 - e1x * du2) * scale;
+                    let by = (e2y * du1 - e1y * du2) * scale;
+                    let bz = (e2z * du1 - e1z * du2) * scale;
+                    addAt(i0 * 3, bx, by, bz, bSum);
+                    addAt(i1 * 3, bx, by, bz, bSum);
+                    addAt(i2 * 3, bx, by, bz, bSum)
+                };
+                sumFaces(t + 1)
+            };
+        sumFaces(0);
         let out: Array[Float64, rc] = Array.empty(rc, count * 4);
-        Vector.range(0, count) |> Vector.forEach(k -> {
-            let t = tangentOf(vec3At(normals, k), readVec3(k, tSum), readVec3(k, bSum));
-            List.range(0, 4) |> List.forEach(c -> Array.put(Vector.get(c, t), k * 4 + c, out))
-        });
+        def finish(k) =
+            if (k >= count) ()
+            else {
+                let at = k * 3;
+                let nx = Vector.get(at, normals);
+                let ny = Vector.get(at + 1, normals);
+                let nz = Vector.get(at + 2, normals);
+                let tx = Array.get(at, tSum);
+                let ty = Array.get(at + 1, tSum);
+                let tz = Array.get(at + 2, tSum);
+                let along = nx * tx + ny * ty + nz * tz;
+                let ox = tx - nx * along;
+                let oy = ty - ny * along;
+                let oz = tz - nz * along;
+                let length = Num.sqrt(ox * ox + oy * oy + oz * oz);
+                if (length < 1.0e-12) {
+                    let unit = fallbackTangent(Vec3.v3(nx, ny, nz));
+                    putTangent(k, nx, ny, nz, unit#x, unit#y, unit#z, bSum, out)
+                } else {
+                    let scale = 1.0 / length;
+                    putTangent(k, nx, ny, nz, ox * scale, oy * scale, oz * scale, bSum, out)
+                };
+                finish(k + 1)
+            };
+        finish(0);
         Array.toVector(out)
     }
 
-    def addVec3(k: Int32, v: Vec3.Vec3, sums: Array[Float64, r]): Unit \ Read[r] + Write[r] =
-        Array.put(Array.get(k * 3, sums) + v#x, k * 3, sums);
-        Array.put(Array.get(k * 3 + 1, sums) + v#y, k * 3 + 1, sums);
-        Array.put(Array.get(k * 3 + 2, sums) + v#z, k * 3 + 2, sums)
+    def addAt(at: Int32, x: Float64, y: Float64, z: Float64, sums: Array[Float64, r]): Unit \ Read[r] + Write[r] =
+        Array.put(Array.get(at, sums) + x, at, sums);
+        Array.put(Array.get(at + 1, sums) + y, at + 1, sums);
+        Array.put(Array.get(at + 2, sums) + z, at + 2, sums)
+
+    /// 頂点 k のタンジェント (x, y, z) と、法線 (nx, ny, nz) と bSum から決まる w を out へ書く。
+    def putTangent(k: Int32, nx: Float64, ny: Float64, nz: Float64, x: Float64, y: Float64, z: Float64, bSum: Array[Float64, r], out: Array[Float64, r]): Unit \ Read[r] + Write[r] =
+        let bx = Array.get(k * 3, bSum) * -1.0;
+        let by = Array.get(k * 3 + 1, bSum) * -1.0;
+        let bz = Array.get(k * 3 + 2, bSum) * -1.0;
+        let side = (ny * z - nz * y) * bx + (nz * x - nx * z) * by + (nx * y - ny * x) * bz;
+        Array.put(x, k * 4, out);
+        Array.put(y, k * 4 + 1, out);
+        Array.put(z, k * 4 + 2, out);
+        Array.put(if (side < 0.0) -1.0 else 1.0, k * 4 + 3, out)
 
     def putVec3(k: Int32, v: Vec3.Vec3, out: Array[Float64, r]): Unit \ Write[r] =
         Array.put(v#x, k * 3, out);
         Array.put(v#y, k * 3 + 1, out);
         Array.put(v#z, k * 3 + 2, out)
-
-    def readVec3(k: Int32, sums: Array[Float64, r]): Vec3.Vec3 \ Read[r] =
-        Vec3.v3(Array.get(k * 3, sums), Array.get(k * 3 + 1, sums), Array.get(k * 3 + 2, sums))
-
-    def tangentOf(n: Vec3.Vec3, t: Vec3.Vec3, b: Vec3.Vec3): Vector[Float64] =
-        let ortho = Vec3.sub(t, Vec3.mul(n, Vec3.dot(n, t)));
-        let unit = if (Vec3.length(ortho) < 1.0e-12) fallbackTangent(n) else Vec3.normalized(ortho);
-        let w = if (Vec3.dot(Vec3.cross(n, unit), Vec3.mul(b, -1.0)) < 0.0) -1.0 else 1.0;
-        Vector#{ unit#x, unit#y, unit#z, w }
 
     /// 法線 n に直交する決まった向き（上との外積・n がほぼ上下なら東との外積）。
     def fallbackTangent(n: Vec3.Vec3): Vec3.Vec3 =

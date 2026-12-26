@@ -27,6 +27,10 @@
     {"name":"tactical-ai","when":"敵の移動先と攻撃対象を評価する"},
     {"name":"action-history","when":"味方の手番を巻き戻す"}
   ],
+  "scatter": [
+    {"name":"population","when":"置いた物を往復や浮遊で動かす"},
+    {"name":"profile-mesh","when":"置く壺や柱の形をコードで作る"}
+  ],
   "grid-move": [
     {"name":"grid-ray","when":"壁や対象に遮られる射線を調べる"}
   ],
