@@ -27,6 +27,10 @@ func Run(out, errOut *strings.Builder, root string, args []string) int {
 		fmt.Fprintf(errOut, "doc new: %s が既にあります（生成後の .flix は人の物なので上書きしません。欄を足すのは手書き）\n", relTo(root, docFile))
 		return 1
 	}
+	if other := fileOfMod(filepath.Join(root, "src"), d.Mod()); other != "" {
+		fmt.Fprintf(errOut, "doc new: mod %s が %s に既にあります（同じ名前の mod を 2 つ作らない）\n", d.Mod(), relTo(root, other))
+		return 1
+	}
 	resPath := filepath.Join(root, "src", "Res.flix")
 	src, readErr := os.ReadFile(resPath)
 	newRes, missing, err := AddToRes(string(src), d)
@@ -48,9 +52,30 @@ func Run(out, errOut *strings.Builder, root string, args []string) int {
 		fmt.Fprintf(errOut, "doc new: Res.flix を書けません: %v（%s は書いた後です。Res へ足す 3 行は次の通り）\n%s", err, relTo(root, docFile), MissingMessage(d, []string{"全部"}))
 		return 1
 	}
-	fmt.Fprintf(out, "書いた: %s・src/Res.flix（型の欄・defaults・docRows の 3 行）\n", relTo(root, docFile))
+	if newRes == string(src) {
+		fmt.Fprintf(out, "書いた: %s（src/Res.flix には 3 行がもうあるので、変えていません）\n", relTo(root, docFile))
+	} else {
+		fmt.Fprintf(out, "書いた: %s・src/Res.flix（型の欄・defaults・docRows の 3 行）\n", relTo(root, docFile))
+	}
 	fmt.Fprintf(out, "次の 1 手: bin/fge task doc-schema（%s と %s を書く）。Studio に出すなら project.json の editor.resources へ id %q を足す\n", d.DocPath(), d.SchemaPath(), d.ID)
 	return 0
+}
+
+// fileOfMod は dir の下で mod name を宣言している .flix（無ければ空）。
+func fileOfMod(dir, name string) string {
+	pat := regexp.MustCompile(`(?m)^\s*(?:pub )?mod ` + regexp.QuoteMeta(name) + `\b`)
+	found := ""
+	_ = filepath.WalkDir(dir, func(p string, e os.DirEntry, err error) error {
+		if err != nil || e.IsDir() || !strings.HasSuffix(p, ".flix") {
+			return nil
+		}
+		if b, err := os.ReadFile(p); err == nil && pat.Match(b) {
+			found = p
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return found
 }
 
 func parseArgs(root string, args []string) (Doc, error) {

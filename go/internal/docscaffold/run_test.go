@@ -77,6 +77,40 @@ func TestRunWritesNothingWhenResHasNoPlace(t *testing.T) {
 	}
 }
 
+func TestRunFinishesAfterTheThreeLinesAreAddedByHand(t *testing.T) {
+	unreadable := strings.Replace(resSample, "          shader = ShaderDoc.demoSurface() }", "          shader = ShaderDoc.demoSurface()\n        }", 1)
+	root := gameDir(t, unreadable)
+	if code, _, _ := run(root, "tuning", "speed:float=3"); code != 1 {
+		t.Fatalf("読めない形なのに code=%d", code)
+	}
+	byHand := strings.NewReplacer(
+		"        shader = ShaderDoc.Spec\n", "        shader = ShaderDoc.Spec,\n        tuning = TuningDoc.Doc\n",
+		"ShaderDoc.demoSurface()\n", "ShaderDoc.demoSurface(),\n          tuning = TuningDoc.defaults()\n",
+		"{ shader = d | r })\n", "{ shader = d | r }),\n        DocRow.docFileRow(\"tuning\", TuningDoc.file(), (d, r) -> { tuning = d | r })\n",
+	).Replace(unreadable)
+	path := filepath.Join(root, "src", "Res.flix")
+	if err := os.WriteFile(path, []byte(byHand), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := run(root, "tuning", "speed:float=3")
+	res, _ := os.ReadFile(path)
+	_, statErr := os.Stat(filepath.Join(root, "src", "doc", "TuningDoc.flix"))
+	if code != 0 || statErr != nil || string(res) != byHand || !strings.Contains(out, "変えていません") {
+		t.Errorf("code=%d statErr=%v out=%s err=%s\n%s", code, statErr, out, errOut, res)
+	}
+}
+
+func TestRunRefusesAModDeclaredInAnotherFile(t *testing.T) {
+	root := gameDir(t, resSample)
+	if err := os.WriteFile(filepath.Join(root, "src", "Tuning.flix"), []byte("mod TuningDoc {\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errOut := run(root, "tuning", "speed:float=3")
+	if _, err := os.Stat(filepath.Join(root, "src", "doc", "TuningDoc.flix")); code != 1 || err == nil || !strings.Contains(errOut, "src/Tuning.flix") {
+		t.Errorf("code=%d err=%s", code, errOut)
+	}
+}
+
 func TestRunStopsOnABadFieldBeforeWriting(t *testing.T) {
 	root := gameDir(t, resSample)
 	code, _, errOut := run(root, "tuning", "speed:float=99[0,10]")
