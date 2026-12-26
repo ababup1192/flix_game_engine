@@ -65,3 +65,10 @@
 - 手元のプラグインをゲームへ入れるには `<engine>/bin/fge plugin add <名前> --example --engine <engine>`。
 - エンジンの `Mesh3d.computeTangents` は書き直し済み（`engine/test/TestMesh3dTangents.flix` が式どおりの計算とビットで比べる）。遺跡のゲームは 0.151.0 に固定なので、次のリリースに上げるまで効かない。
 - 1 つの関数だけを替えて測るには、`~/.flix_ge/engines/<版>` を写し、中の fpkg（デスクトップ用とブラウザ用の 2 つ）を差し替えて `bin/fge export-web . --engine <写し>`。デスクトップはゲームの写しの `packages.lock` の fpkg の値も合わせる。
+
+## grid-level の引き継ぎ（2026-12-26）
+
+- 遺跡のゲームの洞窟は `src/CaveLayout.flix`（間取りと高さ）と `src/CaveLevel.flix`（メッシュ・小物・当たり）。`assets/ruins_bench.ruins.json` の `place` を `cave` にすると洞窟になる。
+- 公開版 0.151.0 には `scatter` と `grid-level` が無いので、遺跡のゲームでは `bin/fge check` が「プラグイン一覧が変わりました」で止まる。リリースまでは `<engine>/bin/flix check`・`test` を流す。
+- `web-perf --cpu 4` は `--settle 12` で測る。3 秒では起動の続きが混ざり、1 コマが 55 ms と出た。
+- Flix の予約語に当たった名前: `from`・`run`。
