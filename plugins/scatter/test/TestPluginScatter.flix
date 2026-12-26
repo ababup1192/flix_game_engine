@@ -1,4 +1,4 @@
-mod TestScatter {
+mod TestPluginScatter {
     use Plugin.Scatter
     use fge::{PortableMath, Vec2}
 

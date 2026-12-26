@@ -202,7 +202,7 @@ pub mod Plugin.GridLevel {
 
     /// 壁までのおよその距離（マス）。床の側が負、岩の側が正、壁の線が 0。x, y はマスの単位で、マス (2, 3) の中心は (2.5, 3.5)。
     /// 床のマスの中心と、隣り合う中心を結ぶ線は、壁の線から 0.35 マス以上離れている。体の半径がそれより小さければ、pathTo の道をそのまま歩ける。
-    /// 0 の線をたどると、マスの角が出ないなめらかな壁になる。壁ぎわの色や高さにも使う。
+    /// 壁ぎわの色や高さ、小物を壁から離すのに使う。壁の線そのものは outlineOf で引く。
     pub def signedDistanceAt(x: Float64, y: Float64, cave: Cave): Float64 =
         let Carved.Carved(c) = cave;
         let i = floorOf(x - 0.5);
@@ -215,6 +215,64 @@ pub mod Plugin.GridLevel {
         let y1 = clampTo(j + 1, c#rows) * c#columns;
         (Vector.get(y0 + x0, c#field) * (1.0 - s) + Vector.get(y0 + x1, c#field) * s) * (1.0 - t) +
             (Vector.get(y1 + x0, c#field) * (1.0 - s) + Vector.get(y1 + x1, c#field) * s) * t
+
+    /// 点（マスの単位）。
+    pub type alias Point = (Float64, Float64)
+
+    /// 壁の線の 1 本。a から b へ進む時、床はいつも同じ側にある。outward = 床から岩へ向かう向き（長さ 1）。
+    pub type alias Wall = { a = Point, b = Point, outward = Point }
+
+    /// 洞窟を上から見た形。floor, rock = 床と岩を分けた多角形（重ならず、すき間も無い）・walls = その境目。
+    pub type alias Outline = { floor = List[List[Point]], rock = List[List[Point]], walls = List[Wall] }
+
+    /// 壁の線（signedDistanceAt が 0 の所）をなぞって、床・岩の多角形と壁の線を返す。1 マスを縦横 divisions 個に分けて調べる（2 で十分なめらか）。
+    /// 2D は多角形をそのまま塗る。3D は floor を床、walls を立てて壁の面と当たり、rock を持ち上げて岩の上の面にする。
+    /// 隣り合う線の端の点は同じ値なので、点ごとに高さやゆがみを決めれば、面の間にすき間は出ない。
+    pub def outlineOf(divisions: Int32, cave: Cave): Outline =
+        let Carved.Carved(c) = cave;
+        let n = Int32.max(1, divisions);
+        let width = c#columns * n;
+        let height = c#rows * n;
+        let at = k -> Int32.toFloat64(k) / Int32.toFloat64(n);
+        let samples = Vector.init(k -> signedDistanceAt(at(Int32.remainder(k, width + 1)), at(k / (width + 1)), cave), (width + 1) * (height + 1));
+        let corner = (i, j) -> ((at(i), at(j)), Vector.get(j * (width + 1) + i, samples));
+        List.range(0, width * height) |> List.foldLeft((whole, k) -> {
+            let i = Int32.remainder(k, width);
+            let j = k / width;
+            let square = squareOf(Vector#{corner(i, j), corner(i + 1, j), corner(i + 1, j + 1), corner(i, j + 1)});
+            { floor = List.append(square#floor, whole#floor), rock = List.append(square#rock, whole#rock), walls = List.append(square#walls, whole#walls) }
+        }, { floor = Nil, rock = Nil, walls = Nil })
+
+    // 四角 1 つ分の床・岩・壁の線。corners は 1 周の順。
+    // WhyNot: 床の角が斜めに向かい合う時、床の方をつなげない。人が通れない細いすき間ができる。
+    def squareOf(corners: Vector[(Point, Float64)]): Outline =
+        let corner = k -> Vector.get(Int32.modulo(k, 4), corners);
+        let isFloor = k -> snd(corner(k)) < 0.0;
+        // 角 k - 1 と角 k の間で、壁の線が横切る点。
+        let crossing = k -> if (isFloor(k)) crossingOf(corner(k), corner(k - 1)) else crossingOf(corner(k - 1), corner(k));
+        let starts = List.range(0, 4) |> List.filter(k -> isFloor(k) and not isFloor(k - 1));
+        // 床の角が続く数だけ進んだ、次の岩の角。
+        let endOf = k -> if (not isFloor(k + 1)) k + 1 else if (not isFloor(k + 2)) k + 2 else k + 3;
+        let whole = List.range(0, 4) |> List.map(k -> fst(corner(k)));
+        let floor =
+            if (List.isEmpty(starts)) (if (isFloor(0)) whole :: Nil else Nil)
+            else starts |> List.map(k -> crossing(k) :: List.append(List.range(k, endOf(k)) |> List.map(m -> fst(corner(m))), crossing(endOf(k)) :: Nil));
+        let rock = List.range(0, 4) |> List.flatMap(k ->
+            List.append(if (isFloor(k) != isFloor(k - 1)) crossing(k) :: Nil else Nil, if (isFloor(k)) Nil else fst(corner(k)) :: Nil));
+        { floor = floor, rock = if (List.isEmpty(rock)) Nil else rock :: Nil, walls = starts |> List.filterMap(k -> wallOf(crossing(endOf(k)), crossing(k))) }
+
+    // WhyNot: 渡された順に混ぜない。隣の四角と逆の順に計算すると端の点が少しずれ、面の間にすき間が出る。
+    def crossingOf(floor: (Point, Float64), rock: (Point, Float64)): Point =
+        let ((fx, fy), fd) = floor;
+        let ((rx, ry), rd) = rock;
+        let t = fd / (fd - rd);
+        (fx + (rx - fx) * t, fy + (ry - fy) * t)
+
+    def wallOf(a: Point, b: Point): Option[Wall] =
+        let dx = fst(b) - fst(a);
+        let dy = snd(b) - snd(a);
+        let length = lengthOf(dx, dy);
+        if (length <= 0.0) None else Some({ a = a, b = b, outward = (dy / length, (0.0 - dx) / length) })
 
     // 前の 3 分の 1 は大きい広間、残りは小さい広間。
     def placeHalls(s: CaveSettings): List[Disc] =
