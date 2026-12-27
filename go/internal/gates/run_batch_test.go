@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -96,9 +97,12 @@ func TestParallelEnvDividesRam(t *testing.T) {
 
 // 並べた組の子へだけ RAM の上限が渡り、単独の門と組の後には渡らない。
 func TestBatchEnvOnlyDuringParallelBatch(t *testing.T) {
+	var mu sync.Mutex
 	var seen []string
 	r := &Runner{Out: io.Discard, Err: io.Discard, Jobs: 2, Env: []string{"PATH=/bin"}, Mem: func() (uint64, bool) { return 16 << 30, true }}
 	r.ExecTo = func(line []string, o, e io.Writer) (int, bool) {
+		mu.Lock()
+		defer mu.Unlock()
 		seen = append(seen, strings.Join(r.batchEnv, " "))
 		return 0, false
 	}
