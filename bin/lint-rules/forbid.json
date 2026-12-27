@@ -66,7 +66,14 @@
       "suffixes": [".flix"],
       "skip": ["engine/", "engine_world/", "engine_tools/", "engine_full/", "lib/", "build/", "test/"],
       "pattern": "\\bzIndex\\s*=\\s*[1-9][0-9]{2,}|\\bzIndex\\(\\s*[1-9][0-9]{2,}",
-      "hint": "z の大きな数で手前に出さない。部品は ZStack.of に積み、必ず手前の物は ZStack.topLayer(層, …)、隠れてはいけない表示は App.withHudView。葉の中の z は 0..31（docs/z-bands.md）"
+      "hint": "z の大きな数で手前に出さない。部品は ZStack.of に積み、必ず手前の物は ZStack.topLayer(層, …)、HUD と画面の字は App.withUi（bin/fge guide HUD）。葉の中の z は 0..31（docs/z-bands.md）"
+    },
+    {
+      "id": "hud-outside-ui",
+      "suffixes": [".flix"],
+      "skip": ["engine/", "engine_web/", "engine_full_web/", "engine_world/", "engine_tools/", "engine_full/", "render_gl/", "bench/", "examples/", "plugins/", "testdata/", "src/engine/", "src/engine_world/", "src/engine_tools/", "src/render_gl/", "lib/", "build/", "test/"],
+      "pattern": "\\bApp\\.withHudView\\b|\\bUi(?:Widget|Binding|Button|Render|Store)\\.",
+      "hint": "HUD と画面の字・ゲージ・数・アイコンは App.withUi の view で組む（座標を書かずに並び、字が枠に被らず、動きも付く）。見本は bin/fge guide HUD。部品でない絵（照準・被弾の赤い縁・画面の雨など）だけを置く時は exempt に理由を書く"
     },
     {
       "id": "stderr-println",

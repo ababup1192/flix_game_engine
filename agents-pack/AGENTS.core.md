@@ -62,7 +62,7 @@
 | 作るゲームの分野（3D・ドット絵・ノベル・ブラウザ版）を決める・変える | project.json の `agentDocs.topics` を直して `make sync-agents`・産む時は `fge new <名前> --topics 3d,web` |
 | 動きと音のタイミングを合わせる | 同じ演出の進捗と SE は `Timeline`、更新中のイベントは `Emit`。手書きする前に `bin/fge guide time-audio` |
 | 物を重ねる・手前と奥を決める | `ZStack.of` / `leaf` の木を根で `SortingLayer.compose` |
-| 画面の UI（ボタン・確認の窓・一覧・HUD） | `App.withUi({ view = view, update = update }, app)` と `Ui.button` / `Ui.confirm` / `Ui.list`（`bin/fge guide ボタン`）。世界の絵に重ねるだけの表示は `App.withHudView` |
+| 画面の UI（HUD・体力・ボタン・確認の窓・一覧） | `App.withUi({ view = view, update = update }, app)` と `Ui.button` / `Ui.confirm` / `Ui.list`（`bin/fge guide HUD`・`ボタン`） |
 | 画面（表紙・遊ぶ・クリア）を足す・その画面だけの値を持つ | World の `screen` の enum に case と payload（手本 game-starter） |
 | Doc・アトラス・シェーダーを World に平らに持たず外に出す | App の w を `Resources.With[res, w]`・`Resources.system` / `view` / `read`・読み直しは `Resources.reloadRow`（game-starter は `Res.docRows` の行から作る） |
 | Doc が壊れたら既定値で続けて知らせる | `DocJson.loadOr` + `Log.fellBackThen` / `warnThen` |

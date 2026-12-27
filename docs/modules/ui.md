@@ -29,7 +29,8 @@
 | 説明の窓（ツールチップ）を見ている物の脇の、画面からはみ出さず他の物に重ならない所へ置く | UiTooltip（computePlacement。脇に余地が無い画面は Side.Over で見ている物の上に重ねる。窓の字を折るのは RichText.wrapLinesBy） |
 | meta "prefix/N" から番号を読む | UiMeta |
 | flexbox・CSS 風・アンカー（Control node・Anchor・レイアウト）で UI を並べる | UiLayout / Flex / Anchor |
-| UI ボタン・HP バー・プログレスバー・ゲージ（UIバインド・ステータスウィンドウ） | UiWidget / UiBinding |
+| HP バー・体力・プログレスバー・ゲージ・スコアの HUD（ステータスウィンドウ） | `Ui.progressBar`・`Ui.anchor`（見本は `bin/fge guide HUD`） |
+| 古い ui.json の画面へ値を結び付ける（UIバインド） | UiWidget / UiBinding |
 | ボタン・確認の窓・一覧・HUD の画面（GUI・メニュー・設定・店） | `App.withUi({ view = view, update = update }, app)` と `Ui.button` / `Ui.confirm` / `Ui.list`（当たり・選び・音はエンジン） |
 | 字が枠に入らない時の縮め方・折り返し・省略（数は途中で切らない） | `UiTheme.withFit(role, Fit.Cut / Wrap / Whole, theme)`・1 つの字だけなら `Label.minScale` / `maxLines` |
 | 絵と字のカード（店の品・持ち物・ステータス）・面の余白と中の空きをテーマに持つ | `Ui.card(名前, 子)` と `UiTheme.withBox(名前, UiTheme.box(), theme)` |

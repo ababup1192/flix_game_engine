@@ -148,7 +148,7 @@
 | 色変調・可視性・重なり順をまとめて持ちたい（Drawable 経路の値部品） | Visual |
 | 当たり判定の幾何形状（矩形・円・カプセル・坂）を計算したい | CollisionShape2D |
 | 今フレーム押されているキー・マウスボタンの集合を取りたい | InputEvent |
-| HUD を本体より確実に手前に出す | ゲームからは App.withHudView（中は ZStack の木）。CanvasLayer は ui.json の層の内側の仕組み |
+| HUD を本体より確実に手前に出す | ゲームからは App.withUi（部品でない絵だけ App.withHudView・中は ZStack の木）。CanvasLayer は ui.json の層の内側の仕組み |
 | 放射グラデの組み込みテクスチャ（`__radial_light` / `__radial_dark`）の画素・名前・寸法を知りたい | RadialBuiltin（ゲーム側の入口は engine_world の `Render.lightAt` / `Render.darkAt`） |
 | Drawable 経路のカメラ・投影を知りたい（`view = None` のゲーム以外では使わない） | Camera / Projection |
 | Pass のターゲットを画面（窓・書き出し）の画素で描きたい（3D・後処理を design より細かく） | RenderTarget.windowDescriptor（Descriptor の basis = Window。寸法は RenderTarget.texelSizeOf） |
