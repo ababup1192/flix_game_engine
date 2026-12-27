@@ -52,6 +52,7 @@ var Sections = []Section{
 	{ID: "talk", Heading: "会話（Yarn）", Split: true},
 	{ID: "check", Heading: "確かめの道具", Split: true},
 	{ID: "plugin", Heading: "部品（Plugin）を足す", Split: true},
+	{ID: "procgen", Heading: "自動生成（プロシージャル）", OnRequest: true},
 	{ID: "3d", Heading: "3D"},
 	{ID: "3d-material", Heading: "3D の材質・水・glb の絵", Topic: "3d"},
 	{ID: "3d-walk", Heading: "3D の一人称・当たり・Ray", Topic: "3d"},
