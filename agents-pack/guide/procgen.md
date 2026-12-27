@@ -8,7 +8,7 @@ keywords: 自動生成, プロシージャル, ランダム生成, seed, 地形,
 | 自動生成・プロシージャル・手続き生成（procedural）・ランダム生成で、遊ぶたびに毎回変わる物を seed から作る（最初に読む） | `bin/fge guide procgen`（部品の選び方・作る順・検査・見本のコード）。部品が無い物も同じ型で自作する |
 | ダンジョン・迷宮・迷路・dungeon（部屋と通路）を自動生成 | `bin/fge plugin add grid-level --example` → `GridLevelExample.dungeon(columns, rows, seed)` を写して直す。部屋の数・大きさを階ごとに変える |
 | 洞窟を自動生成（上から見る・3D） | `grid-level` の `buildCave`。壁はマスの箱で描かず、2D は下の「壁」、3D は `outlineOf` の線から面と当たりを作る |
-| 横から見る洞窟・ステージの自動生成（ジャンプで届くか） | `grid-level` の `buildCave` + `platformer-body`。`GridLevel.check` は隣のマスだけなので、届くかは `PlatformerBody.step` を操作ごとに回して調べる。`solid` は `Vector` を引く（`Set` だと遅い） |
+| 横から見る洞窟・ステージの自動生成（ジャンプで届くか） | `grid-level` の `buildCave` + `platformer-body`。`GridLevel.check` は隣のマスだけなので、届くかは `PlatformerBody.step` を操作ごとに回して調べる（下の `landingsFrom`）。`solid` は `Vector` を引く（`Set` だと遅い）。はしごは自作する |
 | 地形（terrain・heightmap）・島・山・丘・峡谷を自動生成（3D 地形） | 専用の部品は無い。高さの関数 `(x, z) -> y` を `Noise` で作る → 点の格子に控える → `Mesh3d.fromArrays`（頂点色・塊に分ける）。`Camera3d` の `far` は既定 100 なので広い島は伸ばす |
 | 坂・でこぼこの地面の上を歩く（高さの地形の当たり・三人称） | 足元に、地面に接する傾いた箱を毎コマ 1 枚作り、`CharacterBody3d.moveAndSlide`・`ThirdPerson.stepWith` の `moving` に渡す。入れない急な坂と海は、動いた後に戻す（下の見本） |
 | 町・村・街・道・家並みを自動生成 | 専用の部品は無い。中心から曲がる道を伸ばす → 枝道 → 道の両側に敷地（場所・向き・大きさ）を重ならずに並べる → 敷地に家。玄関まで歩けるかは `grid-level` の `check`、空き地の緑は `scatter` |
@@ -89,3 +89,29 @@ def walkOn(heightAt: (Float64, Float64) -> Float64, isDry: (Float64, Float64) ->
     else if (isOpen(before#x, after#z)) at(before#x, after#z)
     else body
 ```
+
+横から見るステージの、1 手で着けるマス（マスは (列, 行)。`isDeadly` はとげに触れたか）:
+
+```flix
+def landingsFrom(s: PlatformerBody.Settings, solid: Grid.Cell -> Bool, oneWay: Grid.Cell -> Bool, isDeadly: PlatformerBody.Body -> Bool,
+                 tile: Float64, cell: (Int32, Int32)): List[(Int32, Int32)] =
+    // (初めの向き, 0.3 秒後からの向き, ジャンプを押すコマ数)。壁ぎわで真上に跳んでから横へ動く手も入れる。
+    let turns = (-1.0, -1.0) :: (-1.0, 0.0) :: (0.0, -1.0) :: (0.0, 1.0) :: (1.0, 0.0) :: (1.0, 1.0) :: Nil;
+    let plans = List.flatMap(hold -> List.map(d -> (fst(d), snd(d), hold), turns), 0 :: 5 :: 30 :: Nil);
+    let index = v -> Float64.tryToInt32(Float64.floor(v / tile)) |> Option.getWithDefault(0);
+    let cellOf = p -> (index(p#x), index(p#y - 1.0));
+    let (column, row) = cell;
+    let start = PlatformerBody.init(Vec2.v2((Int32.toFloat64(column) + 0.5) * tile, Int32.toFloat64(row + 1) * tile));
+    def go(frame, plan, body) = {
+        let (first, later, hold) = plan;
+        let jump = if (frame >= hold) PlatformerBody.Jump.Off else if (frame == 0) PlatformerBody.Jump.Pressed else PlatformerBody.Jump.Held;
+        let next = PlatformerBody.step(s, solid, oneWay, tile, { move = if (frame > 18) later else first, jump = jump, down = false }, 1.0 / 60.0, body);
+        if (frame >= 200 or isDeadly(next)) None
+        else if (next#onGround and frame > 2 and cellOf(next#pos) != cell) Some(cellOf(next#pos))
+        else go(frame + 1, plan, next)
+    };
+    plans |> List.filterMap(plan -> go(0, plan, { onGround = true | start })) |> List.distinct
+```
+
+入口から `landingsFrom` をたどって着ける所を集め、一番深い所を出口にする。次に手を逆向きにたどり、出口へ行けないマスが残れば（落ちたら戻れない穴）、別の seed で作り直す。
+Flix の予約語 `from`・`to`・`run`・`spawn` は引数の名前に使えない。`sin`・`cos`・`sqrt` は `Num` にある。
