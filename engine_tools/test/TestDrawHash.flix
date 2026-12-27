@@ -456,6 +456,22 @@ mod TestDrawHash {
     def testPsxOffKeepsTheKey(): Unit \ Assert =
         Assert.assertEq(expected = psxKeyOf(None), psxKeyOf(Some({ dither = Scene3d.DitherPattern.Bayer4x4 | Scene3d.psxOff() })))
 
+    /// 場面の共通の値を values にした時の鍵。
+    def sharedKeyOf(values: Map[String, Float64]): String =
+        let f = frame();
+        let base = sceneAt(Mat4.identity());
+        keyOf(inputs(), { req = { scenes = { scene = Scene3d.withShaderParams(values, base#scene) | base } :: Nil | f#req } | f })
+
+    // 共通の値が空の場面の鍵は欄を足す前のまま。
+    @Test
+    def testEmptyShaderParamsKeepTheKey(): Unit \ Assert =
+        Assert.assertEq(expected = psxKeyOf(None), sharedKeyOf(Map.empty()))
+
+    @Test
+    def testShaderParamsChangeTheKey(): Unit \ Assert =
+        let keys = List.map(sharedKeyOf, Map.empty() :: Map#{ "a" => 1.0 } :: Map#{ "a" => 2.0 } :: Map#{ "b" => 1.0 } :: Nil);
+        Assert.assertEq(expected = 4, List.toSet(keys) |> Set.size)
+
     @Test
     def testPsxOnChangesTheKey(): Unit \ Assert =
         Assert.assertFalse(psxKeyOf(None) == psxKeyOf(Some(Scene3d.psxPreset())))

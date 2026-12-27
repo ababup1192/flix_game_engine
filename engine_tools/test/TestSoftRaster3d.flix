@@ -182,6 +182,24 @@ mod TestSoftRaster3d {
 
     def solid(c: Color): Scene3d.Material3d = materialOf(ShaderDoc.Shade.Solid(c), ShaderDoc.Field.Const(1.0))
 
+    /// 赤・緑・青を Param "r"・"g"・"b" で決める材質。
+    def paramColored(): Scene3d.Material3d =
+        let p = (name: String) -> ShaderDoc.Field.Param({ name = name });
+        materialOf(ShaderDoc.Shade.Rgb({ r = p("r"), g = p("g"), b = p("b") }), ShaderDoc.Field.Const(1.0))
+
+    /// Param は材質の値 → 場面の共通の値 → 0 の順に引く（r は両方にあり材質の 0 が勝つ・g は場面だけ・b はどちらにも無い）。
+    @Test
+    def testMaterialParamWinsOverSceneParam(): Unit \ {Assert, IO} =
+        let board = plate(white(), 4.0, -4.0, 4.0, -4.0, 4.0) |> Scene3d.withMaterial(Scene3d.withParams(Map#{ "r" => 0.0 }, paramColored()));
+        let scene = sceneOf(board :: Nil) |> Scene3d.withShaderParams(Map#{ "r" => 1.0, "g" => 1.0 });
+        Assert.assertEq(expected = (255, 0, 255, 0), pixel(render(scene), 4, 4))
+
+    /// withShaderParams は前の値を残して足し、同じ名前は後の値にする。
+    @Test
+    def testWithShaderParamsAddsToEarlierValues(): Unit \ Assert =
+        let scene = sceneOf(Nil) |> Scene3d.withShaderParams(Map#{ "a" => 1.0, "b" => 1.0 }) |> Scene3d.withShaderParams(Map#{ "b" => 2.0 });
+        Assert.assertEq(expected = Map#{ "a" => 1.0, "b" => 2.0 }, scene#shaderParams)
+
     def worldX(): ShaderDoc.Field = ShaderDoc.Field.World({ axis = ShaderDoc.Axis3.X })
 
     // 赤の成分 = world の x の材質を、x −2..2 の板（z = 2。画面の幅いっぱい）に塗る。

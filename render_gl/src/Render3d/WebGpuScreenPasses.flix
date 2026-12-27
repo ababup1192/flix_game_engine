@@ -424,7 +424,7 @@ pub mod Render3d.WebGpuScreenPasses {
     /// 場面の keys（参照で比べる値の並び）。
     pub def sceneKeysOf(scene: Scene3d.Scene3dCmd): Vector[Object] =
         Vector#{unchecked_cast(scene#instances as Object), unchecked_cast(scene#groups as Object), unchecked_cast(scene#billboards as Object),
-                unchecked_cast(scene#multiMeshes as Object), unchecked_cast(scene#camera as Object)}
+                unchecked_cast(scene#multiMeshes as Object), unchecked_cast(scene#camera as Object), unchecked_cast(scene#shaderParams as Object)}
 
     def sameKeys(a: Vector[Object], b: Vector[Object]): Bool \ IO =
         Vector.length(a) == Vector.length(b) and Vector.forAll(match (x, y) -> new WeakReference(x).refersTo(y), Vector.zip(a, b))

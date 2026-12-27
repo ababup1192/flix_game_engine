@@ -373,7 +373,7 @@ pub mod Render3d.GlRenderer {
         let lights = Render3d.Light.withScreenAo(viewport#width, viewport#height, scene, withTargetRect(viewport, ScreenEffects3d.ReflectionTrace.ssrSteps(), lightDataOf(picked, environmentLevels)));
         let view = matrixArray(Camera3d.viewMatrix(sceneCamera));
         let proj = matrixArray(Camera3d.projectionMatrix(sceneCamera, Scene3d.aspectOf(scene)));
-        { view = view, proj = proj, lights = lights, shadows = shadows, variant = variant }
+        { view = view, proj = proj, lights = lights, shadows = shadows, variant = variant, shaderParams = scene#shaderParams }
 
     /// 場面の joint texture と 1 体ごとの値のテクスチャを貼り、持ち越した集まりの行と場面の行の形と絵を上げる。
     def uploadSceneRows(gl: GlContext, state: State, gen: Int64, source: TextureSource, held: Render3d.Material.HeldTextures, inputs: SceneInputs,

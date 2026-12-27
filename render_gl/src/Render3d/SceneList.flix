@@ -45,10 +45,10 @@ mod Render3d.SceneList {
         textureOf = String -> Option[Scene3dRenderer.RegisteredTexture] \ IO, flipsTargetV = Bool
     }
 
-    /// 行を作る 1 回の材料。naming = 絵の名前を番号へ引く元・time = 場面の時刻（材質の uTime）・flipsTargetV = Tables の同じ欄・
+    /// 行を作る 1 回の材料。naming = 絵の名前を番号へ引く元・time = 場面の時刻（材質の uTime）・shaderParams = 場面の共通の値・flipsTargetV = Tables の同じ欄・
     /// carriedCopy = 場面の持ち越した集まりに写しを読む行があるか（あれば、場面の行にその材質が無くてもデカールの板を写しの前へ集める）・
     /// redraws = 映り込みだけを読む行が、写しの前に描いた物の描き直しか（奥行きの書き出しの場面は描き直さない）。
-    pub type alias Context = { meshes = MeshTable.Table, layouts = MaterialValues.Layouts, naming = MaterialValues.Naming, time = Float64, flipsTargetV = Bool, carriedCopy = Bool, redraws = Bool }
+    pub type alias Context = { meshes = MeshTable.Table, layouts = MaterialValues.Layouts, naming = MaterialValues.Naming, time = Float64, shaderParams = Map[String, Float64], flipsTargetV = Bool, carriedCopy = Bool, redraws = Bool }
 
     /// 1 体ごとの値の番号を振り終えた場面の計画 plan を、pass ごとの行の列にする（今は場面の置いた物を描く pass 1 つ）。
     /// 行の形と材質の絵の番号は ctx（plan の場面の contextOf）で振る（GPU には作らない・lastUsed は Tables#gen）。
@@ -71,7 +71,7 @@ mod Render3d.SceneList {
             case Scene3d.Output.Color    => true
             case Scene3d.Output.Depth(_) => false
         };
-        { meshes = tables#meshes, layouts = tables#layouts, time = scene#time, flipsTargetV = tables#flipsTargetV, carriedCopy = false, redraws = redraws,
+        { meshes = tables#meshes, layouts = tables#layouts, time = scene#time, shaderParams = scene#shaderParams, flipsTargetV = tables#flipsTargetV, carriedCopy = false, redraws = redraws,
           naming = { source = source, gpuMip = tables#gpuMip, textures = tables#textures, gen = tables#gen } }
 
     /// ctx に、場面の持ち越した集まりの行 carried のどれかが写しを読むか（hasCopyRows）を入れた物。
@@ -600,7 +600,7 @@ mod Render3d.SceneList {
         let at = Array.get(1, next);
         let readAt = Array.get(2, next);
         let readCount = MaterialValues.readCountOf(layout, Render3d.Batch.kindOfMaterialBatch(d));
-        MaterialValues.put(ctx#naming, layout, d, ctx#time, list#values, at, list#reads, readAt * MaterialValues.readStride());
+        MaterialValues.put(ctx#naming, layout, d, ctx#time, ctx#shaderParams, list#values, at, list#reads, readAt * MaterialValues.readStride());
         let rows = list#rows;
         let base = row * rowStride();
         Array.put(at, base + colValues(), rows);

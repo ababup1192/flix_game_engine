@@ -810,4 +810,15 @@ mod PostStack.Internal.Passes.TestDepthItem {
             case _                        => -1
         };
         Assert.assertEq(expected = 3, kept)
+
+    /// 奥行きの絵の場面は、元の場面の共通の値を持つ（落とすと、値で形の抜き方が変わる材質の奥行きがずれる）。
+    @Test
+    def testDepthSceneKeepsShaderParams(): Unit \ Assert =
+        let camera = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 };
+        let scene = Scene3d.scene(camera, Vec2.v2(32.0, 32.0)) |> Scene3d.withShaderParams(Map#{ "cut" => 0.5 });
+        let kept = match PostStack.Internal.Passes.depthItemOf((Vec2.zero(), scene), 0.5, 10.0, false)#item {
+            case Render.Item.Scene3d(cmd) => cmd#shaderParams
+            case _                        => Map.empty()
+        };
+        Assert.assertEq(expected = Map#{ "cut" => 0.5 }, kept)
 }

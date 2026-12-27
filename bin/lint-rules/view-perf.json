@@ -71,7 +71,7 @@
         "Scene3d.withAlphaBlend"
       ],
       "what": "材質の組み立て",
-      "instead": "読み込みで 1 回作って Resources に置く。毎コマ変える数は Scene3d.withParams、透かすなら Scene3d.withDitherOpacity、1 体ごとの色は Scene3d.withTint（値が毎コマ同じなら遅くない: その時は view-perf.local.json の exempt へ理由つきで）"
+      "instead": "読み込みで 1 回作って Resources に置く。毎コマ変える数は、全部の材質で同じなら場面の Scene3d.withShaderParams・その材質だけなら Scene3d.withParams、透かすなら Scene3d.withDitherOpacity、1 体ごとの色は Scene3d.withTint（値が毎コマ同じなら遅くない: その時は view-perf.local.json の exempt へ理由つきで）"
     }
   ],
   "exempt": {}

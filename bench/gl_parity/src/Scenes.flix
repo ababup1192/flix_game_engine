@@ -44,7 +44,7 @@ mod Scenes {
     pub def all(): List[Scene] =
         boxes() :: spriteNearest() :: passPaste() :: texField() :: lightMap() :: radial() :: veil()
             :: passChain() :: passLaterRead() :: passMask() :: passHalf() :: passQuarterOdd() :: linearRead()
-            :: castShadow() :: paramRead() :: depthRed() :: afterScene3d() :: sceneBetweenBoxes() :: materialStripes() :: spotShadow() :: skinBend()
+            :: castShadow() :: paramRead() :: depthRed() :: afterScene3d() :: sceneBetweenBoxes() :: materialStripes() :: sceneParams3d() :: spotShadow() :: skinBend()
             :: texturedBox() :: normalBump() :: skinNormal()
             :: mipFloor() :: mipFloorScaled() :: mipFloorWorld() :: psxFloor3d() :: psxBox3d() :: psxSkin3d() :: vertexColorTexture3d() :: gltfTextured() :: windowPass3d()
             :: hdrPass() :: hdrWindowHalf() :: hdrMultiply() :: texSizeScaled() :: rectBayer() :: tonemap() :: fxaa()
@@ -131,6 +131,7 @@ mod Scenes {
         case "depthRed"        => Some(300)
         case "afterScene3d"    => Some(200)
         case "materialStripes" => Some(300)
+        case "sceneParams3d" => Some(300)
         case "spotShadow"      => Some(300)
         case "skinBend"        => Some(400)
         case "texturedBox"     => Some(400)
@@ -726,6 +727,21 @@ mod Scenes {
         let cut = shape(facingQuad(0.5, 4.5, -2.5, 2.5, 10.0, c8(255, 255, 255)) :: Nil) |> Scene3d.withMaterial(cutoutMaterial());
         { name = "materialStripes", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
             Render.scene3d({ x = 40.0, y = 20.0 }, flatScene({ x = 240.0, y = 140.0 }, 1, back :: stripes :: cut :: Nil, Nil)) :: Nil }
+
+    // 場面の共通の値（Scene3d.withShaderParams）。1 つの集まりと 1 つの物を、値の違う 2 つの場面で描く。
+    // 赤は場面だけ・緑は両方にあり材質の 0.6 が勝つ・青はどちらにも無く 0。場面をまたいで値が残ると左右の赤が同じになる。
+    def sceneParams3d(): Scene =
+        let p = (name: String) -> ShaderDoc.Field.Param({ name = name });
+        let m = Scene3d.material({ name = "parity_sceneParams3d", cycleRate = 0.0, bindings = Nil,
+                                   out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Rgb({ r = p("red"), g = p("green"), b = p("blue") }), alpha = ShaderDoc.Field.Const(1.0) }) })
+            |> Scene3d.withParams(Map#{ "green" => 0.6 });
+        let quad = (x0: Float64, x1: Float64) -> shape(facingQuad(x0, x1, -2.5, 2.5, 10.0, c8(255, 255, 255)) :: Nil) |> Scene3d.withMaterial(m);
+        let g = Scene3d.staticGroup("sceneParams3d", ("a", quad(-3.0, -0.5)) :: Nil);
+        let half = (x: Float64, red: Float64) ->
+            Render.scene3d({ x = x, y = 20.0 }, { groups = g :: Nil | flatScene({ x = 130.0, y = 140.0 }, 1, quad(0.5, 3.0) :: Nil, Nil) }
+                |> Scene3d.withShaderParams(Map#{ "red" => red, "green" => 0.2 }));
+        { name = "sceneParams3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            half(20.0, 0.8) :: half(170.0, 0.4) :: Nil }
 
     // ── scene 19: スポットライトの影（SpotLight.shadow → GL は影の地図・CPU は SoftRaster3d）。B 段階 ──
     // 真上から下を向くスポットの下に床を敷き、左の場面だけ光と床の間に板を置く。左の床の板の真下は暗く、右は明るい。

@@ -1,4 +1,4 @@
-<!-- engine v0.151.0 / 生成: 2026-12-25 -->
+<!-- engine v0.151.0 / 生成: 2026-12-27 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -1992,7 +1992,7 @@
 - source の sampleVolume は局所座標・秒・発光倍率・刻み幅を受け取る。seed と parameters は配置ごとの値。
   `pub type alias RayVolume = { name = String, source = String, language = RayLanguage, seed = Int32, parameters = Vector[Float64], steps = Int32, world = Mat4.Mat4, low = Vec3.Vec3, high = Vec3.Vec3, time = Float64, density = Float64, emission = Float64, tint = Color }`
 - 場面 1 つ。size = 描き物の大きさ（位置は PlacedItem の at。Shader 面と同じ決まり）・zIndex = 2D の並びの中の重なり順・
-  `pub type alias Scene3dCmd = { size = Vec2.Vec2, camera = Camera3d.Camera3d, instances = List[Instance3d], groups = List[StaticGroup], multiMeshes = List[MultiMesh3d.MultiMesh3d], billboards = List[Billboard3d], pointLights = List[PointLight], spotLights = List[SpotLight], directionalLight = Option[DirectionalLight], environment = Environment3d, resolution = Resolution, output = Output, zIndex = Int32, time = Float64, textures = List[Texture3d.Texture3d], sky = Option[Sky3d], environmentMap = Option[EnvironmentMap], unitsPerMeter = Float64, pointShadows = Option[PointShadowMap], lightUnits = LightUnits, psx = PsxLook, screenInputs = Option[ScreenInputs], bakedShadows = Option[BakedShadows], maxPointLights = Option[Int32], rayVolumes = List[RayVolume], volumeDivisor = Int32 }`
+  `pub type alias Scene3dCmd = { size = Vec2.Vec2, camera = Camera3d.Camera3d, instances = List[Instance3d], groups = List[StaticGroup], multiMeshes = List[MultiMesh3d.MultiMesh3d], billboards = List[Billboard3d], pointLights = List[PointLight], spotLights = List[SpotLight], directionalLight = Option[DirectionalLight], environment = Environment3d, resolution = Resolution, output = Output, zIndex = Int32, time = Float64, textures = List[Texture3d.Texture3d], sky = Option[Sky3d], environmentMap = Option[EnvironmentMap], unitsPerMeter = Float64, pointShadows = Option[PointShadowMap], lightUnits = LightUnits, psx = PsxLook, screenInputs = Option[ScreenInputs], bakedShadows = Option[BakedShadows], maxPointLights = Option[Int32], rayVolumes = List[RayVolume], volumeDivisor = Int32, shaderParams = Map[String, Float64] }`
 - 画面の上の技（SSAO）の入力（閉じた型。作るのは Scene3d.screenInputs）。
   `pub type alias ScreenInputs = ScreenInputsData`
 - ScreenInputs の中身。depth = 奥行きの Pass の名前（R32Float・赤が目からの距離 / depthRange）・depthRange = その range（Scene3d.Internal.ScreenInputs.depthRangeOf）・
@@ -2006,6 +2006,8 @@
   `pub def screenInputsFieldsOf(s: ScreenInputs): ScreenInputsFields`
 - 空の場面（環境光は白・光なし・かすみなし・地の色なし・Native・色を書き出す・zIndex 0・時刻 0・絵なし・空なし・1 m = 1・点光源の影なし・Legacy の光・PS1 風は切る）。
   `pub def scene(camera: Camera3d.Camera3d, size: Vec2.Vec2): Scene3dCmd`
+- 場面の材質の全部で共通の値（目の位置・灯り・時刻）を足す。材質の Field.Param は、材質の値（withParams）→ 場面の値 → 0 の順に引く。
+  `pub def withShaderParams(params: Map[String, Float64], scene: Scene3dCmd): Scene3dCmd`
 - 動かない物の集まりの中身。name = 診断と知らせに出す名前・items = (鍵, 置いた物) の並び・removed = 描かない物の鍵（withoutItems）・
   `pub type alias StaticGroupFields = { name = String, items = List[(String, Instance3d)], removed = Set[String], tint = Color }`
 - 動かない物の集まり（Unity の Static・Unreal の Mobility = Static に当たる）。場面の groups に載せると、中の物は instances と同じ絵で描かれ、
@@ -2106,6 +2108,8 @@
   `pub def materialMipLevelsOf(m: MaterialFields, textureLevels: Int32): Int32`
 - 材質 m が読む絵の (名前, 補間) の組（ShaderDoc.materialTexReads と同じ並び・上限で切る前）。材質の値ごとに 1 回だけ数える。
   `pub def materialTexReadsOf(m: MaterialFields): List[(String, ShaderDoc.FilterMode)]`
+- 材質 m の Field.Param の名前 name に渡す値。材質の値 → 場面の値 shared（Scene3dCmd#shaderParams）→ 0 の順（3 つの描き手が同じ物を呼ぶ）。
+  `pub def paramOf(name: String, m: MaterialFields, shared: Map[String, Float64]): Float64`
 - 描き手が uCutout に入れる値: cutout なら境の α・cutout でなければ 0（GL・WebGPU・CPU の描き手が同じ値を使う）。
   `pub def cutoutUniformOf(m: MaterialFields): Float64`
 - cutoutThreshold の既定（Scene3d.material が入れる値）。

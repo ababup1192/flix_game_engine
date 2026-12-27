@@ -130,6 +130,79 @@ mod GpuOffscreen.TestGpuOffscreenPassMaterialDawn {
             case Some(raised) => Assert.assertTrue(raised > 50)
         }
 
+    /// 赤・緑・青を Param "r"・"g"・"own" で決め、青だけ材質に値 1 を持つ四角。
+    def paramBoard(): Scene3d.Instance3d =
+        let p = (name: String) -> Field.Param({ name = name });
+        let m = Scene3d.material({ name = "shared", cycleRate = 0.0, bindings = Nil,
+                                   out = Out.Fill({ shade = Shade.Rgb({ r = p("r"), g = p("g"), b = p("own") }), alpha = Field.Const(1.0) }) });
+        Scene3d.meshInstance(board(), Mat4.identity()) |> Scene3d.withMaterial(Scene3d.withParams(Map#{ "own" => 1.0 }, m))
+
+    /// place で物を置いた場面を 1 コマに 2 つ（左の半分は赤・右の半分は緑を共通の値で渡す）描き、frames コマ続けてから赤と緑を入れ替えたコマを描く。
+    /// 返すのは入れ替える前と後の (左の画素, 右の画素)。
+    def sharedColorsOf(frames: Int32, place: Scene3d.Scene3dCmd -> Scene3d.Scene3dCmd): Option[List[(String, String)]] \ IO =
+        let half = (x: Float64, r: Float64, g: Float64) ->
+            { at = { x = x, y = 0.0 }, clip = None,
+              scene = Scene3d.scene(camera(), { x = 8.0, y = 16.0 }) |> place |> Scene3d.withShaderParams(Map#{ "r" => r, "g" => g, "own" => 0.0 }) };
+        onWebGpu(session -> {
+            let shoot = (r: Float64, g: Float64) -> {
+                GpuOffscreen.handle(session, () -> {
+                    Platform.Draw3d.drawScene3d(half(0.0, r, g));
+                    Platform.Draw3d.drawScene3d(half(8.0, g, r));
+                    Platform.Draw2d.renderCommands(Nil, Nil, Nil, Nil)
+                });
+                let image = GpuOffscreen.readImage(session);
+                (rgbOf(image.getRGB(4, 8)), rgbOf(image.getRGB(12, 8)))
+            };
+            let before = List.range(0, frames) |> List.map(_ -> shoot(1.0, 0.0)) |> List.last |> Option.getWithDefault(("", ""));
+            before :: shoot(0.0, 1.0) :: Nil
+        })
+
+    def assertEachSceneKeepsItsParams(shown: Option[List[(String, String)]]): Unit \ {Assert, IO} = match shown {
+        case None    => println("[pass-in-material-dawn] SKIP: WebGPU で開かない"); Assert.assertEq(expected = 0, 0)
+        case Some(s) => Assert.assertEq(expected = ("255,0,255", "0,255,255") :: ("0,255,255", "255,0,255") :: Nil, s)
+    }
+
+    /// 1 つの staticGroup を共通の値の違う 2 つの場面で描くと、それぞれ自分の値で描き、値を替えたコマにすぐ変わる。
+    @Test
+    def testTwoScenesDrawOneStaticGroupWithTheirOwnParams(): Unit \ {Assert, IO} =
+        let g = Scene3d.staticGroup("shared", ("a", paramBoard()) :: Nil);
+        sharedColorsOf(3, scene -> { groups = g :: Nil | scene }) |> assertEachSceneKeepsItsParams
+
+    /// 1 つの staticGroup を時刻の違う 2 つの場面で描くと、それぞれ自分の時刻で描く（赤 = 場面の時刻）。
+    @Test
+    def testTwoScenesDrawOneStaticGroupAtTheirOwnTime(): Unit \ {Assert, IO} =
+        let zero = Field.Const(0.0);
+        let m = Scene3d.material({ name = "timed", cycleRate = 0.0, bindings = Nil,
+                                   out = Out.Fill({ shade = Shade.Rgb({ r = Field.Time({ scale = 1.0, offset = zero }), g = zero, b = zero }), alpha = Field.Const(1.0) }) });
+        let g = Scene3d.staticGroup("timed", ("a", Scene3d.meshInstance(board(), Mat4.identity()) |> Scene3d.withMaterial(m)) :: Nil);
+        let half = (x: Float64, time: Float64) ->
+            { at = { x = x, y = 0.0 }, clip = None, scene = { groups = g :: Nil, time = time | Scene3d.scene(camera(), { x = 8.0, y = 16.0 }) } };
+        let shown = onWebGpu(session -> {
+            GpuOffscreen.handle(session, () -> {
+                Platform.Draw3d.drawScene3d(half(0.0, 1.0));
+                Platform.Draw3d.drawScene3d(half(8.0, 0.0));
+                Platform.Draw2d.renderCommands(Nil, Nil, Nil, Nil)
+            });
+            let image = GpuOffscreen.readImage(session);
+            (rgbOf(image.getRGB(4, 8)), rgbOf(image.getRGB(12, 8)))
+        });
+        match shown {
+            case None    => println("[pass-in-material-dawn] SKIP: WebGPU で開かない"); Assert.assertEq(expected = 0, 0)
+            case Some(s) => Assert.assertEq(expected = ("255,0,0", "0,0,0"), s)
+        }
+
+    /// 止まった同じ物が多く続いて描き手が自分で作る集まりでも同じ。
+    @Test
+    def testTwoScenesDrawAutoPlacedItemsWithTheirOwnParams(): Unit \ {Assert, IO} =
+        let items = List.repeat(80, paramBoard());
+        sharedColorsOf(12, scene -> { instances = items | scene }) |> assertEachSceneKeepsItsParams
+
+    /// staticGroup に入れない物も同じ。
+    @Test
+    def testTwoScenesDrawOneInstanceWithTheirOwnParams(): Unit \ {Assert, IO} =
+        let item = paramBoard();
+        sharedColorsOf(1, scene -> { instances = item :: Nil | scene }) |> assertEachSceneKeepsItsParams
+
     /// R32Float の Pass を貼った材質は黒で描き、理由を 1 回知らせ、同じコマのほかの絵は消さない。
     @Test
     def testUnfilterablePassLeavesTheRestOfTheFrame(): Unit \ {Assert, IO} =

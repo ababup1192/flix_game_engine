@@ -28,15 +28,20 @@ mod Render3d.WebGpuStatic {
     use Render3d.WebGpuRows.{uploadRows}
 
     /// 持ち越した集まり 1 つを GPU に置いた物。rows = 前半の行・programs = 行の欄 1 が引く材質の program・instances = 1 体ごとの値の buffer（頭から）・
-    /// values = 材質の値の buffer（rows#list#values を頭から）・textureRows = 毎コマ材質の絵を使った物にする行（値を分け合わない材質の行）・
+    /// values = 材質の値の buffer の並び（頭が作った時の物・ValueSet）・current = 今描いている場面が読む物（stage が決める）・textureRows = 毎コマ材質の絵を使った物にする行（値を分け合わない材質の行）・
     /// bundles = 積んだ bundle（鍵 = 描き先・形式・標本・pass の字）・litCounts と shadowCounts = 色の pass の行と影の地図の行の診断の数（作った時に 1 回数える）・
     /// textureHandles = 行が読む材質の絵の表の番号（作った時に 1 回集める）・serial = 置いた時の通し番号（影の地図の控えの鍵）・
     /// textureReads = textureRows の行が読む絵の (名前, 使い方)（作った時に 1 回集める・WebGpuMaterials.textureReadsAt）。
     pub type alias Carried = {
-        rows = CarriedRows, programs = Vector[Option[WebGpuMaterials.Program]], instances = Buffer, values = Buffer, textureRows = Vector[Int32],
+        rows = CarriedRows, programs = Vector[Option[WebGpuMaterials.Program]], instances = Buffer, values = Ref[List[ValueSet], Global], current = Ref[ValueSet, Global], textureRows = Vector[Int32],
         textureReads = Vector[(String, Texture3d.TextureUse)],
-        timeValue = Option[ByteBuffer], bundles = Ref[Map[String, Bundle], Global], litCounts = RowCounts, shadowCounts = RowCounts, textureHandles = Set[Int32], serial = Int64
+        staging = ByteBuffer, bundles = Ref[Map[String, Bundle], Global], litCounts = RowCounts, shadowCounts = RowCounts, textureHandles = Set[Int32], serial = Int64
     }
+
+    /// 材質の値の buffer 1 つ（rows#list#values を頭から）。number = 集まりの中の番号（bundle の鍵）・time と params = buffer に書いてある時刻（要素 1 つ）と場面の共通の値
+    /// （Render3d.SceneParams の last の並び）・lastUsed = 最後に場面が読んだコマの世代（要素 1 つ）。
+    // WhyNot: 集まりに 1 つだけにしない — 書いた値は submit の前に効くので、同じ集まりを 1 コマに時刻か共通の値の違う 2 つの場面で描くと、後の場面の値で両方を描く。
+    pub type alias ValueSet = { number = Int32, buffer = Buffer, time = Array[Float64, Global], params = Array[Float64, Global], lastUsed = Array[Int64, Global] }
 
     /// 行の診断の数。counts = Render3d.Counts の入れ物と同じ並びの足す数・drawn = 描く物の数。
     // WhyNot: 毎コマ行を数え直さない — 持ち越した行は物の数だけあり、数え直しが持ち越しで省いた仕事と同じ重さになる。
@@ -158,10 +163,17 @@ mod Render3d.WebGpuStatic {
                                            Int32.bitwiseOr(BufferUsage.VERTEX, BufferUsage.COPY_DST));
         if (instanceBytes > 0) b#gpu.writeBuffer(instances, 0i64, rows#instances, 0, instanceBytes) else ();
         let textureRows = ownBindingRows(rows#list);
-        { rows = rows, programs = programs, instances = instances, values = WebGpuMaterials.createValuesOf(b#materials, "fge scene3d static values", rows#list#values),
-          timeValue = if (Vector.length(rows#timeAt) == 0) None else Some(ByteBuffer.allocateDirect(4).order(ByteOrder.LITTLE_ENDIAN)),
+        let first = valueSetOf(b#materials, 0, -1i64, rows);
+        { rows = rows, programs = programs, instances = instances, values = Ref.fresh(Global, first :: Nil), current = Ref.fresh(Global, first),
+          staging = ByteBuffer.allocateDirect(4 * Vector.foldLeft((n, s) -> Int32.max(n, s#count), 1, rows#sceneParams#blocks)).order(ByteOrder.LITTLE_ENDIAN),
           textureRows = textureRows, textureReads = WebGpuMaterials.textureReadsAt(rows#list, textureRows), bundles = Ref.fresh(Global, Map.empty()), litCounts = rowCountsOf(rows#list), shadowCounts = rowCountsOf(rows#shadowList),
           textureHandles = Set.union(textureHandlesOf(rows#list), textureHandlesOf(rows#shadowList)), serial = serial }
+    }
+
+    /// 行 rows の今の値を書いた、番号 number の値の buffer。gen = 最後に場面が読んだコマの世代（まだ読んでいなければ -1）。
+    def valueSetOf(materials: WebGpuMaterials.Materials, number: Int32, gen: Int64, rows: StaticRows.CarriedRows): ValueSet \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        { number = number, buffer = WebGpuMaterials.createValuesOf(materials, "fge scene3d static values", rows#list#values),
+          time = Array.copyOfRange(Global, 0, 1, rows#time), params = Array.copyOfRange(Global, 0, Array.length(rows#sceneParams#last), rows#sceneParams#last), lastUsed = Array#{gen} @ Global }
     }
 
     /// 置いた集まりの通し番号（作り直すたびに増える）。
@@ -187,7 +199,8 @@ mod Render3d.WebGpuStatic {
     def retire(st: StaticCache): Carried -> Unit \ IO =
         c -> unsafe { Read[Global], Write[Global] } as IO {
             Map.forEach((_, b) -> retireBundle(st, b), Ref.get(c#bundles));
-            Ref.put((() -> { c#instances.destroy(); c#values.destroy() }) :: Ref.get(st#retired), st#retired)
+            let buffers = Ref.get(c#values);
+            Ref.put((() -> { c#instances.destroy(); List.forEach(s -> s#buffer.destroy(), buffers) }) :: Ref.get(st#retired), st#retired)
         }
 
     def retireBundle(st: StaticCache, b: Bundle): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
@@ -196,6 +209,12 @@ mod Render3d.WebGpuStatic {
 
     /// bundle を積む描き先。color = 色の形式（色を持たない影の地図は None）・depth = 深度の形式・samples = 標本の数。
     pub type alias BundleTarget = { color = Option[TextureFormat], depth = TextureFormat, samples = Int32 }
+
+    /// 今描いている場面が読む値の buffer と、その bundle の鍵の字（1 つしか無い集まりは空の字）。
+    pub def currentValuesOf(c: Carried): (Buffer, String) \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        let s = Ref.get(c#current);
+        (s#buffer, if (s#number == 0) "" else ":v${s#number}")
+    }
 
     /// 持ち越した物 c の鍵 key の bundle を pass に流す（無いか、積んだ時と group 0 か材質の絵の世代 epoch が違えば積み直す）。gen = 今のコマの世代。
     /// record(積み先, group 1 の置き場) = 行を積む関数（group 0 は ここで付ける）。流した後の pass は pipeline・bind group・頂点の buffer を付け直す。
@@ -247,21 +266,68 @@ mod Render3d.WebGpuStatic {
         } else (), all)
     }
 
-    /// 場面を描く前に持ち越した物 c を今のコマで使った物にする: 形と材質の絵を今の世代にし（絵は無ければ作る）、場面の時刻 time が変わっていれば値の区画の uTime を書き直す。
-    // WhyNot: 同じ集まりを時刻の違う 2 つの場面で描く時に場面ごとに値を分けない — 書いた値は submit の前に効くので、後の場面の時刻で両方を描く。材質の時刻が絵に効く集まりは場面ごとに別の集まりにする。
-    pub def stage(gpu: WebGpu, materials: WebGpuMaterials.Materials, source: TextureSource, registered: WebGpuMaterials.Registered, gen: Int64, time: Float64, c: Carried): Unit \ IO =
+    /// 場面を描く前に持ち越した物 c を今のコマで使った物にする: 形と材質の絵を今の世代にし（絵は無ければ作る）、場面の時刻 time と共通の値 params を値の buffer に入れて、この場面が読む物にする。
+    pub def stage(gpu: WebGpu, materials: WebGpuMaterials.Materials, source: TextureSource, registered: WebGpuMaterials.Registered, gen: Int64, time: Float64, params: Map[String, Float64], c: Carried): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         MeshTable.touchSlots(c#rows#meshSlots, gen);
         // WhyNot: 絵が有るかの確かめを、集まりの絵が捨てられたコマ以外で飛ばさない — 登録の絵が作り直された時と場面の絵が描き替わった時もここで作り直し、
         //   bundle は絵の世代で積み直す（runBundle）。飛ばすと持ち越した集まりが古い絵のままになる。同じ絵を読む行は 1 回にまとめて引く。
         WebGpuMaterials.uploadReads(materials, source, registered, gen, c#textureReads);
         // WhyNot: 上げた絵（textureRows）だけを使った物にして済ませない — 影の地図の行が読む絵の番号も持ち越していて、古いまま捨てられるとその集まりを作り直す（endFrame）。
         Render3d.TextureTable3d.touchHandles(WebGpuMaterials.texturesOf(materials), gen, c#textureHandles);
-        if (StaticRows.setTime(c#rows, time)) {
-            c#timeValue |> Option.forEach(one -> {
-                discard one.putFloat(0, RenderUtil.f32(time));
-                c#rows#timeAt |> Vector.forEach(at -> gpu.writeBuffer(c#values, Int32.toInt64(4 * at), one, 0, 4))
-            })
+        discard StaticRows.setTime(c#rows, time);
+        discard StaticRows.setShaderParams(c#rows, params);
+        let all = Ref.get(c#values);
+        let isFree = (s: ValueSet) -> Array.get(0, s#lastUsed) != gen;
+        let picked = match List.find(s -> holdsValues(c, s), all) {
+            case Some(s) => s
+            case None    => match List.find(isFree, all) {
+                case Some(s) => { writeValues(gpu, c, s); s }
+                case None    =>
+                    let made = valueSetOf(materials, 1 + List.foldLeft((n, s) -> Int32.max(n, s#number), 0, all), gen, c#rows);
+                    Ref.put(List.append(all, made :: Nil), c#values);
+                    made
+            }
+        };
+        Array.put(gen, 0, picked#lastUsed);
+        Ref.put(picked, c#current)
+    }
+
+    /// buffer s に、行 c の今の時刻と共通の値が書いてあるか（読む行の無い集まりの時刻は見ない）。
+    def holdsValues(c: Carried, s: ValueSet): Bool \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        (Vector.isEmpty(c#rows#timeAt) or Array.get(0, s#time) == Array.get(0, c#rows#time)) and Array.sameElements(s#params, c#rows#sceneParams#last)
+    }
+
+    /// 行 c の今の時刻と共通の値を buffer s へ書く（共通の値が同じなら時刻だけ・違えば区画ごとに 1 回）。
+    // WhyNot: buffer を頭から丸ごと上げない — 値を分け合う行の読まれない区画も並びに残っていて（StaticRows.shareSameValues）、行が物の数だけある集まりで毎コマ何 MB も送る。
+    def writeValues(gpu: WebGpu, c: Carried, s: ValueSet): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        let rows = c#rows;
+        let params = rows#sceneParams;
+        let staging = c#staging;
+        let isSameParams = Array.sameElements(s#params, params#last);
+        if (isSameParams) () else {
+            params#blocks |> Vector.forEach(b -> {
+                discard staging.asFloatBuffer().put(rows#list#values, b#start, b#count);
+                gpu.writeBuffer(s#buffer, Int32.toInt64(4 * b#start), staging, 0, 4 * b#count)
+            });
+            Array.copyInto(srcPos = 0, dstPos = 0, len = Array.length(s#params), src = params#last, s#params)
+        };
+        if (Array.get(0, s#time) != Array.get(0, rows#time)) {
+            discard staging.putFloat(0, RenderUtil.f32(Array.get(0, rows#time)));
+            (if (isSameParams) rows#timeAt else params#timeOnly) |> Vector.forEach(at -> gpu.writeBuffer(s#buffer, Int32.toInt64(4 * at), staging, 0, 4));
+            Array.put(Array.get(0, rows#time), 0, s#time)
         } else ()
+    }
+
+    /// c の値の buffer のうち idle のコマより長く読まなかった物を手放す（作った時の物は残す）。
+    def sweepValues(st: StaticCache, gen: Int64, idle: Int64, c: Carried): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        let isStale = (s: ValueSet) -> s#number > 0 and Array.get(0, s#lastUsed) + idle < gen;
+        let (stale, kept) = List.partition(isStale, Ref.get(c#values));
+        if (List.isEmpty(stale)) () else {
+            Ref.put(kept, c#values);
+            List.head(kept) |> Option.forEach(s -> Ref.put(s, c#current));
+            Ref.put((() -> List.forEach(s -> s#buffer.destroy(), stale)) :: Ref.get(st#retired), st#retired)
+        }
+    }
 
     /// 色の形式（色を持たない描き先は Java の null。WebGpu.createRenderBundleEncoder の決まり）。
     def colorOrNull(color: Option[TextureFormat]): TextureFormat = match color {
@@ -283,7 +349,7 @@ mod Render3d.WebGpuStatic {
         if (not Set.isEmpty(dropped#meshes) or not Set.isEmpty(dropped#textures)) StaticRows.clearWhere(st#cache, readsAnyOf(dropped), retire(st))
         else {
             StaticRows.sweep(st#cache, gen, idleFrames(), retire(st));
-            StaticRows.forEachHeld(sweepBundles(st, gen, idleFrames()), st#cache)
+            StaticRows.forEachHeld(c -> { sweepBundles(st, gen, idleFrames(), c); sweepValues(st, gen, idleFrames(), c) }, st#cache)
         };
         releaseRetired(st)
 

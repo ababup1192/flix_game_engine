@@ -640,6 +640,7 @@ GL と WebGPU では、まず `instances` に並べるだけでよい。メッ�
 - 色と影で別々に、16〜16,384 個のうち対象になる最大のシーンを 1 つずつ保持する。骨の姿勢または lightmap 付きの物を含む場合、深度出力、先読み、`OneByOne` は通常の処理を使う。
 - 色はメッシュと材質の参照、シェーダーの種類、反射設定、coverage が一致する場合に使う。影は影を落とす物を選び直した後のメッシュの並びで判定する。位置や色が変わっても、並びが合えばバッチを分け直さずに済む。
 - `Scene3d.withParams` で材質を更新すると色のバッチは再判定する。同じシェーダーの式は再利用できる。静止した物の GPU バッファまで維持したい場合は下の表の `staticGroup` を使う。
+- 目の位置・灯り・時刻のように全部の材質で同じ値は、場面に 1 回だけ `Scene3d.withShaderParams` で渡す。材質の参照が変わらないのでバッチも `staticGroup` も使い回せる。
 
 GL の backend（WebGL2 と PC の GL）は、場面の値（View・Proj・光・影・時刻・DepthOut・DepthRange）を pass 1 つの中でプログラムごとに 1 回だけ置く（持ち越した集まりがいくつあっても置き直さない・`Render3d.GlRows.PassPrograms`）。行ごとの uniform（Cutout・params・絵・InstanceBase）は毎回置く。
 材質の絵は場面 1 つの中で名前と使い方ごとに 1 回だけ引き（上げる時に引いた物を貼る時に読む・`Render3d.Material.HeldTextures`）、置き場に作ってある形は表の控えだけで引く。
@@ -704,7 +705,7 @@ GL の backend（WebGL2 と PC の GL）は、場面の値（View・Proj・光�
 | 後から届く素材（段の glb・絵）を遊びを止めずに解く | `App.withDecodeBudget` で `LoadProgress.DecodeBudget` の `Idle(ms)`（タップ待ち・タイトル）か `Covered(ms)`（暗転中）を返し、解きを 1 コマに収める | 届いたコマにまとめて解く・解く間ずっと止める | 1 コマに解く量を決めるので止まりが 1 回の ms の上限に収まる | — |
 | 法線マップを流す（水・溶岩・川・同じ絵の細かい凹凸） | 読み込みで 1 回 `Scene3d.withNormalLayers(絵, a, Some(b))` の材質を作って Resources に持ち、場面の `time` を進める | 毎コマ `Texture3d.from*` で法線マップの絵を作り直して流す | 絵の作り直しは毎コマ CPU と GPU への上げ直し。流れは場面の時刻だけで進み、CPU の仕事は増えない | `bin/fge view-perf`（`Texture3d.from*`） |
 | 奥の景色を読む（ガラスの屈折・水の底の透け・柔らかい粒子） | 材質の `Field.SceneColor`・`Field.SceneDepthDifference`（不透明の写しを読む） | 自分で別の描き先に場面をもう 1 回描いて貼る | 写しは不透明の後に全画面の pass 1 回（色と奥行きを RGBA16F の 1 枚へ詰める。MSAA の描き先は標本をまとめる分が足される）で、写しを読む材質が視錐台の中にあるコマだけ。CPU の描き手は 1 段目の色と奥行きを配列から詰める 1 回の走査 | — |
-| 材質（`Scene3d.material` など） | 読み込みで 1 回作って Resources に持つ。毎コマ変える数は `Scene3d.withParams` | View の中で材質を毎コマ作る | 同じ木でも作り直すたびにプログラムの表を引き直す | `@material-rebuild-hint` |
+| 材質（`Scene3d.material` など） | 読み込みで 1 回作って Resources に持つ。毎コマ変える数は、全部の材質で同じなら場面の `Scene3d.withShaderParams`・その材質だけなら `Scene3d.withParams`・1 体ごとなら `withTint` | View の中で材質を毎コマ作る・同じ値を物ごとに `withParams` で入れる | 同じ木でも作り直すたびにプログラムの表を引き直す | `@material-rebuild-hint` |
 | PostStack（ポストエフェクト） | `App.withPostStackParams(w -> Stack, w -> PostParams)`。Stack は読み込みで 1 回作って Res に置く（`*.post.json` は `PostStack.loadOr`）。毎コマ動かす数（露出・ブルームとビネットの強さ・ピント・F 値・時刻）は `PostStack.noParams() \|> PostStack.withParams*` だけ | `App.withPostStack` で毎コマ `with*` の新しい Stack を返す・`noiseSize`・`mask` を動かす | Stack の参照が替わると手順の骨組みを毎コマ組み直す。`noiseSize`・`mask` はプログラムを作り直す | forbid の `post-stack-per-frame-stack`（知らせ） |
 | 回す物の中で「入っているか」を調べる | 先に `Set` / `Map` を 1 回作って引く | ループの中の `List.exists` / `List.memberOf` / `List.nth` | 頭から探すので物の数の二乗になる | `bin/fge quadratic`（新しく書いた行をコミットで止める） |
 

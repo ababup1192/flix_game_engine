@@ -385,8 +385,9 @@ pub mod SoftRaster3d {
 
     /// hasUv = 形が uv を持つか（uv の無い形には法線マップを当てない。GL と同じ）。法線マップの絵が無ければ透明な黒で読む（GL の代わりの絵と同じ）。
     /// materialTextures = 材質の Tex が名前で引く絵（textures の材質の絵の鍵の物）・textures = 法線マップを引く全部の絵。
+    /// shared = 場面の共通の値（Scene3dCmd#shaderParams）。
     /// copy = 不透明の写し（Some なら写しを読む葉が値を返す。写しは不透明の物を描き終えてからできるので、写しを読む材質だけ後から組み直す）。
-    def matOf(textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]], materialTextures: Map[String, Vector[ShaderEval.TexData]],
+    def matOf(shared: Map[String, Float64], textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]], materialTextures: Map[String, Vector[ShaderEval.TexData]],
               tint: Color, hasUv: Bool, copy: Option[ShaderEval.HdrTexture], m: Scene3d.Material3d): Mat =
         let f = Scene3d.materialFieldsOf(m);
         let (spec, emission, metallicRoughness) = ShaderDoc.limitMaterialTexReads(Scene3d.Backend.maxMaterialTextures(), f#spec, f#emission, f#metallicRoughnessShade);
@@ -397,7 +398,7 @@ pub mod SoftRaster3d {
                          Map.get(fst(nf), materialTextures) |> Option.map(levels -> Map.insert(fst(nf), Vector.take(Scene3d.Backend.materialMipLevelsOf(f, Vector.length(levels)), levels), acc))
                              |> Option.getWithDefault(acc), materialTextures);
         let input = { spec = spec, emission = emission, metallicRoughness = metallicRoughness, readsMaterialOcclusion = Scene3d.Backend.hasMaterialOcclusion(f),
-                      params = f#params, textures = capped, repeat = repeat };
+                      params = if (Map.isEmpty(shared)) f#params else Map.union(f#params, shared), textures = capped, repeat = repeat };
         let compiled = match copy {
             case Some(image) => ShaderEval.compileMaterialWithCopy(input, image)
             case None        => ShaderEval.compileMaterial(input)
@@ -483,7 +484,7 @@ pub mod SoftRaster3d {
         region rc {
         // WhyNot: 表を場面ごとに作り直すのを JVM で 1 つに控えない — Flix に top-level の値が無く、作るのは 8194 回の pow（場面 1 つに 1 回）で済む。
         let lut = hoist(rc, Texture3d.colorLut());
-        let mats = hoist(rc, materialsOf(textures, materialTextures, numbered));
+        let mats = hoist(rc, materialsOf(scene#shaderParams, textures, materialTextures, numbered));
         let aoOnBlend = hoist(rc, aoOnBlendOf(numbered));
         let halves = SoftRaster3d.Internal.halfChainsOf(scene);
         let bakes = hoist(rc, bakesOf(textures, halves, numbered));
@@ -526,7 +527,7 @@ pub mod SoftRaster3d {
                                            psx = hoist(rc, SoftRaster3d.Psx.colorOf(psx)) },
                                blendedBins = blendedBins, fill = fillAt, depthBand = depthBand,
                                depthOut = unsafe { Read[Global], Write[Global] } as IO { Array.empty(Global, 0) } });
-        if (copying) renderWithCopy(rows, lw, lh, out, textures, materialTextures, numbered, view, proj, cam, if (ssrOn) Some(ScreenEffects3d.ReflectionTrace.ssrSteps()) else None, earlyTris, earlyBins, seeTris, seeBins, decalTris, decalBins)
+        if (copying) renderWithCopy(scene#shaderParams, rows, lw, lh, out, textures, materialTextures, numbered, view, proj, cam, if (ssrOn) Some(ScreenEffects3d.ReflectionTrace.ssrSteps()) else None, earlyTris, earlyBins, seeTris, seeBins, decalTris, decalBins)
         else forEachRow(lh, renderRow(rows, out))
     }
 
@@ -534,7 +535,7 @@ pub mod SoftRaster3d {
     /// 写し 2 を作ってから、奥が透ける不透明の物（深度を書く）と半透明の物を重ねる。映り込みだけを読む物が無い場面は、デカールの板を 1 段目で塗り、写しは 1 回だけ作る。
     // WhyNot: renderLayer の本文に書かない — renderLayer の最適化が本文のラムダを全部抱えて、1 つの def の予算を超える。
     @DontInline
-    def renderWithCopy(rows: RowShading, lw: Int32, lh: Int32, out: LayerOut, textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]],
+    def renderWithCopy(shared: Map[String, Float64], rows: RowShading, lw: Int32, lh: Int32, out: LayerOut, textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]],
                        materialTextures: Map[String, Vector[ShaderEval.TexData]], numbered: List[(Placed, Int32)], view: Mat4.Mat4, proj: Mat4.Mat4, cam: Camera3d.Camera3d, ssrSteps: Option[Int32],
                        earlyTris: Vector[Tri], earlyBins: Vector[List[Int32]],
                        seeTris: Vector[Tri], seeBins: Vector[List[Int32]], decalTris: Vector[Tri], decalBins: Vector[List[Int32]]): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
@@ -566,7 +567,7 @@ pub mod SoftRaster3d {
         let copy2 = if (hasEarly) makeCopy() else copy1;
         let frame = frameOf(copy2, if (List.exists(pair -> readsSsr(fst(pair)) and seesThrough(fst(pair)), numbered)) mipsOf(copy2) else Vector.empty());
         let see = { lw = lw, tris = seeTris, bins = seeBins, inks = rows#inks,
-                    blended = { mats = matsWithCopy(textures, materialTextures, numbered, blended#mats, copy2), env = { copy = frame | blended#env },
+                    blended = { mats = matsWithCopy(shared, textures, materialTextures, numbered, blended#mats, copy2), env = { copy = frame | blended#env },
                                 glassEnv = { copy = frame | blended#glassEnv } | blended },
                     blendedBins = rows#blendedBins, base = base, depth = depth, commitDepth = false };
         forEachRow(lh, renderSeeRow(see, out))
@@ -631,21 +632,21 @@ pub mod SoftRaster3d {
     /// 材質のある置いた物ごとの Mat（材質の番号の順）。
     // WhyNot: 同じ Spec の材質を 1 つに束ねない — Spec に Eq が無く、束ねる鍵（JSON の字）を作る手間が組み直しと同じくらいかかる。
     @DontInline
-    def materialsOf(textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]], materialTextures: Map[String, Vector[ShaderEval.TexData]],
+    def materialsOf(shared: Map[String, Float64], textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]], materialTextures: Map[String, Vector[ShaderEval.TexData]],
                     numbered: List[(Placed, Int32)]): Vector[Mat] =
         numbered |> List.filterMap(pair -> {
             let fields = fst(pair)#fields;
-            fields#material |> Option.map(matOf(textures, materialTextures, fields#tint, Option.nonEmpty(Mesh3d.uvs(fields#mesh)), None))
+            fields#material |> Option.map(matOf(shared, textures, materialTextures, fields#tint, Option.nonEmpty(Mesh3d.uvs(fields#mesh)), None))
         }) |> List.toVector
 
     /// mats のうち写しを読む材質（seesThroughPair）だけ、写し copy を渡して組み直した Mat（材質の番号の順）。ほかは mats のまま。
     @DontInline
-    def matsWithCopy(textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]], materialTextures: Map[String, Vector[ShaderEval.TexData]],
+    def matsWithCopy(shared: Map[String, Float64], textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]], materialTextures: Map[String, Vector[ShaderEval.TexData]],
                      numbered: List[(Placed, Int32)], mats: Vector[Mat], copy: ShaderEval.HdrTexture): Vector[Mat] =
         numbered |> List.filterMap(pair -> {
             let fields = fst(pair)#fields;
             fields#material |> Option.map(m ->
-                if (seesThrough(fst(pair))) matOf(textures, materialTextures, fields#tint, Option.nonEmpty(Mesh3d.uvs(fields#mesh)), Some(copy), m)
+                if (seesThrough(fst(pair))) matOf(shared, textures, materialTextures, fields#tint, Option.nonEmpty(Mesh3d.uvs(fields#mesh)), Some(copy), m)
                 else Vector.get(snd(pair), mats))
         }) |> List.toVector
 
