@@ -412,6 +412,7 @@ pub mod Ui {
     /// 兄弟の中の前後（大きいほど手前・同じ値は後の子が手前）。並びは変えない。
     pub def zIndex(z: Int32, n: Node[msg]): Node[msg] = mapExtra(x -> {zIndex = z | x}, n)
     /// 並べ終わった後に、絵と押せる範囲だけを部品の中心で動かす。rotate は回転数（正で時計回り）・opacity は掛け算。
+    /// 重ねて付けると後の 1 つだけが効く。2 つの動きは 1 つの値にまとめて渡す。
     pub def transform(v: { offset = Vec2.Vec2, rotate = Float64, scale = Float64, opacity = Float64 }, n: Node[msg]): Node[msg] =
         mapExtra(x -> {transform = Some(v) | x}, n)
     /// 出る時と消える時の動き。押せる範囲は最後の矩形のまま。
@@ -421,7 +422,8 @@ pub mod Ui {
         mapExtra(x -> {presence = Some(spec) | x}, n)
     /// 置き場所（親・兄弟の中の順・withTarget の番号）が替わった時に、前の場所から動かす。key が要る。
     /// 動くのは App.withUi の画面だけ（Ui.render で自分で描く形では動かない）。
-    /// anchor・offset・余白だけで動かす時は Ui.Motion.withTarget(選んだ番号) を付ける（無いと 1 コマで移る）。
+    /// anchor・前の空き・親の余白で場所が替わる時は Ui.Motion.withTarget(選んだ番号) を付ける（無いと 1 コマで移る）。
+    /// Ui.transform の offset を替えた時は、付けても動かない（並べた場所が同じため）。
     /// 例: `cursor |> Ui.key(Ui.Key.Name("cursor")) |> Ui.animated(Ui.Motion.standard() |> Ui.Motion.withTarget(selected))`
     pub def animated(m: Motion, n: Node[msg]): Node[msg] =
         let MotionValue.MotionValue(spec) = m;
