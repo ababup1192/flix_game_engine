@@ -421,6 +421,8 @@ pub mod Ui {
         mapExtra(x -> {presence = Some(spec) | x}, n)
     /// 置き場所（親・兄弟の中の順・withTarget の番号）が替わった時に、前の場所から動かす。key が要る。
     /// 動くのは App.withUi の画面だけ（Ui.render で自分で描く形では動かない）。
+    /// anchor・offset・余白だけで動かす時は Ui.Motion.withTarget(選んだ番号) を付ける（無いと 1 コマで移る）。
+    /// 例: `cursor |> Ui.key(Ui.Key.Name("cursor")) |> Ui.animated(Ui.Motion.standard() |> Ui.Motion.withTarget(selected))`
     pub def animated(m: Motion, n: Node[msg]): Node[msg] =
         let MotionValue.MotionValue(spec) = m;
         mapExtra(x -> {motion = Some(spec) | x}, n)

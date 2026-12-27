@@ -796,4 +796,36 @@ mod TestUiMotion {
     @Test
     def testNewPictureIsDrawnAfterTheSwap(): Unit \ Assert =
         Assert.assertEq(expected = (Nil, "w" :: Nil), swapped(0.8))
+
+    // ── anchor で場所を替える ──
+
+    /// 動画の道（先に控えてから描く）で 10 コマ描いた時の、絵の種類の数。4 コマ目で Start から End へ移る。
+    def cursorPictures(motionAt: Int32 -> Ui.Motion): Int32 \ IO =
+        let view = w -> screen(box("sel")
+            |> Ui.anchor(if (w < 3) Ui.Align.Start else Ui.Align.End, Ui.Align.Start)
+            |> Ui.animated(motionAt(w)));
+        let game = App.make(0)
+            |> App.withUi({ view = w -> checked_ecast(view(w)), update = (_: Unit, w) -> checked_ecast(w) })
+            |> App.addSystem((_, w) -> checked_ecast(w + 1));
+        let frame = { dt = 1.0 / 60.0, viewport = TestUiApp.size() | App.emptyFrame() };
+        let (_, _, newest) = List.foldLeft((acc, _) -> {
+            let (world, state, out) = acc;
+            let (after, next) = App.advanceFrame(game, frame, state, world);
+            (after, next, (after, next#ui) :: out)
+        }, (0, App.freshStepState(), Nil), List.range(0, 10));
+        let shots = List.reverse(newest) |> List.zipWithIndex
+            |> List.map(p -> (fst(snd(p)), { frame = Some(fst(p)) | snd(snd(p)) }));
+        App.Internal.Paint.recordUiMotion(game, TestUiApp.size(), List.map(p -> (fst(p), snd(p), true), shots));
+        List.length(List.distinct(List.map(p -> pictureOf(game, p), shots)))
+
+    def quick(): Ui.Motion = Ui.Motion.ease(4.0 / 60.0, Curve.Ease.OutQuad)
+
+    @Test
+    def testAnchorChangeAloneJumpsInOneFrame(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = 2, cursorPictures(_ -> quick()))
+
+    /// 途中の 3 コマが出て、始めと終わりと合わせて 5 種類。
+    @Test
+    def testAnchorChangeWithTargetMovesInTheVideoPath(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = 5, cursorPictures(w -> quick() |> Ui.Motion.withTarget(if (w < 3) 0 else 1)))
 }
