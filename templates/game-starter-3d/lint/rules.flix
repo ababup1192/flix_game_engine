@@ -29,9 +29,8 @@ mod GameLint {
         Flixlint.customs(List#{
             customRule({ id = "view-no-world", check = viewNoWorld })
                 |> allowIn(Fn.View_frame, "描く入口（App の view が World を渡す）。View.inputOf で In を組んで部品へ渡す")
-                |> allowIn(Fn.View_hud, "HUD の描く入口（App の withHudView が World を渡す）。View.inputOf で In を組んで部品へ渡す")
                 |> allowIn(Fn.View_sceneInOf, "World から 3D の場面の In を組む口（View の中で World を読むのは入口とここだけ）")
-                |> allowIn(Fn.View_inputOf, "World から HUD の In を組む口（View の中で World を読むのは入口とここだけ。Controls も押し所を選ぶのに呼ぶ）"),
+                |> allowIn(Fn.MenuView_inputOf, "World から画面の UI の In を組む口（App の withUi が World を渡す。View の中で World を読むのは入口とここだけ）"),
             customRule({ id = "rule-to-view", check = ruleToView }),
             customRule({ id = "module-cycle", check = moduleCycle }),
             customRule({ id = "pub-no-caller", check = pubNoCaller })
@@ -92,7 +91,7 @@ mod GameLint {
             |> List.filter(d -> isViewFile(d#file))
             |> List.filter(d -> takesWorld(facts, d#fn))
             |> List.map(d -> Flixlint.Violation.atDef(facts, "view-no-world", d, "takes World.World",
-                "View の部品は World を丸ごと受けない。入口（View.frame・hud）が View.inputOf で組んだ In か、要る値だけを受ける"))
+                "View の部品は World を丸ごと受けない。入口（View.frame）や MenuView.inputOf で組んだ In か、要る値だけを受ける"))
 
     /// 逆向きの呼び出しを止める: 規則の側 → View・規則の側 → 入力の境目・View → 入力の境目。
     def ruleToView(facts: Facts): List[Violation] =

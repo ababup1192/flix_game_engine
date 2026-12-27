@@ -95,6 +95,7 @@ pub mod App.Internal.FreeCamera3d {
         case Render.Item.Clipped(c)   => scenesOfItem(at, c#inner)
         case Render.Item.Sprite(_) => Nil
         case Render.Item.Text(_) => Nil
+        case Render.Item.Styled(_) => Nil
         case Render.Item.Box(_) => Nil
         case Render.Item.Poly(_) => Nil
         case Render.Item.Shader(_) => Nil
@@ -127,6 +128,7 @@ pub mod App.Internal.FreeCamera3d {
         case Render.Item.Clipped(c)   => Render.Item.Clipped({ inner = mapItem(f, c#inner) | c })
         case Render.Item.Sprite(_) => item
         case Render.Item.Text(_) => item
+        case Render.Item.Styled(_) => item
         case Render.Item.Box(_) => item
         case Render.Item.Poly(_) => item
         case Render.Item.Shader(_) => item

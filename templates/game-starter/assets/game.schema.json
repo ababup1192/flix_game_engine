@@ -11,20 +11,36 @@
       "order": 1,
       "type": "float"
     },
-    "hint": {
-      "default": "Press Enter or tap",
+    "quitNo": {
+      "default": "Back",
       "group": "text",
       "kind": "field",
-      "label": "表紙の案内",
-      "order": 3,
+      "label": "遊びへ戻るボタン",
+      "order": 6,
       "type": "text"
     },
     "quitPrompt": {
-      "default": "Quit?  Enter: yes  /  Esc: no",
+      "default": "Quit the game?",
       "group": "text",
       "kind": "field",
       "label": "終了の確認の文言",
       "order": 4,
+      "type": "text"
+    },
+    "quitYes": {
+      "default": "Quit",
+      "group": "text",
+      "kind": "field",
+      "label": "終了するボタン",
+      "order": 5,
+      "type": "text"
+    },
+    "startLabel": {
+      "default": "Start",
+      "group": "text",
+      "kind": "field",
+      "label": "始めるボタン",
+      "order": 3,
       "type": "text"
     },
     "title": {

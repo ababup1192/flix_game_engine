@@ -111,6 +111,29 @@ pub mod DrawCmd {
             checkerAlpha,
             checkerCell)
 
+    /// 字の層 1 枚ぶん（LayerStyle を掛けた字が、字の数 × 層の数だけ通る入口）。
+    // WhyNot: fromParts で作ってから向きと層を差し替えない — 1 枚につき捨てる Drawable が増える。
+    pub def glyphLayer(texture: String, position: Vec2.Vec2, scale: Vec2.Vec2, rotation: Float64,
+                       color: Color, alpha: Float64, gm: TextLayout.GlyphMetrics,
+                       zIndex: Int32, blend: BlendMode, layer: LayerRef): Drawable =
+        Drawable.Drawable(
+            texture,
+            position#x, position#y,
+            scale#x, scale#y,
+            rotation,
+            color#r, color#g, color#b,
+            alpha,
+            false,
+            gm#s0, gm#t0,
+            gm#s1 - gm#s0, gm#t1 - gm#t0,
+            zIndex,
+            None,
+            None,
+            blend,
+            Nil,
+            1.0,
+            layer)
+
     /// 全フィールドを名前付きレコードへ展開する（部分更新と、めったに呼ばれない経路の
     /// 読み出し用）。毎フレーム大量に通る経路ではレコードを作り直すぶん高くつくので、
     /// そこでは match で直接分解する。
@@ -220,6 +243,34 @@ pub mod DrawCmd {
          f((clip#position#x + clip#size#x) * scale#scaleX),
          f((clip#position#y + clip#size#y) * scale#scaleY))
 
+    /// 重ね方（LayerStyle）の 1 層を描く四角が持つ値。NoLayer = ふつうに描く。
+    pub enum LayerRef {
+        case NoLayer
+        /// 字 1 つぶん。Float64 の 2 つは四角の左上 x・y（文字列の置き場所を原点にした、回す前・カメラを掛ける前の px）。
+        case GlyphLayer(GlyphFrame, Float64, Float64)
+    }
+
+    /// 1 行の字が共有する値。長さと位置はどれも GlyphLayer の x・y と同じ座標の px。
+    /// row        : 層の値（LayerStyle の数の並び。同じ LayerStyle の同じ層なら同じ中身）。
+    /// pxPerUv    : アトラスの uv 1.0 が何 px か。
+    /// range      : 字の形から外へ距離を持っている幅。
+    /// line       : 行の箱。block = 文字列全体の箱。glyphTop・glyphBottom = 数字と大文字の上端・下端。
+    /// cut        : 影をずらした分を、回す前の座標へ戻した物。塗りの形で抜く時に見る所を戻すため。
+    pub type alias GlyphFrame = {
+        row = Vector[Float64], pxPerUv = Float64, range = Float64,
+        line = Rect2.Rect2, glyphTop = Float64, glyphBottom = Float64,
+        block = Rect2.Rect2, cut = Vec2.Vec2
+    }
+
+    /// 層の値を数の並びへ開く（比べる・ハッシュを取る用）。NoLayer は空。
+    pub def layerNumbers(layer: LayerRef): List[Float64] = match layer {
+        case LayerRef.NoLayer             => Nil
+        case LayerRef.GlyphLayer(f, x, y) =>
+            let rectOf = (r: Rect2.Rect2) -> r#position#x :: r#position#y :: r#size#x :: r#size#y :: Nil;
+            x :: y :: f#pxPerUv :: f#range :: f#glyphTop :: f#glyphBottom :: f#cut#x :: f#cut#y ::
+                List.append(rectOf(f#line), List.append(rectOf(f#block), Vector.toList(f#row)))
+    }
+
     /// スプライト 1 つ分の描画命令（zIndex 順にソートして描画される）。
     /// `style = Some(..)` かつ texture="" のとき角丸スタイル矩形として描く。
     /// `clip` はスクリーン空間（design px）の切り抜き矩形 — None なら切らない。
@@ -244,7 +295,7 @@ pub mod DrawCmd {
     ///   let Drawable.Drawable(tex, px, py, sx, sy, rot,
     ///                         cr, cg, cb, a, cen,
     ///                         uox, uoy, usx, usy, z,
-    ///                         style, clip, blend, mask, sq) = d;
+    ///                         style, clip, blend, mask, sq, ly) = d;
     pub enum Drawable {
         case Drawable(
             String,                // texture
@@ -261,7 +312,8 @@ pub mod DrawCmd {
             Option[Rect2.Rect2],   // clip
             BlendMode,             // blend
             List[List[Vec2.Vec2]], // mask
-            Float64                // squashY
+            Float64,               // squashY
+            LayerRef               // layer
         )
     }
 
@@ -272,22 +324,22 @@ pub mod DrawCmd {
 
     instance ToString[Drawable] {
         pub def toString(d: Drawable): String =
-            let (tex, (px, py, sx, sy, rot), (cr, cg, cb, a, cen), (uox, uoy, usx, usy, z), (style, clip, blend, mask), sq) = drawableKey(d);
+            let (tex, (px, py, sx, sy, rot), (cr, cg, cb, a, cen), (uox, uoy, usx, usy, z), (style, clip, blend, mask), (sq, layer)) = drawableKey(d);
             "Drawable(${tex}, at=(${px}, ${py}), scale=(${sx}, ${sy}), rotation=${rot}, color=(${cr}, ${cg}, ${cb}), alpha=${a}, " +
-            "centered=${cen}, uv=(${uox}, ${uoy}) size (${usx}, ${usy}), z=${z}, style=${style}, clip=${clip}, blend=${blend}, mask=${mask}, squashY=${sq})"
+            "centered=${cen}, uv=(${uox}, ${uoy}) size (${usx}, ${usy}), z=${z}, style=${style}, clip=${clip}, blend=${blend}, mask=${mask}, squashY=${sq}, layer=${layer})"
     }
 
     def drawableKey(d: Drawable): (String, (Float64, Float64, Float64, Float64, Float64), (Float64, Float64, Float64, Float64, Bool),
                                    (Float64, Float64, Float64, Float64, Int32),
                                    (Option[BoxStyle], Option[(Float64, Float64, Float64, Float64)], BlendMode, List[List[(Float64, Float64)]]),
-                                   Float64) =
+                                   (Float64, List[Float64])) =
         let Drawable.Drawable(tex, px, py, sx, sy, rot,
                               cr, cg, cb, a, cen,
                               uox, uoy, usx, usy, z,
-                              style, clip, blend, mask, sq) = d;
+                              style, clip, blend, mask, sq, ly) = d;
         (tex, (px, py, sx, sy, rot), (cr, cg, cb, a, cen), (uox, uoy, usx, usy, z),
          (style, Option.map(r -> (r#position#x, r#position#y, r#size#x, r#size#y), clip), blend,
-          List.map(List.map(v -> (v#x, v#y)), mask)), sq)
+          List.map(List.map(v -> (v#x, v#y)), mask)), (sq, layerNumbers(ly)))
 
     /// Drawable の全フィールドを名前で持つレコード（`make` の入力・`toSpec` の出力）。
     pub type alias DrawableSpec = {
@@ -326,7 +378,8 @@ pub mod DrawCmd {
             spec#clip,
             spec#blend,
             spec#mask,
-            spec#squashY)
+            spec#squashY,
+            LayerRef.NoLayer)
 
     /// 毎フレーム大量に通る変換用の入口。`make` の spec レコードを作らないのは、
     /// 構築 1 回ごとに入れ物のレコード一式を確保することになり、enum へ平置きした
@@ -355,7 +408,8 @@ pub mod DrawCmd {
             clip,
             blend,
             mask,
-            1.0)
+            1.0,
+            LayerRef.NoLayer)
 
     /// 全フィールドを名前付きレコードへ展開する（部分更新と、めったに呼ばれない経路の
     /// 読み出し用）。毎フレーム大量に通る経路ではレコードを作り直すぶん高くつくので、
@@ -364,7 +418,7 @@ pub mod DrawCmd {
         let Drawable.Drawable(tex, px, py, sx, sy, rot,
                               cr, cg, cb, a, cen,
                               uox, uoy, usx, usy, z,
-                              style, clip, blend, mask, sq) = d;
+                              style, clip, blend, mask, sq, _ly) = d;
         { texture = tex,
           position = {x = px, y = py},
           scale = {x = sx, y = sy},
@@ -387,62 +441,62 @@ pub mod DrawCmd {
 
     pub def textureOf(d: Drawable): String =
         let Drawable.Drawable(tex, _px, _py, _sx, _sy, _rot, _cr, _cg, _cb, _a, _cen,
-                              _uox, _uoy, _usx, _usy, _z, _style, _clip, _blend, _mask, _sq) = d;
+                              _uox, _uoy, _usx, _usy, _z, _style, _clip, _blend, _mask, _sq, _ly) = d;
         tex
 
     pub def positionOf(d: Drawable): Vec2.Vec2 =
         let Drawable.Drawable(_tex, px, py, _sx, _sy, _rot, _cr, _cg, _cb, _a, _cen,
-                              _uox, _uoy, _usx, _usy, _z, _style, _clip, _blend, _mask, _sq) = d;
+                              _uox, _uoy, _usx, _usy, _z, _style, _clip, _blend, _mask, _sq, _ly) = d;
         {x = px, y = py}
 
     pub def scaleOf(d: Drawable): Vec2.Vec2 =
         let Drawable.Drawable(_tex, _px, _py, sx, sy, _rot, _cr, _cg, _cb, _a, _cen,
-                              _uox, _uoy, _usx, _usy, _z, _style, _clip, _blend, _mask, _sq) = d;
+                              _uox, _uoy, _usx, _usy, _z, _style, _clip, _blend, _mask, _sq, _ly) = d;
         {x = sx, y = sy}
 
     pub def rotationOf(d: Drawable): Float64 =
         let Drawable.Drawable(_tex, _px, _py, _sx, _sy, rot, _cr, _cg, _cb, _a, _cen,
-                              _uox, _uoy, _usx, _usy, _z, _style, _clip, _blend, _mask, _sq) = d;
+                              _uox, _uoy, _usx, _usy, _z, _style, _clip, _blend, _mask, _sq, _ly) = d;
         rot
 
     pub def colorOf(d: Drawable): Color =
         let Drawable.Drawable(_tex, _px, _py, _sx, _sy, _rot, cr, cg, cb, _a, _cen,
-                              _uox, _uoy, _usx, _usy, _z, _style, _clip, _blend, _mask, _sq) = d;
+                              _uox, _uoy, _usx, _usy, _z, _style, _clip, _blend, _mask, _sq, _ly) = d;
         {r = cr, g = cg, b = cb}
 
     pub def alphaOf(d: Drawable): Float64 =
         let Drawable.Drawable(_tex, _px, _py, _sx, _sy, _rot, _cr, _cg, _cb, a, _cen,
-                              _uox, _uoy, _usx, _usy, _z, _style, _clip, _blend, _mask, _sq) = d;
+                              _uox, _uoy, _usx, _usy, _z, _style, _clip, _blend, _mask, _sq, _ly) = d;
         a
 
     pub def zIndexOf(d: Drawable): Int32 =
         let Drawable.Drawable(_tex, _px, _py, _sx, _sy, _rot, _cr, _cg, _cb, _a, _cen,
-                              _uox, _uoy, _usx, _usy, z, _style, _clip, _blend, _mask, _sq) = d;
+                              _uox, _uoy, _usx, _usy, z, _style, _clip, _blend, _mask, _sq, _ly) = d;
         z
 
     pub def styleOf(d: Drawable): Option[BoxStyle] =
         let Drawable.Drawable(_tex, _px, _py, _sx, _sy, _rot, _cr, _cg, _cb, _a, _cen,
-                              _uox, _uoy, _usx, _usy, _z, style, _clip, _blend, _mask, _sq) = d;
+                              _uox, _uoy, _usx, _usy, _z, style, _clip, _blend, _mask, _sq, _ly) = d;
         style
 
     pub def clipOf(d: Drawable): Option[Rect2.Rect2] =
         let Drawable.Drawable(_tex, _px, _py, _sx, _sy, _rot, _cr, _cg, _cb, _a, _cen,
-                              _uox, _uoy, _usx, _usy, _z, _style, clip, _blend, _mask, _sq) = d;
+                              _uox, _uoy, _usx, _usy, _z, _style, clip, _blend, _mask, _sq, _ly) = d;
         clip
 
     pub def blendOf(d: Drawable): BlendMode =
         let Drawable.Drawable(_tex, _px, _py, _sx, _sy, _rot, _cr, _cg, _cb, _a, _cen,
-                              _uox, _uoy, _usx, _usy, _z, _style, _clip, blend, _mask, _sq) = d;
+                              _uox, _uoy, _usx, _usy, _z, _style, _clip, blend, _mask, _sq, _ly) = d;
         blend
 
     pub def maskOf(d: Drawable): List[List[Vec2.Vec2]] =
         let Drawable.Drawable(_tex, _px, _py, _sx, _sy, _rot, _cr, _cg, _cb, _a, _cen,
-                              _uox, _uoy, _usx, _usy, _z, _style, _clip, _blend, mask, _sq) = d;
+                              _uox, _uoy, _usx, _usy, _z, _style, _clip, _blend, mask, _sq, _ly) = d;
         mask
 
     pub def squashYOf(d: Drawable): Float64 =
         let Drawable.Drawable(_tex, _px, _py, _sx, _sy, _rot, _cr, _cg, _cb, _a, _cen,
-                              _uox, _uoy, _usx, _usy, _z, _style, _clip, _blend, _mask, sq) = d;
+                              _uox, _uoy, _usx, _usy, _z, _style, _clip, _blend, _mask, sq, _ly) = d;
         sq
 
     // ── 部分更新（元を変えず新しい Drawable を返す）─────────────────
@@ -456,88 +510,94 @@ pub mod DrawCmd {
         let Drawable.Drawable(tex, px, py, sx, sy, rot,
                               cr, cg, cb, a, cen,
                               uox, uoy, usx, usy, z,
-                              style, _clip, blend, mask, sq) = d;
+                              style, _clip, blend, mask, sq, ly) = d;
         Drawable.Drawable(tex, px, py, sx, sy, rot,
                           cr, cg, cb, a, cen,
                           uox, uoy, usx, usy, z,
-                          style, clip, blend, mask, sq)
+                          style, clip, blend, mask, sq, ly)
 
     /// alpha を差し替える（字を薄める Render.fade の Text 用）。
     pub def withAlpha(alpha: Float64, d: Drawable): Drawable =
         let Drawable.Drawable(tex, px, py, sx, sy, rot,
                               cr, cg, cb, _a, cen,
                               uox, uoy, usx, usy, z,
-                              style, clip, blend, mask, sq) = d;
+                              style, clip, blend, mask, sq, ly) = d;
         Drawable.Drawable(tex, px, py, sx, sy, rot,
                           cr, cg, cb, alpha, cen,
                           uox, uoy, usx, usy, z,
-                          style, clip, blend, mask, sq)
+                          style, clip, blend, mask, sq, ly)
 
     /// color と zIndex を差し替える（テキストの文字色・重なり順の上書き用）。
     pub def withTintAndZIndex(color: Color, zIndex: Int32, d: Drawable): Drawable =
         let Drawable.Drawable(tex, px, py, sx, sy, rot,
                               _cr, _cg, _cb, a, cen,
                               uox, uoy, usx, usy, _z,
-                              style, clip, blend, mask, sq) = d;
+                              style, clip, blend, mask, sq, ly) = d;
         Drawable.Drawable(tex, px, py, sx, sy, rot,
                           color#r, color#g, color#b, a, cen,
                           uox, uoy, usx, usy, zIndex,
-                          style, clip, blend, mask, sq)
+                          style, clip, blend, mask, sq, ly)
 
     /// scale を差し替える。
     pub def withScale(scale: Vec2.Vec2, d: Drawable): Drawable =
         let Drawable.Drawable(tex, px, py, _sx, _sy, rot,
                               cr, cg, cb, a, cen,
                               uox, uoy, usx, usy, z,
-                              style, clip, blend, mask, sq) = d;
+                              style, clip, blend, mask, sq, ly) = d;
         Drawable.Drawable(tex, px, py, scale#x, scale#y, rot,
                           cr, cg, cb, a, cen,
                           uox, uoy, usx, usy, z,
-                          style, clip, blend, mask, sq)
+                          style, clip, blend, mask, sq, ly)
 
     /// scale と mask を一緒に差し替える（カメラの zoom は型抜きの形にも掛ける必要がある）。
     pub def withScaleAndMask(scale: Vec2.Vec2, mask: List[List[Vec2.Vec2]], d: Drawable): Drawable =
         let Drawable.Drawable(tex, px, py, _sx, _sy, rot,
                               cr, cg, cb, a, cen,
                               uox, uoy, usx, usy, z,
-                              style, clip, blend, _mask, sq) = d;
+                              style, clip, blend, _mask, sq, ly) = d;
         Drawable.Drawable(tex, px, py, scale#x, scale#y, rot,
                           cr, cg, cb, a, cen,
                           uox, uoy, usx, usy, z,
-                          style, clip, blend, mask, sq)
+                          style, clip, blend, mask, sq, ly)
 
     /// position と rotation を一緒に差し替える（グリフを文字列の置き場所のまわりに回す用）。
     pub def withPositionAndRotation(position: Vec2.Vec2, rotation: Float64, d: Drawable): Drawable =
         let Drawable.Drawable(tex, _px, _py, sx, sy, _rot,
                               cr, cg, cb, a, cen,
                               uox, uoy, usx, usy, z,
-                              style, clip, blend, mask, sq) = d;
+                              style, clip, blend, mask, sq, ly) = d;
         Drawable.Drawable(tex, position#x, position#y, sx, sy, rotation,
                           cr, cg, cb, a, cen,
                           uox, uoy, usx, usy, z,
-                          style, clip, blend, mask, sq)
+                          style, clip, blend, mask, sq, ly)
+
+    /// 重ね方の層の値を取り出す。
+    pub def layerOf(d: Drawable): LayerRef =
+        let Drawable.Drawable(_tex, _px, _py, _sx, _sy, _rot, _cr, _cg, _cb, _a, _cen,
+                              _uox, _uoy, _usx, _usy, _z, _style, _clip, _blend, _mask, _sq, ly) = d;
+        ly
 
     /// squashY（回した後の縦のつぶし率）を差し替える。
     pub def withSquashY(squashY: Float64, d: Drawable): Drawable =
         let Drawable.Drawable(tex, px, py, sx, sy, rot,
                               cr, cg, cb, a, cen,
                               uox, uoy, usx, usy, z,
-                              style, clip, blend, mask, _sq) = d;
+                              style, clip, blend, mask, _sq, ly) = d;
         Drawable.Drawable(tex, px, py, sx, sy, rot,
                           cr, cg, cb, a, cen,
                           uox, uoy, usx, usy, z,
-                          style, clip, blend, mask, squashY)
+                          style, clip, blend, mask, squashY, ly)
 
     /// uvOffset と uvScale を一緒に差し替える（レンダーターゲットの上下反転用）。
     pub def withUv(uvOffset: Vec2.Vec2, uvScale: Vec2.Vec2, d: Drawable): Drawable =
         let Drawable.Drawable(tex, px, py, sx, sy, rot,
                               cr, cg, cb, a, cen,
                               _uox, _uoy, _usx, _usy, z,
-                              style, clip, blend, mask, sq) = d;
+                              style, clip, blend, mask, sq, ly) = d;
         Drawable.Drawable(tex, px, py, sx, sy, rot,
                           cr, cg, cb, a, cen,
                           uvOffset#x, uvOffset#y, uvScale#x, uvScale#y, z,
-                          style, clip, blend, mask, sq)
+                          style, clip, blend, mask, sq, ly)
 
     /// タイルマップ 1 タイル分のインスタンスデータ。tilemap loader が組み立て、
     /// バックエンドの `initTileBuffer` が GPU へアップロードする素材。

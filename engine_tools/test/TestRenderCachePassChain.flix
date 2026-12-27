@@ -50,7 +50,7 @@ mod TestRenderCachePassChain {
                   design = { x = 320.0, y = 180.0 }, scale = 2, background = black(),
                   texturePath = Map#{ "hero" => "assets/hero.png" }, fontTtf = "assets/ui.ttf",
                   fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0, ascent = 12.0, descent = 4.0,
-                                lineGap = 0.0, glyphs = Map.empty() },
+                                lineGap = 0.0, effectRange = 0.0, glyphs = Map.empty() },
                   outPath = "gallery/a.png", shapeAntialias = false, textAntialias = true, scenes = Nil, generated = Nil },
           surfaces = Nil, extraFonts = Map.empty(), fontAntialias = Map.empty() }
 

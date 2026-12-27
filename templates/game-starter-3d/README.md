@@ -1,6 +1,6 @@
 # My Game
 
-flix_game_engine の 3D スターター。表紙（Enter かクリックで始まる）と、段差と坂のある小さな広場を、
+flix_game_engine の 3D スターター。表紙（Start を選ぶと始まる）と、段差と坂のある小さな広場を、
 主人公（flix くん）で歩ける三人称の骨組みです。主人公の後ろのカメラをマウスで回して見回します。
 WASD で移動、Space でジャンプ。キーは `assets/player.keys.json` で変更できます。
 移動は `World.walked` の `ThirdPerson.step`、カメラは `SceneView.cameraOf` の `FollowCamera.follow` で設定します。
@@ -27,7 +27,7 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 ## 1 フレームの流れ
 
 入力 → `Controls.update`（キーとマウスを入力へ）→ `World.step`（純粋な状態遷移。歩きは engine の `CharacterBody3d.moveAndSlide`）→
-`View.frame`（3D の場面）→ 後がけ（`LookDoc.postOf`）→ `View.hud`（字・確認の窓）。
+`View.frame`（3D の場面）→ 後がけ（`LookDoc.postOf`）→ `MenuView.view`（表紙・操作の案内・確認の窓）。
 
 ## 読む順（全体像のつかみ方）
 
@@ -43,7 +43,7 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
    4. `src/Level.flix` … 広場の形（多角形）と当たりの箱（坂は傾けた箱）。形のコードの道具は `src/Shapes.flix`。
    5. `src/Hero.flix` … 主人公を assets/flix_kun.glb（Blockbench のボクセルモデル。元は assets/flix_kun.bbmodel）の部品で組む。歩きの手足の振りと瞬きは部品の行列だけを毎コマ替えて出す。
    6. `src/Plugin/FollowCamera.flix` … 主人公の後ろを回るカメラ。間に当たりの箱があれば手前へ寄る。
-   7. `src/SceneView.flix`・`src/View.flix` … 場面（空・太陽の影・霞）と HUD。層の表は `src/ZOrder.flix`。
+   7. `src/SceneView.flix`・`src/View.flix` … 場面（空・太陽の影・霞）。画面の UI は `src/MenuView.flix`、その色と字は `src/MenuTheme.flix`。層の表は `src/ZOrder.flix`。
    8. `src/Controls.flix` … キーとマウスの入力・マウスの取り込み・Doc の読み込みと読み直し。
    9. `src/dev/Starts.flix`・`src/dev/E2e.flix` … 始まりの登録簿と、`e2e/*.flow` の語彙（役・問い・場所の名前）。
    10. `src/dev/render/SceneRender.flix` … 決定的な場面を PNG に描き出す（リファレンス画像用。描き方はエンジンの `ShotOut`。場面を足す手順は `src/dev/Shots.flix` から。API の型は engine の `docs/api-digest/engine_full.md`）。`src/dev/` は開発用（テスト・描き出し・schema の書き直し。`DevHooks` がこれらを `Game.app` へ繋ぐ）で、遊びを直す時は読まない（出荷はされる）。
@@ -51,7 +51,7 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
    - `assets/*.look.json` … 太陽と影・空と霞・ポストプロセス。`psx` を true にすると PS1 風の粗さになる。
    - `assets/*.walk.json` … 歩く速さ・カメラの距離と角度・マウスの感度。
    - `assets/*.places.json` … 場所の名前と点（flow の `walk <名前>`・始まりの `place`）。
-   - `assets/player.keys.json` … キー割り当て。`assets/*.game.json` … 表紙の題・案内・確認の文言。
+   - `assets/player.keys.json` … キー割り当て。`assets/*.game.json` … 表紙の題・ボタン・操作の案内・確認の文言。
 
 それぞれに Studio 用の schema が並んでいて、`project.json` の `editor.resources` が宣言しています。欄を足す時は `src/doc/` の `*Doc.flix`（欄の宣言）を直し、`bin/fge task doc-schema` で schema を書き直します。
 
@@ -101,7 +101,7 @@ pub def build(): List[Scene3d.Scene3dCmd -> Scene3d.Scene3dCmd] =
 ## ゲームを作る人が消してよい物
 
 - `e2e/walk.flow`・`e2e/title.flow` … 手順書の見本。`e2e/vocab.json` は `make flow-vocab` で作り直す。
-- `World.Quit`・`View.quitPrompt` … 終了の確認の窓。外すと Esc と閉じるボタンは即終了になる。
+- `World.Quit`・`MenuView.view` … 終了の確認の窓。外すと Esc と閉じるボタンは即終了になる。
 - `App.withDebug`・`App.withAnnotationContext`（`src/dev/DevHooks.flix` の `attachWindow`）・`App.onRenderRequest`（`src/Main.flix`）… 開発の道具の口。
 
 ## 絵の開発ループ

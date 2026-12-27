@@ -168,7 +168,7 @@ mod TestFlex {
     @Test
     def testBoxFitsWrappedText(): Unit \ Assert =
         let atlas = { textureName = "t", fontSize = 1.0, textureSize = 1.0, ascent = 1.0, descent = 0.0,
-                      lineGap = 0.0,
+                      lineGap = 0.0, effectRange = 0.0,
                       glyphs = Map.insert(65, { xOff = 0.0, yOff = 0.0, glyphW = 0.0, glyphH = 0.0, advance = 10.0,
                                                 s0 = 0.0, t0 = 0.0, s1 = 0.0, t1 = 0.0 }, Map.empty()) };
         let look = { atlas = atlas, fontSize = 1.0, wrapWidth = 35.0, tint = { r = 1.0, g = 1.0, b = 1.0 }, zIndex = 0 };

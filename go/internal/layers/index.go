@@ -29,6 +29,8 @@ type Decl struct {
 	File string
 	Sym  string
 	Pub  bool
+	// Inst は trait の instance の def。
+	Inst bool
 	// ExtLine・ExtCol は宣言の全体（注釈から本文の終わりまで）の始まり（1 起点・無ければ 0）。
 	ExtLine, ExtCol int
 }
@@ -66,6 +68,8 @@ func LoadIndex(root string) (*Index, error) {
 			for _, w := range strings.Fields(c[8]) {
 				if w == "pub" {
 					d.Pub = true
+				} else if w == "inst" {
+					d.Inst = true
 				} else if rest, ok := strings.CutPrefix(w, "ext="); ok {
 					fmt.Sscanf(rest, "%d:%d", &d.ExtLine, &d.ExtCol)
 				}

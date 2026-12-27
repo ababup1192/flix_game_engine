@@ -1,4 +1,4 @@
-<!-- engine v0.151.0 / 生成: 2026-12-24 -->
+<!-- engine v0.151.0 / 生成: 2026-12-27 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_tools
@@ -192,6 +192,8 @@
   `pub def statsLine(session: Session): String \ IO`
 - 動画・GIF のコマを 1 枚 req#outPath へ書く（Filmstrip.renderFrame と同じバイト列）。
   `pub def writeFramePng(session: Session, req: SoftRaster.RasterReq, surfaces: List[SoftRaster.SurfaceCmd], extraFonts: Map[String, SoftRaster.FontEntry], extraImages: Map[String, SoftRaster.PassImage], warnLog: SoftRaster.TexWarnLog, textures: SoftRaster.TextureCache): Unit \ IO`
+- writeFramePng の、字の縁を本ごとに決める版。
+  `pub def writeFramePngAntialias(session: Session, req: SoftRaster.RasterReq, surfaces: List[SoftRaster.SurfaceCmd], extraFonts: Map[String, SoftRaster.FontEntry], fontAntialias: SoftRaster.FontAntialias, extraImages: Map[String, SoftRaster.PassImage], warnLog: SoftRaster.TexWarnLog, textures: SoftRaster.TextureCache): Unit \ IO`
 - SoftRaster.render* の書き方（フルカラー）で req#outPath へ書く。字の縁は本ごとの表（SoftRaster.FontAntialias）で決める。
   `pub def writePlainPngAntialias(req: SoftRaster.RasterReq, surfaces: List[SoftRaster.SurfaceCmd], extraFonts: Map[String, SoftRaster.FontEntry], fontAntialias: SoftRaster.FontAntialias, extraImages: Map[String, SoftRaster.PassImage]): Unit \ IO`
 - 描き手 painter で塗った絵の置き場の名前（DrawHash の鍵の字 key と描き手の素性の SHA-256 の字）。

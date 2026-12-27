@@ -27,6 +27,7 @@ pub mod Render.Internal.PassReads {
                 case Render.Item.Scene3d(sc) => sc#billboards |> List.map(b -> Scene3d.billboardFieldsOf(b)#texture)
                 case Render.Item.MultiMesh2d(g) => Render.Internal.MultiMeshItem.textureOf(g) :: Nil
                 case Render.Item.Text(_)     => Nil
+                case Render.Item.Styled(_) => Nil
                 case Render.Item.Box(_)      => Nil
                 case Render.Item.Clipped(_)  => bug!("Render.passReadNames: unwrapClip が Clipped を剥がすのでここには届かない")
             }
@@ -52,6 +53,7 @@ pub mod Render.Internal.PassReads {
                 if (List.forAll(b -> { let t = Scene3d.billboardFieldsOf(b)#texture; f(t) == t }, sc#billboards)) leaf
                 else Render.Item.Scene3d({ billboards = List.map(renameBillboard(f), sc#billboards) | sc })
             case Render.Item.Text(_)     => leaf
+            case Render.Item.Styled(_) => leaf
             case Render.Item.Box(_)      => leaf
             case Render.Item.Clipped(_)  => bug!("Render.renameReads: onLeafIO が Clipped を剥がすのでここには届かない")
         }, item)

@@ -30,10 +30,18 @@
 | meta "prefix/N" から番号を読む | UiMeta |
 | flexbox・CSS 風・アンカー（Control node・Anchor・レイアウト）で UI を並べる | UiLayout / Flex / Anchor |
 | UI ボタン・HP バー・プログレスバー・ゲージ（UIバインド・ステータスウィンドウ） | UiWidget / UiBinding |
-| 押せるボタン・HUD パネルを View の中で 1 呼びで描く（GUI.Button・Button ノード・clickable box。枠・地・中央の字・押したか） | UiButton（make・panel。.ui.json を書かない即時描画。宣言 UI のボタンは UiDoc / UiFocus.hitTestUi） |
+| ボタン・確認の窓・一覧・HUD の画面（GUI・メニュー・設定・店） | `App.withUi({ view = view, update = update }, app)` と `Ui.button` / `Ui.confirm` / `Ui.list`（当たり・選び・音はエンジン） |
+| 字が枠に入らない時の縮め方・折り返し・省略（数は途中で切らない） | `UiTheme.withFit(role, Fit.Cut / Wrap / Whole, theme)`・1 つの字だけなら `Label.minScale` / `maxLines` |
+| 絵と字のカード（店の品・持ち物・ステータス）・面の余白と中の空きをテーマに持つ | `Ui.card(名前, 子)` と `UiTheme.withBox(名前, UiTheme.box(), theme)` |
+| 画面の UI にアイコン・絵を 1 枚置く（縦横の比を保つ） | `Ui.image(テクスチャ名, 大きさ)`（描く物だけなら `Render.fitted(箱, Sprite)`） |
+| 中の字をまとめて左右の中央・右にそろえる | `Ui.textAlign(v, node)` |
+| 役割の字に色・影・縁・色の段（グラデーション）を付ける | `UiTheme.withInk(f, theme)`（色）・`UiTheme.withTextLayers(role, LayerStyle, theme)`（影・縁・色の段。面の上でも付く。層は字の枠の外へ描くので、字の位置も大きさも変わらない。枠の線のある面と押せる面だけ、字と線（選択の印）の間を層の広がりぶん以上空ける。`Label.rich(Off)` は全部切る）。勝ち負け: 使えない ＞ spans の色 ＞ 層の色の段 ＞ `withInk` ＞ `TextStyle.ink` |
+| 役割を足す（`Custom`）・読みやすさを確かめる | `UiTheme.withText(Role.Custom(名前), ..)`。字の大きさの段は 6 まで（10% 以内は同じ段）。`UiTheme.check(theme)` が Nil |
+| 古い口: 世界の絵の中の clickable box を 1 呼びで描く（GUI.Button・Button ノード） | UiButton（make・panel。新しい画面は `App.withUi`） |
 | スクロールビュー（ScrollContainer・ScrollView） | UiScroll |
 | リッチテキスト（BBCode・TextMeshPro・色や大きさを文の途中で変える） | RichText |
 | 文字を描く（文字描画・draw_string・日本語の字の表） | TextDraw / FontAtlas / JoyoKanji |
+| ドット絵の字がにじむ・ぼやけるのをくっきり描く（アンチエイリアスを切る） | project.json の `fonts[]` に `"antialias": false`（書体ごと・字と縁とぼかし無しの影が二値になる） |
 | インベントリ・アイテムスロット・ドラッグ&ドロップの UI | UiWidget / UiLayout / UiScroll / TileState |
 | メニュー・フォーカス移動（キーとパッドで項目を選ぶ） | UiMenu / UiFocus / UiFocusNav |
 | 文字送り・タイプライター（typewriter）・会話イベント・選択肢 | UiTypewriter / UiDialog / Yarn |
@@ -45,7 +53,8 @@
 - **UiStore** — UI を作る「部品ごとの表」の束と、その足し引きの基本操作。
 - **UiLayout** — 縦か横に並べる指定から、各 UI 要素の画面上の矩形を自動で決める。
 - **Flex** — 宣言的なノード木を UiLayout でレイアウトし、描画物の列に落とす薄い汎用層。
-- **UiButton** — 押せるボタンと板を矩形 1 つで描く（枠・地・中央の字）。make は押されたかも返す。入力を World で読む作りは、入力側で `isHovered`、描く側で `panel` と字を使う。
+- **Ui** — `App.withUi` に渡す画面の部品の木（ボタン・確認の窓・一覧・HUD）。
+- **UiButton** — 古い口。clickable box と板を矩形 1 つで描く（枠・地・中央の字）。make は押されたかも返す。入力を World で読む作りは、入力側で `isHovered`、描く側で `panel` と字を使う。
 - **UiWidget** — UI 要素の「見た目の中身」（箱・文字・スプライト）の属性と操作。
 - **UiShape** — 図形 widget の共有語彙（circle / star / line などのパラメトリック図形）。
 - **UiExtract** — 配置と表示可否が決まった UI を、描画部が食べられる絵の列に変換する。
@@ -58,6 +67,9 @@
 - **UiSlots** — ui.json に用意した固定数のスロットへ、可変個の項目を先頭から流し込む。
 - **UiMenu** — 選択メニュー共通の「項目の並べ方」「選択中の見せ方」「カーソルの動かし方」。
 - **UiScroll** — 表示範囲より長い内容を位置ひとつで覗く共通の勘定（末尾基準 offset・両端 clamp・▲▼判定）。
+- **UiCheck** — 画面の UI の間違い（はみ出し・鍵の重なり・字の欠け）を、描かずに一覧で返す。テストで `UiCheck.issuesOf(cfg, 画面)` が Nil かを見る。
+- **UiFonts** — `Ui` が字の幅を測るフォントの表。使う名前は `UiFonts.names(themes)` で `App.withFonts` へ渡す。
+- **UiHost** — `App.withUi` の画面を 1 コマ進めて描くエンジンの中の部品。ゲームからは呼ばない。
 - **UiMeta** — UI の目印（meta 文字列）の共通の読み方（接頭辞 + 番号）。
 - **UiDialog** — 会話ウィンドウの中身（誰が・何を・どこまで見せたか）と、その進め方。
 - **UiTypewriter** — 文章を 1 文字ずつ現す「文字送り」の進み具合を持つ小さな値。

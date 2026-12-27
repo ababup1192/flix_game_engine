@@ -9,12 +9,10 @@ pub mod Render.Internal.Inspect {
                 case other           => other
             };
             match leaf {
-                case Render.Item.Text(t) =>
-                    let withTexture = acc * 1099511628211i64 + Int32.toInt64(Hash.hash(t#fontAtlas#textureName));
-                    t#text |> String.toList |> List.foldLeft((inner, ch) -> {
-                        let cp = TextLayout.charToCodePoint(ch);
-                        inner * 1099511628211i64 + Int32.toInt64(cp)
-                    }, withTexture)
+                case Render.Item.Text(t) => textFingerprint(acc, t#fontAtlas#textureName, t#text)
+                case Render.Item.Styled(s) =>
+                    let Render.StyledShape.TextShape(t) = s#shape;
+                    textFingerprint(acc, t#fontAtlas#textureName, t#text)
                 case Render.Item.Sprite(_) => acc
                 case Render.Item.Box(_) => acc
                 case Render.Item.Poly(_) => acc
@@ -25,12 +23,21 @@ pub mod Render.Internal.Inspect {
             }
         }, -3750763034362895579i64)
 
+    def textFingerprint(acc: Int64, textureName: String, text: String): Int64 =
+        text |> String.toList |> List.foldLeft((inner, ch) -> {
+            let cp = TextLayout.charToCodePoint(ch);
+            inner * 1099511628211i64 + Int32.toInt64(cp)
+        }, acc * 1099511628211i64 + Int32.toInt64(Hash.hash(textureName)))
+
     pub def assetNames(items: List[Render.PlacedItem]): Set[String] = unsafe IO {
         let texNamesOf = Render.specTable();
         items |> List.foldLeft((acc, placed) -> match Render.unwrapClip(placed#item, None) {
             case (Render.Item.Sprite(s), _) => Set.insert(s#texture, acc)
             case (Render.Item.Poly(p), _)   => p#texture |> Option.map(t -> Set.insert(t#name, acc)) |> Option.getWithDefault(acc)
             case (Render.Item.Text(t), _)   => Set.insert(t#fontAtlas#textureName, acc)
+            case (Render.Item.Styled(s), _) =>
+                let Render.StyledShape.TextShape(t) = s#shape;
+                Set.insert(t#fontAtlas#textureName, acc)
             case (Render.Item.Shader(s), _) => List.foldLeft((names, n) -> Set.insert(n, names), acc, Render.cachedBySpec(texNamesOf, ShaderDoc.texNames, s#spec))
             case (Render.Item.MultiMesh2d(g), _) => Set.insert(Render.Internal.MultiMeshItem.textureOf(g), acc)
             case (Render.Item.Box(_), _)     => acc
@@ -43,19 +50,10 @@ pub mod Render.Internal.Inspect {
         items |> List.foldLeft((acc, placed) -> {
             let (leaf, _clip) = Render.unwrapClip(placed#item, None);
             match leaf {
-                case Render.Item.Text(t) if not hasMissingGlyph(t#fontAtlas, t#text, 0, String.length(t#text)) => acc
-                case Render.Item.Text(t) =>
-                    let atlas = t#fontAtlas;
-                    let missing = t#text |> String.toList |> List.filterMap(ch -> {
-                        let cp = TextLayout.charToCodePoint(ch);
-                        // 改行は字ではない（レイアウトの区切り）。
-                        if (cp == 10 or Map.memberOf(cp, atlas#glyphs)) None else Some(cp)
-                    });
-                    if (List.isEmpty(missing)) acc
-                    else {
-                        let had = Map.get(atlas#textureName, acc) |> Option.getWithDefault(Set.empty());
-                        Map.insert(atlas#textureName, Set.union(had, List.toSet(missing)), acc)
-                    }
+                case Render.Item.Text(t) => withMissing(t#fontAtlas, t#text, acc)
+                case Render.Item.Styled(s) =>
+                    let Render.StyledShape.TextShape(t) = s#shape;
+                    withMissing(t#fontAtlas, t#text, acc)
                 case Render.Item.Sprite(_) => acc
                 case Render.Item.Box(_) => acc
                 case Render.Item.Poly(_) => acc
@@ -65,6 +63,19 @@ pub mod Render.Internal.Inspect {
                 case Render.Item.Clipped(_) => bug!("Render.missingGlyphs: unwrapClip が Clipped を剥がすのでここには届かない")
             }
         }, Map.empty())
+
+    /// text の字のうち atlas に無い字を acc へ足す。
+    def withMissing(atlas: FontAtlas, text: String, acc: Map[String, Set[Int32]]): Map[String, Set[Int32]] =
+        if (not hasMissingGlyph(atlas, text, 0, String.length(text))) acc
+        else {
+            let missing = text |> String.toList |> List.filterMap(ch -> {
+                let cp = TextLayout.charToCodePoint(ch);
+                // 改行は字ではない（レイアウトの区切り）。
+                if (cp == 10 or Map.memberOf(cp, atlas#glyphs)) None else Some(cp)
+            });
+            let had = Map.get(atlas#textureName, acc) |> Option.getWithDefault(Set.empty());
+            Map.insert(atlas#textureName, Set.union(had, List.toSet(missing)), acc)
+        }
 
     // 先に字の列を作らずに見る — 欠けた字はたいてい無く、毎コマすべての字の列を作って捨てることになるため。
     def hasMissingGlyph(atlas: FontAtlas, text: String, i: Int32, n: Int32): Bool =
@@ -112,6 +123,7 @@ pub mod Render.Internal.Inspect {
                 case Render.Item.Sprite(_)      => markIfShared(z, surfaceZs, sceneZs, found, acc)
                 case Render.Item.Box(_)         => markIfShared(z, surfaceZs, sceneZs, found, acc)
                 case Render.Item.Text(_)        => markIfShared(z, surfaceZs, sceneZs, found, acc)
+                case Render.Item.Styled(_) => markIfShared(z, surfaceZs, sceneZs, found, acc)
                 case Render.Item.Poly(_)        => markIfShared(z, surfaceZs, sceneZs, found, acc)
                 case Render.Item.MultiMesh2d(_) => markIfShared(z, surfaceZs, sceneZs, found, acc)
                 case Render.Item.Clipped(_)     => bug!("Render.surfaceZShared: unwrapClip が Clipped を剥がすのでここには届かない")

@@ -57,7 +57,7 @@ pub def loadDocs(): Res.Docs \ Fs.FileRead + IO + LoadProgress =
 ## 最初のコマの後の読み込み
 
 GPU への転送（絵・形）は GL の文脈がループの中にしか無いので、最初のコマの後に回る。数が多いゲームは、
-World にローディング画面（`Screen.Loading` などの case）を持ち、1 コマに少しずつ上げる。
+World にローディング画面（画面の enum の `Loading` の case など）を持ち、1 コマに少しずつ上げる。
 `LoadProgress` の op はループが回る前だけ呼べる。`LoadProgress.imageDecoder()` と `LoadProgress.downloads()` が返した関数の組は、
 受け取った後はループの中でも呼べる。ループの中で区切って読むのは `App.withBackgroundLoad`（下の節）。
 

@@ -12,7 +12,7 @@ mod TestTextDraw {
     // scale = s/1 なので width("AB") = 2 文字 × 10 × s。
     def atlas(): FontAtlas =
         { textureName = "test", fontSize = 1.0, textureSize = 1.0,
-          ascent = 1.0, descent = 0.0, lineGap = 0.0,
+          ascent = 1.0, descent = 0.0, lineGap = 0.0, effectRange = 0.0,
           glyphs = Map.insert(66, gm(10.0), Map.insert(65, gm(10.0), Map.empty())) }
 
     /// width は advance 合計 × scale：'A','B' 各 10 を size=2 で測って 40。
@@ -97,7 +97,7 @@ mod TestTextDraw {
         let visible = { glyphs = Map.map(g -> { glyphW = 1.0, glyphH = 1.0 | g }, atlas()#glyphs) | atlas() };
         let drawn = Render.Internal.Extract.textDrawables(text, visible, 1.0, { r = 1.0, g = 1.0, b = 1.0 },
                                                           1.0, 0.0, 0, Some(35.0), { x = 0.0, y = 0.0 });
-        let rows = drawn |> List.map(d -> { let DrawCmd.Drawable.Drawable(_, _, py, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) = d; py })
+        let rows = drawn |> List.map(d -> { let DrawCmd.Drawable.Drawable(_, _, py, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) = d; py })
                          |> List.toSet |> Set.size;
         Assert.assertEq(expected = Int32.toFloat64(rows), TextDraw.wrappedSize(text, atlas(), 1.0, 35.0)#y)
 }

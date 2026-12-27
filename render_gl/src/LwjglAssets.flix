@@ -90,6 +90,6 @@ mod LwjglAssets {
                     + " — 起動時に用意しなかった字は後から足せない")
             case Some(texInfo) =>
                 RenderGlyphGrow.register(growTable, atlas,
-                    { path = entry#path, texId = GpuHandle.textureIdInt(texInfo#id) })
+                    { path = entry#path, texId = GpuHandle.textureIdInt(texInfo#id), effectRange = entry#effectRange })
         }
 }

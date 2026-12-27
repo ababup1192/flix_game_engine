@@ -350,10 +350,38 @@ pub mod Annotate {
     /// （実行時は Game.getTextureInfo、テストでは固定の表を渡せる）。
     pub def hits(sizeOf: String -> Option[GameEngine.TextureInfo] \ ef,
                  rect: Rect2.Rect2, items: List[Render.PlacedItem]): List[Hit] \ ef =
-        items |> List.filterMap(placed -> {
+        withoutUnderlays(items) |> List.filterMap(placed -> {
             let aabb = itemAabb(sizeOf, placed);
             if (rectIntersects(rect, aabb)) Some(named3d(rect, placed, hitOf(placed, aabb))) else None
         })
+
+    /// 影と縁だけを先に敷く分を外す（同じ字を一覧に 2 回出さない）。塗りの無い字だけの形は残す。
+    def withoutUnderlays(items: List[Render.PlacedItem]): List[Render.PlacedItem] =
+        let filled = items |> List.filterMap(i -> styledOf(i#item) |> Option.flatMap(found -> {
+            let (text, hasFill) = found;
+            if (hasFill) Some((text, i#at#x, i#at#y)) else None
+        })) |> List.toSet;
+        items |> List.filter(i -> match styledOf(i#item) {
+            case Some((text, hasFill)) => hasFill or not Set.memberOf((text, i#at#x, i#at#y), filled)
+            case None => true
+        })
+
+    /// 層のある字の (字, 塗りがあるか)。切り抜かれた物は中を見る。
+    def styledOf(item: Render.Item): Option[(String, Bool)] =
+        match item {
+            case Render.Item.Styled(s) =>
+                let Render.StyledShape.TextShape(t) = s#shape;
+                let isFill = pass -> Vector.get(0, pass#row) == LayerStyle.kindFill();
+                Some((t#text, List.exists(isFill, LayerStyle.passesOf(s#style))))
+            case Render.Item.Clipped(c) => styledOf(c#inner)
+            case Render.Item.Sprite(_) => None
+            case Render.Item.Text(_) => None
+            case Render.Item.Box(_) => None
+            case Render.Item.Poly(_) => None
+            case Render.Item.Shader(_) => None
+            case Render.Item.Scene3d(_) => None
+            case Render.Item.MultiMesh2d(_) => None
+        }
 
     /// 3D の場面の Hit に、矩形と場面の重なりの真ん中の点に見えている置いた物の名前（Scene3d.withName）を入れる。ほかの Hit はそのまま。
     /// 物に当たらない・名前の無い物なら名前は空のまま。
@@ -369,6 +397,7 @@ pub mod Annotate {
                 { name = name | hit }
             case Render.Item.Sprite(_) => hit
             case Render.Item.Text(_) => hit
+            case Render.Item.Styled(_) => hit
             case Render.Item.Box(_) => hit
             case Render.Item.Poly(_) => hit
             case Render.Item.Clipped(_) => hit
@@ -391,11 +420,18 @@ pub mod Annotate {
                         case None       => Vec2.zero()
                     }
                 };
-                let size = { x = base#x * Float64.abs(s#scale#x), y = base#y * Float64.abs(s#scale#y) };
+                let scale = match s#fit {
+                    case None => s#scale
+                    case Some(_) => Render.Internal.Extract.fittedScale(s#scale, s#fit, s#sourceRect, sizeOf(s#texture))
+                };
+                let size = { x = base#x * Float64.abs(scale#x), y = base#y * Float64.abs(scale#y) };
                 // centered な sprite は位置が中心なので、左上へ半分ずらす
                 let unsquashedTopLeft = if (s#centered) Vec2.sub(pos, Vec2.div(size, 2.0)) else pos;
                 squashedAabb(s#squashY, { position = unsquashedTopLeft, size = size })
             case Render.Item.Text(t) =>
+                { position = pos, size = Text.measure(Text.make(t#text, t#fontAtlas, t#fontSize)) }
+            case Render.Item.Styled(s) =>
+                let Render.StyledShape.TextShape(t) = s#shape;
                 { position = pos, size = Text.measure(Text.make(t#text, t#fontAtlas, t#fontSize)) }
             case Render.Item.Box(b) =>
                 { position = pos, size = b#size }
@@ -449,6 +485,9 @@ pub mod Annotate {
                 { kind = "sprite", name = s#texture, position = pos, zIndex = s#zIndex, aabb = aabb }
             case Render.Item.Text(t) =>
                 { kind = "text", name = t#text, position = pos, zIndex = t#zIndex, aabb = aabb }
+            case Render.Item.Styled(s) =>
+                let Render.StyledShape.TextShape(t) = s#shape;
+                { kind = "text", name = t#text, position = pos, zIndex = s#zIndex, aabb = aabb }
             case Render.Item.Box(b) =>
                 { kind = "box", name = "", position = pos, zIndex = b#zIndex, aabb = aabb }
             case Render.Item.Poly(p) =>

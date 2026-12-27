@@ -216,8 +216,8 @@ mod TestRenderMultiMesh2d {
     /// SortingLayer が葉の z を層の底へ詰める時、群れの z も同じだけずれる。
     @Test
     def testSortingLayerShiftsTheGroupZ(): Unit \ Assert =
-        let ctx = { atlas = { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0, lineGap = 0.0, glyphs = Map.empty() },
-                    fontOf = _ -> { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0, lineGap = 0.0, glyphs = Map.empty() },
+        let ctx = { atlas = { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0, lineGap = 0.0, effectRange = 0.0, glyphs = Map.empty() },
+                    fontOf = _ -> { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0, lineGap = 0.0, effectRange = 0.0, glyphs = Map.empty() },
                     visible = { position = { x = 0.0, y = 0.0 }, size = { x = 1.0, y = 1.0 } },
                     warnOnce = WarnSink.quiet(), diagnostics = None, display = Display.desktop({ x = 1.0, y = 1.0 }), preload3d = Scene3d.noPreload(), fixedAlpha = 0.0, physicsAlpha = 0.0 };
         let sprite = ({ at = { x = 0.0, y = 0.0 }, item = Render.sprite("fish", 10) }: Render.PlacedItem);

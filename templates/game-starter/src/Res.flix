@@ -1,13 +1,14 @@
 // WhyNot: Res から World を使わない。使う向きは World → Res だけ（lint/rules.flix の module-cycle が止める）。
 mod Res {
 
-    use fge::{PxSpriteAtlas, PxSpriteDoc, ShaderDoc, ShaderJson}
+    use fge::{PxSpriteAtlas, PxSpriteDoc, ShaderDoc, ShaderJson, UiTheme}
 
     /// 描く元の束。
     pub type alias Res = {
         game = GameDoc.Doc,
         keys = KeysDoc.Doc,
         theme = ThemeDoc.Doc,
+        menuTheme = UiTheme.Theme,
         sprites = PxSpriteDoc.Doc,
         atlas = PxSpriteAtlas.Baked,
         atlasKey = String,
@@ -16,7 +17,7 @@ mod Res {
 
     pub def defaults(): Res =
         let (baked, key) = bakeAtlas(ThemeDoc.defaults(), PxSpriteDoc.empty());
-        { game = GameDoc.defaults(), keys = KeysDoc.defaults(), theme = ThemeDoc.defaults(), sprites = PxSpriteDoc.empty(),
+        { game = GameDoc.defaults(), keys = KeysDoc.defaults(), theme = ThemeDoc.defaults(), menuTheme = MenuTheme.build(ThemeDoc.defaults()), sprites = PxSpriteDoc.empty(),
           atlas = baked, atlasKey = key, shader = ShaderDoc.demoSurface() }
 
     // WhyNot: docId を別に付けない。project.json の editor.resources[] の id と同じにする。
@@ -47,7 +48,7 @@ mod Res {
         (baked, "${atlasName()}:${Int32.toString(baked#side)}:${Int32.toString(h)}")
 
     // WhyNot: theme だけ差し替えて済ませない。絵の色は legend の意味色キーをテーマで解いて作るので、アトラスも作り直す。
-    def withTheme(theme: ThemeDoc.Doc, res: Res): Res = withBaked(theme, res#sprites, res)
+    def withTheme(theme: ThemeDoc.Doc, res: Res): Res = withBaked(theme, res#sprites, { menuTheme = MenuTheme.build(theme) | res })
 
     pub def withSprites(sprites: PxSpriteDoc.Doc, res: Res): Res = withBaked(res#theme, sprites, res)
 

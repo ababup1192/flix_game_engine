@@ -14,7 +14,7 @@
 //     "scene3dTextureBudgetMB": Int,   （任意。3D の場面の絵を GPU に持つ量の上限。既定 256）
 //     "scene3dTextureBudgetCount": Int,（任意。3D の場面の絵を GPU に持つ枚数の上限。既定 64）
 //     "textures": [{"name": String, "path": String, "hasAlpha": Bool}, ...],
-//     "fonts":    [{"name": String, "path": String, "fontSize": Float}, ...],
+//     "fonts":    [{"name": String, "path": String, "fontSize": Float, "effectRange": Float（任意・0〜0.5）}, ...],
 //     "sounds":   [{"name": String, "path": String, "looping": Bool}, ...],
 //     "web": { "portraitDesign": {"width": Int, "minHeight": Int, "maxHeight": Int} }
 //                                      （任意。縦に持って開いた時の design。Project#portraitDesign へ。ほかの web の欄は書き出しの道具が読む）
@@ -48,7 +48,7 @@ pub mod ProjectLoader {
         windowHeight    = Int32,
         title           = String,
         textureManifest = List[{name = String, path = String, hasAlpha = Bool}],
-        fontManifest    = List[{name = String, path = String, fontSize = Float64}],
+        fontManifest    = List[{name = String, path = String, fontSize = Float64, effectRange = Option[Float64], antialias = Bool}],
         soundManifest   = List[{name = String, path = String, looping = Bool}],
         clearColor      = Color,
         maxDeltaTime    = Float64,
@@ -257,7 +257,7 @@ pub mod ProjectLoader {
         }
 
     def readFonts(rootDir: String, elem: Util.Json.Json):
-                    Result[JsonError, List[{name = String, path = String, fontSize = Float64}]] =
+                    Result[JsonError, List[{name = String, path = String, fontSize = Float64, effectRange = Option[Float64], antialias = Bool}]] =
         match elem {
             case JArray(v) =>
                 Vector.toList(v) |> Result.traverse(item ->
@@ -265,10 +265,29 @@ pub mod ProjectLoader {
                         m        <- matchObject(item, "font entry");
                         name     <- getString(m, "name");
                         path     <- getString(m, "path");
-                        fontSize <- getFloat(m, "fontSize")
-                    ) yield { name = name, path = joinPath(rootDir, path), fontSize = fontSize }
+                        fontSize <- getFloat(m, "fontSize");
+                        range    <- readEffectRange(name, m);
+                        smooth   <- readAntialias(m)
+                    ) yield { name = name, path = joinPath(rootDir, path), fontSize = fontSize, effectRange = range, antialias = smooth }
                 )
             case _ => Err(err("'fonts' is not an array"))
+        }
+
+    def readAntialias(m: Map[String, Util.Json.Json]): Result[JsonError, Bool] =
+        match Map.get("antialias", m) {
+            case None => Ok(true)
+            case Some(_) => getBool(m, "antialias")
+        }
+
+    /// 書体の effectRange（任意）: 字の外側に影・光・縁を描ける幅。字の大きさに対する割合で、0 より大きく 0.5 以下。
+    // WhyNot: 上限を外さない — 用意する 1 字の面積が幅の二乗で増え、日本語の書体では黙って小さく生成されて字がぼける。
+    def readEffectRange(name: String, m: Map[String, Util.Json.Json]): Result[JsonError, Option[Float64]] =
+        match Map.get("effectRange", m) {
+            case None => Ok(None)
+            case Some(_) =>
+                getFloat(m, "effectRange") |> Result.flatMap(v ->
+                    if (v > 0.0 and v <= 0.5) Ok(Some(v))
+                    else Err(err("フォント '${name}' の effectRange は 0 より大きく 0.5 以下にする（今は ${v}）")))
         }
 
     def readSounds(rootDir: String, elem: Util.Json.Json):

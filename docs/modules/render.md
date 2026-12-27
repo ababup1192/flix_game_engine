@@ -22,6 +22,7 @@
 | 明るい所へ入った直後に白飛びして、だんだん目が慣れる（露出を狙いへ近づける） | ExposureAdaptation（`step` で World の明るさを狙いへ寄せ、`computeExposure` を `PostStack.withExposure` へ。絵は測らない） |
 | 3D の場面の光・空・かすみ・露出・bloom の値を決める・post process の組み方・途中の Pass の絵を 1 枚描き出す | [art-ref/visual-dict/reference-3d.md](../art-ref/visual-dict/reference-3d.md)（見た目の名前 → 値の組。API は Scene3d / PostProcess / RenderTarget / HeadlessRender.renderPassImage） |
 | Scene3d のゲームをブラウザで描く | WebLayer.withProject3d（web/WebMain.flix の入口。2D の withProject は 3D を描かず 1 回知らせる・[対応表](../backend-parity.md)） |
+| 絵を左右・上下に反転する（flip。多角形の頂点は Render.flipH） | Render.spriteFlipped |
 | 絵を傾ける・集まりを丸ごと傾ける（カードの傾き・振り子） | Render（turned / turnedAll）/ ui.json の rotation |
 | スプライトが無い・読めないとき仮色の板にする（穴を開けない） | RawDraw.orBoxAt |
 | 置き場所つきの絵に修飾を掛ける・列を丸ごと薄くする | Render.overItem / Render.fadeAll |
@@ -30,6 +31,7 @@
 | 修飾パイプの末尾で置き場所を与える（`{ at = …, item = … }` の糖衣。中心置きは At 族） | Render.at |
 | 列を丸ごと動かす・pivot 不動点で一様に拡縮する（Clipped の切り抜き矩形も追随） | Render.movedAll / Render.scaledAllAround |
 | 太さのある線・棒を引く（法線を手計算しない） | RawDraw.lineSeg / Quad.strip |
+| 折れ線（polyline・点の列を太さのある線でつなぐ。節は丸くつながる） | Bezier.polyline（太さを途中で変えるなら Bezier.stroke） |
 | 文字を中央に置く・幅を測る | TextDraw.centered / TextDraw.width |
 | 箱に枠線を付ける（半透明の枠も） | Render（outline / outlineA） |
 | 同じ絵を色だけ変えて使い回す | Render.tinted |
@@ -47,7 +49,9 @@
 | 三角形分割・多角形（Polygon・Triangulate） | Triangulate / Polygon |
 | ピクセルバッファ・画素を直に書く（Texture2D.SetPixel・Image） | PixelBuffer |
 | スプライン・曲線（Bezier・Catmull-Rom・Path2D）を引く | Bezier / Curve |
-| 場面転換・画面遷移・シーン切り替え・暗転（scene transition・フェード・ワイプ） | Transition |
+| 場面転換・画面遷移・画面の切り替え・シーン切り替え・暗転（scene transition・フェード・ワイプ） | Transition |
+| 画面を一瞬光らせる（フラッシュ・閃光・白飛び） | Transition（`Kind.FadeIn` に白い color と短い秒を渡す） |
+| 画面を白黒・沈んだ色・セピアに寄せる（grayscale・desaturate・彩度を落とす） | PostStack.withColorGrade（`saturation = 0.0` で白黒・`temperature` で暖色と寒色） |
 
 ## モジュール 1 行紹介
 

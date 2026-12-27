@@ -17,7 +17,7 @@ mod TestRenderPassesHdr {
           generated = Nil,
           fontTtf = "test/assets/Xolonium-Regular.ttf",
           fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0,
-                        ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
+                        ascent = 12.0, descent = 4.0, lineGap = 0.0, effectRange = 0.0, glyphs = Map.empty() },
           outDir = "build/test/renderpasses_hdr", frameW = 4, frameH = 4,
           gifDelayMs = 66, gifFps = 15, shapeAntialias = true, textAntialias = true }
 

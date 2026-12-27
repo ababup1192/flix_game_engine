@@ -5,7 +5,7 @@
 // 名前の確かめ方は語彙（Flow.Vocab）で決まる: 役・問い（と型）・操作・始まり・設定・キー・ready の宣言の有無。
 pub mod Flow.Parse {
     use GameEngine.Key
-    use Flow.{Cmp, Expr, File, Line, Opt, Script, Span, Step, Target, Vocab}
+    use Flow.{Cmp, Expr, File, Line, Opt, Pace, Script, Span, Step, Target, Vocab}
 
     /// 読めない行（file の number 行目。行番号は 1 から。0 = ファイルそのもの）。
     pub type alias Problem = { file = String, number = Int32, text = String, why = String }
@@ -110,6 +110,27 @@ pub mod Flow.Parse {
                     s <- match span { case Some(word) => spanOf(word) |> Result.map(Some) case None => Ok(None) };
                     o <- optsOf(opts)
                 ) yield Some(Step.Hold(t, s, o))
+            case "drag" :: src :: "to" :: dest :: rest =>
+                let (pace, opts) = match rest {
+                    case "over" :: word :: more  => (spanOf(word) |> Result.map(span -> Pace.Over(span)), more)
+                    case "speed" :: word :: more => (speedOf(word), more)
+                    case more                    => (Ok(Pace.Over(Span.Secs(0.3))), more)
+                };
+                forM (
+                    a <- pointTargetOf(vocab, src);
+                    b <- pointTargetOf(vocab, dest);
+                    p <- pace;
+                    _ <- if (List.memberOf("over", opts) or List.memberOf("speed", opts)) Err("over と speed はどちらか一方") else Ok(());
+                    o <- optsOf(opts)
+                ) yield Some(Step.Drag(a, b, p, o))
+            case "drag" :: _ => Err("drag は 'drag <点> to <点> [over <長さ>|speed <px/秒>] [mouse=…]'（点は x,y・ui:名前・表の点）")
+            case "move" :: dest :: rest =>
+                let (span, opts) = match rest {
+                    case "over" :: word :: more => (spanOf(word), more)
+                    case more                   => (Ok(Span.Secs(0.3)), more)
+                };
+                forM (b <- pointTargetOf(vocab, dest); s <- span; o <- optsOf(opts)) yield Some(Step.Move(b, s, o))
+            case "move" :: _ => Err("move は 'move <点> [over <長さ>]'（点は x,y・ui:名前・表の点）")
             case "wait" :: span :: opts => forM (s <- spanOf(span); o <- optsOf(opts)) yield Some(Step.Wait(s, o))
             case "until" :: expr :: "max" :: secs :: Nil =>
                 forM (e <- exprOf(vocab, expr); m <- number(secs)) yield Some(Step.Until(e, m))
@@ -185,15 +206,40 @@ pub mod Flow.Parse {
                 |> Option.toOk("'${text}' はフレーム数でない（30f のように）")
         else number(text) |> Result.map(Span.Secs) |> Result.mapErr(_ -> "長さ '${text}' は秒（0.5）かフレーム数（30f）")
 
-    /// 押す物: 役の名前・キー（Z,Enter）・点（120,80 = クリック）。
+    /// 押す物: 役の名前・画面の部品（ui:名前）・点（120,80 = クリック）・表の点・キー（Z,Enter）。
     def targetOf(vocab: Vocab, text: String): Result[String, Target] =
         if (List.memberOf(text, vocab#roles)) Ok(Target.Role(text))
+        else if (String.startsWith(prefix = "ui:", text)) widgetOf(String.dropLeft(3, text))
+        else if (List.memberOf(text, vocab#points)) Ok(Target.Named(text))
         else match String.splitOn({substr = ","}, text) {
             case x :: y :: Nil if Option.nonEmpty(Float64.fromString(x)) =>
                 forM (a <- number(x); b <- number(y)) yield Target.Point(a, b)
             case _ => keySet(text) |> Result.map(Target.Keys)
-                |> Result.mapErr(_ -> "役かキー '${text}' は無い${Suggest.hint(text, List.append(vocab#roles, vocab#keys))}")
+                |> Result.mapErr(_ -> "役かキー '${text}' は無い${Suggest.hint(text, List.append(vocab#roles, List.append(vocab#points, vocab#keys)))}")
         }
+
+    /// ui:名前 は Ui.Key.Name・ui:名前/番号 は一覧の行（Ui.Key.Item）。
+    def widgetOf(name: String): Result[String, Target] =
+        if (name == "") Err("ui: の後ろに部品の名前を書く（ui:slot3・一覧の行は ui:名前/番号）")
+        else match String.indexOfRight({substr = "/"}, name) {
+            case Some(i) => match Int32.fromString(String.dropLeft(i + 1, name)) {
+                case Some(n) => Ok(Target.Widget(Ui.Key.Item(String.takeLeft(i, name), n)))
+                case None    => Ok(Target.Widget(Ui.Key.Name(name)))
+            }
+            case None => Ok(Target.Widget(Ui.Key.Name(name)))
+        }
+
+    /// drag と move の端。キーと役は指せない。
+    def pointTargetOf(vocab: Vocab, text: String): Result[String, Target] =
+        match targetOf(vocab, text) {
+            case Ok(Target.Point(x, y)) => Ok(Target.Point(x, y))
+            case Ok(Target.Widget(key)) => Ok(Target.Widget(key))
+            case Ok(Target.Named(name)) => Ok(Target.Named(name))
+            case _ => Err("点 '${text}' は無い（x,y・ui:名前・表の点）${Suggest.hint(text, vocab#points)}")
+        }
+
+    def speedOf(word: String): Result[String, Pace] =
+        number(word) |> Result.flatMap(v -> if (v > 0.0) Ok(Pace.Speed(v)) else Err("speed は正の数（px/秒）"))
 
     /// キーの名前の列（Z,Enter）。'-' は何も押さない。
     def keySet(text: String): Result[String, Set[Key]] =

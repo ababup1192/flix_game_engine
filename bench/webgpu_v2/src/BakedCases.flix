@@ -63,7 +63,7 @@ mod V2Baked {
         let base = Scene3d.scene(camera(), Vec2.v2(320.0, 180.0));
         { instances = floor() :: beam() :: Nil, groups = pillars() :: Nil, pointLights = lamps(),
           environment = { ambient = Color.rgb(0.12, 0.12, 0.16) | base#environment } | base }
-            |> Scene3d.withPointShadows({ maxShadowedLights = 4 | Scene3d.pointShadowMap() })
+            |> s -> { pointShadows = Some({ maxShadowedLights = 4 | Scene3d.pointShadowMap() }) | s }
 
     /// 灯り 1 本の範囲に置く、名前の無い（ベイクしていない）箱。
     def mover(): Scene3d.Instance3d =
@@ -76,9 +76,11 @@ mod V2Baked {
         let textures = result#images |> List.map(path -> {
             let img = ImageIO.read(new File(path));
             let (w, h) = (img.getWidth(), img.getHeight());
-            let argb = Array.empty(Global, w * h);
-            discard img.getRGB(0, 0, w, h, argb, 0, w);
-            okOf(Texture3d.fromArgb(w, h, Array.toVector(argb)))
+            unsafe { Read[Global], Write[Global] } as IO {
+                let argb = Array.empty(Global, w * h);
+                discard img.getRGB(0, 0, w, h, argb, 0, w);
+                okOf(Texture3d.fromArgb(w, h, Array.toVector(argb)))
+            }
         });
         okOf(Scene3d.Internal.Baked.parse(Files.readString(new File(result#json).toPath()), textures))
 
@@ -94,7 +96,7 @@ mod V2Baked {
         let req: SoftRaster.RasterReq =
             { drawables = Nil, polygons = Nil, design = Vec2.v2(320.0, 180.0), scale = 3, background = Color.rgb(0.0, 0.0, 0.0), texturePath = Map.empty(),
               fontTtf = "../common/assets/Xolonium-Regular.ttf",
-              fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0, ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
+              fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0, ascent = 12.0, descent = 4.0, lineGap = 0.0, effectRange = 0.0, glyphs = Map.empty() },
               outPath = "", shapeAntialias = true, textAntialias = true, scenes = { at = Vec2.zero(), clip = None, scene = scene } :: Nil, generated = Nil };
         let img: BufferedImage = SoftRaster.renderToImage(req, SoftRaster.noExtras());
         let file = new File(path);

@@ -453,6 +453,11 @@ func releaseLock(lock string) {
 	_ = os.Remove(lock)
 }
 
+// spawnOpts は常駐の java へ足す旗。窓なしの旗（値は bin/headless-run が持つ）の後ろに人の HEADLESS_JAVA_OPTS を置くので、人の値が勝つ。
+func spawnOpts(env map[string]string) string {
+	return strings.TrimSpace(env["FGE_SERIAL_GC_FLAGS"] + " " + env["HEADLESS_JAVA_OPTS"])
+}
+
 // spawn は常駐の JVM を切り離して起こし、ready の行を待って port を返す。
 func (c *client) spawn(java string) (int, error) {
 	if java == "" {
@@ -467,7 +472,7 @@ func (c *client) spawn(java string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	cmd := exec.Command(java, JavaArgs(c.env["HEADLESS_JAVA_OPTS"], c.cfg.HeapCapMB(c.env), jar)...)
+	cmd := exec.Command(java, JavaArgs(spawnOpts(c.env), c.cfg.HeapCapMB(c.env), jar)...)
 	cmd.Dir = c.root
 	cmd.Env = SpawnEnv(c.env, c.cfg.ResidentEntry(c.env), c.env["HEADLESS_ENTRIES"])
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, f, f

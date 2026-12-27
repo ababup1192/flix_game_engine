@@ -116,7 +116,7 @@ mod WebAssets {
     pub def loadAtlas(gl: GlContext, entry: RenderAsset.FontEntry): Option[(FontAtlas, RenderAsset.TextureInfo)] \ IO =
         let path = atlasPathOf(entry);
         let bytes = AssetTable.bytes(path);
-        let baked = if (Objects.isNull(bytes)) Err("束に無い") else RenderFontCache.decode(bytes, fontTextureNameOf(entry)) |> Option.toOk("形式が違うか壊れている");
+        let baked = if (Objects.isNull(bytes)) Err("束に無い") else RenderFontCache.decodeFor(bytes, entry) |> Option.toOk("形式が違うか壊れている");
         match baked {
             case Ok(font) =>
                 println("  Font '${entry#name}' read from ${path} (${font#side}x${font#side})");

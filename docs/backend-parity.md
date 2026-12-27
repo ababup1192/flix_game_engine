@@ -86,13 +86,18 @@ SoftRaster が指定を黙って落とすと、**スナップショットは「�
 | clip（切り抜き矩形） | ○ | ○ | 量子化は `DrawCmd.clipPixels` を共有 |
 | blend（Add / Multiply） | ○ | ○ | 式は `SoftRaster.blendPixel` にテストで固定 |
 | style（角丸・枠・縞・市松）on 単色 box | ○ | ○ | 枠の濃さ（borderAlpha）も両者対応 |
+| 単色 box の枠の太さ | ○ | 近似 | GPU は箱の内側へ指定の px 全部を指定の濃さで塗る（小数の太さは端の 1 画素がその割合）。SoftRaster は Java2D の線で、縁の上を中心に引く |
+| 傾いた単色 box の縁 | ○ | ○ | 傾いた箱（0・90・180・270 度以外）だけ、面を 2px 広げて距離で縁をなめらかにする。軸に平行な箱は硬い縁のまま。傾いた面を辺で接して並べると薄い筋が出るので、傾いた面を並べる時は 1px 重ねる。SoftRaster は Java2D の AA |
 | 単色多角形の塗り | ○ | ○ | **縁だけ近似**: SoftRaster は Java2D の AA、GL は AA なし |
 | 頂点色つき多角形（grad のグラデ） | ○ | ○ | 補間は同じ線形の式（扇割りは `DrawCmd.gradTriangles` を共有、式は `SoftRaster.gradSample` にテストで固定）。縁は両者とも画素中心判定で AA なし — 単色多角形とは縁の写りが違う |
 | 絵つきの多角形（`Render.texturedPolygon`・`PolygonRenderCmd#texture`） | ○ | ○ | GL は 1 個 1 行（`ListRowKind.TexPoly`）で描き、絵は sampler object で双線形・端の外は端の色（スプライトの NEAREST + REPEAT では読まない）。WebGPU も同じ行を専用の pipeline（`WebGpuShader.texPolyWgsl`・頂点は多角形の buffer を stride 48 で読む）で描き、絵は双線形・clamp-to-edge の group（`WebGpuPaint.linearGroupOf`）で読む。WebGPU の描き先は上下逆に格納しないので Pass の絵を貼る時も v を返さない。bench/webgpu_v1 の `texturedPolygon`・`texturedPolygonPass` は GL と 0 px。gl_parity の `texturedPolygon` は 310 px・max ±1（色の境目の双線形の坂の丸め・縁の取り方の差は 0）。SoftRaster は画素中心判定（AA なし）・重なった三角形は並びの順に全部混ぜる・標本は `ShaderEval.Internal.sampleTexAs` の双線形で端の外は端の色。静的層（`withStaticLayers`）は uv を持てないので絵つきを入れずに外し、1 行知らせる（動的な Item で置く）。Pass の読みの検出（`Render.Internal.PassReads`・`HeadlessRender.passReads`）は sprite と同じに絵つきの名前も数える。GPU の対応は plans/textured-mesh-2d.md の S2・S3。ブラウザは WebGL2・WebGPU とも描ける（engine の外の立ち絵の頁で確かめた・2 つの差は 520 px / 303,750 px で継ぎ目と縁だけ。門の場面は無い） |
 | 絵つき多角形のアルファマスク（`Render.alphaOnlyMask`・`Render.alphaMasked`） | ○ | ○ | `PolyTexture#alphaOnly` はテクスチャの RGB を無視して α だけを `color`（R/G/B チャンネル）で出力し、`Clear(black)` + `BlendMode.Add` の Pass へ複数マスクを RGB 3 チャンネルに詰めて描ける。`PolyTexture#alphaMask` は画面空間のマスクテクスチャを双線形・半テクセルクランプ（`uvRect`）で標本し、指定チャンネル（Red / Green / Blue）と `Normal` / `Inverted` で出力 α を乗算する（Multiply ブレンドより前に適用）。GL（unit 1 `uMaskTex`）・WebGPU（`texPolyMaskedWgsl`・`@group(2)`）・SoftRaster（8bit / HDR）の 3 経路で同一式。Pass の読み検出（`PassReads`・`HeadlessRender`）と `DrawHash` の鍵にも含む |
 | 多角形マスク付きスプライト（mask の型抜き） | ○ | ○ | **縁だけ近似**（単色多角形と同じ注記）: GL はステンシル・SoftRaster は Java2D の clip で、どちらも AA なしの硬い縁。mask はクアッドのローカル座標なので rotation・反転が両経路とも同じ式で追随する。グリフ（font_）は対象外。GL では mask 付き 1 体ごとに run の一括 draw から単発 draw に落ちる。レンダーターゲット（Pass）の中でも抜ける（ターゲットの FBO にもテクセル寸法のステンシルがある。gl_parity の passMask） |
-| **style on テクスチャ / 文字** | ○ | **×** | 落とす。生成するときに件数を報告する |
+| **style（`BoxStyle`）on テクスチャ / 文字** | ○ | **×** | 落とす。生成するときに件数を報告する |
 | 文字の描き方 | SDF シェーダ | 出力解像度の TTF を直接 drawString | **近似**。小サイズでは生成した方がくっきり出る |
+| 細い線と小さい字（GPU の描き手） | WebGPU・GL・ブラウザは字の距離場を 1 画素 4 点で読む（アトラスの左上の 1 画素 = 余白の値） | 変えていない（drawString） | WebGPU と GL は確かめた（差 max 2/255）。ブラウザは未確認 |
+| 文字に重ねた層（`Render.styled`・影・光・縁・色の段） | 字までの距離（SDF）から濃さを出す。書体の `effectRange` より外は切れる（1 回知らせる） | 字の輪郭を太らせた面を重ねる（ぼかしは 6 段）。`effectRange` は見ない | **近似**。縁の画素とぼかしの濃さが違う |
+| ならさない書体（`fonts[]` の `"antialias": false`） | 距離場を二値にする。しきい値は字の縁から外へ 0.28 bake px（1.5 倍で線が欠けないため）なので、輪郭より少し太い。光とぼかしはならす | 字の輪郭をそのまま縁を切って塗る | **近似**。太さが 0.28 bake px（生成する大きさ基準）違い、縁の画素が変わる。固い層の条件は両方 `hi - lo <= 0.001` |
 | 宣言シェーダーの面 | 本物の GLSL | `ShaderEval` の画素評価 | **近似**。式は揃えてあるが完全一致は保証しない |
 | シェーダー面の tex 場（`Field.Tex`） | sampler uniform + sampler object | `texEnv`（画素表）を `ShaderEval` が標本 | 標本の量子化は**同一を保証する**: NEAREST（`floor` の釘打ち式）・CLAMP（端に張り付き）・8bit/255 の正規化・pass の上下逆の吸収位置（GL の uTexFlip だけが持つ）。テクスチャ値**以降**の float 合成は宣言シェーダー面と同じく近似。pass の alpha チャンネル（`chan:"a"`）は GL のブレンド副産物なので一致保証なし |
 | レンダーターゲット（Pass） | ○ | ○ | sprite で貼るときの標本は最近傍（NEAREST）を**保証する** — 縮小→再拡大のピクセライズ/モザイクはこれに依存してよい。中の Shader 面も両経路で描く（gl_parity の passChain）。読みの決まり（まだ描いていない pass は黒・自分の名前は history）は `Render.resolvePassReads` 1 か所で書き換え、両経路が同じ結果を使う（passLaterRead）。**history（前のコマ）は突き合わせない** — 描き出しと 1 枚撮り（GL・WebGPU）・動画は透明、窓だけが前のコマを写す |

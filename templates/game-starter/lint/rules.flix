@@ -87,7 +87,7 @@ mod GameLint {
             |> List.filter(d -> isViewFile(d#file))
             |> List.filter(d -> Flixlint.Facts.argTypesDeepOf(facts, d#fn) |> List.exists(a -> a#tycon == Type.World_World))
             |> List.map(d -> Flixlint.Violation.atDef(facts, "view-no-world", d, "takes World.World",
-                "View の部品は World を丸ごと受けない。入口（View.frame・hud）が View.inputOf で組んだ In か、要る値だけを受ける"))
+                "View の部品は World を丸ごと受けない。入口（View.frame）が View.inputOf で組んだ In か、要る値だけを受ける"))
 
     /// 逆向きの呼び出しを止める: 規則の側 → View・規則の側 → 入力の境目・View → 入力の境目。
     def ruleToView(facts: Facts): List[Violation] =

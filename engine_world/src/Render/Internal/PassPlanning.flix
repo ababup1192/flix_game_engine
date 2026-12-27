@@ -12,7 +12,7 @@ pub mod Render.Internal.PassPlanning {
               scale = { x = spec#size#x / spec#src#size#x, y = spec#size#y / spec#src#size#y },
               rotation = 0.0, centered = true, flipH = false, flipV = false,
               sourceRect = Some(spec#src), zIndex = spec#z,
-              blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 }) }
+              blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0, fit = None }) }
 
     pub def passSpecOf(textureInfoOf: String -> Option[GameEngine.TextureInfo] \ ef, p: Render.Pass): Render.PassSpecRec \ ef =
         passSpecScaled(textureInfoOf, RenderTarget.defaultDescriptor(), p)

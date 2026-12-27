@@ -77,11 +77,21 @@ mod RenderShader {
         "out vec4 InstChecker;\n" +
         "uniform mat4 projection;\n" +
         "void main() {\n" +
-        "    vec2 world = mat2(inst1.xy, inst1.zw) * vertex.xy + inst2;\n" +
+        "    vec4 corner = vertex;\n" +
+        "    bool tilted = false;\n" +
+        "    if (inst5.z > 0.5 && inst5.x < 0.5 && inst6.x > 0.0 && inst6.y > 0.0) {\n" +
+        "        tilted = min(abs(inst1.x), abs(inst1.y)) > 0.0001 * max(abs(inst1.x), abs(inst1.y));\n" +
+        "    }\n" +
+        "    if (tilted) {\n" +
+        "        vec2 grow = (vertex.xy * 2.0 - 1.0) * (vec2(2.0) / inst6.xy);\n" +
+        "        corner = vec4(vertex.xy + grow, vertex.zw + grow);\n" +
+        "    }\n" +
+        "    vec2 world = mat2(inst1.xy, inst1.zw) * corner.xy + inst2;\n" +
         "    gl_Position = projection * vec4(world, 0.0, 1.0);\n" +
-        "    TexCoords = vertex.zw * inst3.zw + inst3.xy;\n" +
+        "    TexCoords = corner.zw * inst3.zw + inst3.xy;\n" +
         "    InstColor = inst4;\n" +
         "    InstFlags = inst5;\n" +
+        "    if (tilted) { InstFlags.z = 2.0; }\n" +
         "    InstRect = inst6;\n" +
         "    InstBorder = inst7;\n" +
         "    InstHatch = inst8;\n" +
@@ -104,6 +114,7 @@ mod RenderShader {
         "in vec4 InstChecker;\n" +
         "out vec4 color;\n" +
         "uniform sampler2D image;\n" +
+        "uniform highp sampler2D layerTable;\n" +
         // Multiply 用 premultiply スイッチ。run 内は blend が均一
         // （RenderFrame が blend 変化で run を切る）ため per-instance 属性ではなく uniform で足りる。
         "uniform bool multiplyBlend;\n" +
@@ -111,14 +122,95 @@ mod RenderShader {
         "    vec2 q = abs(p) - hsz + r;\n" +
         "    return min(max(q.x, q.y), 0.0) + length(max(q, vec2(0.0))) - r;\n" +
         "}\n" +
+        // 層を掛けた字（RenderFrame.writeLayer の並び）。row の並びは LayerStyle、色の段は描く側で混ぜる。
+        "vec4 layerTexel(int row, int x) { return texelFetch(layerTable, ivec2(x, row), 0); }\n" +
+        "float layerStop(int row, int at, int i) { return layerTexel(row, at + 2 + i / 4)[i - i / 4 * 4]; }\n" +
+        "vec4 layerRamp(int row, int at, vec2 p) {\n" +
+        "    vec4 head = layerTexel(row, at);\n" +
+        "    vec4 area = layerTexel(row, at + 1);\n" +
+        "    if (head.z < 0.5) { area = InstHatch; }\n" +
+        "    else if (head.z < 1.5) { area = vec4(InstHatch.x, InstHatchDim.x, InstHatch.z, InstHatchDim.y - InstHatchDim.x); }\n" +
+        "    else if (head.z < 2.5) { area = InstChecker; }\n" +
+        "    float span = max(dot(abs(head.xy), area.zw), 0.0001);\n" +
+        "    float u = clamp(0.5 + dot(p - area.xy - area.zw * 0.5, head.xy) / span, 0.0, 1.0);\n" +
+        "    vec4 c = layerTexel(row, at + 4);\n" +
+        "    int n = int(head.w + 0.5);\n" +
+        "    for (int i = 1; i < n; i++) {\n" +
+        "        float a = layerStop(row, at, i - 1);\n" +
+        "        float b = layerStop(row, at, i);\n" +
+        "        c = mix(c, layerTexel(row, at + 4 + i), clamp((u - a) / max(b - a, 0.00001), 0.0, 1.0));\n" +
+        "    }\n" +
+        "    return c;\n" +
+        "}\n" +
+        "float layerDistance(float d) { return (d - 127.0 / 255.0) * (255.0 / 127.0) * InstRect.y; }\n" +
+        "vec4 layeredGlyph(vec2 uvX, vec2 uvY) {\n" +
+        "    int row = int(InstFlags.w - 0.5);\n" +
+        "    vec4 shape = layerTexel(row, 0);\n" +
+        "    vec4 extra = layerTexel(row, 1);\n" +
+        "    float range = InstRect.y;\n" +
+        "    float pxS = max(0.5 * (length(uvX * InstRect.x) + length(uvY * InstRect.x)), 0.0001);\n" +
+        "    float w = pxS * 0.25;\n" +
+        "    float lo = max(shape.y, -0.96 * range);\n" +
+        "    float cut = max(extra.x, -0.96 * range);\n" +
+        "    float hi = max(shape.z, lo);\n" +
+        "    float wLo = min(w, max(lo + 0.99 * range, 0.0001));\n" +
+        "    float wF = min(w, 0.99 * range);\n" +
+        // ならさない書体（atlas の (1, 0) が 0 でない）は、固い層を中心の 1 点で二値にする。光とぼかしはそのまま。
+        "    bool hard = texelFetch(image, ivec2(1, 0), 0).a > 0.0 && (shape.x <= 0.5 || (shape.w <= 0.5 && hi - lo <= 0.001));\n" +
+        "    float bias = 0.28 * range / max(texelFetch(image, ivec2(0, 0), 0).a * 255.0, 1.0);\n" +
+        "    float sum = 0.0;\n" +
+        "    for (int k = 0; k < 4; k++) {\n" +
+        "        vec2 o = vec2((k & 1) == 1 ? 0.25 : -0.25, k > 1 ? 0.25 : -0.25) * (hard ? 0.0 : 1.0);\n" +
+        "        vec2 uv = TexCoords + uvX * o.x + uvY * o.y;\n" +
+        "        float s = layerDistance(textureLod(image, uv, 0.0).a);\n" +
+        "        float ak = clamp(s / max(2.0 * wF, 0.0001) + 0.5, 0.0, 1.0);\n" +
+        "        if (shape.x > 0.5) {\n" +
+        "            float g = clamp((s - lo) / max(hi - lo, 0.0001), 0.0, 1.0);\n" +
+        "            if (shape.w > 0.5) { ak = g * g; } else if (hi - lo > 0.001) { ak = smoothstep(lo - wLo, hi + wLo, s); } else { ak = clamp((s - lo) / max(2.0 * wLo, 0.0001) + 0.5, 0.0, 1.0); }\n" +
+        "            vec2 cutUv = uv + InstHatchDim.zw;\n" +
+        "            float cutS = layerDistance(textureLod(image, cutUv, 0.0).a);\n" +
+        "            bool inCell = all(greaterThanEqual(cutUv, InstBorder.xy)) && all(lessThanEqual(cutUv, InstBorder.zw));\n" +
+        "            float wc = pxS * 0.5;\n" +
+        "            if (inCell) { ak *= 1.0 - smoothstep(cut + wc, cut + 2.0 * wc, cutS); }\n" +
+        "            if (hard) { ak = (s >= lo - bias && !(inCell && cutS >= cut - bias)) ? 1.0 : 0.0; }\n" +
+        "        } else if (hard) { ak = s >= -bias ? 1.0 : 0.0; }\n" +
+        "        sum += ak;\n" +
+        "    }\n" +
+        "    float a = sum * 0.25;\n" +
+        "    vec4 ink = InstColor;\n" +
+        "    if (extra.y > 0.5) { ink *= layerRamp(row, int(extra.y + 0.5), TexCoords * InstRect.x + InstRect.zw); }\n" +
+        "    return vec4(ink.rgb, ink.a * a);\n" +
+        "}\n" +
         "void main() {\n" +
         "    if (InstFlags.x > 0.5) {\n" +
         "        if (InstFlags.y > 0.5) {\n" +
         "            float d = texture(image, TexCoords).a;\n" +          // 距離場 (swizzle で R=alpha)
         "            float aa = fwidth(d);\n" +                            // 画面 px 基準の AA 幅
-        "            float a = smoothstep(0.5 - aa, 0.5 + aa, d);\n" +
-        "            if (a < 0.004) discard;\n" +
-        "            color = vec4(InstColor.rgb, InstColor.a * a);\n" +
+        "            if (InstFlags.w > 0.5) {\n" +
+        "                color = layeredGlyph(dFdx(TexCoords), dFdy(TexCoords));\n" +
+        "                if (color.a < 0.004) discard;\n" +
+        "            } else {\n" +
+        "                float a = smoothstep(0.5 - aa, 0.5 + aa, d);\n" +
+        "                float pad = texelFetch(image, ivec2(0, 0), 0).a * 255.0;\n" +
+        "                if (pad > 0.5) {\n" +
+        "                    vec2 uvX = dFdx(TexCoords);\n" +
+        "                    vec2 uvY = dFdy(TexCoords);\n" +
+        "                    vec2 texSize = vec2(textureSize(image, 0));\n" +
+        "                    float tpp = 0.5 * (length(uvX * texSize) + length(uvY * texSize));\n" +
+        "                    float g = clamp(tpp * (127.0 / 255.0) / pad * 0.5, 0.0001, 0.99);\n" +
+        "                    float sum = 0.0;\n" +
+        "                    for (int k = 0; k < 4; k++) {\n" +
+        "                        vec2 o = vec2((k & 1) == 1 ? 0.25 : -0.25, k > 1 ? 0.25 : -0.25);\n" +
+        "                        float s = textureLod(image, TexCoords + uvX * o.x + uvY * o.y, 0.0).a;\n" +
+        "                        sum += clamp((s - 127.0 / 255.0) / g + 0.5, 0.0, 1.0);\n" +
+        "                    }\n" +
+        "                    a = sum * 0.25;\n" +
+        "                }\n" +
+        // 0.14 / pad = 字の縁から外へ 0.28 bake px。1.5 倍で画素の中心がちょうど縁に乗っても線が欠けない。
+        "                if (texelFetch(image, ivec2(1, 0), 0).a > 0.0) { a = d >= 127.0 / 255.0 - 0.14 / max(pad, 1.0) ? 1.0 : 0.0; }\n" +
+        "                if (a < 0.004) discard;\n" +
+        "                color = vec4(InstColor.rgb, InstColor.a * a);\n" +
+        "            }\n" +
         "        } else {\n" +
         // α を読む所で切る理由は fragmentShaderSource と同じ。
         "            vec4 t = texture(image, TexCoords);\n" +
@@ -129,6 +221,7 @@ mod RenderShader {
         "        vec2 hsz = InstRect.xy * 0.5;\n" +
         "        vec2 p = TexCoords * InstRect.xy - hsz;\n" +
         "        float cr = clamp(InstRect.z, 0.0, min(hsz.x, hsz.y));\n" +
+        "        float pxLen = max(0.5 * (length(dFdx(p)) + length(dFdy(p))), 0.0001);\n" +
         "        float dOuter = roundedBox(p, hsz, cr);\n" +
         "        float aaO = max(fwidth(dOuter), 0.0001);\n" +
         "        float outerCov = 1.0 - smoothstep(0.0, aaO, dOuter);\n" +
@@ -159,6 +252,23 @@ mod RenderShader {
         "        }\n" +
         "        vec3 rgb = mix(InstBorder.rgb, fillRgb, fillCov);\n" +
         "        float a = mix(InstBorder.a, fillA, fillCov) * outerCov;\n" +
+        "        if (InstFlags.z > 1.5) {\n" +
+        "            rgb = fillRgb;\n" +
+        "            a = fillA * clamp(0.5 - dOuter / pxLen, 0.0, 1.0);\n" +
+        "        }\n" +
+        "        if (InstRect.w > 0.0) {\n" +
+        "            bool onTilt = InstFlags.z > 1.5;\n" +
+        "            bool onCorner = cr > 0.0 && all(greaterThan(abs(p), hsz - vec2(cr)));\n" +
+        "            float inner = clamp(0.5 - dInner / pxLen, 0.0, 1.0);\n" +
+        "            if (!onTilt && !onCorner) { inner = clamp(floor(-dOuter / pxLen + 0.001) + 1.0 - InstRect.w / pxLen, 0.0, 1.0); }\n" +
+        "            inner = min(inner, clamp(2.0 * min(hi.x, hi.y) / pxLen, 0.0, 1.0));\n" +
+        "            float outer = outerCov;\n" +
+        "            if (onTilt) { outer = clamp(0.5 - dOuter / pxLen, 0.0, 1.0); }\n" +
+        "            float fa = fillA * inner;\n" +
+        "            float ba = InstBorder.a * (1.0 - inner);\n" +
+        "            rgb = (fillRgb * fa + InstBorder.rgb * ba) / max(fa + ba, 0.0001);\n" +
+        "            a = (fa + ba) * outer;\n" +
+        "        }\n" +
         "        if (a < 0.004) discard;\n" +
         "        color = vec4(rgb, a);\n" +
         "    } else {\n" +

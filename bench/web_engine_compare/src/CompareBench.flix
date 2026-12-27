@@ -94,9 +94,11 @@ mod CompareBench {
     /// widths = 名札の字の幅の控え（字のアトラスは View で初めて手に入るので、初めのコマで 1 回量る）。
     def hudView(hooks: Hooks, h: Scenes.Hud, order: HudDraw.PlateOrder, widths: Ref[Option[Vector[Float64]], Global], ctx: App.ViewCtx, w: World): List[Render.PlacedItem] \ IO =
         let font = (ctx#fontOf)(HudDraw.fontName());
-        let measured = match Ref.get(widths) {
-            case Some(v) => v
-            case None    => { let v = HudDraw.labelWidths(font, h); Ref.put(Some(v), widths); v }
+        let measured = unsafe { Read[Global], Write[Global] } as IO {
+            match Ref.get(widths) {
+                case Some(v) => v
+                case None    => { let v = HudDraw.labelWidths(font, h); Ref.put(Some(v), widths); v }
+            }
         };
         let t = (hooks#sceneTime)(w#t);
         let ((plates, texts), ms) = BenchRun.timed(hooks#now, () ->
@@ -111,7 +113,7 @@ mod CompareBench {
     def withHud(hooks: Hooks, order: HudDraw.PlateOrder, kit: Draw.Kit, app0: App.App[World, IO]): App.App[World, IO] \ IO =
         match kit#field#hud {
             case Some(h) =>
-                let widths = Ref.fresh(Global, None);
+                let widths = unsafe { Write[Global] } as IO { Ref.fresh(Global, None) };
                 app0 |> App.withFonts(HudDraw.fontName() :: Nil) |> App.withHudView((ctx, w) -> checked_ecast(hudView(hooks, h, order, widths, ctx, w)))
             case None => app0
         }

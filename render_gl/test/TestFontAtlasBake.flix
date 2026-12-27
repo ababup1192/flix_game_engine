@@ -35,9 +35,9 @@ mod TestFontAtlasBake {
         let root = makeProject(name);
         let out = "${root}/out";
         discard FontAtlasBake.bakeProject(root, FontAtlasBake.Glyphs.Only(wanted()), out);
-        let entry = { name = "default", path = "${root}/assets/f.ttf", fontSize = 10.0 };
+        let entry = { name = "default", path = "${root}/assets/f.ttf", fontSize = 10.0, effectRange = None, antialias = true };
         let desktop = RenderFont.bakeFontCpu(entry, Files.readAllBytes(Paths.get(entry#path)), Some(wanted()), (_, _) -> checked_ecast(()));
-        let web = RenderFontCache.decode(Files.readAllBytes(Paths.get("${out}/default.fontatlas")), "font_default");
+        let web = RenderFontCache.decode(Files.readAllBytes(Paths.get("${out}/default.fontatlas")), { textureName = "font_default", effectRange = None });
         deleteTree(new File(root));
         match web {
             case Some(w) => (w, desktop)
@@ -98,6 +98,15 @@ mod TestFontAtlasBake {
     def testShelfFitsWhenFourPerRow(): Unit \ Assert =
         Assert.assertTrue(RenderFont.shelfFits(44, List.repeat(10, (10, 10))))
 
+    // 面積は 4096² の見積もりを通るが、2100px の字は 1 行に 1 つしか並ばず 2 行目が下へはみ出る
+    @Test
+    def testGrowableSideIs8192WhenCellsDoNotPack(): Unit \ Assert =
+        Assert.assertEq(expected = 8192, RenderFont.growableAtlasSide(2 * 2101 * 2101, _ -> List.repeat(2, (2100, 2100))))
+
+    @Test
+    def testGrowableSideStays4096WhenCellsPack(): Unit \ Assert =
+        Assert.assertEq(expected = 4096, RenderFont.growableAtlasSide(4 * 1801 * 1801, _ -> List.repeat(4, (1800, 1800))))
+
     /// 収まる最小の 4 の倍数の辺を選ぶ。
     @Test
     def testTightAtlasSidePicksSmallestFittingSide(): Unit \ Assert =
@@ -148,7 +157,7 @@ mod TestFontAtlasBake {
     // ── デスクトップの起動が生成した物を読む（RenderFontCache.loadBaked・RenderFont.growableCopy） ──
 
     def entryOf(root: String, fontSize: Float64): RenderAsset.FontEntry =
-        { name = "default", path = "${root}/assets/f.ttf", fontSize = fontSize }
+        { name = "default", path = "${root}/assets/f.ttf", fontSize = fontSize, effectRange = None, antialias = true }
 
     def fontBytesOf(root: String): Array[Int8, Global] \ IO =
         Files.readAllBytes(Paths.get("${root}/assets/f.ttf"))
@@ -170,7 +179,7 @@ mod TestFontAtlasBake {
         let root = makeProject("key");
         discard FontAtlasBake.bakeProject(root, FontAtlasBake.Glyphs.Only(wanted()), "${root}/out");
         let stored = String.trim(Files.readString(Paths.get("${root}/out/default.fontatlas.key")));
-        let current = RenderFontCache.bakedKeyOf(fontBytesOf(root), 10.0);
+        let current = RenderFontCache.bakedKeyOf(fontBytesOf(root), entryOf(root, 10.0));
         deleteTree(new File(root));
         Assert.assertEq(expected = current, stored)
 
@@ -286,10 +295,26 @@ mod TestFontAtlasBake {
         deleteTree(new File(root));
         Assert.assertEq(expected = Some(false), overlapping)
 
+    /// effectRange を書いた書体では、後から足した字も、起動時に用意した字と同じ矩形の大きさになる（1 字だけ縁が切れない）。
+    @Test
+    def testGrownGlyphHasSameWidenedCell(): Unit \ IO + Assert =
+        let root = makeProject("range");
+        let entry = { effectRange = Some(0.3) | entryOf(root, 10.0) };
+        let bytes = fontBytesOf(root);
+        let sizeIn = (baked, cp) -> Map.get(cp, baked#atlas#glyphs) |> Option.map(g -> (g#glyphW, g#glyphH));
+        let full = RenderFont.bakeFontCpu(entry, bytes, Some(Set#{0x3042, 0x3044}), (_, _) -> checked_ecast(()));
+        let partial = RenderFont.bakeFontCpu(entry, bytes, Some(Set#{0x3042}), (_, _) -> checked_ecast(()));
+        let table = RenderGlyphGrow.newTable();
+        RenderGlyphGrow.register(table, partial#atlas, { path = entry#path, texId = 0, effectRange = entry#effectRange });
+        let writer = { begin = _ -> (), put = (_, _, _, _, _) -> (), finish = () -> () };
+        let grown = RenderGlyphGrow.ensureWith(writer, table, partial#atlas, Set#{0x3044});
+        deleteTree(new File(root));
+        Assert.assertEq(expected = sizeIn(full, 0x3044), Map.get(0x3044, grown#glyphs) |> Option.map(g -> (g#glyphW, g#glyphH)))
+
     /// 読んだアトラスへ cp を 1 字足し、置かれた矩形を返す（足せなければ None）。
     def grownRect(baked: RenderFont.BakedFont, entry: RenderAsset.FontEntry, cp: Int32): Option[(Int32, Int32, Int32, Int32)] \ IO =
         let table = RenderGlyphGrow.newTable();
-        RenderGlyphGrow.register(table, baked#atlas, { path = entry#path, texId = 0 });
+        RenderGlyphGrow.register(table, baked#atlas, { path = entry#path, texId = 0, effectRange = entry#effectRange });
         let writer = { begin = _ -> (), put = (_, _, _, _, _) -> (), finish = () -> () };
         let grown = RenderGlyphGrow.ensureWith(writer, table, baked#atlas, Set#{cp});
         Map.get(cp, grown#glyphs) |> Option.map(rectOf(baked#side))

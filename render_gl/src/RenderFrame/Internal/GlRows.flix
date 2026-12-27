@@ -7,12 +7,13 @@ pub mod RenderFrame.Internal.GlRows {
     import fge.gl.GlConst
     import fge.gl.GlContext
     import java.nio.FloatBuffer
+    use RenderFrame.Internal.LayerTable
     use RenderFrame.Internal.MultiMeshRows
     use RenderFrame.{TexPolyParts, mergedByZ, newRunState, emitMerged, addCountsTo, closeRuns, blendOf, countPolyDraw, countSceneRow, countSingleDraw, countSpriteDraw, polyVertCap, spriteCaps, surfaceMaskCap,
                      upsideDownTargetsOf}
     use RenderFrame.Internal.RenderList.{ColorAttachment, DepthStencil, Letterbox, PassHistory, PassSpec, PassTarget, RenderList, clearRenderList, glViewportOf,
                                          ListRowKind, blendAt, bufferAt, clipFlagAt, clipX0At, clipX1At, clipY0At, clipY1At, countAt, drawCountCodeOf, firstAt,
-                                         hasClipColumns, instanceFloats, kindAt, maskFirstVertexAt, maskInstanceAt, maskStencilRefAt, maskVertexCountAt, newRenderList,
+                                         hasClipColumns, instanceFloats, kindAt, maskFirstVertexAt, maskInstanceAt, maskStencilRefAt, maskVertexCountAt, newRenderListWith,
                                          setDesignSize, readsOf, rowCountOf, sceneIndexAt, surfaceMaskCountAt, surfaceMaskFirstAt, surfaceStencilAt, textureAt, valuesAt,
                                          rowsOf, screenPass, targetPass, valuesOf, vertexFloats}
 
@@ -21,8 +22,11 @@ pub mod RenderFrame.Internal.GlRows {
         tileShader = Int32, instShader = Int32, polyBatchShader = Int32,
         tileUniforms = RenderShader.TileUniforms, instMultiplyBlend = Int32, polyBatchUniforms = RenderShader.PolyBatchUniforms,
         vao = Int32, quadVBO = Int32, polyBatchVao = Int32, polyBatchVbo = Int32, instVao = Int32, instVbo = Int32,
-        instBuf = RenderBuf.Buf, polyBuf = RenderBuf.Buf, texPoly = TexPolyParts
+        instBuf = RenderBuf.Buf, polyBuf = RenderBuf.Buf, texPoly = TexPolyParts, layers = LayerParts
     }
+
+    /// 層の値の表と、それを写した RGBA32F のテクスチャ。
+    pub type alias LayerParts = { table = LayerTable.LayerTable, texture = Int32 }
 
     /// 初期化時に固定した GL のハンドルと uniform location。viewport は pass ごとに設定する。
     pub enum Bindings { case Bindings(Vector[Int32]) }
@@ -46,6 +50,7 @@ pub mod RenderFrame.Internal.GlRows {
         // （バックエンドが起動時に 1 つずつ作って毎フレーム貸す）。
         instBuf = RenderBuf.Buf,
         polyBuf = RenderBuf.Buf,
+        layers = LayerParts,
         // 宣言シェーダー面の描画依頼列。sprites/polygons/静的レンジと同じ z 安定ソート列に
         // 第 4 の run 種として混ぜ、各面の zIndex の位置で描く（水を床の上・壁の下に置ける）。
         surfaces = List[DrawCmd.SurfaceRenderCmd],
@@ -157,7 +162,10 @@ pub mod RenderFrame.Internal.GlRows {
         let (spriteCount, maskVerts) = spriteCaps(args#sprites);
         RenderBuf.ensure(gl, instBuf, Int32.max(1, spriteCount + MultiMeshRows.multiMeshCaps(args#multiMeshes)) * instanceFloats());
         RenderBuf.ensure(gl, polyBuf, Int32.max(3, polyVertCap(args#polygons) + maskVerts + surfaceMaskCap(args#surfaces)) * vertexFloats());
-        newRenderList(RenderBuf.buffer(instBuf), RenderBuf.buffer(polyBuf))
+        let table = args#layers#table;
+        // GL は draw を呼んだ順に読むので、前の pass の draw を待たずに空へ戻せる。
+        if (LayerTable.needsReset(table)) LayerTable.reset(table) else ();
+        newRenderListWith(RenderBuf.buffer(instBuf), RenderBuf.buffer(polyBuf), table)
 
     // ── GL の backend の状態（Int32 の配列 1 本・gs）──
     // 0=instShader 1=instVao 2=instVbo 3=instMultiplyBlend 4=polyBatchShader 5=polyBatchVao 6=polyBatchVbo
@@ -189,6 +197,25 @@ pub mod RenderFrame.Internal.GlRows {
         Array.put(vpH, 10, gs);
         gs
     }
+
+    /// 層の値の表を貼る unit。
+    // WhyNot: 0〜16 を使わない — 3D の材質と画面の絵（Render3d の *TextureUnit）が貼り替え、2D の行へ戻った時に別の絵を読む。
+    pub def layerTextureUnit(): Int32 = 17
+
+    /// 表に増えた行を上げ、sprite の program の読み取り先の unit に貼る（1 行も無ければ、読まれないので何もしない）。
+    def syncLayers(gl: GlContext, layers: LayerParts): Unit \ IO =
+        if (LayerTable.rowCountOf(layers#table) == 0) ()
+        else {
+            gl.activeTexture(GlConst.TEXTURE0 + layerTextureUnit());
+            gl.bindTexture(GlConst.TEXTURE_2D, layers#texture);
+            LayerTable.takePending(layers#table, (pixels, first, count) -> {
+                let floats = pixels.asFloatBuffer();
+                discard floats.limit((first + count) * LayerTable.rowBytes() / 4);
+                discard floats.position(first * LayerTable.rowBytes() / 4);
+                gl.texSubImageRgba32f(0, first, LayerTable.width(), count, floats)
+            });
+            gl.activeTexture(GlConst.TEXTURE0)
+        }
 
     def polyLocsAt(): Int32 = 12
 
@@ -413,6 +440,7 @@ pub mod RenderFrame.Internal.GlRows {
         let draw = { scene = i -> drawPrepared(sceneViewport, i), surface = args#drawSurface };
         setDesignSize(list, args#designW, args#designH);
         emitMerged(st, list, scaleX, scaleY, args#registry, upsideDownTargets, args#texWarnLog, sortedMerged);
+        syncLayers(gl, args#layers);
         flushRows(gl, gs, st, list, draw);
         addCountsTo(args#drawCounts, st)
     }

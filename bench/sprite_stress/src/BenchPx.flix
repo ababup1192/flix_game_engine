@@ -9,7 +9,7 @@
 mod BenchPx {
     use fge::Sort
     use fge::{
-        App, Color, LwjglLayer, PxSprite, PxSpriteAtlas, PxSpriteDoc, Render,
+        App, Color, LwjglLayer, Num, PxSprite, PxSpriteAtlas, PxSpriteDoc, Render,
         RenderUtil, SoftRaster, Vec2
     }
 

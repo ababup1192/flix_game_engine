@@ -23,7 +23,7 @@
 ## カタログはどのゲームにも作る
 
 - 部品・ルール・敵・武器・道具の名前と絵と値の一覧。スターターの見本（`src/dev/catalog/`）へ足す。書き方は `docs/game-catalog.md`。
-- **作ったその時に足す**: 名前の enum に case → 絵と説明 → 使う Doc の値を `docFact` で指す。描く物は `NamedItems.named`（背景は `unnamed`）へ。
+- **作ったその時に足す**: 名前の enum に case → 絵と説明 → 使う Doc の値を `docFact` で指す。描く物は `NamedItems.named`（背景は `unnamed`）へ、`Ui` の部品は `|> NamedItems.withUiName(名前)`。
 - 敵・武器・道具の 1 枚目は**その物が大きく写る絵**（2D は `onScreen()`・`drawing`、3D は `model`・`glbNode`）。動きは `withPictures` で 2 枚目に。
 - 仕上げは、ほかの直しを済ませてから `bin/fge catalog build` を 1 回 → `bin/fge lint`。
 - 入口や名前が無い・「スターターの見本」の説明のままならコミットが、絵や値の載せ忘れは lint が止める。Doc にも enum にも無い物は見つからないので、完成前に遊びに出る物と照らす。
@@ -61,7 +61,7 @@
 | 作るゲームの分野（3D・ドット絵・ノベル・ブラウザ版）を決める・変える | project.json の `agentDocs.topics` を直して `make sync-agents`・産む時は `fge new <名前> --topics 3d,web` |
 | 動きと音のタイミングを合わせる | 同じ演出の進捗と SE は `Timeline`、更新中のイベントは `Emit`。手書きする前に `bin/fge guide time-audio` |
 | 物を重ねる・手前と奥を決める | `ZStack.of` / `leaf` の木を根で `SortingLayer.compose` |
-| 隠れてはいけない表示（スコア・案内）・押せるボタンと板 | `App.withHudView`・ボタンと板は `UiButton`（`make` は描いて押されたかを返す・入力を World で読む作りは `isHovered` と `panel`） |
+| 画面の UI（ボタン・確認の窓・一覧・HUD） | `App.withUi({ view = view, update = update }, app)` と `Ui.button` / `Ui.confirm` / `Ui.list`（`bin/fge guide ボタン`）。世界の絵に重ねるだけの表示は `App.withHudView` |
 | 画面（表紙・遊ぶ・クリア）を足す・その画面だけの値を持つ | World の `screen` の enum に case と payload（手本 game-starter） |
 | Doc・アトラス・シェーダーを World に平らに持たず外に出す | App の w を `Resources.With[res, w]`・`Resources.system` / `view` / `read`・読み直しは `Resources.reloadRow`（game-starter は `Res.docRows` の行から作る） |
 | Doc が壊れたら既定値で続けて知らせる | `DocJson.loadOr` + `Log.fellBackThen` / `warnThen` |

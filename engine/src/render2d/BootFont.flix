@@ -26,6 +26,7 @@ pub mod BootFont {
           ascent      = BootFontData.ascent(),
           descent     = BootFontData.descent(),
           lineGap     = BootFontData.lineGap(),
+          effectRange = 0.0,
           glyphs      = decodeGlyphs() }
 
     /// フォントアトラスの画素（ARGB・行優先）。字は白、地は透明。

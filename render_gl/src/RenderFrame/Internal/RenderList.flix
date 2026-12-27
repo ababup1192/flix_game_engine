@@ -23,6 +23,7 @@
 // WhyNot: RenderFrame の兄弟のモジュールに出さない — 兄弟の mod からは RenderFrame の pub でない関数（run の状態・数え）を呼べず、pub に開くことになる。
 pub mod RenderFrame.Internal.RenderList {
     import java.nio.FloatBuffer
+    use RenderFrame.Internal.LayerTable
 
     pub type alias RenderList = {
         instances = FloatBuffer,
@@ -32,7 +33,9 @@ pub mod RenderFrame.Internal.RenderList {
         valueCount = Array[Int32, Global],
         reads = Array[Array[Int32, Global], Global],
         readCount = Array[Int32, Global],
-        designSize = Array[Float64, Global]
+        designSize = Array[Float64, Global],
+        // 層の値（LayerStyle の row）の表。backend が持ち、コマをまたいで使い回す。
+        layers = LayerTable.LayerTable
     }
 
     /// instance の 1 体の float の数。
@@ -131,11 +134,15 @@ pub mod RenderFrame.Internal.RenderList {
     pub def readFields(): Int32 = 3
 
     /// 空の列。instances と vertices は backend が貸す入れ物（描く物の数ぶん書ける大きさ）。
-    pub def newRenderList(instances: FloatBuffer, vertices: FloatBuffer): RenderList \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def newRenderList(instances: FloatBuffer, vertices: FloatBuffer): RenderList \ IO =
+        newRenderListWith(instances, vertices, LayerTable.fresh())
+
+    /// newRenderList の、backend が持つ層の表 layers を使う形。
+    pub def newRenderListWith(instances: FloatBuffer, vertices: FloatBuffer, layers: LayerTable.LayerTable): RenderList \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let list = { instances = instances, vertices = vertices, rows = Array#{Array.empty(Global, rowsHead() + 16 * rowStride())} @ Global,
                      values = Array#{Array.empty(Global, 64)} @ Global, valueCount = Array#{0} @ Global,
                      reads = Array#{Array.empty(Global, 4 * readFields())} @ Global, readCount = Array#{0} @ Global,
-                     designSize = Array#{1.0, 1.0} @ Global };
+                     designSize = Array#{1.0, 1.0} @ Global, layers = layers };
         clearRenderList(list);
         list
     }

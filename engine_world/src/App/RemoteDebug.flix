@@ -990,23 +990,23 @@ pub mod App.RemoteDebug {
     /// view=scene の本文。view（PlacedItem 投影）から矩形に重なる描画物を列挙する。view が無いゲームは観測手段が無い旨を返す。
     def sceneText(app: App.App[w, ef], rect: Rect2.Rect2, world: w): String \ (ef + Platform.Window + Platform.GpuResources) =
         let r = App.rec(app);
-        match Option.map(App.Internal.RecFields.viewFnOf, App.Internal.RecFields.lookOf(r)#view) {
+        match App.Internal.Paint.viewOf(r) {
             case Some(toItems) =>
                 let atlas = Platform.GpuResources.getFontAtlas("default");
                 // 画面座標の矩形と突き合わせるので、カメラ適用後（=画面に出ている）items を使う
                 let hitList = Annotate.hits(name -> Platform.GpuResources.getTextureInfo(name), rect,
-                                            App.Internal.Paint.sceneItems(app, Platform.Window.getViewportRect()#size, Platform.Window.getDisplay(), atlas, WarnSink.quiet(), None, world, toItems));
+                                            App.Internal.Paint.sceneItems(app, Platform.Window.getViewportRect()#size, Platform.Window.getDisplay(), atlas, WarnSink.quiet(), None, UiHost.freshSession(), world, toItems));
                 sceneBlock(rect, hitList)
             case None => "[scene]\n(no view wired)"
         }
 
     def objectsText(app: App.App[w, ef], rect: Rect2.Rect2, world: w): String \ (ef + Platform.Window + Platform.GpuResources) =
         let r = App.rec(app);
-        match Option.map(App.Internal.RecFields.viewFnOf, App.Internal.RecFields.lookOf(r)#view) {
+        match App.Internal.Paint.viewOf(r) {
             case Some(toItems) =>
                 let atlas = Platform.GpuResources.getFontAtlas("default");
                 let hitList = Annotate.hits(name -> Platform.GpuResources.getTextureInfo(name), rect,
-                                            App.Internal.Paint.sceneItems(app, Platform.Window.getViewportRect()#size, Platform.Window.getDisplay(), atlas, WarnSink.quiet(), None, world, toItems));
+                                            App.Internal.Paint.sceneItems(app, Platform.Window.getViewportRect()#size, Platform.Window.getDisplay(), atlas, WarnSink.quiet(), None, UiHost.freshSession(), world, toItems));
                 App.Internal.LiveDebug.objectsJsonWithRoles(rect, App.Internal.RecFields.toolsOf(r)#dialogueZ, hitList, 120)
             case None => "{\"objects\":[]}"
         }
@@ -1037,7 +1037,7 @@ pub mod App.RemoteDebug {
             if (fold#stopped != "") fold
             else {
                 let wantsQuit = App.Internal.RecFields.quitOf(App.rec(app));
-                if (wantsQuit(entry#step#frame, fold#world)) { stopped = "quit", quit = true | fold }
+                if (wantsQuit(App.Internal.Frame.uiFiltered(app, entry#step#frame, fold#state, fold#world), fold#world)) { stopped = "quit", quit = true | fold }
                 else {
                     let frameNo = start#frame + Int32.toInt64(fold#done) + 1i64;
                     let (stoppedNow, quietNow) = stopCheck(stepParams#stopWhen, entry#step#sounds, fold#quietRun);

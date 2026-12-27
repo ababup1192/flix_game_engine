@@ -58,6 +58,12 @@ func TestInputsKeyChangesWhenFontSizeChanges(t *testing.T) {
 	}
 }
 
+func TestInputsKeyChangesWhenEffectRangeChanges(t *testing.T) {
+	if inputsOf(t, staleGame(t, "48.0"), "あ") == inputsOf(t, staleGame(t, `48.0, "effectRange": 0.12`), "あ") {
+		t.Error("effectRange を足したのに指紋が同じ")
+	}
+}
+
 func TestInputsKeyChangesWhenJarChanges(t *testing.T) {
 	root := staleGame(t, "48.0")
 	if inputsWith(t, root, "jar-a", "collected", "あ") == inputsWith(t, root, "jar-b", "collected", "あ") {

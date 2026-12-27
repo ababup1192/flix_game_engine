@@ -152,7 +152,7 @@ mod TestAnnotate {
             texture = "ball", tint = { r = 1.0, g = 1.0, b = 1.0 }, alpha = 1.0,
             scale = { x = 2.0, y = 2.0 }, rotation = 0.0, centered = true,
             flipH = false, flipV = false, sourceRect = None, zIndex = 0,
-            blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 });
+            blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0, fit = None });
         let sizeOf = _ -> Some({ id = GpuHandle.wrapTextureId(0), width = 10.0, height = 20.0 });
         let aabb = Annotate.itemAabb(sizeOf, { at = { x = 100.0, y = 100.0 }, item = sprite });
         Assert.assertEq(expected = (90.0, 80.0, 20.0, 40.0), rectTuple(aabb))

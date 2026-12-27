@@ -186,7 +186,7 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
             let baked = load(entry, (done, total) -> progress(phase, done, total));
             let info = WebGpuPaint.uploadR8(paint, baked#side, baked#side, baked#pixels);
             WebGpuPaint.putTexture(baked#atlas#textureName, info, paint);
-            RenderGlyphGrow.register(growTable, baked#atlas, { path = entry#path, texId = GpuHandle.textureIdInt(info#id) });
+            RenderGlyphGrow.register(growTable, baked#atlas, { path = entry#path, texId = GpuHandle.textureIdInt(info#id), effectRange = entry#effectRange });
             println("  Font '${entry#name}' baked (${baked#atlas#textureName})");
             Map.insert(entry#name, baked#atlas, acc)
         }, Map#{BootFont.name() => BootFont.atlas()});

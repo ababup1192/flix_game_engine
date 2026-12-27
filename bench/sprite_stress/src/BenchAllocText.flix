@@ -31,6 +31,6 @@ mod BenchAllocText {
           fontSize = 8.0,
           ascent = 7.0,
           descent = 2.0,
-          lineGap = 1.0,
+          lineGap = 1.0, effectRange = 0.0,
           glyphs = List.toMap(List.map(glyph, cps)) }
 }

@@ -118,6 +118,7 @@ mod V1Main {
                 WebGpuPaint.present(paint, None);
                 k(())
             }
+            def saveThumbnail(_path, _width, _height, k) = k(false)
             def setCursor(_cursor, k) = k(())
             def setCursorVisible(_visible, k) = k(())
             def setMouseCaptured(_captured, k) = k(())
@@ -126,6 +127,7 @@ mod V1Main {
             def setDebugBadge(_enabled, k) = k(())
         } with handler Platform.FrameClock {
             def getDeltaTime(k) = k(Duration.seconds(1.0 / 60.0))
+            def wallTimeMillis(k) = k(0i64)
         } with handler Platform.Annotation {
             def saveAnnotation(_req, k) = k(None)
         }

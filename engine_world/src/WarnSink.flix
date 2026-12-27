@@ -1,5 +1,5 @@
 // WarnSink — 知らせの出し先。純粋な関数の中から「同じ文は 1 回」「テストが集める」「黙る」を選んで知らせる口。
-// 口は warnThen・warnAllThen の 2 つだけで、知らせた後に返す値を一緒に渡す（Log.warnThen と同じ形）。
+// 口は warnThen・warnAllThen・warnKeyedAllThen の 3 つだけで、知らせた後に返す値を一緒に渡す（Log.warnThen と同じ形）。
 //
 // WhyNot: 出し先を `String -> Unit` の関数で持たない — 戻り値が純粋な Unit なので、Flix は値を捨てる所
 //   （`let _ =`・純粋な関数を渡した List.forEach・match の受け方）で呼び出しごと消し、知らせが黙って無くなる。
@@ -63,6 +63,24 @@ pub mod WarnSink {
             List.forEach(line -> emit(w, line), lines);
             value
         }
+    }
+
+    /// (鍵, 行) を順に w へ知らせてから value を返す。同じ鍵を 1 回にする出し先は、行の中身が違っても 2 回目を出さない。
+    pub def warnKeyedAllThen(w: WarnSink, lines: List[(String, String)], value: a): a = match lines {
+        case Nil => value
+        case _   => unsafe IO {
+            List.forEach(entry -> emitKeyed(w, fst(entry), snd(entry)), lines);
+            value
+        }
+    }
+
+    def emitKeyed(w: Sink, key: String, line: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        match w {
+        case Sink.Dedup(seen, inner) => if (isFirst(seen, key)) emit(inner, line) else ()
+        case Sink.Print              => emit(w, line)
+        case Sink.Collect(_)         => emit(w, line)
+        case Sink.Quiet              => ()
+    }
     }
 
     def emit(w: Sink, line: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {

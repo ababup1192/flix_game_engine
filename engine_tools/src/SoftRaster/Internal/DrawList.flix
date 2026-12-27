@@ -93,7 +93,7 @@ pub mod SoftRaster.Internal.DrawList {
         // Drawable は入口で 1 回だけ名前付きレコードへ展開する（描き出しは 1 枚きりの経路
         // なので、以降の細かな読み出しをフィールド名のまま書けるほうを取る）。
         let tagged = List.append(
-            List.map(d -> RItem.RDraw(DrawCmd.toSpec(d)), req#drawables),
+            List.map(d -> RItem.RDraw(DrawCmd.toSpec(d), DrawCmd.layerOf(d)), req#drawables),
             List.append(
                 List.map(p -> RItem.RPoly(p), req#polygons),
                 List.append(
@@ -191,12 +191,12 @@ pub mod SoftRaster.Internal.DrawList {
         // Java2D の標準 Composite に無い重ね方なので、下書きへ描いてから自前の式で合成する。
         // シェーダー面は Graphics2D を使わず、ShaderEval の画素評価 + blendPixel で直接混ぜる。
         List.forEach(item -> match item {
-            case RItem.RDraw(d)  =>
+            case RItem.RDraw(d, layer) =>
                 if (d#blend == DrawCmd.BlendMode.Normal)
-                    withClip(g, sf, d#clip, () -> drawDrawable(g, sf, textures, fctx, d, warnLog))
+                    withClip(g, sf, d#clip, () -> drawDrawable(g, sf, textures, fctx, d, layer, warnLog))
                 else
                     blendedDraw(image, sf, hintsOf(req), d#blend, d#clip, drawableAabb(req#design, textures, d),
-                                gs -> drawDrawable(gs, sf, textures, fctx, d, warnLog))
+                                gs -> drawDrawable(gs, sf, textures, fctx, d, layer, warnLog))
             case RItem.RPoly(p) =>
                 if (not Option.isEmpty(p#texture))
                     drawTexturedPolygon(image, sf, req#design,
@@ -230,9 +230,9 @@ pub mod SoftRaster.Internal.DrawList {
         let fctx = plan#fonts;
         let hints = hintsOf(req);
         List.forEach(item -> match item {
-            case RItem.RDraw(d)  =>
+            case RItem.RDraw(d, layer) =>
                 blendedDrawHdr(canvas, sf, hints, d#blend, d#clip, drawableAabb(req#design, textures, d),
-                               gs -> drawDrawable(gs, sf, textures, fctx, d, warnLog))
+                               gs -> drawDrawable(gs, sf, textures, fctx, d, layer, warnLog))
             case RItem.RPoly(p) =>
                 if (not Option.isEmpty(p#texture))
                     drawTexturedPolygonHdr(canvas, sf, req#design,
@@ -285,7 +285,7 @@ pub mod SoftRaster.Internal.DrawList {
     /// z 値取り出し（Drawable / Polygon / シェーダー面 / 3D の場面）。
     def zOf(item: RItem): Int32 =
         match item {
-            case RItem.RDraw(d) => d#zIndex
+            case RItem.RDraw(d, _) => d#zIndex
             case RItem.RPoly(p) => p#zIndex
             case RItem.RSurf(s) => s#zIndex
             case RItem.RScene(c) => c#scene#zIndex

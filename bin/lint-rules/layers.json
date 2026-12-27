@@ -300,6 +300,7 @@
     "Hold",
     "Input",
     "Json",
+    "Key",
     "Lifetime",
     "Motion",
     "Palette",
@@ -325,6 +326,7 @@
     "Flow",
     "Loop",
     "Named",
+    "Pointer",
     "Property",
     "Resources",
     "Tape"
@@ -405,6 +407,7 @@
    "where": "engine_world/src/",
    "heads": [
     "Flex",
+    "Label",
     "Rich",
     "Text",
     "Ui"
@@ -473,6 +476,7 @@
    "where": "engine/test/",
    "heads": [
     "",
+    "Font",
     "Identity",
     "Noise",
     "Portable",
@@ -498,6 +502,7 @@
     "Gltf",
     "Ik",
     "Key",
+    "Layer",
     "Lightmap",
     "Load",
     "Mesh",
@@ -597,6 +602,7 @@
     "Hold",
     "Input",
     "Json",
+    "Key",
     "Lifetime",
     "Motion",
     "Palette",
@@ -638,6 +644,7 @@
     "Multi",
     "Named",
     "Pass",
+    "Pointer",
     "Preload",
     "Property",
     "Remote",
@@ -676,6 +683,7 @@
    "where": "engine_world/test/",
    "heads": [
     "Flex",
+    "Label",
     "Rich",
     "Text",
     "Ui"
@@ -742,7 +750,9 @@
     "Frame",
     "Gl",
     "Glsl",
+    "Glyph",
     "Instance",
+    "Layer",
     "Mask",
     "Multi",
     "Opaque",
@@ -766,10 +776,12 @@
   {
    "where": "render_gl/test/",
    "heads": [
+    "Box",
     "Gpu",
     "Lwjgl",
     "Mouse",
-    "Simulations"
+    "Simulations",
+    "Tilted"
    ],
    "role": "renderer:desktop"
   },
@@ -973,6 +985,7 @@
   "App.addLiveEvents": "ライブエディタのタイムラインへ構造化イベントを送る公開 API（engine_world/src/App.flix）。プラグインやゲームがイベント生産者を登録する口として残す",
   "App.withDialogueLayers": "台詞 UI の zIndex 範囲を宣言する公開 API（engine_world/src/App.flix）。プラグインやゲームが dialogue role の判定範囲を宣言する口として残す",
   "App.withPostStackParamsFor": "Display.SizeClass ごとに PostStack を切り替える公開 API（engine_world/src/App.flix）",
+  "App.withTouchDrag": "Web の指の扱いを World から宣言する公開 API（plans/pointer-group.design.md。Web 側の配線は別の段）",
   "App.withTouchPreset": "モバイルブラウザの VirtualPad プリセットを場面ごとに切り替える公開 API（engine_world/src/App.flix）",
   "AudioBlend": "連続パラメータで複数ループ音声を等電力ブレンドする公開 API（engine_world/src/AudioBlend.flix）",
   "Bezier": "ベジェ曲線の公開 API（engine_world/src/Bezier.flix）。engine の中に呼び手が無い口も、ゲームが使う道具として残す",
@@ -1015,6 +1028,7 @@
   "TileState": "タイルの状態の公開 API（engine_world/src/TileState.flix）。engine の中に呼び手が無い口も、ゲームが使う道具として残す",
   "TimeScale": "時間の倍率の公開 API（engine_world/src/TimeScale.flix）。engine の中に呼び手が無い口も、ゲームが使う道具として残す",
   "TimelineVideo.main": "時刻だけで決まる動画の入口。ゲームの project.json の videos から呼ぶ（docs/timeline-video.md）。",
+  "Ui.divider": "区切りの線を置く公開の部品（plans/endless-parts.design.md 4 章）",
   "Vec2": "2D の数学の公開 API（engine/src/core/Vec2.flix）。engine の中に呼び手が無い口も、ゲームが使う基本の道具として残す",
   "Vec2i": "整数の 2D 座標の公開 API（engine/src/core/Vec2i.flix）。engine の中に呼び手が無い口も、ゲームが使う基本の道具として残す",
   "VideoOut.tapeMain": "engine_full の既存の動画出力 API。外部の録画用コードから呼ぶ。",

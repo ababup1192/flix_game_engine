@@ -212,8 +212,8 @@ mod TestPostStackReuse {
     def testAppPathReusesTheSkeletonFromTheNextFrame(): Unit \ Assert =
         let ctx = App.pickCtx(size());
         let s = base();
-        let f1 = App.Internal.Paint.buildFrameReusing(paramsApp(s), size(), ctx, 1, (_, _) -> worldOf(100.0), None);
-        let f2 = App.Internal.Paint.buildFrameReusing(paramsApp(s), size(), ctx, 2, (_, _) -> worldOf(100.0), f1#skeleton);
+        let f1 = App.Internal.Paint.buildFrameReusing(paramsApp(s), size(), ctx, UiHost.freshSession(), 1, (_, _) -> worldOf(100.0), None);
+        let f2 = App.Internal.Paint.buildFrameReusing(paramsApp(s), size(), ctx, UiHost.freshSession(), 2, (_, _) -> worldOf(100.0), f1#skeleton);
         let same = match (f1#skeleton, f2#skeleton) {
             case (Some(a), Some(b)) => PostStack.isSameSkeleton(a, b)
             case _                  => false

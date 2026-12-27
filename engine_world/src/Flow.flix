@@ -4,9 +4,11 @@
 //
 //   fps 60                          先頭の設定（fps・ready on|off・ゲームが宣言した設定 look night など）
 //   start stack gap=0               始まりの登録簿（App.withStarts）の名前と引数。start のたびに World を作り直す
-//   tap confirm                     1 フレーム押して離す（役の名前・キー Z,Enter・点 120,80 = クリック）
+//   tap confirm                     1 フレーム押して離す（役の名前・キー Z,Enter・点 = クリック。点は 120,80・ui:名前・ui:名前/行・表の points の名前）
 //   hold soft 0.5                   押しっぱなし（長さは秒か 30f。書かなければ release まで）
 //   release soft
+//   drag ui:card1 to ui:trash       点で押す → まっすぐ動かす → 離す（over <長さ> か speed <px/秒>。既定 0.3 秒）
+//   move 200,100 over 1             マウスだけを動かす（押しっぱなしの物はそのまま。mouse=right は動かす間だけ押す）
 //   wait 0.8                        何も触らない（押しっぱなしの物はそのまま）
 //   until lines>=4 max 10           問いが立つまで待つ（max 秒は必須。当たったら失敗）
 //   drive reader until choice max 60   名前付きの操作に任せて問いが立つまで
@@ -25,13 +27,18 @@
 //   replies = 返事の通し番号（押して離した後に進まなければ、押した行の番号つきで失敗。ready off で止まる）
 //   options = ヘッダの設定の名前と値の候補（値はこの実行器では使わず、動画を撮るゲームが読む）
 //   saveRoundTrip = セーブを書く関数と読む関数（saveload の行が使う）
+//   points  = 名前 → 画面の点（design 座標。今は無ければ None）。tap・hold・release・drag・move が名前で指す
 //   walker  = 歩かせる体（姿勢・場所の表・前の役・向きの変え方。これがあると walk・face の行と問い near を書ける）
 //
 // 読む順: 表（Table）→ 手順（Script・Step）→ play（Outcome か Failure）。読み手は Flow.Parse、headless の入口は Flow.Cli。
 pub mod Flow {
     use GameEngine.Key
+    use Flow.Internal.Parts.{Ctx, compareNum, ctxOf, PartsOf, appIn, closeIn, designIn, driveNamed, dtIn, fingerprintIn, freshIn, limitIn, partsIn, partsOf,
+        probeNamed, readyIn, readyOnIn, reloadWorld, remoteIn, repliesIn, rolesIn, statusIn, tableIn, tripIn, walkerIn}
+    use Flow.Internal.Cursor.{PlayState, PlayedOf, beginAt, playedIn, restIn, restartedWith, rewoundBy, steppedTo, withRest, withWorld, worldIn}
+    use Flow.Internal.Input.{FrameOf, OptOf, dtAt, frameOf, isRaw, laterOpt, noOptOf, optRec, withLeft, withServedFiles}
     use Flow.Internal.Walk
-    use Flow.Internal.Rest.{Awaiting, Hand, Pressed, Rest, RestOf, awaitRelease, awaitedSeq, countIn, cutAwaiting, downBefore, framed, freshHand,
+    use Flow.Internal.Rest.{Awaiting, Hand, Pressed, Rest, RestOf, awaitRelease, awaitedSeq, buttonsIn, cursorIn, pointerHeld, pointerHoldIn, countIn, cutAwaiting, downBefore, framed, freshHand,
         heldKeys, isHolding, judged, jumped, marked, marksIn, noted, notesIn, outstandingRelease, releasedKeys, releasedWait, restFrom, restRec,
         restarted, restored, startsIn, stateIn, unjudgedNote, unreleasedWait}
 
@@ -76,7 +83,9 @@ pub mod Flow {
         replies = Option[w -> Int64],
         options = List[(String, List[String])],
         saveRoundTrip = Option[SaveRoundTrip[w]],
-        walker = Option[Walker[w]]
+        walker = Option[Walker[w]],
+        // flow の tap・drag・move が名前で指せる画面の点（design 座標。None = 今は無い）。
+        points = List[(String, w -> Option[Vec2.Vec2])]
     }
 
     /// 一人称の体の今の様子。feet = 足元・facing = 水平の前の向き（y は見ない）・onFloor = 床に立っている。
@@ -110,7 +119,7 @@ pub mod Flow {
 
     /// 何も宣言しない表（{ probes = … | Flow.emptyTable() } で要る欄だけ書く）。
     pub def emptyTable(): Table[w] =
-        { roles = _ -> Nil, probes = Nil, drives = Nil, ready = None, replies = None, options = Nil, saveRoundTrip = None, walker = None }
+        { roles = _ -> Nil, probes = Nil, drives = Nil, ready = None, replies = None, options = Nil, saveRoundTrip = None, walker = None, points = Nil }
 
     /// ゲームの役の enum の表（InputMap.Table[a]）を、名前の表にする。
     pub def rolesOf(name: a -> String, table: InputMap.Table[a]): InputMap.Table[String] =
@@ -137,13 +146,14 @@ pub mod Flow {
         fingerprint = Bool,
         saveLoad = Bool,
         walker = Bool,
-        places = List[String]
+        places = List[String],
+        points = List[String]
     }
 
     /// 手の語（閉じた一覧）。記録が書く語（reload・request・close・rewind）も同じ文法で読める。
     pub def verbs(): List[String] =
         "start" :: "tap" :: "hold" :: "release" :: "wait" :: "until" :: "drive" :: "expect" :: "mark" :: "run" ::
-        "saveload" :: "reload" :: "request" :: "close" :: "rewind" :: "walk" :: "face" :: Nil
+        "saveload" :: "reload" :: "request" :: "close" :: "rewind" :: "walk" :: "face" :: "drag" :: "move" :: Nil
 
     /// エンジンが持つ設定の語（ゲームの設定は Table#options）。
     pub def settings(): List[String] = "fps" :: "ready" :: Nil
@@ -173,7 +183,11 @@ pub mod Flow {
           fingerprint = hasFingerprint(app),
           saveLoad = Option.nonEmpty(table#saveRoundTrip),
           walker = Option.nonEmpty(table#walker),
-          places = placeVocab(table, world) }
+          places = placeVocab(table, world),
+          points = pointNames(table) }
+
+    @DontInline
+    def pointNames(table: Table[w]): List[String] = List.map(fst, table#points)
 
     @DontInline
     def roleNamesOf(table: Table[w], world: w): List[String] =
@@ -241,16 +255,26 @@ pub mod Flow {
         "  \"fingerprint\": ${vocab#fingerprint},\n" +
         "  \"saveLoad\": ${vocab#saveLoad},\n" +
         "  \"walker\": ${vocab#walker},\n" +
-        "  \"places\": ${list(vocab#places)}\n" +
+        "  \"places\": ${list(vocab#places)}" +
+        // WhyNot: 空でも書かない — 点を宣言しないゲームの vocab.json の形を変えない。
+        (if (List.isEmpty(vocab#points)) "\n" else ",\n  \"points\": ${list(vocab#points)}\n") +
         "}\n"
 
     // ── 手順（読み手が作る形）──
 
-    /// 押す物: 役の名前・キーの集合・画面の点（design 座標。クリック）。
+    /// 押す物: 役の名前・キーの集合・画面の点（design 座標。クリック）・画面の部品・表の点。
     pub enum Target with Eq, ToString {
         case Role(String)
         case Keys(Set[Key])
         case Point(Float64, Float64)
+        case Widget(Ui.Key)
+        case Named(String)
+    }
+
+    /// drag の速さの決め方: かける長さか、px/秒。
+    pub enum Pace with Eq, ToString {
+        case Over(Span)
+        case Speed(Float64)
     }
 
     /// 長さ: 秒（fps でフレーム数に丸める）かフレーム数。
@@ -325,6 +349,8 @@ pub mod Flow {
         case Tap(Target, Opt)
         case Hold(Target, Option[Span], Opt)
         case Release(Target, Opt)
+        case Drag(Target, Target, Pace, Opt)
+        case Move(Target, Span, Opt)
         case Wait(Span, Opt)
         case Until(Expr, Float64)
         case Drive(String, Expr, Float64)
@@ -367,102 +393,6 @@ pub mod Flow {
     // ── 実行器 ──
 
 
-    /// 流している途中の物。frames と history は新しい順。World に依らない物は rest。
-    // WhyNot: 持ち越し・手・フレーム数・印・返事待ちを PlayState に平らに並べない — w に多相な runLine・press などの Monomorph が
-    //   `{ x = .. | c }` と欄を読む式ごとに Hand と Awaiting まで展開した型の木を作り直して重い。触るのは多相でない def だけにする。
-    // WhyNot: 4 欄の record のまま runLine・press などに渡さない — `{ x = .. | c }` と欄を読む式ごとに record の型の木が w ごとの
-    //   Monomorph に載る。読み書きは下の小さな def に閉じる。
-    type alias PlayRec[w] = { world = w, frames = List[PlayedOf[w]], history = List[w], rest = RestOf }
-
-    enum PlayState[w](PlayRec[w])
-
-    def playRec(c: PlayState[w]): PlayRec[w] = match c { case PlayState.PlayState(r) => r }
-
-    def beginAt(start: { world = w, state = App.StepState }): PlayState[w] =
-        PlayState.PlayState({ world = start#world, frames = Nil, history = start#world :: Nil, rest = restFrom(start#state) })
-
-    def worldIn(c: PlayState[w]): w = playRec(c)#world
-    def restIn(c: PlayState[w]): RestOf = playRec(c)#rest
-
-    /// 流したフレーム（先頭から）。
-    def playedIn(c: PlayState[w]): List[Played[w]] = List.reverse(List.map(playedRec, playRec(c)#frames))
-    def withWorld(c: PlayState[w], world: w): PlayState[w] = PlayState.PlayState({ world = world | playRec(c) })
-    def withRest(c: PlayState[w], rest: RestOf): PlayState[w] = PlayState.PlayState({ rest = rest | playRec(c) })
-
-    /// World を差し替え、履歴をその World 1 つから始め直す（start・saveload）。
-    def restartedWith(c: PlayState[w], world: w, rest: RestOf): PlayState[w] =
-        PlayState.PlayState({ world = world, history = world :: Nil, rest = rest | playRec(c) })
-
-    /// back フレーム前の World へ戻す（その先の履歴は捨てる）。無ければ None。
-    def rewoundBy(c: PlayState[w], back: Int32): Option[PlayState[w]] =
-        let rec = playRec(c);
-        List.nth(back, rec#history) |> Option.map(world ->
-            PlayState.PlayState({ world = world, history = List.drop(back, rec#history), rest = jumped(rec#rest) | rec }))
-
-    /// 1 フレーム進めた後: 後の World・そのフレームの記録・履歴（上限まで）・rest を差し替える。
-    def steppedTo(c: PlayState[w], played: PlayedOf[w], after: w, rest: RestOf): PlayState[w] =
-        let rec = playRec(c);
-        PlayState.PlayState({ world = after, frames = played :: rec#frames,
-                              history = List.take(App.historyLimit(), after :: rec#history), rest = rest })
-
-    enum PlayedOf[w](Played[w])
-
-    def playedRec(p: PlayedOf[w]): Played[w] = match p { case PlayedOf.PlayedOf(r) => r }
-
-    /// 手順を流す間に使う App の欄（流し始めに 1 回だけ開く）。
-    // WhyNot: 行ごとの def で App.rec から読まない — App.Rec の型の木が式ごとに Monomorph で作り直され、w ごとに重い。
-    type alias Parts[w: Type, ef: Eff] = {
-        table = Table[w], reload = Option[(GameEngine.Key, w -> w \ {Fs.FileRead})], watch = List[(String, w -> w \ {Fs.FileRead})],
-        remoteHandlers = List[(String, (Map[String, String], w) -> Result[String, w] \ {Fs.FileRead})], closeRequest = Option[w -> w \ ef],
-        fingerprint = Option[w -> String], statusLine = Option[w -> String \ ef]
-    }
-
-    enum PartsOf[w: Type, ef: Eff](Parts[w, ef])
-
-    def partsOf(app: App.App[w, ef]): PartsOf[w, ef] =
-        let r = App.rec(app);
-        let { reload = reload, watch = watch, closeRequest = closeRequest | _ } = App.Internal.RecFields.simOf(r);
-        let { remoteHandlers = remoteHandlers, fingerprint = fingerprint, statusLine = statusLine | _ } = App.Internal.RecFields.toolsOf(r);
-        let table = App.Internal.RecFields.flowOf(r);
-        PartsOf.PartsOf({ table = table, reload = reload, watch = watch, remoteHandlers = remoteHandlers, closeRequest = closeRequest,
-                          fingerprint = fingerprint, statusLine = statusLine })
-
-    def partsRec(p: PartsOf[w, ef]): Parts[w, ef] = match p { case PartsOf.PartsOf(r) => r }
-
-    // WhyNot: 呼び手で partsRec(…)#欄 と読まない — 読む式ごとに Parts と Table の関数の型の木が呼び手の Monomorph に載る。欄 1 つの def に閉じる。
-    def tableIn(p: PartsOf[w, ef]): Table[w] = partsRec(p)#table
-    def repliesIn(p: PartsOf[w, ef]): Option[w -> Int64] = tableIn(p)#replies
-    def readyIn(p: PartsOf[w, ef]): Option[w -> Ready] = tableIn(p)#ready
-    def rolesIn(p: PartsOf[w, ef]): w -> InputMap.Table[String] = tableIn(p)#roles
-    def tripIn(p: PartsOf[w, ef]): Option[SaveRoundTrip[w]] = tableIn(p)#saveRoundTrip
-    def walkerIn(p: PartsOf[w, ef]): Option[Walker[w]] = tableIn(p)#walker
-
-    def driveNamed(p: PartsOf[w, ef], name: String): Option[(Float64, w) -> DriveAct] =
-        tableIn(p)#drives |> List.find(row -> row#name == name) |> Option.map(row -> row#act)
-
-    def probeNamed(p: PartsOf[w, ef], name: String): Option[Probe[w]] =
-        tableIn(p)#probes |> List.find(row -> row#name == name) |> Option.map(row -> row#read)
-
-    def remoteIn(p: PartsOf[w, ef]): List[(String, (Map[String, String], w) -> Result[String, w] \ {Fs.FileRead})] = partsRec(p)#remoteHandlers
-    def closeIn(p: PartsOf[w, ef]): Option[w -> w \ ef] = partsRec(p)#closeRequest
-    def fingerprintIn(p: PartsOf[w, ef]): Option[w -> String] = partsRec(p)#fingerprint
-    def statusIn(p: PartsOf[w, ef]): Option[w -> String \ ef] = partsRec(p)#statusLine
-
-    /// reload の行: "key" = reloadOn の関数・それ以外 = そのパスの watchFile の関数。
-    def reloadWorld(p: PartsOf[w, ef], target: String, world: w): w \ Fs.FileRead =
-        let r = partsRec(p);
-        match target {
-            case "key" => match r#reload {
-                case Some((_, reloadAll)) => reloadAll(world)
-                case None                 => world
-            }
-            case path => r#watch |> List.foldLeft((acc, entry) -> {
-                let (watched, f) = entry;
-                if (watched == path) f(acc) else acc
-            }, world)
-        }
-
-
     /// 止まる理由: そこまでの PlayState・行・理由・見た値（失敗の知らせに使った問いの式。無ければ空）。
     // WhyNot: record にしない — PlayState と Line を抱えた record の型が、止まる所を書くたびに w に多相な def の Monomorph に載る。
     enum Stop[w] {
@@ -470,38 +400,6 @@ pub mod Flow {
     }
 
     def halt(c: PlayState[w], at: Line, why: String): Result[Stop[w], PlayState[w]] = Err(Stop.Stop(c, at, why, ""))
-
-    /// 行の手の付け足し（Opt）。
-    // WhyNot: Opt の record のまま frames・advance・press に渡さない — 17 欄の型が w に多相な def の Monomorph に載る。
-    enum OptOf(Opt)
-
-    def optRec(o: OptOf): Opt = match o { case OptOf.OptOf(x) => x }
-    def noOptOf(): OptOf = OptOf.OptOf(noOpt())
-
-    /// ns（フレームごとの経過ナノ秒）を書いた行か。
-    def isRaw(o: OptOf): Bool = not List.isEmpty(optRec(o)#ns)
-
-    /// 2 フレーム目からの付け足し（押した瞬間・クリック・動きは 1 フレーム目だけ）。
-    def laterOpt(o: OptOf): OptOf = OptOf.OptOf({ pressed = None, click = None, moved = None | optRec(o) })
-
-    /// 点を押すなら、そこへマウスを置いて左ボタンを押す付け足し。
-    def clickOpt(target: Target, o: OptOf): OptOf = match target {
-        case Target.Point(x, y) => OptOf.OptOf({ at = Some({ x = x, y = y }), mouse = true | optRec(o) })
-        case _                  => o
-    }
-
-    def isPoint(target: Target): Bool = match target {
-        case Target.Point(_, _) => true
-        case _                  => false
-    }
-
-    /// index 番目のフレームの経過秒（ns・dt が無ければ fallback）。
-    def dtAt(o: OptOf, index: Int32, fallback: Float64): Float64 =
-        let opt = optRec(o);
-        match List.nth(index, opt#ns) {
-            case Some(nanos) => Int64.toFloat64(nanos) / 1000000000.0
-            case None        => opt#dt |> Option.map(roundToNanos) |> Option.getWithDefault(fallback)
-        }
 
     /// 手順を流す。start = 最初の手が start でない時に使う World と持ち越し（/step は走っている World、
     /// ファイルの flow は先頭の始まり）。tap・hold は ready on なら入力を受けられるまで待ち、返事を確かめる。
@@ -519,14 +417,6 @@ pub mod Flow {
             case Ok(c)     => Ok(outcomeOf(ctx, c))
             case Err(stop) => Err(failureOf(ctx, stop))
         }
-
-    def ctxOf(app: App.App[w, ef], setup: Setup, script: Script, pass: SaveLoadPass): Ctx[w, ef] \ ef + Fs.FileRead =
-        let fresh = if (pass == SaveLoadPass.Reload) Some(App.freshWorld(app, setup#design)) else None;
-        Ctx.Ctx({ app = app, setup = setup, dt = frameDtOf(script), readyOn = isReadyOn(script), fresh = fresh, parts = partsOf(app) })
-
-    /// ready off だけが「書いたフレームでそのまま押し、確かめない」。待つのは ready を、確かめるのは replies を宣言したゲームだけ。
-    def isReadyOn(script: Script): Bool = script#ready |> Option.getWithDefault(true)
-    def frameDtOf(script: Script): Float64 = roundToNanos(if (script#fps > 0.0) 1.0 / script#fps else 1.0 / 60.0)
 
     /// 行 1 つ: 前の押し方の返事を確かめてから流す（止まっていればそのまま）。
     def lineStep(ctx: Ctx[w, ef], acc: Result[Stop[w], PlayState[w]], line: Line): Result[Stop[w], PlayState[w]] \ ef + Fs.FileRead =
@@ -555,21 +445,6 @@ pub mod Flow {
         { frames = playedIn(c), marks = marksIn(rest), starts = startsIn(rest),
           last = worldIn(c), state = stateIn(rest), notes = List.append(notesIn(rest), unjudgedNotes(ctx, c)) }
 
-    /// fresh = 読み直す流れの起動したての World（load に渡す）。None なら saveload の行で読み直さない。
-    type alias CtxRec[w: Type, ef: Eff] = { app = App.App[w, ef], setup = Setup, dt = Float64, readyOn = Bool, fresh = Option[w], parts = PartsOf[w, ef] }
-
-    // WhyNot: record のまま行ごとの def に渡さない — `ctx#欄` と読む式ごとに 6 欄の型の木が w と ef ごとの Monomorph に載る。
-    enum Ctx[w: Type, ef: Eff](CtxRec[w, ef])
-
-    def ctxRec(ctx: Ctx[w, ef]): CtxRec[w, ef] = match ctx { case Ctx.Ctx(r) => r }
-    def appIn(ctx: Ctx[w, ef]): App.App[w, ef] = ctxRec(ctx)#app
-    def designIn(ctx: Ctx[w, ef]): Vec2.Vec2 = ctxRec(ctx)#setup#design
-    def limitIn(ctx: Ctx[w, ef]): Int32 = ctxRec(ctx)#setup#limit
-    def dtIn(ctx: Ctx[w, ef]): Float64 = ctxRec(ctx)#dt
-    def readyOnIn(ctx: Ctx[w, ef]): Bool = ctxRec(ctx)#readyOn
-    def freshIn(ctx: Ctx[w, ef]): Option[w] = ctxRec(ctx)#fresh
-    def partsIn(ctx: Ctx[w, ef]): PartsOf[w, ef] = ctxRec(ctx)#parts
-
     /// 前の押し方の返事を、この行が押す・World を差し替える前に確かめる（それ以外の行はそのまま）。
     /// 押したフレームで返事が無く、固定刻みで持ち越した押した瞬間も残っていない押し方だけが対象で、まだ押していれば失敗、離すだけなら離すフレームを 1 つ進めて確かめる。
     // WhyNot: 離すのを次の押し方の 1 フレーム目に任せない — 次の押し方の返事を前の押し方の返事と取り違えて、両方が偽の合格になる。
@@ -588,6 +463,7 @@ pub mod Flow {
     def jumpsOver(step: Step): Bool = match step {
         case Step.Tap(_, _)           => true
         case Step.Hold(_, _, _)       => true
+        case Step.Drag(_, _, _, _)    => true
         case Step.Drive(_, _, _)      => true
         case Step.Start(_, _, _)      => true
         case Step.Rewind(_)           => true
@@ -604,8 +480,10 @@ pub mod Flow {
         match line#step {
             case Step.Start(name, args, files)     => startLine(ctx, line, name, args, files, c)
             case Step.Tap(target, opt)             => press(ctx, line, target, None, OptOf.OptOf(opt), c)
-            case Step.Hold(target, span, opt)      => press(ctx, line, target, Some(span), OptOf.OptOf(opt), c)
+            case Step.Hold(target, span, opt)      => holdLine(ctx, line, target, span, OptOf.OptOf(opt), c)
             case Step.Release(target, opt)         => releaseLine(ctx, line, target, OptOf.OptOf(opt), c)
+            case Step.Drag(src, dest, pace, opt)   => dragLine(ctx, line, src, dest, pace, OptOf.OptOf(opt), c)
+            case Step.Move(dest, span, opt)        => moveLine(ctx, line, dest, span, OptOf.OptOf(opt), c)
             case Step.Wait(span, opt)              => frames(ctx, line, countOf(dtIn(ctx), span, OptOf.OptOf(opt)), Set.empty(), OptOf.OptOf(opt), c)
             case Step.Until(expr, max)             => waitFor(ctx, line, None, expr, framesIn(dtIn(ctx), max), c)
             case Step.Drive(name, expr, max)       =>
@@ -641,9 +519,153 @@ pub mod Flow {
             case Ok(world) => Ok(restartedWith(c, world, restarted(restIn(c), name)))
         }
 
-    def releaseLine(ctx: Ctx[w, ef], line: Line, target: Target, o: OptOf, c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
-        let rest = releasedKeys(restIn(c), keysOf(ctx, target, worldIn(c)), isPoint(target));
-        frames(ctx, line, countOf(dtIn(ctx), Span.Frames(1), o), Set.empty(), o, withRest(c, rest))
+    def holdLine(ctx: Ctx[w, ef], line: Line, target: Target, span: Option[Span], o: OptOf,
+                 c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
+        let held = press(ctx, line, target, Some(span), o, c);
+        if (not isPointer(target)) held
+        else Result.map(after -> withRest(after, pointerHeld(restIn(after), target)), held)
+
+    def releaseLine(ctx: Ctx[w, ef], line: Line, target: Target, o: OptOf, c0: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
+        let c = notedOtherRelease(line, target, c0);
+        let (buttons, opt) =
+            if (not isPointer(target)) (Set.empty(), o)
+            // WhyNot: x,y の release は mouse= を読まない — 前からある台本は、書いたボタンを付け足しとしてそのコマに押す。
+            else match target {
+                case Target.Point(_, _) => (buttonsIn(restIn(c)), o)
+                case _                  => (chosenButtons(o, buttonsIn(restIn(c))), withoutButtons(o))
+            };
+        let rest = releasedKeys(restIn(c), keysOf(ctx, target, worldIn(c)), buttons);
+        frames(ctx, line, countOf(dtIn(ctx), Span.Frames(1), opt), Set.empty(), opt, withRest(c, rest))
+
+    /// 部品・表の点の release が直前の hold と違えば知らせる（止めない）。
+    def notedOtherRelease(line: Line, target: Target, c: PlayState[w]): PlayState[w] =
+        let isNamed = match target {
+            case Target.Widget(_) => true
+            case Target.Named(_)  => true
+            case _                => false
+        };
+        let held = pointerHoldIn(restIn(c));
+        if (not isNamed or held == Some(target)) c
+        else {
+            let before = match held {
+                case Some(other) => "直前の hold（${writtenOf(other)}）と違う"
+                case None        => "対になる hold が無い"
+            };
+            withRest(c, noted(restIn(c), "${line#file}:${line#number}: release ${writtenOf(target)} は${before}"))
+        }
+
+    /// 台本に書く形（ui:名前・x,y・表の点の名前）。
+    def writtenOf(target: Target): String = match target {
+        case Target.Widget(key)  => writtenKey(key)
+        case Target.Named(name)  => name
+        case Target.Point(x, y)  => "${x},${y}"
+        case Target.Role(name)   => name
+        case Target.Keys(keys)   => keys |> Set.toList |> List.map(k -> "${k}") |> String.intercalate(",")
+    }
+
+    def writtenKey(key: Ui.Key): String = match key {
+        case Ui.Key.Name(name)       => "ui:${name}"
+        case Ui.Key.Item(name, row)  => "ui:${name}/${row}"
+    }
+
+    /// mouse= で書いたボタン（書いていなければ fallback）。
+    def chosenButtons(o: OptOf, fallback: Set[GameEngine.MouseButton]): Set[GameEngine.MouseButton] =
+        let opt = optRec(o);
+        let written = withLeft(opt#mouse, opt#otherButtons);
+        if (Set.isEmpty(written)) fallback else written
+
+    def leftOnly(): Set[GameEngine.MouseButton] = Set#{GameEngine.MouseButton.Left}
+
+    def withoutButtons(o: OptOf): OptOf = OptOf.OptOf({ mouse = false, otherButtons = Set.empty() | optRec(o) })
+    def withCursor(o: OptOf, at: Vec2.Vec2): OptOf = OptOf.OptOf({ at = Some(at) | optRec(o) })
+
+    /// 指す先の今の画面の点（design 座標）。指せなければ理由。
+    def pointOf(ctx: Ctx[w, ef], target: Target, c: PlayState[w]): Result[String, Vec2.Vec2] \ ef =
+        match target {
+            case Target.Point(x, y) => Ok({ x = x, y = y })
+            case Target.Widget(key) =>
+                match App.Internal.Frame.uiCenterOf(appIn(ctx), designIn(ctx), key, stateIn(restIn(c)), worldIn(c)) {
+                    case Some(Ok(at))     => Ok(at)
+                    case Some(Err(known)) => Err(noWidgetWhy(key, known))
+                    case None             => Err("${writtenKey(key)} は指せない（このゲームには App.withUi の画面が無い）")
+                }
+            case Target.Named(name) => namedPoint(partsIn(ctx), name, worldIn(c)) |> Option.toOk(noPointWhy(target))
+            case _                  => Err(noPointWhy(target))
+        }
+
+    def noWidgetWhy(key: Ui.Key, known: List[Ui.Key]): String =
+        let name = writtenKey(key);
+        "${name} が今の画面に無い${Suggest.hint(name, List.map(writtenKey, known))}"
+
+    def namedPoint(parts: PartsOf[w, ef], name: String, world: w): Option[Vec2.Vec2] =
+        match List.find(entry -> fst(entry) == name, tableIn(parts)#points) {
+            case Some(entry) => snd(entry)(world)
+            case None => None
+        }
+
+    def noPointWhy(target: Target): String = "${showTarget(target)} が今の画面に無い"
+
+    /// src で押し、dest までまっすぐ動かして離す。
+    // WhyNot: 返事の番号は確かめない — 置けない所へ落とすのを試す台本があり、受け付けないのが正しいことがある。
+    def dragLine(ctx: Ctx[w, ef], line: Line, src: Target, dest: Target, pace: Pace, o: OptOf,
+                 c0: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
+        let readied = if (readyOnIn(ctx) and not isRaw(o)) untilReady(ctx, line, c0) else Ok(c0);
+        match readied {
+            case Err(stop) => Err(stop)
+            case Ok(c) => match pointOf(ctx, src, c) {
+                case Err(why) => halt(c, line, why)
+                case Ok(a)    => dragFrom(ctx, line, a, dest, pace, chosenButtons(o, leftOnly()), withoutButtons(o), c)
+            }
+        }
+
+    @DontInline
+    def dragFrom(ctx: Ctx[w, ef], line: Line, a: Vec2.Vec2, dest: Target, pace: Pace, buttons: Set[GameEngine.MouseButton], o: OptOf,
+                 c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
+        // 前のフレームで押していたら、間に離すフレームを 1 つ挟む。
+        let released = if (not downBefore(restIn(c), Set.empty(), buttons)) Ok(c)
+                       else frames(ctx, line, 1, Set.empty(), noOptOf(), withRest(c, releasedKeys(restIn(c), Set.empty(), buttons)));
+        let pressed = Result.flatMap(gap -> frames(ctx, line, 1, Set.empty(), withCursor(o, a),
+                                                   withRest(gap, heldKeys(restIn(gap), Set.empty(), buttons))), released);
+        match pressed {
+            case Err(stop) => Err(stop)
+            // 行き先は押した後に引く — 持ち上げた時にだけ出る部品（捨てる先など）へも運べる。
+            case Ok(down) => match pointOf(ctx, dest, down) {
+                case Err(why) => halt(down, line, why)
+                case Ok(b)    => match moveAlong(ctx, line, a, b, movesOf(dtIn(ctx), pace, a, b), o, down) {
+                    case Err(stop)  => Err(stop)
+                    case Ok(there) => frames(ctx, line, 1, Set.empty(), withCursor(o, b),
+                                             withRest(there, releasedKeys(restIn(there), Set.empty(), buttons)))
+                }
+            }
+        }
+
+    def moveLine(ctx: Ctx[w, ef], line: Line, dest: Target, span: Span, o: OptOf,
+                 c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
+        match pointOf(ctx, dest, c) {
+            case Err(why) => halt(c, line, why)
+            case Ok(b)    =>
+                let n = movesOf(dtIn(ctx), Pace.Over(span), cursorIn(restIn(c)), b);
+                moveAlong(ctx, line, cursorIn(restIn(c)), b, n, o, c)
+        }
+
+    def movesOf(dt: Float64, pace: Pace, a: Vec2.Vec2, b: Vec2.Vec2): Int32 =
+        Int32.max(1, match pace {
+            case Pace.Over(Span.Secs(secs)) => framesIn(dt, secs)
+            case Pace.Over(Span.Frames(n))  => n
+            case Pace.Speed(speed)          => framesIn(dt, Vec2.distanceTo(a, b) / speed)
+        })
+
+    /// a の次から b まで moves フレームで等間隔にマウスを置く（PropertyTest の Drag を moves 個並べた列と同じ）。
+    def moveAlong(ctx: Ctx[w, ef], line: Line, a: Vec2.Vec2, b: Vec2.Vec2, moves: Int32, o: OptOf,
+                  c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
+        List.range(1, moves + 1) |> List.foldLeft((acc, i) -> match acc {
+            case Err(stop) => Err(stop)
+            case Ok(cur)   => frames(ctx, line, 1, Set.empty(), withCursor(o, stepPoint(a, b, i, moves)), cur)
+        }, Ok(c))
+
+    def stepPoint(a: Vec2.Vec2, b: Vec2.Vec2, i: Int32, moves: Int32): Vec2.Vec2 =
+        if (i >= moves) b
+        else Vec2.add(a, Vec2.mul(Vec2.sub(b, a), Int32.toFloat64(i) / Int32.toFloat64(moves)))
 
     def reloadLine(parts: PartsOf[w, ef], target: String, files: Map[String, File], world: w): w \ Fs.FileRead =
         withServedFiles(files, () -> reloadWorld(parts, target, world))
@@ -704,14 +726,46 @@ pub mod Flow {
         let readied = if (checked) untilReady(ctx, line, c0) else Ok(c0);
         match readied {
             case Err(stop) => Err(stop)
-            case Ok(c)     =>
-                let keys = keysOf(ctx, target, worldIn(c));
-                let clicking = isPoint(target);
-                if (not clicking and Set.isEmpty(keys)) halt(c, line, noKeysWhy(target))
-                else pressKeys(ctx, line, Pressing.Pressing({ keys = keys, button = clicking }, raw, checked), span, clickOpt(target, opt), c)
+            case Ok(c)     => pressTarget(ctx, line, target, span, opt, checked, c)
         }
 
-    /// 押す物（キーと左ボタン）・ns を書いた行か・返事を確かめるか。
+    @DontInline
+    def pressTarget(ctx: Ctx[w, ef], line: Line, target: Target, span: Option[Option[Span]], opt: OptOf, checked: Bool,
+                    c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
+        let raw = isRaw(opt);
+        if (isPointer(target)) match pointOf(ctx, target, c) {
+            case Err(why) => halt(c, line, why)
+            case Ok(at)   =>
+                let (buttons, pressOpt) = pointerPress(target, at, opt);
+                pressKeys(ctx, line, Pressing.Pressing({ keys = Set.empty(), buttons = buttons }, raw, checked), span, pressOpt, c)
+        }
+        else {
+            let keys = keysOf(ctx, target, worldIn(c));
+            if (Set.isEmpty(keys)) halt(c, line, noKeysWhy(target))
+            else pressKeys(ctx, line, Pressing.Pressing({ keys = keys, buttons = Set.empty() }, raw, checked), span, opt, c)
+        }
+
+    /// マウスで指す対象か（役とキーでない）。
+    def isPointer(target: Target): Bool = match target {
+        case Target.Point(_, _) => true
+        case Target.Widget(_)   => true
+        case Target.Named(_)    => true
+        case Target.Role(_)     => false
+        case Target.Keys(_)     => false
+    }
+
+    /// 点を指して押す時の、押しっぱなしにするボタンと押すコマの付け足し。
+    // WhyNot: x,y の点にも mouse= だけを使わない — 前から書ける `tap x,y mouse=right` は左右の両方を押す。
+    def pointerPress(target: Target, at: Vec2.Vec2, o: OptOf): (Set[GameEngine.MouseButton], OptOf) =
+        match target {
+            case Target.Point(_, _) => (leftOnly(), OptOf.OptOf({ at = Some(at), mouse = true | optRec(o) }))
+            case _ =>
+                let buttons = chosenButtons(o, leftOnly());
+                (buttons, OptOf.OptOf({ at = Some(at), mouse = Set.memberOf(GameEngine.MouseButton.Left, buttons),
+                                        otherButtons = Set.remove(GameEngine.MouseButton.Left, buttons) | optRec(o) }))
+        }
+
+    /// 押す物（キーとマウスのボタン）・ns を書いた行か・返事を確かめるか。
     enum Pressing(Pressed, Bool, Bool)
 
     /// press の、押す物が決まった後: 要れば離すフレームを挟んで押し、span だけ押しっぱなしにし、返事待ちを置く。
@@ -720,11 +774,11 @@ pub mod Flow {
                   c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
         let Pressing.Pressing(pressed, raw, checked) = pressing;
         let keys = pressed#keys;
-        let clicking = pressed#button;
+        let buttons = pressed#buttons;
         let first = countOf(dtIn(ctx), Span.Frames(1), pressOpt);
         // 前のフレームで押していた物をもう一度押すなら、間に離すフレームを 1 つ挟む（実機でも離さずに 2 回は押せない）。
-        let released = if (raw or not downBefore(restIn(c), keys, clicking)) Ok(c)
-                       else frames(ctx, line, 1, Set.empty(), noOptOf(), withRest(c, releasedKeys(restIn(c), keys, clicking)));
+        let released = if (raw or not downBefore(restIn(c), keys, buttons)) Ok(c)
+                       else frames(ctx, line, 1, Set.empty(), noOptOf(), withRest(c, releasedKeys(restIn(c), keys, buttons)));
         match released {
             case Err(stop) => Err(stop)
             case Ok(gap)   =>
@@ -734,14 +788,14 @@ pub mod Flow {
                 let before = replyOf(replies, worldIn(gap));
                 let held = match frames(ctx, line, first, keys, pressOpt, gap) {
                     case Err(stop) => Err(stop)
-                    case Ok(after) => holdFor(ctx, line, span, keys, clicking, restIn(c), after)
+                    case Ok(after) => holdFor(ctx, line, span, keys, buttons, restIn(c), after)
                 };
                 // WhyNot: ここで失敗にしない — 離した時に受けるゲーム（点のタップを離した時にタップか払いかを決める物）は、
                 // 離したフレームまで番号が進まない。判定は advance が離したフレームの後にする。
                 match (held, before) {
                     case (Ok(after), Some(seq)) if checked =>
                         if (Some(seq) != replyOf(replies, worldIn(after))) Ok(after)
-                        else Ok(withRest(after, awaitRelease(restIn(after), line, seq, keys, clicking)))
+                        else Ok(withRest(after, awaitRelease(restIn(after), line, seq, keys, buttons)))
                     case _ => held
                 }
         }
@@ -749,15 +803,15 @@ pub mod Flow {
     /// 押したフレームの後: span = None は離した物として、Some(None) は release まで、Some(Some(長さ)) はその長さだけ押しっぱなし。
     /// prior = 押す前の手（長さのある hold の後に戻す）。
     @DontInline
-    def holdFor(ctx: Ctx[w, ef], line: Line, span: Option[Option[Span]], keys: Set[Key], clicking: Bool, prior: RestOf,
+    def holdFor(ctx: Ctx[w, ef], line: Line, span: Option[Option[Span]], keys: Set[Key], buttons: Set[GameEngine.MouseButton], prior: RestOf,
                 after: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
         match span {
             case None               => Ok(after)
-            case Some(None)         => Ok(withRest(after, heldKeys(restIn(after), keys, clicking)))
+            case Some(None)         => Ok(withRest(after, heldKeys(restIn(after), keys, buttons)))
             case Some(Some(length)) =>
                 match frames(ctx, line, countOf(dtIn(ctx), length, noOptOf()) - 1, Set.empty(), noOptOf(),
-                             withRest(after, heldKeys(restIn(after), keys, clicking))) {
-                    case Ok(done)  => Ok(withRest(done, restored(restIn(done), prior, keys, clicking)))
+                             withRest(after, heldKeys(restIn(after), keys, buttons))) {
+                    case Ok(done)  => Ok(withRest(done, restored(restIn(done), prior, keys, buttons)))
                     case Err(stop) => Err(stop)
                 }
         }
@@ -805,7 +859,7 @@ pub mod Flow {
                     case DriveAct.Tap(role) =>
                         let roleKeys = keysOf(ctx, Target.Role(role), worldIn(c));
                         // 前のフレームで押していたなら、まず離すフレーム（次の回でもう一度決めさせる）。
-                        if (downBefore(restIn(c), roleKeys, false)) (Set.empty(), waited + dt) else (roleKeys, 0.0)
+                        if (downBefore(restIn(c), roleKeys, Set.empty())) (Set.empty(), waited + dt) else (roleKeys, 0.0)
                     case DriveAct.Restart => (Set.empty(), 0.0)
                     case DriveAct.Idle    => (Set.empty(), waited + dt)
                 };
@@ -918,51 +972,12 @@ pub mod Flow {
 
     def limitWhy(limit: Int32): String = "フレームの上限（${Int32.toString(limit)}）に当たった"
 
-    enum FrameOf(App.Frame)
-
     /// App.traceFrame で 1 フレーム進めた記録・後の World・後の持ち越し。
     // WhyNot: advance の中で traceFrame を呼ばない — TraceStep と App.Frame の record の型が advance の式ごとに Monomorph で作り直される。
     def traceOnce(app: App.App[w, ef], frame: FrameOf, state: App.StepState, world: w): (PlayedOf[w], w, App.StepState) \ ef =
         let FrameOf.FrameOf(f) = frame;
         let (step, next) = App.traceFrame(app, f, state, world);
         (PlayedOf.PlayedOf({ step = step, state = next }), step#after, next)
-
-    /// 手の様子と opt から 1 フレームの Frame と、そのフレームの後の手の様子にした rest を組む。
-    // WhyNot: advance の中で組まない — advance は w に多相で、App.Frame の record の式が w ごとに Monomorph で作り直される。
-    def frameOf(design: Vec2.Vec2, dt: Float64, extra: Set[Key], o: OptOf, r: RestOf): (FrameOf, RestOf) =
-            let opt = optRec(o);
-            let rec = restRec(r);
-            let hand = rec#hand;
-            let down = opt#keys |> Option.getWithDefault(Set.union(hand#held, extra));
-            let cursor = opt#at |> Option.getWithDefault(hand#cursor);
-            let button = opt#mouse or hand#button;
-            let derivedClicks = Set.difference(opt#otherButtons, hand#prevOtherButtons);
-            let leftClicked = opt#click |> Option.getWithDefault(button and not hand#prevButton);
-            let otherClicks = opt#otherClicks |> Option.getWithDefault(derivedClicks);
-            let moved = hand#prevCursor |> Option.exists(p -> p#x != cursor#x or p#y != cursor#y);
-            let focused = opt#focus |> Option.getWithDefault(hand#focused);
-            let padKind = if (Option.nonEmpty(opt#padKind)) opt#padKind else hand#padKind;
-            let frame = { down = down,
-                          justPressed = opt#pressed |> Option.getWithDefault(Set.difference(down, hand#prevDown)),
-                          dt = dt, viewport = design, cursor = cursor,
-                          mouseDown = button,
-                          mouseClicked = leftClicked,
-                          mouseButtons = withLeft(button, opt#otherButtons),
-                          mouseClickedButtons = withLeft(leftClicked, otherClicks),
-                          mouseMoved = opt#moved |> Option.getWithDefault(moved),
-                          wheel = opt#wheel, padTouched = opt#pad,
-                          leftStick = opt#lstick, rightStick = opt#rstick,
-                          padKind = padKind |> Option.getWithDefault(padKindOf(opt#pad)),
-                          windowFocused = focused,
-                          mouseDelta = opt#look |> Option.getWithDefault(App.Internal.Frame.cursorDelta(hand#prevCursor, cursor))
-                          | App.emptyFrame() };
-            let nextHand = { cursor = cursor, prevDown = down, prevButton = button, prevOtherButtons = opt#otherButtons, prevCursor = Some(cursor),
-                             held = opt#keys |> Option.getWithDefault(hand#held), focused = focused, padKind = padKind | hand };
-            (FrameOf.FrameOf(frame), RestOf.RestOf({ hand = nextHand | rec }))
-
-    /// others（右と中）に、left が真なら左を足した集合。
-    def withLeft(left: Bool, others: Set[GameEngine.MouseButton]): Set[GameEngine.MouseButton] =
-        if (left) Set.insert(GameEngine.MouseButton.Left, others) else others
 
     /// flow のマウスのボタンの名前（left・right・middle）→ ボタン。
     pub def mouseButtonOf(name: String): Option[GameEngine.MouseButton] = match name {
@@ -1019,27 +1034,8 @@ pub mod Flow {
                     |> Option.getWithDefault(Set.empty())
             case Target.Keys(keys)  => keys
             case Target.Point(_, _) => Set.empty()
-        }
-
-    /// files を読ませる Fs.FileRead で f を流す（記録の再生。載っていないパスは本物のファイルを読む）。
-    def withServedFiles(files: Map[String, File], f: Unit -> a \ ef): a \ ef + Fs.FileRead =
-        if (Map.isEmpty(files)) f()
-        else run { f() } with handler Fs.FileRead {
-            def read(path, k) = match Map.get(path, files) {
-                case Some(File.Text(text)) => k(Ok(text))
-                case Some(File.Missing)    => k(Err(IoError.IoError(IoError.ErrorKind.NotFound, path)))
-                case None                  => k(Fs.FileRead.read(path))
-            }
-            def readLines(path, k) = match Map.get(path, files) {
-                case Some(File.Text(text)) => k(Ok(TextSplit.lines(text)))
-                case Some(File.Missing)    => k(Err(IoError.IoError(IoError.ErrorKind.NotFound, path)))
-                case None                  => k(Fs.FileRead.readLines(path))
-            }
-            def readBytes(path, k) = match Map.get(path, files) {
-                case Some(File.Text(text)) => k(Ok(String.toBytes(text)))
-                case Some(File.Missing)    => k(Err(IoError.IoError(IoError.ErrorKind.NotFound, path)))
-                case None                  => k(Fs.FileRead.readBytes(path))
-            }
+            case Target.Widget(_)   => Set.empty()
+            case Target.Named(_)    => Set.empty()
         }
 
     // ── 問い ──
@@ -1073,15 +1069,6 @@ pub mod Flow {
                 case None => false
             }
         }
-
-    def compareNum(cmp: Cmp, x: Float64, y: Float64): Bool = match cmp {
-        case Cmp.Lt     => x < y
-        case Cmp.Le     => x <= y
-        case Cmp.Same   => x == y
-        case Cmp.Ge     => x >= y
-        case Cmp.Gt     => x > y
-        case Cmp.Differ => x != y
-    }
 
     /// 問いの今の値。
     pub enum Value with Eq, ToString {
@@ -1181,5 +1168,7 @@ pub mod Flow {
         case Target.Role(name)  => "役 '${name}'"
         case Target.Keys(keys)  => "キー '${keys |> Set.toList |> List.map(k -> "${k}") |> String.intercalate(",")}'"
         case Target.Point(x, y) => "点 ${x},${y}"
+        case Target.Widget(key) => writtenKey(key)
+        case Target.Named(name) => "表の点 '${name}'"
     }
 }
