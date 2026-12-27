@@ -6,6 +6,6 @@
     "core"
   ],
   "requires": [],
-  "engine": "",
+  "engine": "0.152.0",
   "usage": "Plugin.TurnGauge.preview(rules, 8, units)"
 }

@@ -46,6 +46,7 @@
   "tactical-rpg-kit": "Kit",
   "third-person": "Feature",
   "trade": "Feature",
+  "toast-queue": "Core",
   "turn-gauge": "Core",
   "utility-ai": "Core",
   "vitals": "Core",

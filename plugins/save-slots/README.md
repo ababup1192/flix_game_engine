@@ -14,6 +14,8 @@ bin/fge plugin add save-slots --example
 - 使用スコープ　core
 - [サンプル](example.flix) · [テスト](test/)
 
+[例](example.flix)はセーブとロードの画面です。engine 0.152.0 以降（`Ui` が必要）で、`App.loadAndLaunch(() -> SaveSlotsExample.app())` で開けます。
+
 ## API
 
 起動時に `SaveSlots.loadAll` で読み込み、`SaveSlots.outputs` を登録します。`SaveSlots.save(slot, meta, w)` で保存し、`SaveSlots.view(w)` から一覧を作ります。

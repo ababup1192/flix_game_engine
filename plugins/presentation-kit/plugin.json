@@ -1,12 +1,12 @@
 {
   "shared": ["カメラ制御"],
   "name": "presentation-kit",
-  "summary": "カメラの寄りと戻り、ゲージの補間、確認待ちを制御する",
+  "summary": "カメラの寄りと戻り、数の数え上げ、確認待ちを制御する",
   "code": "copy",
   "uses": [
     "core"
   ],
   "requires": ["hit-stop"],
-  "engine": "",
-  "usage": "Plugin.PresentationKit.zoom(ease, timing)"
+  "engine": "0.152.0",
+  "usage": "Plugin.PresentationKit.zoom(ease, timing)・数は countUpValues(rows, perRow, elapsed)（行 = {start, goal}・上から順に増える。今の行は countUpRowAt・早送りは countUpSkip・終わりは countUpEnd）"
 }

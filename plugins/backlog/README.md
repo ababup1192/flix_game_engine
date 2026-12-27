@@ -14,6 +14,10 @@ bin/fge plugin add backlog --example
 - 使用スコープ　core
 - [サンプル](example.flix) · [テスト](test/)
 
+[例](example.flix)は会話の履歴の画面です。engine 0.152.0 以降（`Ui` が必要）で、`App.loadAndLaunch(() -> BacklogExample.app())` で開けます。
+
+履歴の送りはキーとパッドだけです。ホイールと指では送れません。
+
 ## API
 
 `Backlog.empty(200)` で上限を200件に設定します。会話のフックに `Backlog.recordLine` と `Backlog.recordChoice` を登録し、`Backlog.view(w)` で古い順に表示します。
