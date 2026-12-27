@@ -29,6 +29,10 @@ func Stamp(root string) (string, error) {
 				return e
 			}
 			if d.IsDir() {
+				// ゲームの画面と動作に出ない、カタログの説明。
+				if path == filepath.Join(root, "src", "dev", "catalog") {
+					return filepath.SkipDir
+				}
 				return nil
 			}
 			rel, e := filepath.Rel(root, path)

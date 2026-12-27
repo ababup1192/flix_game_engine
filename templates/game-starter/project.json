@@ -23,7 +23,8 @@
   "shots": ["title", "main", "walk", "quit"],
   "// tasks": "ゲーム固有の作業（bin/fge task <名前> [K=V…]・Makefile に別名があれば make <名前> も）。entry はヘッドレスの入口・cmd はコマンドの並び・env は K=V の既定",
   "tasks": {
-    "doc-schema": {"entry": "DocSchemas.write", "about": "欄の宣言（DocSpec）で読む Doc の schema（assets/*.schema.json）を spec の出力で書き直す"}
+    "doc-schema": {"entry": "DocSchemas.write", "about": "欄の宣言（DocSpec）で読む Doc の schema（assets/*.schema.json）を spec の出力で書き直す"},
+    "catalog": {"entry": "CatalogBook.write", "about": "ゲームのカタログ（部品・ルール・敵・道具の名前と絵）を書く。流すのは bin/fge catalog build"}
   },
   "// precommit": "pre-commit で流す物の名前（tasks の名前か engine の検査の名前）",
   "precommit": ["lint-flixlint"],

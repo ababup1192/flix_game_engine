@@ -1,0 +1,20 @@
+/// 画面の部品の名前。人が指さす単位で分ける。描く所（View）と、カタログ（src/dev/catalog）が使う。
+mod ScreenPart {
+    use fge::GameCatalog
+
+    pub enum Kind with Eq, ToString {
+        case Title
+        case Controls
+        case QuitPrompt
+    }
+
+    instance GameCatalog.Entry[Kind] {
+        pub def section(_: Kind): String = "画面の部品"
+        pub def all(): List[Kind] = List#{Kind.Title, Kind.Controls, Kind.QuitPrompt}
+        pub def label(k: Kind): GameCatalog.Label = match k {
+            case Kind.Title      => { name = "題と案内", group = "表紙" }
+            case Kind.Controls   => { name = "操作の案内", group = "遊びの画面" }
+            case Kind.QuitPrompt => { name = "終了の確認", group = "遊びの画面" }
+        }
+    }
+}

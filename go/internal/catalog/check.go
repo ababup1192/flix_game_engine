@@ -142,13 +142,53 @@ func (e *entry) wholeList() string {
 	return "。全部なら List#{" + strings.Join(names, ", ") + "}"
 }
 
-// Check は一覧の検査。止める物があれば 1。
+// Check は一覧の検査。止める物があれば 1。カタログを必ず作るゲームなら、載せ忘れも止める。
 func Check(out, errOut io.Writer, root string) (int, error) {
+	required, err := Required(root)
+	if err != nil {
+		return 2, err
+	}
+	return inspect(out, errOut, root, required, required)
+}
+
+// CheckRequired は、必ず作るゲームと同じ強さで見る（スターターの説明の残りだけは止めない）。スターター自身を確かめる口。
+func CheckRequired(out, errOut io.Writer, root string) (int, error) {
+	return inspect(out, errOut, root, true, false)
+}
+
+// CheckLint は仕上げの lint の中の検査。必ず作るゲームでなければ何もしない。
+func CheckLint(out, errOut io.Writer, root string) (int, error) {
+	required, err := Required(root)
+	if err != nil {
+		return 2, err
+	}
+	if !required {
+		return 0, nil
+	}
+	if os.Getenv("FGE_GPU") == "off" {
+		fmt.Fprintln(out, "[catalog] FGE_GPU=off なので、絵の要る検査を飛ばした（GPU のある所で bin/fge catalog build）")
+		if err := Gate(root); err != nil {
+			fmt.Fprintf(errOut, "!! %v\n", err)
+			return 1, nil
+		}
+		return 0, nil
+	}
+	return inspect(out, errOut, root, true, true)
+}
+
+func inspect(out, errOut io.Writer, root string, required, starter bool) (int, error) {
 	src, err := LoadSource(root)
 	if err != nil {
 		return 2, err
 	}
 	bad, notes := src.Problems()
+	if required {
+		missing, err := src.missing(root, starter)
+		if err != nil {
+			return 2, err
+		}
+		bad = append(bad, missing...)
+	}
 	book, err := Load(root, src)
 	items := 0
 	switch {
@@ -161,6 +201,13 @@ func Check(out, errOut io.Writer, root string) (int, error) {
 		book.checkPictures(src)
 		bad = append(bad, book.problems...)
 		bad = append(bad, src.missingSections(book)...)
+		if required {
+			docs, err := LoadDocs(root)
+			if err != nil {
+				return 2, err
+			}
+			bad = append(bad, book.demands(docs)...)
+		}
 		notes = append(notes, book.notes...)
 		items += len(book.Overview)
 		for _, s := range book.Sections {

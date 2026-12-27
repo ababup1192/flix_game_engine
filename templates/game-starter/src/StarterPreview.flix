@@ -2,7 +2,7 @@
 mod StarterPreview {
 
     use fge::{
-        App, Fx, PxSprite, PxSpriteAtlas, PxSpriteDoc, RawDraw, Render, ShaderDoc,
+        App, Fx, NamedItems, PxSprite, PxSpriteAtlas, PxSpriteDoc, RawDraw, Render, ShaderDoc,
         SortingLayer, Sway, TextDraw, Vec2, ZStack
     }
     use ZOrder.Layer
@@ -21,17 +21,19 @@ mod StarterPreview {
         heroBox = Vec2.Vec2
     }
 
-    pub def scene(ctx: App.ViewCtx, res: Res.Res, world: SceneInput.In): ZStack.Tree[Layer, World.Press] =
+    /// 描く物に名前を付けた列（奥から手前の順）。
+    pub def parts(ctx: App.ViewCtx, res: Res.Res, world: SceneInput.In): List[(List[Render.PlacedItem] -> NamedItems.Group, ZStack.Tree[Layer, World.Press])] =
         let w = inputOf(res, world);
-        ZStack.of(
-            ZStack.leaf(backdrop(w) :: Nil)
-                :: ZStack.leaf(farLand(w))
-                :: ZStack.leaf(ground(w))
-                :: ZStack.leaf(scatter(w, false))
-                :: ZStack.leaf(hero(w))
-                :: ZStack.leaf(scatter(w, true))
-                :: ZStack.leaf(foreground(w))
-                :: ZStack.leaf(title(ctx, w)) :: Nil)
+        List#{
+            (NamedItems.unnamed("空"), ZStack.leaf(backdrop(w) :: Nil)),
+            (NamedItems.unnamed("遠くの丘と木"), ZStack.leaf(farLand(w))),
+            (NamedItems.unnamed("地面"), ZStack.leaf(ground(w))),
+            (NamedItems.unnamed("小石と花"), ZStack.leaf(scatter(w, false))),
+            (NamedItems.named(ScreenPart.Kind.Hero), ZStack.leaf(hero(w))),
+            (NamedItems.unnamed("小石と花"), ZStack.leaf(scatter(w, true))),
+            (NamedItems.unnamed("手前の草"), ZStack.leaf(foreground(w))),
+            (NamedItems.named(ScreenPart.Kind.Title), ZStack.leaf(title(ctx, w)))
+        }
 
     def inputOf(res: Res.Res, w: SceneInput.In): In =
         let (hero, clip, flipped, title) = match w#screen {

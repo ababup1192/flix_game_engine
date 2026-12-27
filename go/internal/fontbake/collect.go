@@ -130,9 +130,9 @@ func isCommentKey(k string) bool {
 	return commentKeys[k] || strings.HasPrefix(k, "//") || strings.HasPrefix(k, "_") || strings.HasPrefix(k, "$")
 }
 
-// DefaultDevDirs は開発の道具を置く慣わしの所（描き出しの入口・つり合いのシミュレーション）。
+// DefaultDevDirs は開発の道具を置く慣わしの所（描き出しの入口・カタログの説明・つり合いのシミュレーション）。
 // ここの字も生成するが、漏れても止めない（ログや報告の Markdown の字で書き出しが止まらないように）。
-var DefaultDevDirs = []string{"src/render", "src/dev/render", "src/sim"}
+var DefaultDevDirs = []string{"src/render", "src/dev/render", "src/dev/catalog", "src/sim"}
 
 // docFieldRe は .flix で道具向けの説明を書く欄（`doc = "..."`）。画面に出さない。
 var docFieldRe = regexp.MustCompile(`\bdoc\s*=\s*"`)

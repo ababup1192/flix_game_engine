@@ -59,7 +59,7 @@ func game(t *testing.T, sounds, bgmInitial string) string {
 	put(t, root, "src/Main.flix", []byte("x"))
 	put(t, root, "assets/a.json", []byte("{}"))
 	if bgmInitial != "" {
-		if err := plugins.StartTemplate(root, "", bgmInitial); err != nil {
+		if err := plugins.StartTemplate(root, plugins.Initials{Bgm: bgmInitial}); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -1,7 +1,7 @@
 mod View {
 
     use fge::{
-        App, Fx, PxSprite, PxSpriteAtlas, PxSpriteDoc, RawDraw, Render, ShaderDoc,
+        App, Fx, NamedItems, PxSprite, PxSpriteAtlas, PxSpriteDoc, RawDraw, Render, ShaderDoc,
         SortingLayer, Sway, TextDraw, Vec2, ZStack
     }
     use ZOrder.Layer
@@ -14,10 +14,21 @@ mod View {
     pub def frame(ctx: App.ViewCtx, res: Res.Res, w: World.World): List[Render.PlacedItem] =
         SortingLayer.compose(ctx, layers(ctx, res, inputOf(w)))
 
-    /// Scene はゲーム固有の描画に差し替える。表示とクリック判定で同じ層を使う。
+    /// 場面の部品（奥から手前の順）。1 つ = (名前, 描く物と押す所)。作品の描画に差し替えるのはここだけ。
+    // WhyNot: 描く列とカタログの名前の列を別に持たない。片方だけ直した時に、カタログが古い絵の数を数え続ける。
+    def sceneParts(ctx: App.ViewCtx, res: Res.Res, w: In): List[(List[Render.PlacedItem] -> NamedItems.Group, ZStack.Tree[Layer, World.Press])] =
+        StarterPreview.parts(ctx, res, w)
+
+    /// 表示とクリック判定で同じ層を使う。
     pub def layers(ctx: App.ViewCtx, res: Res.Res, w: In): List[(Layer, ZStack.Tree[Layer, World.Press])] =
-        let scene = StarterPreview.scene(ctx, res, w);
-        (Layer.Scene, scene) :: (Layer.Prompt, quitPrompt(ctx, res, w)) :: Nil
+        (Layer.Scene, ZStack.of(List.map(snd, sceneParts(ctx, res, w)))) :: (Layer.Prompt, quitPrompt(ctx, res, w)) :: Nil
+
+    /// 画面に描く物に名前を付けた列（カタログの枠を測る）。layers に層を足したら、ここにも足す。
+    // WhyNot: frameBorder を入れない。1 度だけ作る層は、カタログが数える描画物に入らない。
+    pub def groups(ctx: App.ViewCtx, res: Res.Res, w: In): List[NamedItems.Group] =
+        let drawn = (layer, tree) -> SortingLayer.compose(ctx, (layer, tree) :: Nil);
+        List.map(match (name, tree) -> name(drawn(Layer.Scene, tree)), sceneParts(ctx, res, w))
+            ::: NamedItems.named(ScreenPart.Kind.QuitPrompt, drawn(Layer.Prompt, quitPrompt(ctx, res, w))) :: Nil
 
     // WhyNot: z を数で書かない。静的な層は compose を通らないので、層の表（Layer.Frame）から引く。
     pub def frameBorder(theme: ThemeDoc.Doc): List[Render.PlacedItem] =

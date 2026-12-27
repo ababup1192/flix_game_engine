@@ -39,6 +39,14 @@ func Build(out, errOut io.Writer, root string, run Runner, only string) (int, er
 	if err := removePictures(root, fileName(only)); err != nil {
 		return 1, err
 	}
+	// 一部だけを描く時も消す — ほかの絵は、前の元から描いた物のまま残る。
+	if err := forgetInputs(root); err != nil {
+		return 1, err
+	}
+	drawn, err := currentInputs(root)
+	if err != nil {
+		return 1, err
+	}
 	if err := os.Setenv("FGE_CATALOG_ONLY", fileName(only)); err != nil {
 		return 1, err
 	}
@@ -97,6 +105,11 @@ func Build(out, errOut io.Writer, root string, run Runner, only string) (int, er
 		return 1, err
 	}
 	fmt.Fprintf(out, "[catalog] ページ: %s\n", PageFile)
+	if only == "" && rendered == 0 {
+		if err := drawn.stillSame(root).save(root); err != nil {
+			return 1, err
+		}
+	}
 	code, err := Check(out, errOut, root)
 	if code == 0 && rendered != 0 {
 		return rendered, err

@@ -54,6 +54,15 @@ func (l *Launcher) Lint(vars map[string]string) int {
 	for _, name := range l.Project.Lint {
 		note(name, l.Task(name, vars))
 	}
+	// WhyNot: lintSteps に入れない — ほかの指摘で src を直すと絵が古くなるので、最後に見て、直し終えてから 1 回だけ描かせる。
+	cmd := l.wire(exec.Command(l.Self, "catalog", "check", "--lint"))
+	cmd.Env = withEnv(os.Environ(), vars)
+	if runCode(cmd) != 0 {
+		if len(failed) > 0 {
+			fmt.Fprintln(l.Stderr, "[lint] カタログは、ほかの指摘を全部直してから bin/fge catalog build を 1 回流す")
+		}
+		failed = append(failed, "catalog")
+	}
 	if len(failed) > 0 {
 		fmt.Fprintf(l.Stderr, "[lint] 落ちた物: %s\n", strings.Join(failed, " "))
 		return 1

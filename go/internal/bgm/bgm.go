@@ -14,9 +14,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/ababup1192/flix_game_engine/go/internal/gamestart"
 	"github.com/ababup1192/flix_game_engine/go/internal/plugins"
 	"github.com/ababup1192/flix_game_engine/go/internal/snd"
-	"github.com/ababup1192/flix_game_engine/go/internal/visualfloor"
 )
 
 // PlanFile は曲の計画の置き場（ゲームの直下。コミットに含める）。
@@ -213,7 +213,7 @@ func Plan(root string, args []string) error {
 //
 // WhyNot: 前の版で作ったゲームには計画を求めない。エンジンを上げただけで、曲の出来ているゲームまで止まる。
 func Problems(root string) (problems []string, required bool, err error) {
-	if insideEngine(root) {
+	if gamestart.InsideEngine(root) {
 		return nil, false, nil
 	}
 	initial, err := plugins.BgmInitial(root)
@@ -221,12 +221,8 @@ func Problems(root string) (problems []string, required bool, err error) {
 		return nil, false, err
 	}
 	if initial != "" {
-		stamp, err := visualfloor.Stamp(root)
-		if err != nil {
+		if changed, err := gamestart.Changed(root, initial); err != nil || !changed {
 			return nil, true, err
-		}
-		if stamp == initial {
-			return nil, true, nil
 		}
 	}
 	required = initial != ""
@@ -308,23 +304,6 @@ func names(songs []Song) string {
 		ns = append(ns, s.Name)
 	}
 	return strings.Join(ns, "・")
-}
-
-// insideEngine は root が engine のリポの中（templates・bench）か。
-func insideEngine(root string) bool {
-	abs, err := filepath.Abs(root)
-	if err != nil {
-		return false
-	}
-	for dir := filepath.Dir(abs); ; dir = filepath.Dir(dir) {
-		if _, err := os.Stat(filepath.Join(dir, "agents-pack", "AGENTS.core.md")); err == nil {
-			_, err := os.Stat(filepath.Join(dir, "go", "go.mod"))
-			return err == nil
-		}
-		if dir == filepath.Dir(dir) {
-			return false
-		}
-	}
 }
 
 // Gate は直す所を 1 つのエラーにまとめる。直す所が無ければ nil。
