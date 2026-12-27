@@ -20,6 +20,7 @@ mod Render3d.WebGpuStatic {
     import java.nio.ByteOrder
     use Render3d.{TextureSource}
     use Render3d.MeshTable
+    use Render3d.SceneParams
     use Render3d.ScenePlan.{Planner}
     use Render3d.SceneList.{SceneList, SceneRowKind, flagSameBinding, hasFlag, kindAt, readAt, readCountAt, rowCountOf, valuesAt}
     use Render3d.StaticRows
@@ -275,7 +276,7 @@ mod Render3d.WebGpuStatic {
         // WhyNot: 上げた絵（textureRows）だけを使った物にして済ませない — 影の地図の行が読む絵の番号も持ち越していて、古いまま捨てられるとその集まりを作り直す（endFrame）。
         Render3d.TextureTable3d.touchHandles(WebGpuMaterials.texturesOf(materials), gen, c#textureHandles);
         discard StaticRows.setTime(c#rows, time);
-        discard StaticRows.setShaderParams(c#rows, params);
+        discard SceneParams.setParams(c#rows#sceneParams, c#rows#list, params);
         let all = Ref.get(c#values);
         let isFree = (s: ValueSet) -> Array.get(0, s#lastUsed) != gen;
         let picked = match List.find(s -> holdsValues(c, s), all) {

@@ -3,7 +3,7 @@ mod Render3d.TestStaticRows {
     use Render3d.FakeGl.{camera, cmdOf, freshRecorded, freshState, paint, plainTriangle, poseAt, recordingGl, sceneOf, skinnedAt, stderrOf, timesCalled}
     use Render3d.SceneList.{countAt, flagSameBinding, hasFlag, rowCountOf, valuesAt}
     use Render3d.ScenePlan.{freshPlanner}
-    use Render3d.StaticRows.{BuildSteps, CarriedRows, build, buildingCountOf, carriedKeyOf, ensure, freshCache, isCarriedItem, perFrameOf, setShaderParams, setTime, setTint, sizeOf, startBuild, stepBuild, sweep}
+    use Render3d.StaticRows.{BuildSteps, CarriedRows, build, buildingCountOf, carriedKeyOf, ensure, freshCache, isCarriedItem, perFrameOf, setTime, setTint, sizeOf, startBuild, stepBuild, sweep}
 
     import fge.gl.GlContext
     import java.lang.System
@@ -860,6 +860,10 @@ mod Render3d.TestStaticRows {
             |> Scene3d.withParams(Map#{ "own" => 0.25 });
         let at = (x: Float64) -> Scene3d.meshInstance(plainTriangle(), Mat4.translate(Vec3.v3(x, 0.0, 0.0))) |> Scene3d.withMaterial(m);
         Scene3d.staticGroup("shared", ("a", at(0.0)) :: ("b", at(1.0)) :: Nil)
+
+    /// 行の場面の共通の値を values にする。
+    def setShaderParams(rows: CarriedRows, values: Map[String, Float64]): Bool \ IO =
+        Render3d.SceneParams.setParams(rows#sceneParams, rows#list, values)
 
     /// 行の材質が読む共通の値が変わった時だけ真（読まない名前と、材質の値にある名前では変わらない）。
     @Test
