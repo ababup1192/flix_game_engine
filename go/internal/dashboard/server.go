@@ -22,6 +22,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/fetchengine"
 	"github.com/ababup1192/flix_game_engine/go/internal/fgehome"
 	"github.com/ababup1192/flix_game_engine/go/internal/fgeinstall"
+	"github.com/ababup1192/flix_game_engine/go/internal/fontgate"
 	"github.com/ababup1192/flix_game_engine/go/internal/newgame"
 	"github.com/ababup1192/flix_game_engine/go/internal/posts"
 )
@@ -308,6 +309,7 @@ type GameCard struct {
 	Dir             string       `json:"dir"`
 	EngineVersion   string       `json:"engineVersion,omitempty"`
 	Exists          bool         `json:"exists"`
+	FontProvisional bool         `json:"fontProvisional,omitempty"`
 	// Note はこのゲームの頁を中継できなかった理由（まだ開いていない・開けた時は空）。
 	Note string `json:"note,omitempty"`
 }
@@ -416,10 +418,11 @@ func (s *Server) scanGame(dir string) *gameScan {
 		scan.card = GameCard{
 			HasCatalog: noCatalog == nil,
 			Exists:     true, ProjectModified: projectModified(dir), Title: gameTitle(dir),
-			CoverVersion:  activityTime(dir, "shots/main.png", "shots/title.png"),
-			AIUpdatedAt:   activityTime(dir, "last-ai-edit"),
-			WebBuiltAt:    activityTime(dir, "last-web-build", "web-telemetry-export/export.inputs"),
-			EngineVersion: fgehome.ReadGameEngineVersion(dir),
+			CoverVersion:    activityTime(dir, "shots/main.png", "shots/title.png"),
+			AIUpdatedAt:     activityTime(dir, "last-ai-edit"),
+			WebBuiltAt:      activityTime(dir, "last-web-build", "web-telemetry-export/export.inputs"),
+			EngineVersion:   fgehome.ReadGameEngineVersion(dir),
+			FontProvisional: fontgate.Check(dir).State == fontgate.Provisional,
 		}
 	}()
 	return scan

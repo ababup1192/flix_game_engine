@@ -26,4 +26,5 @@
 
 - `cards.gif` / `farm.gif` / `dungeon.gif` / `novel.gif` / `village.gif` / `puzzle.gif` /
   `horror.gif` — ルート README のジャンル一覧
+- `fonts/sheet-1.png`〜`sheet-4.png` — `bin/fge font` の書体の見本（1 枚に 4 書体）
 - `flyflyfly.webp` / `hd2d_town.webp` — ルート README の冒頭（LP の webp を縮めた物）

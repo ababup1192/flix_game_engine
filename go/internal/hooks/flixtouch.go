@@ -35,7 +35,7 @@ func RunFlixTouch(errOut io.Writer, root string, in io.Reader) int {
 	}
 	var paths []string
 	for _, p := range payload.EditedPaths(r) {
-		if strings.HasSuffix(p, ".flix") {
+		if strings.HasSuffix(p, ".flix") || isFontInput(p) {
 			paths = append(paths, p)
 		}
 	}
@@ -52,7 +52,12 @@ func RunFlixTouch(errOut io.Writer, root string, in io.Reader) int {
 		if err := os.MkdirAll(sd, 0o755); err != nil {
 			continue
 		}
-		marker := filepath.Join(sd, "touched-"+SessionHash(r, session))
+		prefix := "touched-"
+		if !strings.HasSuffix(path, ".flix") {
+			// WhyNot: 型検査のマーカーと分ける — project.json を直しただけの回に、同じパッケージの他人の書きかけの .flix で止めない。
+			prefix = fontMarker
+		}
+		marker := filepath.Join(sd, prefix+SessionHash(r, session))
 		if f, err := os.OpenFile(marker, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
 			f.Close()
 		}
@@ -132,7 +137,7 @@ func sweepOldMarkers(r *Rules, sd string) {
 		return
 	}
 	for _, e := range entries {
-		if !strings.HasPrefix(e.Name(), "touched-") {
+		if !strings.HasPrefix(e.Name(), "touched-") && !strings.HasPrefix(e.Name(), fontMarker) {
 			continue
 		}
 		info, err := e.Info()
