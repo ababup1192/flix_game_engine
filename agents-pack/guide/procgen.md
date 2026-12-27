@@ -9,7 +9,7 @@ keywords: 自動生成, プロシージャル, ランダム生成, seed, 地形,
 | ダンジョン・迷宮・迷路・dungeon（部屋と通路）を自動生成 | `bin/fge plugin add grid-level --example` → `GridLevelExample.dungeon(columns, rows, seed)` を写して直す。部屋の数・大きさを階ごとに変える |
 | 洞窟を自動生成（上から見る・3D） | `grid-level` の `buildCave`。壁はマスの箱で描かず、2D は下の「壁」、3D は `outlineOf` の線から面と当たりを作る |
 | 横から見る洞窟・ステージの自動生成（ジャンプで届くか） | `grid-level` の `buildCave` + `platformer-body`。`GridLevel.check` は隣のマスだけなので、届くかは `PlatformerBody.step` を操作ごとに回して調べる（下の `landingsFrom`）。`solid` は `Vector` を引く（`Set` だと遅い）。はしごは自作する |
-| 地形（terrain・heightmap）・島・山・丘・峡谷を自動生成（3D 地形） | 専用の部品は無い。高さの関数 `(x, z) -> y` を `Noise` で作る → 点の格子に控える → `Mesh3d.fromArrays`（頂点色・塊に分ける）。`Camera3d` の `far` は既定 100 なので広い島は伸ばす |
+| 地形（terrain・heightmap）・島・山・丘・峡谷を自動生成（3D 地形） | 専用の部品は無い。高さの関数 `(x, z) -> y` を `Noise` で作る（主峰に低い峰を 1〜3 つ重ね、数・向き・高さ・尾根の本数を seed で変える）→ 0.6 m ほどの点の格子に控える → `Mesh3d.fromArrays`（頂点色・塊に分ける）。`Camera3d` の `far` は既定 100 なので広い島は伸ばす |
 | 坂・でこぼこの地面の上を歩く（高さの地形の当たり・三人称） | 足元に、地面に接する傾いた箱を毎コマ 1 枚作り、`CharacterBody3d.moveAndSlide`・`ThirdPerson.stepWith` の `moving` に渡す。入れない急な坂と海は、動いた後に戻す（下の見本） |
 | 町・村・街・道・家並みを自動生成 | 専用の部品は無い。中心から曲がる道を伸ばす → 枝道 → 道の両側に敷地（場所・向き・大きさ）を重ならずに並べる → 敷地に家。玄関まで歩けるかは `grid-level` の `check`、空き地の緑は `scatter` |
 | 花・敵・武器・宝石・惑星など、1 つずつ違う物を自動生成（個体差・かけ合わせ） | 番号 → 性質の record を `Hash01.at(番号, 性質の番号)` で決め、描く関数は record だけを見る。種類と主な色は下の「散らす」で偏りを防ぐ。かけ合わせは形を片親・色をもう片親・大きさを中間に |
@@ -23,7 +23,7 @@ keywords: 自動生成, プロシージャル, ランダム生成, seed, 地形,
 作る順: 高さか間取り → 道 → 敷地 → 地面をならす → 着けるかの検査 → 木や敵の配置。
 道の勾配は、ならした後にもう一度確かめる。3D の水は、海の底まで地形を続ける（切ると端が四角く見える）。
 登山道は、地面の高さに沿わせて 1 歩ごとの上りだけを抑える（道のりに比例した高さにすると、低い所が高い土手になる）。頂上は先に平らな広さを決め、道はそのふちで終える。山を何周も回すとどの島も渦巻きになるので、峰の間や尾根を通す道も混ぜる。
-道や砂浜の境は、三角 1 枚に 1 色だとギザギザに見える。頂点ごとに色を混ぜるか、境の近くの格子を細かくする。真上からの絵も描き、まっすぐな段差が無いかを見る。
+道や砂浜の境は、三角 1 枚に 1 色だとギザギザに見える。頂点ごとに色を求めて混ぜる（色は格子の点で 1 回だけ計算する）。真上からの絵も描き、まっすぐな段差が無いかを見る。
 
 ```flix
 /// 使えるまで seed を変えて作り直す。seed を 1 ずつずらすと、隣の seed と同じ物が出る。
@@ -60,6 +60,44 @@ def walls(tile: Float64, isWall: ((Int32, Int32)) -> Bool, corners: List[(Int32,
                 DualGrid.originOf(tile, corner), { fill = z, stroke = z + 1 })
         }
     })
+```
+
+横から見る洞窟は、主人公より小さいマス（主人公 10×14 px なら 8 px）で作ると四角い段が目立たない。立てる所は体の大きさ分のマスが空いているかで決める。`Assist` の `stepPixels` は床に立っている時は段を越えさせないので、`PlatformerBody.step` の前に 1 マスの段へ持ち上げる（遊びと到達の検査の両方で使う）:
+
+```flix
+/// 床を歩いていて 1 マスの段に当たる時、段の上へ持ち上げた体。頭がつかえる所では元のまま。
+def stepUp(solid: Grid.Cell -> Bool, tile: Float64, s: PlatformerBody.Settings, input: PlatformerBody.Input, dt: Float64, b: PlatformerBody.Body): PlatformerBody.Body =
+    let half = s#size#x / 2.0;
+    let toCell = v -> Float64.tryToInt32(Float64.floor(v / tile)) |> Option.getWithDefault(0);
+    let blocked = (left, right, foot) ->
+        List.range(toCell(left), toCell(right) + 1) |> List.exists(x ->
+            List.range(toCell(foot - s#size#y), toCell(foot - 0.01) + 1) |> List.exists(y -> solid({ x = x, y = y })));
+    let ahead = b#pos#x + input#move * (s#runSpeed * dt + 0.5);
+    let left = Float64.min(ahead, b#pos#x) - half + 0.01;
+    let right = Float64.max(ahead, b#pos#x) + half - 0.01;
+    let lifted = b#pos#y - tile;
+    if (b#onGround and input#move != 0.0 and blocked(left, right, b#pos#y) and not blocked(left, right, lifted))
+        { pos = { y = lifted | b#pos } | b }
+    else b
+```
+
+登山道のまわりをならす。一番近い道の高さだけに合わせると、近い道が切り替わる線でまっすぐな崖ができる。近い点ほど重くした平均にし、効く幅を決める:
+
+```flix
+/// ground = 元の高さ・trail = 道の点 (x, 高さ, z) を 0.5 m ほどの間隔で並べた物・inner = 平らな半分の幅・outer = 元の地面に戻る距離。
+def blendTrail(trail: Vector[Vec3.Vec3], inner: Float64, outer: Float64, x: Float64, z: Float64, ground: Float64): Float64 =
+    let (total, weight, near) = Vector.foldLeft((acc, p) -> {
+        let (sum, w, best) = acc;
+        let d2 = (p#x - x) * (p#x - x) + (p#z - z) * (p#z - z);
+        let k = 1.0 / ((d2 + 0.05) * (d2 + 0.05));
+        (sum + k * p#y, w + k, Float64.min(best, d2))
+    }, (0.0, 0.0, 1.0e18), trail);
+    if (weight <= 0.0) ground
+    else {
+        let t = Num.clamp(0.0, 1.0, (Num.sqrt(near) - inner) / (outer - inner));
+        let keep = t * t * (3.0 - 2.0 * t);
+        (total / weight) * (1.0 - keep) + ground * keep
+    }
 ```
 
 高さの地形を歩く（`heightAt` は描いた面と同じ高さを返す関数・`isDry` は海や盤の外でない所）:
