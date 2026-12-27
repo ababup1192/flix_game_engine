@@ -1,4 +1,4 @@
-// CatalogOut.ModelShot — 素材の見本の絵 1 枚の場面。glb の node とその子孫だけを、全体が入る距離から斜めに見る。
+// CatalogOut.ModelShot — 立体 1 つの絵の場面。全体が入る距離から斜めに見る。
 pub mod CatalogOut.ModelShot {
     /// 絵の一辺（px）。
     pub def size(): Int32 = 480
@@ -11,26 +11,29 @@ pub mod CatalogOut.ModelShot {
 
     /// node とその子孫だけを、全体が入る距離から斜めに見た場面。形が 1 つも無ければ None。
     pub def sceneOf(node: String, model: Model3d.Model3d): Option[Scene3d.Scene3dCmd] =
-        forM (
-            root   <- List.find(match (_, n) -> n#name == node, List.zipWithIndex(model#nodes)) |> Option.map(fst);
-            bounds <- boundsOf(partsUnder(root, model))
-        ) yield {
+        List.find(match (_, n) -> n#name == node, List.zipWithIndex(model#nodes)) |> Option.map(fst) |> Option.flatMap(root ->
+            sceneOfParts({ parts = partsUnder(root, model) |> List.map(p -> (p#mesh, p#material)), textures = model#textures, yaw = 0.6, shaderParams = _ -> Map.empty() }))
+
+    /// コードで作った立体の場面。形が 1 つも無ければ None。
+    pub def sceneOfParts(m: GameCatalog.ModelParts): Option[Scene3d.Scene3dCmd] =
+        boundsOf(m#parts |> List.map(fst)) |> Option.map(bounds -> {
             let (low, high) = bounds;
             let center = Vec3.mul(Vec3.add(low, high), 0.5);
             let radius = Float64.max(0.001, 0.5 * Vec3.length(Vec3.sub(high, low)));
             let distance = radius / Num.sin(0.5 * fov());
-            let (yaw, pitch) = (0.6, 0.6);
+            let (yaw, pitch) = (m#yaw, 0.45);
             let forward = Vec3.v3(Num.sin(yaw) * Num.cos(pitch), -Num.sin(pitch), Num.cos(yaw) * Num.cos(pitch));
             let camera = { near = 0.1 * distance, far = 4.0 * distance | Camera3d.camera(Vec3.sub(center, Vec3.mul(forward, distance)), yaw, pitch, fov()) };
-            let base = Scene3d.scene(camera, Vec2.v2(side(), side()));
-            { instances = partsUnder(root, model) |> List.map(instanceOf), textures = model#textures,
-              environment = { ambient = Color.rgb(0.55, 0.57, 0.62) | base#environment },
-              directionalLight = Some({ intensity = 1.1 | Scene3d.directionalLight(Vec3.v3(0.5, -1.0, 0.35)) }) | base }
-        }
+            let base = Scene3d.scene(camera, Vec2.v2(side(), side())) |> Scene3d.withShaderParams(m#shaderParams(camera#eye));
+            { instances = m#parts |> List.map(instanceOf), textures = m#textures,
+              environment = { background = Some(CatalogOut.backColor()), ambient = Color.rgb(0.55, 0.57, 0.62) | base#environment },
+              directionalLight = Some({ intensity = 1.1 | Scene3d.directionalLight(Vec3.add(Vec3.mul(forward, 0.8), Vec3.v3(0.3, -0.6, 0.0))) }) | base }
+        })
 
-    def instanceOf(part: Model3d.ModelPart): Scene3d.Instance3d =
-        let i = Scene3d.meshInstance(part#mesh, Mat4.identity());
-        match part#material {
+    def instanceOf(part: (Mesh3d.Mesh3d, Option[Scene3d.Material3d])): Scene3d.Instance3d =
+        let (mesh, material) = part;
+        let i = Scene3d.meshInstance(mesh, Mat4.identity());
+        match material {
             case Some(m) => Scene3d.withMaterial(m, i)
             case None    => i
         }
@@ -49,8 +52,8 @@ pub mod CatalogOut.ModelShot {
             case None     => false
         }
 
-    def boundsOf(parts: List[Model3d.ModelPart]): Option[(Vec3.Vec3, Vec3.Vec3)] =
-        parts |> List.map(p -> { let b = Mesh3d.bounds(p#mesh); (b#min, b#max) }) |> List.reduceLeft((a, b) -> {
+    def boundsOf(meshes: List[Mesh3d.Mesh3d]): Option[(Vec3.Vec3, Vec3.Vec3)] =
+        meshes |> List.map(mesh -> { let b = Mesh3d.bounds(mesh); (b#min, b#max) }) |> List.reduceLeft((a, b) -> {
             let (low, high) = a;
             let (l, h) = b;
             (Vec3.v3(Float64.min(low#x, l#x), Float64.min(low#y, l#y), Float64.min(low#z, l#z)),

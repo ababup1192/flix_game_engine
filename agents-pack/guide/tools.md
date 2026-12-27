@@ -8,6 +8,7 @@ keywords: カタログ, GameCatalog, sheet, 並べた 1 枚, contact sheet, engi
 | engine を最新の版に上げる | `bin/fge engine-upgrade TO=<版>`（版は `bin/fge status`） |
 | 増えたルール・素材に名前を付けて一覧（カタログ）にする・名前から今の値と直す所を引く・名前の書き忘れを止める | `bin/fge catalog find <語>`・`catalog build`（名前は `GameCatalog.Entry` の enum に持たせる。作り方は `docs/game-catalog.md`） |
 | 増えた HUD の部品を何と呼べば良いか分からない・部品 1 つずつに名前を付け、画面の絵のどこがその部品かを一覧で見る | 描画物を `NamedItems.named(名前, …)` で包み、`bin/fge catalog build`（`docs/game-catalog.md` の 2 章。描く順番と見た目は変わらない） |
+| 武器・敵・道具の絵や、ルールの動く説明（GIF）を並べた一覧のページを作る | `GameCatalog.detail(絵, 説明)` と `GameCatalog.stepClip`・`flowClip`。絵はコードから描く（`docs/game-catalog.md` の「絵と動く説明」）。描き直しは `bin/fge catalog build <項目の ID の一部>` |
 | status に「engine <版> が手元にありません」 | `fge engines install <版>` |
 | 同じ版で engine の束を新しくする | `bin/fge engine-upgrade`（lib の fpkg や packages.lock を手で替えない） |
 | 残ったプロセス（ヘッドレスの Chrome）を止める | `make strays` → `make strays KILL=1`（ps や pkill で名前から止めない） |

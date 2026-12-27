@@ -28,18 +28,27 @@ type rawFact struct {
 	Value string `json:"value"`
 }
 
-const bookVersion = 3
+const bookVersion = 4
 
-// ModelShotsDir は素材の見本の絵の置き場（CatalogOut.modelShotsDir と同じ字）。
-const ModelShotsDir = "build/catalog-models"
+// PicturesDir は項目の絵の置き場（CatalogOut.picturesDir と同じ字）。
+const PicturesDir = "build/catalog-pictures"
+
+type rawPicture struct {
+	From    string `json:"from"`
+	Caption string `json:"caption"`
+	File    string `json:"file"`
+	Path    string `json:"path"`
+	Key     string `json:"key"`
+}
 
 type rawItem struct {
-	ID    string    `json:"id"`
-	Name  string    `json:"name"`
-	Group string    `json:"group"`
-	Text  string    `json:"text"`
-	Facts []rawFact `json:"facts"`
-	Links []string  `json:"links"`
+	ID       string       `json:"id"`
+	Name     string       `json:"name"`
+	Group    string       `json:"group"`
+	Text     string       `json:"text"`
+	Pictures []rawPicture `json:"pictures"`
+	Facts    []rawFact    `json:"facts"`
+	Links    []string     `json:"links"`
 
 	caseName string // enum の case の名前
 	enum     *enumDecl
@@ -68,14 +77,13 @@ type rawScreen struct {
 }
 
 type rawBook struct {
-	Version    int          `json:"version"`
-	Title      string       `json:"title"`
-	Pitch      string       `json:"pitch"`
-	Overview   []rawItem    `json:"overview"`
-	Sections   []rawSection `json:"sections"`
-	Screens    []rawScreen  `json:"screens"`
-	Shots      []string     `json:"shots"`
-	ModelNodes [][2]string  `json:"modelNodes"`
+	Version  int          `json:"version"`
+	Title    string       `json:"title"`
+	Pitch    string       `json:"pitch"`
+	Overview []rawItem    `json:"overview"`
+	Sections []rawSection `json:"sections"`
+	Screens  []rawScreen  `json:"screens"`
+	Shots    []string     `json:"shots"`
 }
 
 // Fact は値 1 つ。Where は直す所（ファイル:行。計算で出た値は空）。
@@ -84,7 +92,6 @@ type Fact struct {
 	Value string `json:"value"`
 	Where string `json:"where,omitempty"`
 	Note  string `json:"note,omitempty"`
-	Image string `json:"image,omitempty"` // ページから見た絵の道
 }
 
 // Ref はほかの項目か画面 1 つ。
@@ -95,16 +102,17 @@ type Ref struct {
 
 // Item は項目 1 つ。Where は名前を書いた所。
 type Item struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Group string `json:"group"`
-	Text  string `json:"text"`
-	Where string `json:"where,omitempty"`
-	Facts []Fact `json:"facts"`
-	Links []Ref  `json:"links,omitempty"` // つながり（どちら側に書いた物も両方に出る）
-	In    []Ref  `json:"in,omitempty"`    // 出る画面
-	Uses  []Use  `json:"uses,omitempty"`
-	Near  []Use  `json:"near,omitempty"` // 名指しで使う所が無い時の、その enum を受ける関数
+	ID       string    `json:"id"`
+	Name     string    `json:"name"`
+	Group    string    `json:"group"`
+	Text     string    `json:"text"`
+	Where    string    `json:"where,omitempty"`
+	Pictures []Picture `json:"pictures"`
+	Facts    []Fact    `json:"facts"`
+	Links    []Ref     `json:"links,omitempty"` // つながり（どちら側に書いた物も両方に出る）
+	In       []Ref     `json:"in,omitempty"`    // 出る画面
+	Uses     []Use     `json:"uses,omitempty"`
+	Near     []Use     `json:"near,omitempty"` // 名指しで使う所が無い時の、その enum を受ける関数
 
 	Mentions []Mention `json:"mentions,omitempty"`
 }
@@ -166,12 +174,10 @@ type Book struct {
 
 	root     string
 	nodes    map[string]modelNodes // glb の道ごと
-	images   map[string]string     // "glb の道\nnode" → 見本の絵（build/catalog-models の下の名前）
+	crops    []crop                // 画面の絵から切り出す部品の絵
 	problems []Problem             // 引けなかった場所
 	notes    []string              // 止めない知らせ
 	stale    string                // JSON が古ければその理由
-
-	noPicture []string // 見本の絵が無い node
 }
 
 // Load は root の一覧を読み、値の場所を引く。JSON が無ければ err。
@@ -195,13 +201,8 @@ func Load(root string, src *Source) (*Book, error) {
 		return nil, err
 	}
 	book := &Book{Title: raw.Title, Pitch: raw.Pitch, Overview: []Item{}, Sections: []Section{}, Screens: []Screen{},
-		root: root, nodes: map[string]modelNodes{}, images: map[string]string{}}
-	var models []string
-	for i, n := range raw.ModelNodes {
-		models = append(models, n[0])
-		book.images[n[0]+"\n"+n[1]] = fmt.Sprintf("%d.png", i)
-	}
-	if book.stale, err = staleReason(root, docs, models); err != nil {
+		root: root, nodes: map[string]modelNodes{}}
+	if book.stale, err = staleReason(root, docs); err != nil {
 		return nil, err
 	}
 	used := map[string]bool{} // schema の道 + "\n" + 欄
@@ -220,15 +221,13 @@ func Load(root string, src *Source) (*Book, error) {
 	}
 	book.addScreens(raw, src)
 	book.connect(raw, designOf(docs), src)
+	book.addPartPictures(src)
 	if err := book.addMentions(root); err != nil {
 		return nil, err
 	}
 	book.noteUnusedFields(docs, used)
 	book.noteUnlistedNodes()
 	book.noteOnlyNamed(src)
-	if len(book.noPicture) > 0 {
-		book.note("見本の絵が無い素材 %d 個（形の無い node か、GPU で描けなかった）: %s", len(book.noPicture), headOf(book.noPicture))
-	}
 	return book, nil
 }
 
@@ -285,7 +284,7 @@ func (b *Book) items(title string, raws []rawItem, from *entry, src *Source, doc
 			continue
 		}
 		seen[ri.ID] = ri
-		it := Item{ID: ri.ID, Name: ri.Name, Group: ri.Group, Text: ri.Text, Facts: []Fact{}, Uses: uses[name]}
+		it := Item{ID: ri.ID, Name: ri.Name, Group: ri.Group, Text: ri.Text, Pictures: []Picture{}, Facts: []Fact{}, Uses: uses[name]}
 		if from != nil {
 			it.Where = at(file, line)
 			if len(it.Uses) == 0 {
@@ -300,6 +299,9 @@ func (b *Book) items(title string, raws []rawItem, from *entry, src *Source, doc
 		}
 		if from != nil && strings.TrimSpace(ri.Text) == "" {
 			b.problem(file, line, "%s（%s）の説明が空", ri.ID, ri.Name)
+		}
+		for _, rp := range ri.Pictures {
+			it.Pictures = append(it.Pictures, b.picture(ri, rp, src))
 		}
 		for _, rf := range ri.Facts {
 			it.Facts = append(it.Facts, b.fact(ri, rf, src, docs, used))
@@ -350,16 +352,6 @@ func (b *Book) fact(ri rawItem, rf rawFact, src *Source, docs *Docs, used map[st
 			b.note("%s の「%s」%s: 値の数が %s の本文に無い（数を書いてある関数を指しているか）: %s", ri.ID, rf.Label, rf.Value, rf.Name, at(d.file.rel, line))
 		}
 		return Fact{Label: rf.Label, Value: rf.Value, Where: at(d.file.rel, line), Note: rf.Name}
-	case "modelNode":
-		return b.modelNodeFact(ri, rf, src)
-	case "image":
-		f := Fact{Label: "絵", Value: path.Base(rf.Path), Where: rf.Path, Image: rf.Path}
-		if info, err := os.Stat(filepath.Join(b.root, filepath.FromSlash(rf.Path))); err != nil || info.IsDir() {
-			file, line := b.callSite(src, "imageFact", rf.Path)
-			b.problem(file, line, "%s: 絵 %s が無い", ri.ID, rf.Path)
-			f.Image = ""
-		}
-		return f
 	case "fileText":
 		return b.fileTextFact(ri, rf, src)
 	default:
@@ -373,41 +365,6 @@ func (b *Book) callSite(src *Source, call string, args ...string) (string, int) 
 		return file, line
 	}
 	return File, 0
-}
-
-type modelNodes struct {
-	nodes  []glbNode
-	err    error
-	listed map[string]bool // 項目に出ている node
-}
-
-func (b *Book) modelNodeFact(ri rawItem, rf rawFact, src *Source) Fact {
-	m, ok := b.nodes[rf.Path]
-	if !ok {
-		m.listed = map[string]bool{}
-		m.nodes, m.err = glbNodes(b.root, rf.Path)
-		b.nodes[rf.Path] = m
-	}
-	f := Fact{Label: "3D の素材", Value: rf.Key, Where: rf.Path, Note: "glb の node"}
-	switch {
-	case m.err != nil:
-		file, line := b.callSite(src, "modelNodeFact", rf.Path)
-		b.problem(file, line, "%s: %v", ri.ID, m.err)
-	case !slices.Contains(namesOf(m.nodes), rf.Key):
-		file, line := b.callSite(src, "modelNodeFact", rf.Path)
-		b.problem(file, line, "%s: %s に node %s が無い%s", ri.ID, rf.Path, rf.Key, nearHint(rf.Key, namesOf(m.nodes)))
-	default:
-		m.listed[rf.Key] = true
-		if name := b.images[rf.Path+"\n"+rf.Key]; name != "" {
-			if _, err := os.Stat(filepath.Join(b.root, filepath.FromSlash(ModelShotsDir), name)); err == nil {
-				f.Image = ModelShotsDir + "/" + name
-			}
-		}
-		if f.Image == "" {
-			b.noPicture = append(b.noPicture, rf.Key)
-		}
-	}
-	return f
 }
 
 func (b *Book) fileTextFact(ri rawItem, rf rawFact, src *Source) Fact {
@@ -832,13 +789,13 @@ func (e *entry) place(name string) (string, int) {
 	return e.file.rel, e.file.line(e.pos)
 }
 
-// staleReason は一覧の元（src・登録した Doc と schema・project.json・載せている glb）が JSON より新しければ、その 1 句。
-func staleReason(root string, docs *Docs, models []string) (string, error) {
+// staleReason は一覧と絵の元（src・assets・登録した Doc と schema・project.json）が JSON より新しければ、その 1 句。
+func staleReason(root string, docs *Docs) (string, error) {
 	info, err := os.Stat(filepath.Join(root, filepath.FromSlash(File)))
 	if err != nil {
 		return "", err
 	}
-	rel, when, err := newest(root, []string{"src"}, docs, models...)
+	rel, when, err := newest(root, []string{"src", "assets"}, docs)
 	if err != nil {
 		return "", err
 	}
@@ -849,7 +806,7 @@ func staleReason(root string, docs *Docs, models []string) (string, error) {
 }
 
 // newest は dirs の下と、登録した Doc・schema・project.json のうち一番新しい物。
-func newest(root string, dirs []string, docs *Docs, files ...string) (rel string, when time.Time, err error) {
+func newest(root string, dirs []string, docs *Docs) (rel string, when time.Time, err error) {
 	see := func(p string, info fs.FileInfo) {
 		if info.ModTime().After(when) {
 			if r, err := filepath.Rel(root, p); err == nil {
@@ -864,9 +821,6 @@ func newest(root string, dirs []string, docs *Docs, files ...string) (rel string
 		}
 	}
 	stat("project.json")
-	for _, f := range files {
-		stat(f)
-	}
 	for _, r := range docs.resources {
 		stat(r.Schema)
 		hits, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(path.Clean(r.Pattern))))

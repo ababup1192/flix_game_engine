@@ -181,7 +181,9 @@ pub mod VideoOut {
         } with Fs.FileRead.runWithIO
 
     def takeOfScript(app: App.App[w, ef], design: Vec2.Vec2, flowPath: String, fps: Int32, fresh: w, script: Flow.Script): Result[String, FlowTake[w]] \ ef + Fs.FileRead =
-        match playScript(app, design, 100000000, fresh, script) {
+        if (Float64.abs(script#fps / Int32.toFloat64(fps) - Float64.round(script#fps / Int32.toFloat64(fps))) > 0.001)
+            Err("${flowPath} の fps ${script#fps} は、撮る ${fps} fps で割り切れない（再生の速さが変わる。flow の fps を ${fps} の倍数にする）")
+        else match playScript(app, design, 100000000, fresh, script) {
             case Err(failure) => Err(failureText(flowPath, failure))
             case Ok(outcome)  =>
                 Flow.Cut.segmentsOf(outcome#marks, List.length(outcome#frames)) |> Result.mapErr(why -> "${flowPath} の mark: ${why}")

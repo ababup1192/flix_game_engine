@@ -108,22 +108,37 @@ pub mod GpuShot {
     // WhyNot: WebGPU の誤りが出た絵を返さない — 誤りの出た命令は描かれず、欠けた絵を見て判断させてしまう。
     pub def renderShots(mode: Mode, scale: Int32, app: App.App[w, ef], shots: List[(w, String)]):
             Option[List[String]] \ (ef - GpuOffscreen.HandledEffects) + IO =
-        renderAll(() -> openSession(scale), mode, app, shots)
+        renderAll(() -> openSession(scale), mode, session -> paintAll(session, app, shots))
 
     /// renderShots と同じだが、project.json の design でなく size の大きさで塗る（素材の見本のような小さい絵）。
     pub def renderShotsWith(size: { width = Int32, height = Int32 }, mode: Mode, scale: Int32, app: App.App[w, ef], shots: List[(w, String)]):
             Option[List[String]] \ (ef - GpuOffscreen.HandledEffects) + IO =
-        renderAll(() -> openSessionWith(config -> { designWidth = size#width, designHeight = size#height | config }, scale), mode, app, shots)
+        renderAll(() -> openSessionWith(config -> { designWidth = size#width, designHeight = size#height | config }, scale), mode, session -> paintAll(session, app, shots))
 
-    def renderAll(open: Unit -> Result[String, GpuOffscreen.Session] \ IO, mode: Mode, app: App.App[w, ef], shots: List[(w, String)]):
-            Option[List[String]] \ (ef - GpuOffscreen.HandledEffects) + IO =
+    /// 続けて塗る World の列と、塗った絵の受け取り手（何枚目か, 絵）。
+    pub type alias Job[w] = { app = App.App[w, {}], worlds = List[w], write = (Int32, BufferedImage) -> Unit \ IO }
+
+    /// renderShots と同じ塗り方で、view の違う App や動きのコマの列を、1 つの session で続けて塗る。戻り値は塗った枚数。
+    pub def renderJobs(mode: Mode, scale: Int32, jobs: List[Job[w]]): Option[Int32] \ IO =
+        if (List.isEmpty(jobs)) Some(0)
+        else renderAll(() -> openSession(scale), mode, session -> jobs |> List.foldLeft((n, job) -> {
+            discard job#worlds |> List.zipWithIndex |> List.foldLeft((cache, row) -> {
+                let (i, world) = row;
+                let next = paintWorld(session, job#app, world, cache);
+                job#write(i, GpuOffscreen.readImage(session));
+                next
+            }, freshPaintCache());
+            n + List.length(job#worlds)
+        }, 0))
+
+    def renderAll(open: Unit -> Result[String, GpuOffscreen.Session] \ IO, mode: Mode, paint: GpuOffscreen.Session -> a \ ef): Option[a] \ ef + IO =
         if (mode == Mode.Off) None
         else match open() {
             case Err(why) => unavailable(mode, why)
             case Ok(session) =>
                 println("[render] GPU で塗る（${GpuOffscreen.painterOf(session)}）");
                 let painted = try {
-                    Ok(paintAll(session, app, shots))
+                    Ok(paint(session))
                 } catch {
                     case e: Throwable => Err("塗る途中で例外: ${e.toString()}")
                 };

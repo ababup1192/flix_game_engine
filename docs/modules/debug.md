@@ -37,8 +37,8 @@
 - **App.Headless** — 窓を開かないゲーム。始まり（`talk node=… line=…` など）から組んで 1 枚撮る口を、待ち受けか 1 回きり（FGE_SHOT）で開く。セーブも記録も書かない。
 - **App.DevTools** — 開発の道具（リモートデバッグの命令口・ゲームの名簿・flow の記録・ヒッチの見張り・Doc の保存検知・F8 の注釈の書き出し・環境変数の表）の組。`App.launch` はデスクトップの組（`App.DevTools.desktop(env)`）で走り、道具を持たない起動（ブラウザ版の入口など）は `App.launchWithDevTools(App.DevTools.none(), app)`。
 - **App.GameRegistry** — DEBUG で起動したゲームの命令口の書き置き（~/.flix_ge_studio/games.json）。DEBUG_HTTP_PORT が無ければ空いたポートを自分で取って書く。
-- **GameCatalog** — 部品・ルール・素材の enum に名前・分類・説明・値・つながりを持たせて一覧にする。名前は `Entry[k]` の `label`（case の書き忘れはコンパイルで止まる）。値は Doc の欄・コードの関数・計算・glb の node・絵・ファイルの中の字の 6 種類で、直す所も一緒に持つ。書き方は docs/game-catalog.md。
+- **GameCatalog** — 部品・ルール・素材の enum に名前・分類・説明・値・つながりを持たせて一覧にする。名前は `Entry[k]` の `label`（case の書き忘れはコンパイルで止まる）。値は Doc の欄・コードの関数・計算・ファイルの中の字の 4 種類で、直す所も一緒に持つ。絵は `detail` の必須の引数で、`clip`（動く説明・中身は `stepClip`・`flowClip`）・`model`・`glbNode`・`drawing`・`shot`・`onScreen`・`imageFile` から選ぶ。書き方は docs/game-catalog.md。
 - **NamedItems** — view が描く物に GameCatalog の名前を付ける（`named`）。`itemsOf` で描き、`boundsOf` で部品ごとの範囲を測る。
-- **CatalogOut**（engine_full）— 一覧と、場面ごとの部品の範囲を build/catalog.json に書き、glb の node の見本の絵を GPU で描く、画面なしの入口の中身。読むのは `bin/fge catalog` の check・find・build。
+- **CatalogOut**（engine_full）— 一覧と、場面ごとの部品の範囲を build/catalog.json に書き、項目の絵と動く説明のコマを GPU で描く、画面なしの入口の中身。読むのは `bin/fge catalog` の check・find・build。
 - **GameLogger** — 起きたことを 1 行ずつログに積み、あとでまとめて取り出す effect。
 - **Replay** — 2D・3D 共通の決定論ライブ・リプレイ基盤。純粋な入力ビット列とイベント名を記録し、シーク・区間ループ・Doc 変更時の即時再シミュレーション・外部フロー（RLE）差し替え・期待イベントのズレ判定を提供する。

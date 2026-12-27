@@ -257,6 +257,13 @@ func itemText(it Item) string {
 	fmt.Fprintf(&b, "%s  %s（%s）  %s\n    %s\n", it.ID, it.Name, it.Group, it.Where, it.Text)
 	writeRefs(&b, "出る画面", it.In)
 	writeRefs(&b, "つながり", it.Links)
+	for _, p := range it.Pictures {
+		label := "絵"
+		if p.Caption != "" {
+			label += "（" + p.Caption + "）"
+		}
+		fmt.Fprintf(&b, "    %s: %s  ← %s\n", label, p.Image, p.From)
+	}
 	for _, f := range it.Facts {
 		fmt.Fprintf(&b, "    %s: %s", f.Label, f.Value)
 		if f.Where != "" {

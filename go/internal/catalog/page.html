@@ -12,7 +12,7 @@ main{display:grid;grid-template-columns:260px minmax(0,1fr);align-items:start}
 nav{position:sticky;top:0;max-height:100vh;overflow:auto;padding:10px 10px 40px;border-right:1px solid var(--l)}
 nav h2{font-size:12.5px;color:var(--sub);margin:16px 8px 4px;font-weight:600}
 nav button{display:flex;gap:9px;align-items:center;width:100%;min-height:32px;padding:4px 8px;background:none;border:0;border-radius:6px;text-align:left;overflow-wrap:anywhere}
-nav button img{width:38px;height:38px;border-radius:4px;flex:none}
+nav button img{width:46px;height:46px;border-radius:4px;flex:none;object-fit:contain;background:var(--p2)}
 nav button:hover{background:var(--p2)}nav [aria-current=true]{background:var(--gold);color:#1b1608;font-weight:700}
 #d{padding:18px 26px 60px;max-width:1250px;margin:0 auto;width:100%}
 h1{font-size:26px;margin:0;line-height:1.3;overflow-wrap:anywhere}h3{font-size:14px;margin:0 0 8px;color:var(--sub);font-weight:600}
@@ -22,17 +22,17 @@ section{background:var(--p);border-radius:8px;padding:14px 18px;margin-top:14px;
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 12px 6px 0;border-top:1px solid var(--l);vertical-align:top}
 tr:first-child>*{border:0}th{font-weight:400;color:var(--sub);width:30%}td:last-child{width:38%;color:var(--sub)}
 figure{margin:12px 0 0}figure img{display:block;max-width:100%;border-radius:8px}.old{color:var(--red)}
-.head{display:flex;gap:20px;align-items:flex-start}.head>div{flex:1;min-width:0}.head img{width:220px;max-width:40%;border-radius:8px;flex:none}
+.pics{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}.pics figure{margin:0;max-width:100%}.pics img{max-height:440px;border-radius:8px}.pics:has(figure+figure) img{height:210px;width:auto;object-fit:contain}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chips button,.copy{background:var(--p2);border:1px solid var(--l);border-radius:6px;padding:4px 11px}
 .chips button:hover,.chips .on,.copy:hover{border-color:var(--gold);color:var(--gold)}
 .copy{font-size:13px;padding:2px 10px;margin-left:8px}
 .shot{position:relative}.shot button{position:absolute;padding:0;background:none;border:1.5px solid rgb(243 194 102/.45);border-radius:3px;min-width:8px;min-height:8px}
 .shot button:hover,.shot .on{border:2.5px solid var(--gold);background:rgb(243 194 102/.2);z-index:2}
-#tip{min-height:52px;margin-top:10px}#tip b{color:var(--gold);margin-right:10px}
+#tip{min-height:52px;margin-top:10px}.chips button{display:flex;gap:8px;align-items:center}.chips img{width:30px;height:30px;object-fit:contain;border-radius:3px}#tip b{color:var(--gold);margin-right:10px}
 details{margin-top:4px}summary{cursor:pointer;color:var(--sub)}
-.card{padding:14px 0;border-top:1px solid var(--l)}.card:first-child{border:0;padding-top:0}.card p{margin:2px 0 8px}.card b{font-size:16px}
+.card{display:flex;gap:18px;padding:14px 0;border-top:1px solid var(--l)}.card>div:last-child{flex:1;min-width:0}.card .pics{width:300px;flex:none}.card:first-child{border:0;padding-top:0}.card p{margin:2px 0 8px}.card b{font-size:16px}
 @media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}nav{position:static;max-height:230px;border:0;border-bottom:1px solid var(--l)}#d{padding:16px}#q{width:100%;margin:0}
-.head{flex-wrap:wrap}.head>div{flex-basis:100%}.head img{max-width:60%}
+.card{flex-direction:column}.card .pics{width:auto}
 table,tbody,tr,th,td{display:block;width:auto}td:last-child{width:auto}tr{border-top:1px solid var(--l);padding:6px 0}tr:first-child{border:0}th,td{border:0;padding:0}}
 </style></head><body><header><div id="g"></div><div id="tabs" role="tablist"></div><input id="q" type="search" placeholder="名前で検索" aria-label="名前で検索"></header><main><nav id="n" aria-label="項目"></nav><div id="d"></div></main><script>
 const G=/*DATA*/null;
@@ -67,7 +67,10 @@ function rank(query,itemName,itemId,rest){
 }
 const restOf=i=>[i.howToOpen||i.group,i.text||'',...list(i.facts).flatMap(f=>[f.label,f.value]),...(i.howToOpen?list(i.parts):[...list(i.links),...list(i.in)]).map(r=>r.name)].join('\n');
 const current=()=>{const l=tabs[tab].items;return l.find(i=>i.id===sel[tab])||l[0]};
-const imageOf=i=>list(i.facts).find(f=>f.image)?.image;
+const imageOf=i=>{const p=list(i.pictures)[0];return p&&(p.still||p.image)};
+// 動く説明は、動きを減らす設定の人には止まった絵を出す。
+const pic=(p,name)=>p.image?`<picture>${p.still?`<source media="(prefers-reduced-motion:reduce)" srcset="${esc(p.still)}">`:''}<img loading="lazy" alt="${esc(p.caption||name)}" src="${esc(p.image)}"></picture>`:'<p class="old">絵がまだ無い</p>';
+const pics=i=>list(i.pictures).length?`<div class="pics">${i.pictures.map(p=>`<figure>${pic(p,i.name)}${p.caption?`<figcaption class="s">${esc(p.caption)}</figcaption>`:''}</figure>`).join('')}</div>`:'';
 function nav(){
   const q=$('q').value.trim(),by=new Map();
   // 検索では、名前に当たる物の分類を、説明に当たるだけの物より先に出す。
@@ -77,7 +80,8 @@ function nav(){
   $('n').innerHTML=[...by].map(([title,items])=>`<h2>${esc(title)}</h2>`+items.map(([k,i])=>{const m=imageOf(i);
     return `<button data-go="${esc(i.id)}" aria-current="${k===tab&&current()?.id===i.id}">${m?`<img alt="" loading="lazy" src="${esc(m)}">`:''}<span>${esc(i.name)}</span></button>`}).join('')).join('')||'<h2>一致する項目がありません</h2>';
 }
-const chips=refs=>`<div class="chips">${refs.map(r=>`<button data-go="${esc(r.id)}">${esc(r.name)}</button>`).join('')}</div>`;
+const chips=refs=>`<div class="chips">${refs.map(r=>`<button data-go="${esc(r.id)}">${thumb(r.id)}${esc(r.name)}</button>`).join('')}</div>`;
+const thumb=id=>{const m=where.get(id)&&imageOf(where.get(id)[1]);return m?`<img alt="" loading="lazy" src="${esc(m)}">`:''};
 const box=(title,body)=>`<section><h3>${title}</h3>${body}</section>`;
 const row=f=>`<tr><th>${esc(f.label)}</th><td>${esc(f.value)}</td><td>${f.where?`<code>${esc(f.where)}</code>`:'計算で出た値'}${f.note?`<div class="s">${esc(f.note)}</div>`:''}</td></tr>`;
 const facts=i=>list(i.facts).length?`<section><table>${i.facts.map(row).join('')}</table></section>`:'';
@@ -96,14 +100,13 @@ function screen(i){
     +(list(i.unnamed).length?box('名前を付けていない描画物',esc(i.unnamed.join('・'))):'');
 }
 function item(i){
-  const m=imageOf(i);
-  return `<div class="head"><div>${head(i,esc(i.group)+'　')}<p class="lead">${esc(i.text)}</p></div>${m?`<img alt="${esc(i.name)}の見本" src="${esc(m)}">`:''}</div>`
+  return `${head(i,esc(i.group)+'　')}<p class="lead">${esc(i.text)}</p>${pics(i)}`
     +facts(i)+(list(i.in).length?box('出る画面',chips(i.in)):'')+(list(i.links).length?box('つながり',chips(i.links)):'')
     +(i.where?box('名前を決めている所',`<code>${esc(i.where)}</code>`):'')
     +(list(i.uses).length?uses('コードで使っている所（名前の字で探した候補）',i.uses):list(i.near).length?uses('名指しで使う所は無い。この種類を受け取る関数',i.near):'')
     +(list(i.mentions).length?box('名前と同じ数が一緒に出てくる文（値を直すなら一緒に見る）',`<table>${i.mentions.map(m=>`<tr><th><code>${esc(m.where)}</code></th><td>${esc(m.text)}</td></tr>`).join('')}</table>`):'');
 }
-const overview=()=>`<h1>${esc(G.title)}</h1><p class="lead">${esc(G.pitch)}</p><section>${tabs[0].items.map(i=>`<div class="card"><b>${esc(i.name)}</b><p>${esc(i.text)}</p>${list(i.facts).length?`<table>${i.facts.map(row).join('')}</table>`:''}${list(i.links).length?chips(i.links):''}</div>`).join('')}</section>`
+const overview=()=>`<h1>${esc(G.title)}</h1><p class="lead">${esc(G.pitch)}</p><section>${tabs[0].items.map(i=>`<div class="card">${pics(i)}<div><b>${esc(i.name)}</b><p>${esc(i.text)}</p>${list(i.facts).length?`<table>${i.facts.map(row).join('')}</table>`:''}${list(i.links).length?chips(i.links):''}</div></div>`).join('')}</section>`
   +tabs.slice(1).map((t,k)=>box(`${esc(t.title)}（${t.items.length}）`,t.kind==='screen'?chips(t.items):[...new Set(t.items.map(i=>i.group))].map(g=>{const l=t.items.filter(i=>i.group===g);return `<details><summary>${esc(g)}（${l.length}）</summary>${chips(l)}</details>`}).join(''))).join('');
 function pick(id){
   picked=id;const [,i]=where.get(id);

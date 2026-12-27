@@ -1,5 +1,5 @@
 // TestGameCatalog — 一覧の JSON: all の順に全部の項目が出る・値の出どころが種類ごとに残る・日本語と引用符と改行が読み戻せる・
-// つながりは相手の ID になる・全体の説明は 5 つとも出る・画面に測った範囲が付く・登録に無い場面を指す画面は、近い名前を添えて断る。
+// 絵の種類と見出しと、描く物のファイルの名前が残る・つながりは相手の ID になる・全体の説明は 5 つとも出る・画面に測った範囲が付く・登録に無い場面を指す画面は、近い名前を添えて断る。
 mod TestGameCatalog {
     use Util.Json.Json
 
@@ -17,19 +17,20 @@ mod TestGameCatalog {
     def detail(k: Move): GameCatalog.Detail = match k {
         case Move.Dash => { facts =
             GameCatalog.docFact("assets/move.json", "dash.speed") :: GameCatalog.codeFact("Court.dashTicks", "長さ", "10 コマ") ::
-            GameCatalog.computedFact("届く幅", "5 マス") :: GameCatalog.modelNodeFact("assets/a.glb", "shoe") ::
-            GameCatalog.imageFact("assets/a.png") :: GameCatalog.fileTextFact("作る所", "tools/a.py", "shoe") :: Nil,
-            links = GameCatalog.link(Move.Spring) :: GameCatalog.screenLink("main") :: Nil | GameCatalog.detail("まっすぐ進む。") }
-        case Move.Spring => GameCatalog.detail("高く跳ねる。")
+            GameCatalog.computedFact("届く幅", "5 マス") :: GameCatalog.fileTextFact("作る所", "tools/a.py", "shoe") :: Nil,
+            links = GameCatalog.link(Move.Spring) :: GameCatalog.screenLink("main") :: Nil | GameCatalog.detail(GameCatalog.clip("dash"), "まっすぐ進む。")
+            |> GameCatalog.withPictures(("靴", GameCatalog.glbNode("assets/a.glb", "shoe")) :: ("絵", GameCatalog.imageFile("assets/a.png")) :: Nil) }
+        case Move.Spring => GameCatalog.detail(GameCatalog.shot("main"), "高く跳ねる。")
     }
 
     def overview(): GameCatalog.Overview =
-        { pitch = "跳ぶゲーム", camera = GameCatalog.detail("横から"), pacing = GameCatalog.detail("リアルタイム"), controls = GameCatalog.detail("走る"),
-          winCondition = GameCatalog.detail("着く"), loseCondition = GameCatalog.detail("落ちる") }
+        { pitch = "跳ぶゲーム", camera = GameCatalog.detail(GameCatalog.shot("main"), "横から"), pacing = GameCatalog.detail(GameCatalog.shot("main"), "リアルタイム"), controls = GameCatalog.detail(GameCatalog.shot("main"), "走る"),
+          winCondition = GameCatalog.detail(GameCatalog.shot("main"), "着く"), loseCondition = GameCatalog.detail(GameCatalog.shot("main"), "落ちる") }
 
-    def bookWith(shot: String): GameCatalog.Book =
+    def bookWith(shot: String): GameCatalog.Book[Int32] =
         { title = "見本", overview = overview(), sections = GameCatalog.section(detail) :: Nil,
-          screens = { name = "戦闘画面", howToOpen = "始めると出る", shot = shot } :: Nil }
+          screens = { name = "戦闘画面", howToOpen = "始めると出る", shot = shot } :: Nil,
+          clips = GameCatalog.stepClip({ name = "dash", seconds = 1.0, first = () -> 0, next = (_, w) -> w + 1 }) :: Nil }
 
     def measured(): List[GameCatalog.Measured] =
         { shot = "main", unnamed = ("幕", 3) :: Nil, outside = 2, misplaced = Nil, parts = { id = GameCatalog.idOf(Move.Dash), rects = { position = { x = 1.0, y = 2.0 }, size = { x = 3.0, y = 4.5 } } :: Nil } :: Nil } :: Nil
@@ -68,7 +69,7 @@ mod TestGameCatalog {
     @Test
     def testEachFactKeepsWhereItCameFrom(): Unit \ Assert =
         let sources = items() |> List.flatMap(i -> rows(field("facts", i))) |> List.map(text("from"));
-        Assert.assertEq(expected = "doc" :: "code" :: "computed" :: "modelNode" :: "image" :: "fileText" :: Nil, sources)
+        Assert.assertEq(expected = "doc" :: "code" :: "computed" :: "fileText" :: Nil, sources)
 
     @Test
     def testScreenIsWrittenWithItsShot(): Unit \ Assert =
@@ -104,12 +105,53 @@ mod TestGameCatalog {
 
     @Test
     def testLaterLinksDoNotEraseEarlierOnes(): Unit \ Assert =
-        let d = GameCatalog.detail("進む") |> GameCatalog.withLinks(GameCatalog.screenLink("a") :: Nil) |> GameCatalog.withLinks(GameCatalog.screenLink("b") :: Nil)
+        let d = GameCatalog.detail(GameCatalog.shot("main"), "進む") |> GameCatalog.withLinks(GameCatalog.screenLink("a") :: Nil) |> GameCatalog.withLinks(GameCatalog.screenLink("b") :: Nil)
             |> GameCatalog.withFacts(GameCatalog.computedFact("幅", "1") :: Nil) |> GameCatalog.withFacts(GameCatalog.computedFact("高さ", "2") :: Nil);
         Assert.assertEq(expected = (2, 2), (List.length(d#links), List.length(d#facts)))
 
+    def picturesOf(id: String): List[Json] = items() |> List.filter(i -> text("id", i) == id) |> List.flatMap(i -> rows(field("pictures", i)))
+
     @Test
-    def testModelNodesListEachNodeOnce(): Unit \ Assert =
-        let book = { sections = GameCatalog.section(detail) :: GameCatalog.section(detail) :: Nil | bookWith("main") };
-        Assert.assertEq(expected = ("assets/a.glb", "shoe") :: Nil, GameCatalog.modelNodesOf(book))
+    def testPicturesKeepTheirKindAndCaption(): Unit \ Assert =
+        Assert.assertEq(expected = ("clip", "") :: ("glbNode", "靴") :: ("imageFile", "絵") :: Nil, picturesOf("動き/Dash") |> List.map(p -> (text("from", p), text("caption", p))))
+
+    @Test
+    def testPictureFilesInTheJsonAreTheOnesToPaint(): Unit \ Assert =
+        let inJson = (rows(field("overview", written())) ::: items()) |> List.flatMap(i -> rows(field("pictures", i))) |> List.map(text("file")) |> List.filter(f -> f != "");
+        Assert.assertEq(expected = GameCatalog.pictureFilesOf(bookWith("main")) |> List.map(f -> f#file), inJson)
+
+    @Test
+    def testPictureOfAnUnknownClipIsRefusedWithANearName(): Unit \ Assert =
+        let book = { clips = GameCatalog.flowClip("dush", "e2e/a.flow") :: Nil | bookWith("main") };
+        let lines = match GameCatalog.toJson(book, "main" :: Nil, Nil) {
+            case Ok(_)   => Nil
+            case Err(xs) => xs
+        };
+        Assert.assertTrue(List.length(lines) == 1 and List.forAll(l -> String.contains(substr = "動き/Dash", l) and String.contains(substr = "dush", l), lines))
+
+    def problemsOf(book: GameCatalog.Book[Int32]): List[String] = match GameCatalog.toJson(book, "main" :: Nil, measured()) {
+        case Ok(_)     => Nil
+        case Err(rows) => rows
+    }
+
+    @Test
+    def testTwoClipsOfTheSameNameAreRefused(): Unit \ Assert =
+        let book = bookWith("main");
+        Assert.assertEq(expected = 1, List.length(problemsOf({ clips = GameCatalog.flowClip("dash", "e2e/dash.flow") :: book#clips | book })))
+
+    @Test
+    def testPictureOfAMissingShotIsRefused(): Unit \ Assert =
+        let book = bookWith("main");
+        let camera = GameCatalog.detail(GameCatalog.shot("mian"), "横から");
+        Assert.assertEq(expected = 1, List.length(problemsOf({ overview = { camera = camera | book#overview } | book })))
+
+    @Test
+    def testClipMadeFromAFlowKeepsItsPath(): Unit \ Assert =
+        let book = { clips = GameCatalog.flowClip("dash", "e2e/dash.flow") :: Nil | bookWith("main") };
+        let paths = match GameCatalog.toJson(book, "main" :: Nil, measured()) {
+            case Ok(json) => json |> field("sections") |> rows |> List.flatMap(s -> rows(field("items", s))) |> List.flatMap(i -> rows(field("pictures", i)))
+                |> List.filter(p -> text("from", p) == "clip") |> List.map(text("path"))
+            case Err(_)   => Nil
+        };
+        Assert.assertEq(expected = "e2e/dash.flow" :: Nil, paths)
 }

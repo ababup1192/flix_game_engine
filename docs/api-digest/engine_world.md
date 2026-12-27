@@ -1,4 +1,4 @@
-<!-- engine v0.151.0 / 生成: 2026-12-26 -->
+<!-- engine v0.151.0 / 生成: 2026-12-27 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -1691,10 +1691,10 @@
 - 画面に出す名前と、一覧で並べる時の分類。
   `pub type alias Label = { name = String, group = String }`
 - 載せるセクションの題（ページのタブ）。k の値で変えない。引数は型を決めるため。
-  `pub def section(k: k): String pub def all(): List[k] pub def label(k: k): Label } enum FactData { case Doc(String, String) case Code(String, String, String) case Computed(String, String) case ModelNode(String, String) case Image(String) case FileText(String, String, String) } pub type alias Fact = FactData pub def docFact(path: String, key: String): Fact = FactData.Doc(path, key) pub def codeFact(name: String, label: String, value: String): Fact = FactData.Code(name, label, value) pub def computedFact(label: String, value: String): Fact = FactData.Computed(label, value) pub def modelNodeFact(path: String, node: String): Fact = FactData.ModelNode(path, node) pub def imageFact(path: String): Fact = FactData.Image(path) pub def fileTextFact(label: String, path: String, text: String): Fact = FactData.FileText(label, path, text) enum LinkData(String) pub type alias Link = LinkData pub def link(k: k): Link with Entry[k] = LinkData.LinkData(idOf(k)) pub def screenLink(shot: String): Link = LinkData.LinkData(screenId(shot)) pub type alias Detail = { text`
-- `pub def all(): List[k] pub def label(k: k): Label } enum FactData { case Doc(String, String) case Code(String, String, String) case Computed(String, String) case ModelNode(String, String) case Image(String) case FileText(String, String, String) } pub type alias Fact = FactData pub def docFact(path: String, key: String): Fact = FactData.Doc(path, key) pub def codeFact(name: String, label: String, value: String): Fact = FactData.Code(name, label, value) pub def computedFact(label: String, value: String): Fact = FactData.Computed(label, value) pub def modelNodeFact(path: String, node: String): Fact = FactData.ModelNode(path, node) pub def imageFact(path: String): Fact = FactData.Image(path) pub def fileTextFact(label: String, path: String, text: String): Fact = FactData.FileText(label, path, text) enum LinkData(String) pub type alias Link = LinkData pub def link(k: k): Link with Entry[k] = LinkData.LinkData(idOf(k)) pub def screenLink(shot: String): Link = LinkData.LinkData(screenId(shot)) pub type alias Detail = { text`
-- `pub def label(k: k): Label } enum FactData { case Doc(String, String) case Code(String, String, String) case Computed(String, String) case ModelNode(String, String) case Image(String) case FileText(String, String, String) } pub type alias Fact = FactData pub def docFact(path: String, key: String): Fact = FactData.Doc(path, key) pub def codeFact(name: String, label: String, value: String): Fact = FactData.Code(name, label, value) pub def computedFact(label: String, value: String): Fact = FactData.Computed(label, value) pub def modelNodeFact(path: String, node: String): Fact = FactData.ModelNode(path, node) pub def imageFact(path: String): Fact = FactData.Image(path) pub def fileTextFact(label: String, path: String, text: String): Fact = FactData.FileText(label, path, text) enum LinkData(String) pub type alias Link = LinkData pub def link(k: k): Link with Entry[k] = LinkData.LinkData(idOf(k)) pub def screenLink(shot: String): Link = LinkData.LinkData(screenId(shot)) pub type alias Detail = { text`
-- 項目に載せる値か、直す所 1 つ（docFact・codeFact・computedFact・modelNodeFact・imageFact・fileTextFact で作る）。
+  `pub def section(k: k): String pub def all(): List[k] pub def label(k: k): Label } enum FactData { case Doc(String, String) case Code(String, String, String) case Computed(String, String) case FileText(String, String, String) } pub type alias Fact = FactData pub def docFact(path: String, key: String): Fact = FactData.Doc(path, key) pub def codeFact(name: String, label: String, value: String): Fact = FactData.Code(name, label, value) pub def computedFact(label: String, value: String): Fact = FactData.Computed(label, value) pub def fileTextFact(label: String, path: String, text: String): Fact = FactData.FileText(label, path, text) pub enum PictureData { case Drawing(Vec2.Vec2, App.ViewCtx -> List[Render.PlacedItem]) case Model(ModelParts) case GlbNode(String, String) case ImageFile(String) case Shot(String, Option[Rect2.Rect2]) case Clip(String, Option[Rect2.Rect2]) case OnScreen } pub type alias Picture = PictureData pub type alias ModelParts = { parts`
+- `pub def all(): List[k] pub def label(k: k): Label } enum FactData { case Doc(String, String) case Code(String, String, String) case Computed(String, String) case FileText(String, String, String) } pub type alias Fact = FactData pub def docFact(path: String, key: String): Fact = FactData.Doc(path, key) pub def codeFact(name: String, label: String, value: String): Fact = FactData.Code(name, label, value) pub def computedFact(label: String, value: String): Fact = FactData.Computed(label, value) pub def fileTextFact(label: String, path: String, text: String): Fact = FactData.FileText(label, path, text) pub enum PictureData { case Drawing(Vec2.Vec2, App.ViewCtx -> List[Render.PlacedItem]) case Model(ModelParts) case GlbNode(String, String) case ImageFile(String) case Shot(String, Option[Rect2.Rect2]) case Clip(String, Option[Rect2.Rect2]) case OnScreen } pub type alias Picture = PictureData pub type alias ModelParts = { parts`
+- `pub def label(k: k): Label } enum FactData { case Doc(String, String) case Code(String, String, String) case Computed(String, String) case FileText(String, String, String) } pub type alias Fact = FactData pub def docFact(path: String, key: String): Fact = FactData.Doc(path, key) pub def codeFact(name: String, label: String, value: String): Fact = FactData.Code(name, label, value) pub def computedFact(label: String, value: String): Fact = FactData.Computed(label, value) pub def fileTextFact(label: String, path: String, text: String): Fact = FactData.FileText(label, path, text) pub enum PictureData { case Drawing(Vec2.Vec2, App.ViewCtx -> List[Render.PlacedItem]) case Model(ModelParts) case GlbNode(String, String) case ImageFile(String) case Shot(String, Option[Rect2.Rect2]) case Clip(String, Option[Rect2.Rect2]) case OnScreen } pub type alias Picture = PictureData pub type alias ModelParts = { parts`
+- 項目に載せる値か、直す所 1 つ（docFact・codeFact・computedFact・fileTextFact で作る）。
   `pub type alias Fact = FactData`
 - Doc（JSON）の欄。場所だけを書き、見出しと値は bin/fge catalog が schema と Doc から読む。key の入れ子は a.b。
   `pub def docFact(path: String, key: String): Fact`
@@ -1702,21 +1702,56 @@
   `pub def codeFact(name: String, label: String, value: String): Fact`
 - 計算や、動きを進めて測って出た値。直す所が 1 つに決まらない物。
   `pub def computedFact(label: String, value: String): Fact`
-- glb（path）の node。ページに、その node だけを描いた見本の絵が出る。
-  `pub def modelNodeFact(path: String, node: String): Fact`
-- 絵のファイル。
-  `pub def imageFact(path: String): Fact`
 - Flix と Doc 以外の直す所（素材を作るスクリプトなど）。text はその行を見つけるための、ファイルの中の字。
   `pub def fileTextFact(label: String, path: String, text: String): Fact`
+- `pub enum PictureData { case Drawing(Vec2.Vec2, App.ViewCtx -> List[Render.PlacedItem]) case Model(ModelParts) case GlbNode(String, String) case ImageFile(String) case Shot(String, Option[Rect2.Rect2]) case Clip(String, Option[Rect2.Rect2]) case OnScreen }`
+- 項目に付ける絵 1 枚か、動く説明 1 本。下の関数で作る。
+  `pub type alias Picture = PictureData`
+- コードで作る立体。textures は材質が名前で引く絵、yaw は見る向き（ラジアン。0 で +z の向きに見る）、
+  `pub type alias ModelParts = { parts = List[(Mesh3d.Mesh3d, Option[Scene3d.Material3d])], textures = List[Texture3d.Texture3d], yaw = Float64, shaderParams = Vec3.Vec3 -> Map[String, Float64] }`
+- 形の無い ModelParts。`{ parts = …, textures = … | GameCatalog.modelParts() }` のように書く。
+  `pub def modelParts(): ModelParts`
+- コードで描く 2D の絵（アイコン・図）。左上が (0, 0) で、size の外は写らない。
+  `pub def drawing(size: Vec2.Vec2, draw: App.ViewCtx -> List[Render.PlacedItem]): Picture`
+- コードで作った立体。全体が入る距離から斜めに見る。
+  `pub def model(m: ModelParts): Picture`
+- glb（path）の node。その node と子孫だけを、全体が入る距離から斜めに見る。
+  `pub def glbNode(path: String, node: String): Picture`
+- 絵のファイル。
+  `pub def imageFile(path: String): Picture`
+- App.withShots で繋いだ場面の絵。
+  `pub def shot(name: String): Picture`
+- 場面の絵の、area（design の座標）だけ。
+  `pub def shotPart(name: String, area: Rect2.Rect2): Picture`
+- 動く説明。name は Book の clips に書いた名前。
+  `pub def clip(name: String): Picture`
+- 動く説明の、area（design の座標）だけ。
+  `pub def clipPart(name: String, area: Rect2.Rect2): Picture`
+- 画面の部品（NamedItems.named で描く物）。その部品が出ている最初の画面の絵から、まわりを少し付けて切り出す。
+  `pub def onScreen(): Picture`
+- `pub enum ClipData[w] { case Steps({ name = String, seconds = Float64, first = Unit -> w, next = (Int32, w) -> w }) case FlowFile(String, String) }`
+- 動く説明 1 本の中身。stepClip か flowClip で作る。長さは maxClipSeconds まで。
+  `pub type alias Clip[w] = ClipData[w]`
+- 1 秒のコマの数。60 を割り切るので、動きが等間隔に写る。
+  `pub def clipFps(): Int32`
+- ページが重くならず、1 つの事だけを見せる長さ。
+  `pub def maxClipSeconds(): Float64`
+- first から、1/60 秒ごとに next(何回目か, 前の World) で進める。回数は 0 から数える。
+  `pub def stepClip(c: { name = String, seconds = Float64, first = Unit -> w, next = (Int32, w) -> w }): Clip[w]`
+- flow の台本（path）を、flow run と同じ動かし方で流す。mark in_<名前>・out_<名前> があれば、その間だけ。
+  `pub def flowClip(name: String, path: String): Clip[w]`
+- `pub def clipName(c: Clip[w]): String`
 - ほかの項目か画面へのつながり。片方に書けば、相手のページにも逆向きで出る。
   `pub type alias Link = LinkData`
 - `pub def link(k: k): Link with Entry[k]`
 - 画面へのつながり。shot は Screen の shot。
   `pub def screenLink(shot: String): Link`
-- 項目の説明・値・つながり。
-  `pub type alias Detail = { text = String, facts = List[Fact], links = List[Link] }`
-- 説明だけの Detail。値とつながりは withFacts・withLinks で足す。
-  `pub def detail(text: String): Detail`
+- 項目の絵・説明・値・つながり。picture は一覧と見出しに出る絵、more は見出しを付けて足す絵。
+  `pub type alias Detail = { picture = Picture, more = List[(String, Picture)], text = String, facts = List[Fact], links = List[Link] }`
+- 絵と説明の Detail。ほかは withPictures・withFacts・withLinks で足す。
+  `pub def detail(picture: Picture, text: String): Detail`
+- (見出し, 絵) を、今ある絵の後ろに足す。
+  `pub def withPictures(more: List[(String, Picture)], d: Detail): Detail`
 - 値を、今ある値の後ろに足す。
   `pub def withFacts(facts: List[Fact], d: Detail): Detail`
 - つながりを、今あるつながりの後ろに足す。
@@ -1729,17 +1764,20 @@
   `pub type alias Overview = { pitch = String, camera = Detail, pacing = Detail, controls = Detail, winCondition = Detail, loseCondition = Detail }`
 - 画面 1 つ。shot は App.withShots で繋いだ場面の名前（bin/fge render が描く絵の名前）。
   `pub type alias Screen = { name = String, howToOpen = String, shot = String }`
-- `pub type alias Book = { title = String, overview = Overview, sections = List[Section], screens = List[Screen] }`
+- clips は動く説明の中身。項目からは clip(名前) で指す。
+  `pub type alias Book[w] = { title = String, overview = Overview, sections = List[Section], screens = List[Screen], clips = List[Clip[w]] }`
 - 画面に出ている名前つきの描画物の範囲（design の座標）。id は項目の ID。
   `pub type alias PartBounds = { id = String, rects = List[Rect2.Rect2] }`
 - 場面 1 つを測った物。
   `pub type alias Measured = { shot = String, parts = List[PartBounds], unnamed = List[(String, Int32)], outside = Int32, misplaced = List[String] }`
 - 項目の ID（「セクションの題/case」）。
   `pub def idOf(k: k): String with Entry[k]`
-- 一覧に出てくる (glb の道, node の名前)。重なりは 1 つにする。
-  `pub def modelNodesOf(book: Book): List[(String, String)]`
-- 一覧の JSON。shots は App に繋いである場面の名前。画面の shot がその中に無ければ、近い名前を添えた行を返す。
-  `pub def toJson(book: Book, shots: List[String], measured: List[Measured]): Result[List[String], Json]`
+- 書き出す絵 1 枚。file は置き場の下の名前（動く説明はコマを入れるフォルダ）。
+  `pub type alias PictureFile = { file = String, picture = Picture }`
+- 書き出す絵の全部。ファイルと画面の部品は、元の絵があるので入らない。
+  `pub def pictureFilesOf(book: Book[w]): List[PictureFile]`
+- 一覧の JSON。shots は App に繋いである場面の名前。画面や絵が指す場面がその中に無ければ、近い名前を添えた行を返す。
+  `pub def toJson(book: Book[w], shots: List[String], measured: List[Measured]): Result[List[String], Json]`
 
 ## GameLogger — `engine_world/src/GameLogger.flix`
 - `pub eff GameLogger`
@@ -2838,6 +2876,8 @@
   `pub def liftStart(start: Start[res, w]): App.Start[With[res, w]]`
 - 外へ書く出力を組の出力へ持ち上げる（鍵と書く物は World から）。
   `pub def liftOutput(output: App.Output[w]): App.Output[With[res, w]]`
+- ゲームの一覧の動く説明を、組の動く説明へ持ち上げる（描く元はそのまま）。
+  `pub def liftClip(res: res, clip: GameCatalog.Clip[w]): GameCatalog.Clip[With[res, w]]`
 
 ## RichText — `engine_world/src/RichText.flix`
 - 1 スパン。tint = None は呼び側の基本色で描く。bold は同じ字を半ピクセルずらして

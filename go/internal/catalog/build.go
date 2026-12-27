@@ -30,14 +30,22 @@ type Runner struct {
 }
 
 // Build は JSON を書き、無いか古い場面の絵を描き、ページを作り、最後に Check を流す。
-func Build(out, errOut io.Writer, root string, run Runner) (int, error) {
+// only があれば、名前にその字を含む絵だけを描き直し、ほかは前の絵を使う。
+func Build(out, errOut io.Writer, root string, run Runner, only string) (int, error) {
 	// 作り置きは src を書き換えうるので、時刻を取る前に済ませる。
 	if code := run.Prebuild(); code != 0 {
 		return code, nil
 	}
+	if err := removePictures(root, fileName(only)); err != nil {
+		return 1, err
+	}
+	if err := os.Setenv("FGE_CATALOG_ONLY", fileName(only)); err != nil {
+		return 1, err
+	}
 	started := time.Now()
 	if code := run.Write(); code != 0 {
-		return code, nil
+		// 塗る途中で止まった絵を残すと、次の check が通る。
+		return code, removePictures(root, fileName(only))
 	}
 	file := filepath.Join(root, filepath.FromSlash(File))
 	if info, err := os.Stat(file); err != nil {
@@ -48,6 +56,17 @@ func Build(out, errOut io.Writer, root string, run Runner) (int, error) {
 	// WhyNot: 書き終わりの時刻にしない — 組んでいる間に直した src が、この一覧より古く見える。
 	if err := os.Chtimes(file, started, started); err != nil {
 		return 1, err
+	}
+	if err := packClips(root); err != nil {
+		return 1, err
+	}
+	if err := datePictures(root, started); err != nil {
+		return 1, err
+	}
+	if made, err := countPictures(root, fileName(only)); err != nil {
+		return 1, err
+	} else if only != "" && made == 0 {
+		return 1, fmt.Errorf("ID に「%s」を含む項目に、描く絵が無い（ID は bin/fge catalog find <名前> で引く）", only)
 	}
 	src, err := LoadSource(root)
 	if err != nil {
@@ -70,6 +89,9 @@ func Build(out, errOut io.Writer, root string, run Runner) (int, error) {
 	rendered := 0
 	if len(stale) > 0 {
 		rendered = run.Render(stale)
+	}
+	if err := cutParts(root, book); err != nil {
+		return 1, err
 	}
 	if err := writePage(out, root, book); err != nil {
 		return 1, err
@@ -135,7 +157,7 @@ func writePage(out io.Writer, root string, book *Book) error {
 	if err != nil {
 		return err
 	}
-	if err := copyFactImages(root, dir, book); err != nil {
+	if err := copyPictures(root, dir, book); err != nil {
 		return err
 	}
 	var old []string
@@ -165,40 +187,34 @@ func writePage(out io.Writer, root string, book *Book) error {
 	return os.WriteFile(filepath.Join(root, filepath.FromSlash(PageFile)), []byte(html), 0o644)
 }
 
-// copyFactImages は項目に載る絵（素材の見本・絵のファイル）をページの下へ写し、道をページから見た物に替える。
-func copyFactImages(root, dir string, book *Book) error {
-	images := filepath.Join(dir, "images")
-	if err := os.RemoveAll(images); err != nil {
+// copyPictures は項目の絵をページの下へ写し、道をページから見た物に替える。まだ無い絵は空にする（止めるのは Check）。
+func copyPictures(root, dir string, book *Book) error {
+	if err := os.RemoveAll(filepath.Join(dir, "images")); err != nil {
 		return err
 	}
 	done := map[string]string{}
-	each := func(items []Item) error {
-		for i := range items {
-			for k := range items[i].Facts {
-				from := items[i].Facts[k].Image
-				if from == "" {
-					continue
-				}
-				to, ok := done[from]
-				if !ok {
-					to = fmt.Sprintf("images/%d%s", len(done), path.Ext(from))
-					if err := copyImage(root, dir, from, to); err != nil {
-						return err
-					}
-					done[from] = to
-				}
-				items[i].Facts[k].Image = to
+	move := func(from string) (string, error) {
+		if to, ok := done[from]; ok || from == "" {
+			return to, nil
+		}
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(from))); err != nil {
+			done[from] = ""
+			return "", nil
+		}
+		done[from] = fmt.Sprintf("images/%d%s", len(done), path.Ext(from))
+		return done[from], copyImage(root, dir, from, done[from])
+	}
+	return book.eachItem(func(it *Item) error {
+		for i := range it.Pictures {
+			p := &it.Pictures[i]
+			var err error
+			if p.Image, err = move(p.Image); err != nil {
+				return err
+			}
+			if p.Still, err = move(p.Still); err != nil {
+				return err
 			}
 		}
 		return nil
-	}
-	if err := each(book.Overview); err != nil {
-		return err
-	}
-	for _, s := range book.Sections {
-		if err := each(s.Items); err != nil {
-			return err
-		}
-	}
-	return nil
+	})
 }

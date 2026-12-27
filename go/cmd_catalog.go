@@ -9,9 +9,10 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/launcher"
 )
 
-const catalogUsage = `usage: bin/fge catalog build | check | find <語>
+const catalogUsage = `usage: bin/fge catalog build [語] | check | find <語>
   build       一覧を書き出し、無いか古い場面を描き、build/catalog/index.html を作って check を流す
-  check       名前の書き忘れ・無い物を指す値やつながり・古い一覧を止める（JVM なし）
+  build <語>  絵と動く説明は、項目の ID に語を含む物だけを描き直す（ほかは前の絵のまま）
+  check       名前と絵の書き忘れ・無い物を指す値やつながり・古い一覧を止める（JVM なし）
   find <語>   名前・ID・説明で探し、値と直す所（ファイル:行）・使う所・出る画面・つながりを出す（JVM なし）
 `
 
@@ -44,7 +45,7 @@ func cmdCatalog(out, errOut *strings.Builder, rest []string, _ bool) int {
 	case rest[0] == "find" && len(rest) > 1:
 		code, err := catalog.Find(out, errOut, root, strings.Join(rest[1:], " "))
 		return orAbort(errOut, code, err)
-	case rest[0] == "build" && len(rest) == 1:
+	case rest[0] == "build" && len(rest) <= 2:
 		l, err := launcher.New(root)
 		if err != nil {
 			return orAbort(errOut, 2, err)
@@ -58,7 +59,7 @@ func cmdCatalog(out, errOut *strings.Builder, rest []string, _ bool) int {
 			Prebuild: l.RunPrebuild,
 			Write:    func() int { return l.Task("catalog", nil) },
 			Render:   func(shots []string) int { return l.Render(shots, nil) },
-		})
+		}, strings.Join(rest[1:], ""))
 		return orAbort(errOut, code, err)
 	}
 	fmt.Fprint(errOut, catalogUsage)
