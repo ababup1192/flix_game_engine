@@ -26,9 +26,9 @@ mod TestCatalogOut {
     def groups(n: Int32): List[NamedItems.Group] = NamedItems.named(Part.Hp, box(Int32.toFloat64(n)) :: Nil) :: Nil
 
     def measure(app: App.App[Int32, {}], shots: List[String]): Result[List[String], List[GameCatalog.Measured]] \ IO =
-        let empty = GameCatalog.detail("");
+        let empty = GameCatalog.detail(GameCatalog.onScreen(), "");
         let book = { title = "", overview = { pitch = "", camera = empty, pacing = empty, controls = empty, winCondition = empty, loseCondition = empty },
-            sections = Nil, screens = shots |> List.map(s -> { name = s, howToOpen = "", shot = s }) };
+            sections = Nil, screens = shots |> List.map(s -> { name = s, howToOpen = "", shot = s }), clips = Nil };
         CatalogOut.measureShots(book, (_, n) -> groups(n), app, design(), ctx(), _ -> None)
 
     @Test
@@ -68,4 +68,29 @@ mod TestCatalogOut {
     @Test
     def testNodeWithoutAShapeHasNoPicture(): Unit \ Assert =
         Assert.assertEq(expected = (None, None), (countOf("bone"), countOf("無い node")))
+
+    def framesOf(clip: GameCatalog.Clip[Int32]): Result[String, List[Int32]] \ IO = CatalogOut.framesOf(design(), app(Nil), clip)
+
+    @Test
+    def testClipIsPaintedEveryThreeStepsFromTheFirstWorld(): Unit \ {Assert, IO} =
+        let clip = GameCatalog.stepClip({ name = "count", seconds = 0.2, first = () -> 100, next = (tick, w) -> w + tick });
+        Assert.assertEq(expected = Ok(100 :: 103 :: 115 :: 136 :: Nil), framesOf(clip))
+
+    @Test
+    def testClipLongerThanTheLimitIsRefused(): Unit \ {Assert, IO} =
+        let clip = GameCatalog.stepClip({ name = "long", seconds = GameCatalog.maxClipSeconds() + 1.0, first = () -> 0, next = (_, w) -> w });
+        Assert.assertTrue(Result.isErr(framesOf(clip)))
+
+    @Test
+    def testModelWithoutAShapeHasNoPicture(): Unit \ Assert =
+        Assert.assertTrue(Option.isEmpty(CatalogOut.ModelShot.sceneOfParts(GameCatalog.modelParts())))
+
+    @Test
+    def testLiftedClipMovesTheWorldAndKeepsTheResources(): Unit \ Assert =
+        let clip = GameCatalog.stepClip({ name = "count", seconds = 0.2, first = () -> 100, next = (tick, w) -> w + tick });
+        let shown = match Resources.liftClip("描く元", clip) {
+            case GameCatalog.ClipData.Steps(c)       => let last = c#next(3, c#first()); (last#resources, last#world)
+            case GameCatalog.ClipData.FlowFile(_, _) => ("", 0)
+        };
+        Assert.assertEq(expected = ("描く元", 103), shown)
 }

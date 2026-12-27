@@ -6,8 +6,9 @@
 
 | コマンド | する事 |
 |---|---|
-| `bin/fge catalog build` | 一覧を書き出し、無いか古い場面と素材の見本を描き、`build/catalog/index.html` を作って check を流す。Dashboard のゲームのカードにもリンクが出る |
-| `bin/fge catalog check` | 名前の書き忘れ・無い物を指す値やつながり・古い一覧を止める（JVM なし） |
+| `bin/fge catalog build` | 一覧を書き出し、項目の絵と動く説明と、無いか古い場面を描き、`build/catalog/index.html` を作って check を流す。Dashboard のゲームのカードにもリンクが出る |
+| `bin/fge catalog build <語>` | 絵と動く説明は、項目の ID に語を含む物だけを描き直す（`build 武器/Axe`）。ほかは前の絵を使う |
+| `bin/fge catalog check` | 名前と絵の書き忘れ・無い物を指す値やつながり・古い一覧を止める（JVM なし） |
 | `bin/fge catalog find <語>` | 名前・ID・説明で探し、値・直す所・使う所・出る画面・つながりを出す（JVM なし） |
 
 find は、語の全部に当たる物が無い時、名前だけか説明だけに当たる物を「全部に当たる物は無い」と断って出す。
@@ -45,9 +46,9 @@ mod Rule {
     pub def detail(k: Kind): GameCatalog.Detail =
         let value = GameCatalog.codeFact("Rule.amount", "値", "${amount(k)}");
         match k {
-            case Kind.HighGround => GameCatalog.detail("高台の上から攻撃すると、攻撃力が ${amount(k)} 上がる。")
+            case Kind.HighGround => GameCatalog.detail(GameCatalog.clip("high-ground"), "高台の上から攻撃すると、攻撃力が ${amount(k)} 上がる。")
                 |> GameCatalog.withFacts(value :: Nil) |> GameCatalog.withLinks(GameCatalog.link(Hud.Part.Terrain) :: Nil)
-            case Kind.Herb => GameCatalog.detail("HP を ${amount(k)} 回復する。") |> GameCatalog.withFacts(value :: Nil)
+            case Kind.Herb => GameCatalog.detail(GameCatalog.glbNode("assets/props.glb", "herb"), "HP を ${amount(k)} 回復する。") |> GameCatalog.withFacts(value :: Nil)
         }
 }
 ```
@@ -62,8 +63,6 @@ case を足すと、`label` と `detail` に書くまでコンパイルが通ら
 | `docFact(Doc の道, 欄)` | Doc（JSON）の欄。見出しと値は schema と Doc から毎回引く。入れ子は `a.b` |
 | `codeFact(関数の名前, 見出し, 値)` | Flix に書いた数や字。**それが書いてある関数**を指す。`case` ごとの表なら、その項目の行だけを見る。`if` や Map で分けていて行を決められない時は、関数の頭の行を出してそう書く |
 | `computedFact(見出し, 値)` | 計算や、動きを進めて測って出た値 |
-| `modelNodeFact(glb の道, node)` | 3D の素材。その node だけを描いた見本の絵がページに出る |
-| `imageFact(絵の道)` | 絵の素材 |
 | `fileTextFact(見出し, 道, 字)` | 素材を作るスクリプトや、同じ数が書いてある別の文。字が何行にあるかを引く |
 
 `links` には `link(項目)`・`screenLink(場面)` を書く。片方に書けば、相手の側にも出る。
@@ -72,6 +71,44 @@ case を足すと、`label` と `detail` に書くまでコンパイルが通ら
 
 名前は一覧のためだけに置かず、**動きを分ける所でも使う**（`match` を番号ではなく `Act.Kind.Dash` で分ける）。
 そうしておくと「ダッシュを速く」から、動きを決めている行へたどり着ける。
+
+### 絵と動く説明
+
+**どの項目にも絵が要る。** `GameCatalog.detail(絵, 説明)` の 1 つ目の引数なので、書かないとコンパイルが通らない。
+「絵なし」を表す値は無い。何も写っていない絵や、動かない動く説明は check が止める。
+
+| 絵の作り方 | 使う時 |
+|---|---|
+| `clip(名前)`・`clipPart(名前, 範囲)` | **ルール・敵の動き・道具を使った時**。中身は `clips` に書く（下）。ページでは GIF になる |
+| `model({ parts = …, textures = … \| GameCatalog.modelParts() })` | コードで作った立体（武器・鎧・敵）。全体が入る距離から撮る |
+| `glbNode(glb の道, node)` | glb の素材。その node と子孫だけを撮る |
+| `drawing(大きさ, ctx -> 描画物の列)` | コードで描く 2D。アイコン・届く升の図・表・グラフ。ゲームの字と絵が使える |
+| `shot(場面)`・`shotPart(場面, 範囲)` | 場面の絵と、その一部 |
+| `onScreen()` | 画面の部品。出ている最初の画面の絵から、枠の所を切り出す |
+| `imageFile(道)` | 絵の素材 |
+
+1 枚で足りなければ `withPictures(("攻撃", GameCatalog.clip("axe")) :: Nil)` で、見出しを付けて足す。
+1 枚目は一覧の小さい絵にもなるので、同じセクションの中で見分けられる物にする（同じ絵は check が止める）。
+
+動く説明の中身は 2 通り。どちらも 20 fps・4 秒まで。**1 本で 1 つの事だけを見せる。**
+
+```flix
+    clips = List#{
+        // 1/60 秒ごとに World を進める。tick は 0 から。
+        GameCatalog.stepClip({ name = "high-ground", seconds = 2.0, first = () -> onHighGround(),
+            next = (tick, w) -> World.step(1.0 / 60.0, if (tick == 20) World.attack(w) else w) }),
+        // 入力で動くゲームは、flow の台本をそのまま流せる（mark in_a・out_a の間だけを撮る）。
+        GameCatalog.flowClip("dash", "e2e/dash.flow")
+    }
+```
+
+- `first` は場面の頭ではなく、**事が起きる少し前**にする。自動で遊ぶプレイヤーがあれば、起きる直前まで進めさせると、間取りや数を変えても撮り直せる。
+- 画面の全部を撮ると字が小さくなる。見せたい所だけなら `clipPart`。
+- 描く元と World を組にしたゲームは、`List.map(Resources.liftClip(res), clips)` で組の動く説明にする。
+- flow の fps は 20 の倍数にする（60 が普通）。割り切れない fps は、再生の速さが変わるので作らない。
+- **絵を描くには GPU が要る。** `FGE_GPU=off` では build が失敗する。
+- `build <語>` は直している間の確かめ用。src を変えた後は他の絵が古いと数えられるので、仕上げは語を付けない `build` で全部を描き直す。
+- 材質が場面の値（`Scene3d.withShaderParams`）を読むなら、`modelParts` の `shaderParams` で同じ値を渡す。渡さないと 0 で、黒くなる事がある。
 
 ## 2. 画面の部品に名前を付ける
 
@@ -126,11 +163,11 @@ mod CatalogBook {
 
     def overview(): GameCatalog.Overview = {
         pitch = "どんなゲームかを 1 文で。",
-        camera = GameCatalog.detail("斜め上から見下ろす。"),
-        pacing = GameCatalog.detail("1 人ずつの手番制。"),
-        controls = GameCatalog.detail("方向キーで移動、Z で決定。"),
-        winCondition = GameCatalog.detail("最後の階から脱出する。"),
-        loseCondition = GameCatalog.detail("味方全員の HP が 0 になる。")
+        camera = GameCatalog.detail(GameCatalog.shot("main"), "斜め上から見下ろす。"),
+        pacing = GameCatalog.detail(GameCatalog.clip("high-ground"), "1 人ずつの手番制。"),
+        controls = GameCatalog.detail(GameCatalog.clip("dash"), "方向キーで移動、Z で決定。"),
+        winCondition = GameCatalog.detail(GameCatalog.shot("won"), "最後の階から脱出する。"),
+        loseCondition = GameCatalog.detail(GameCatalog.shot("dead"), "味方全員の HP が 0 になる。")
     }
 
     pub def write(): Unit \ IO =
@@ -139,7 +176,9 @@ mod CatalogBook {
             title = "ゲームの題",
             overview = overview(),
             sections = List#{ GameCatalog.section(Hud.detail), GameCatalog.section(Rule.detail) },
-            screens = List#{ { name = "戦闘画面", howToOpen = "階に入ると出る", shot = "main" } }
+            screens = List#{ { name = "戦闘画面", howToOpen = "階に入ると出る", shot = "main" } },
+            // 「絵と動く説明」の節の high-ground と dash。
+            clips = Clips.all(res)
         }, (ctx, w) -> View.layers(ctx, w), Game.app(res) |> DevHooks.attach)
 }
 ```
@@ -156,12 +195,13 @@ mod CatalogBook {
 ## 5. check が止める物・知らせる物
 
 止める: `all` の抜け・`label` の `case _`・空の名前や分類や説明・名前を付けたのに `sections` に無い enum・
-無い Doc の欄・範囲の外の値・無い関数・無い node や絵や字・相手の無いつながり・画面に出ているのに一覧に無い部品・
-同じ ID で違う名前・何かを書いていない `unnamed`・組めない場面・一覧がソースか Doc か素材より古い。
+無い Doc の欄・範囲の外の値・無い関数・無い node や字・**無い絵・今のソースより古い絵・ほとんど 1 色の絵・動かない動く説明・6 MB を超える動く説明・同じセクションの別の項目と同じ絵・
+どの画面にも出ていない `onScreen`・見出しの無い 2 枚目**・相手の無いつながり・画面に出ているのに一覧に無い部品・
+同じ ID で違う名前・何かを書いていない `unnamed`・組めない場面・一覧が `src`・`assets`・Doc より古い。
 
 知らせるだけ: どの画面の絵にも出ていない部品・`unnamed` にした物と数・測った場所に描かれていない部品・view が描くのに名前つきの列に入っていない数・
-見本の絵が無い素材・画面の外の枠・どの項目にも出てこない場面や Doc の欄や node・項目が 1 つだけの分類・
+画面の外の枠・どの項目にも出てこない場面や Doc の欄や node・項目が 1 つだけの分類・
 指した関数に無い値・名前を書いたファイルの外で 1 つも使っていないセクション・case の名前が 1 つも出てこない `all`（抜けを数えられない）。
 
-止められない: 説明の文が実際の動きと違うこと・一覧に入れていないルール。
+止められない: 説明の文や絵が実際の動きと違うこと（火の揺れだけが動く GIF や、背景だけの場面も通る）・一覧に入れていないルール。
 find の「使う所」は名前の字で探した候補で、型は見ていない。

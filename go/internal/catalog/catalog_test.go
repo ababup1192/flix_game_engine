@@ -6,6 +6,7 @@ package catalog
 import (
 	"encoding/binary"
 	"fmt"
+	"image"
 	"os"
 	"path/filepath"
 	"slices"
@@ -61,13 +62,13 @@ const docJSON = `{
   "foes": { "slime": { "hp": 8, "half": 1.5 } }
 }`
 
-const bookJSON = `{ "version": 3, "title": "見本", "pitch": "跳ぶゲーム", "shots": ["main"], "modelNodes": [["assets/a.glb", "shoe"]],
-  "overview": [ { "id": "全体/pacing", "name": "時間の進み方", "group": "ゲーム全体", "text": "リアルタイム。", "facts": [], "links": ["動き/Run"] } ],
+const bookJSON = `{ "version": 4, "title": "見本", "pitch": "跳ぶゲーム", "shots": ["main"],
+  "overview": [ { "id": "全体/pacing", "name": "時間の進み方", "group": "ゲーム全体", "text": "リアルタイム。", "pictures": [ { "from": "shot", "key": "main", "file": "0.png", "caption": "" } ], "facts": [], "links": ["動き/Run"] } ],
   "sections": [ { "title": "動き", "items": [
-    { "id": "動き/Run", "name": "走る", "group": "動き", "text": "走る。", "facts": [ { "from": "doc", "path": "assets/a.game.json", "key": "speed" } ], "links": ["動き/Dash", "画面/main"] },
-    { "id": "動き/Dash", "name": "ダッシュ", "group": "動き", "text": "進む。", "facts": [ { "from": "code", "name": "Court.dashTicks", "label": "長さ", "value": "10 コマ" }, { "from": "modelNode", "path": "assets/a.glb", "key": "shoe" },
+    { "id": "動き/Run", "name": "走る", "group": "動き", "text": "走る。", "pictures": [ { "from": "clip", "key": "run", "file": "1", "caption": "" } ], "facts": [ { "from": "doc", "path": "assets/a.game.json", "key": "speed" } ], "links": ["動き/Dash", "画面/main"] },
+    { "id": "動き/Dash", "name": "ダッシュ", "group": "動き", "text": "進む。", "pictures": [ { "from": "onScreen", "file": "", "caption": "" }, { "from": "glbNode", "path": "assets/a.glb", "key": "shoe", "file": "3.png", "caption": "靴" } ], "facts": [ { "from": "code", "name": "Court.dashTicks", "label": "長さ", "value": "10 コマ" },
       { "from": "fileText", "label": "作る所", "path": "tools/a.py", "key": "shoe" } ] },
-    { "id": "動き/Floor(0)", "name": "床", "group": "動き", "text": "立つ。", "facts": [ { "from": "computed", "label": "幅", "value": "3" } ] } ] } ],
+    { "id": "動き/Floor(0)", "name": "床", "group": "動き", "text": "立つ。", "pictures": [ { "from": "drawing", "file": "4.png", "caption": "" } ], "facts": [ { "from": "computed", "label": "幅", "value": "3" } ] } ] } ],
   "screens": [ { "id": "画面/main", "name": "戦闘画面", "howToOpen": "始めると出る", "shot": "main", "unnamed": [ { "what": "幕", "count": 2 } ], "misplaced": [],
     "parts": [ { "id": "動き/Dash", "rects": [[100, 50, 200, 100]] } ] } ] }`
 
@@ -90,6 +91,27 @@ func glb() string {
 	return string(head) + j
 }
 
+// stripes は縞の画面。どこを切り出しても 1 色にならない。
+func stripes() *image.NRGBA {
+	img := image.NewNRGBA(image.Rect(0, 0, 160, 100))
+	for i := range img.Pix {
+		img.Pix[i] = 255
+		if i/4%8 < 4 && i%4 < 3 {
+			img.Pix[i] = 0
+		}
+	}
+	return img
+}
+
+// pictures は bookJSON の項目の絵。
+func pictures(t *testing.T) map[string]string {
+	files := map[string]string{PicturesDir + "/1.gif": gifOf(t, frame(10), frame(90))}
+	for name, x := range map[string]int{"0": 10, "3": 30, "4": 40, "動き_Dash-0": 50, "1": 60} {
+		files[PicturesDir+"/"+name+".png"] = pngOf(t, frame(x))
+	}
+	return files
+}
+
 // game は正しいゲームを作り、edit（道 → 元の字・新しい字）で 1 か所ずつ崩す。
 func game(t *testing.T, edits ...[3]string) string {
 	t.Helper()
@@ -97,6 +119,9 @@ func game(t *testing.T, edits ...[3]string) string {
 		"src/Move.flix": moveSrc, "src/Court.flix": courtSrc, "project.json": projectJSON,
 		"assets/game.schema.json": schemaJSON, "assets/a.game.json": docJSON, File: bookJSON,
 		"src/View.flix": viewSrc, "assets/a.glb": glb(), "tools/a.py": "import x\nname = 'shoe'\n",
+	}
+	for rel, text := range pictures(t) {
+		files[rel] = text
 	}
 	for _, e := range edits {
 		if !strings.Contains(files[e[0]], e[1]) {
@@ -172,7 +197,7 @@ func TestMistakesStopAtTheLineToFix(t *testing.T) {
 		"ファイルに無い字":         {[3]string{book, `"path": "tools/a.py", "key": "shoe"`, `"path": "tools/a.py", "key": "boot"`}, "tools/a.py に「boot」の字が無い"},
 		"セクションの題を字で書かない":   {[3]string{move, `String = "動き"`, `String = titleOf()`}, "Kind の section が、セクションの題を"},
 		"空の全体の説明":          {[3]string{book, `"text": "リアルタイム。"`, `"text": ""`}, "ゲーム全体の説明「時間の進み方」（全体/pacing）が空"},
-		"一覧が無い版":           {[3]string{book, `"version": 3`, `"version": 9`}, "version が 9"},
+		"一覧が無い版":           {[3]string{book, `"version": 4`, `"version": 9`}, "version が 9"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			code, _, errOut := check(t, game(t, c.edit))
@@ -239,7 +264,6 @@ func TestNotesDoNotStop(t *testing.T) {
 		"描いた場所と違う部品":  {[3]string{File, `"misplaced": []`, `"misplaced": ["動き/Dash"]`}, "画面/main の 動き/Dash は、測った場所に描かれていない"},
 		"どこにも出ない部品":   {[3]string{File, "x", "x"}, "どの画面の絵にも出ていない「動き」 2 個: 走る・床"},
 		"載せていない node": {[3]string{File, "x", "x"}, "どの項目にも出てこない node 1 個（assets/a.glb）: sole"},
-		"画面の外の枠":      {[3]string{File, "[100, 50,", "[1000, 50,"}, "動き/Dash（ダッシュ）は画面の外にある"},
 		"使われない場面":     {[3]string{File, `["main"]`, `["main", "quit"]`}, "使われていない場面: quit"},
 		"名前の中の数は数えない": {[3]string{File, "10 コマ", "32 コマ"}, "値の数が Court.dashTicks の本文に無い"},
 		"使われない欄":      {[3]string{File, `"from": "computed"`, `"from": "computed"`}, "どの項目にも出てこない欄 4 個（assets/*.game.json）: hint bare tint.low foes"},
@@ -255,23 +279,11 @@ func TestNotesDoNotStop(t *testing.T) {
 	}
 }
 
-func TestPictureFollowsTheOrderOfModelNodes(t *testing.T) {
-	for _, c := range []struct{ nodes, want string }{
-		{`["assets/a.glb", "sole"], ["assets/a.glb", "shoe"]`, ModelShotsDir + "/1.png"},
-		{`["assets/a.glb", "shoe"], ["assets/a.glb", "sole"]`, ""},
-	} {
-		root := game(t, [3]string{File, `["assets/a.glb", "shoe"]`, c.nodes})
-		dir := filepath.Join(root, filepath.FromSlash(ModelShotsDir))
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "1.png"), nil, 0o644); err != nil {
-			t.Fatal(err)
-		}
-		_, book := load(t, root)
-		if got := book.Sections[0].Items[1].Facts[1].Image; got != c.want {
-			t.Errorf("%s: %q want=%q", c.nodes, got, c.want)
-		}
+func TestPartOutsideTheScreenIsNoted(t *testing.T) {
+	root := game(t, [3]string{File, "[100, 50,", "[1000, 50,"},
+		[3]string{File, `{ "from": "onScreen", "file": ""`, `{ "from": "drawing", "file": "動き_Dash-0.png"`})
+	if code, out, errOut := check(t, root); code != 0 || !strings.Contains(out, "動き/Dash（ダッシュ）は画面の外にある") {
+		t.Fatalf("code=%d\n%s%s", code, out, errOut)
 	}
 }
 
@@ -349,6 +361,9 @@ func TestBuildRendersOnlyMissingShotsAndWritesThePage(t *testing.T) {
 	run := Runner{
 		Prebuild: func() int { return 0 },
 		Write: func() int {
+			for rel, text := range pictures(t) {
+				put(t, root, rel, text)
+			}
 			later := time.Now().Add(time.Second)
 			if err := os.Chtimes(filepath.Join(root, File), later, later); err != nil {
 				t.Error(err)
@@ -358,13 +373,13 @@ func TestBuildRendersOnlyMissingShotsAndWritesThePage(t *testing.T) {
 		Render: func(shots []string) int {
 			asked = append(asked, shots)
 			_ = os.MkdirAll(filepath.Join(root, "debug"), 0o755)
-			_ = os.WriteFile(filepath.Join(root, "debug", "main.png"), []byte("png"), 0o644)
+			_ = os.WriteFile(filepath.Join(root, "debug", "main.png"), []byte(pngOf(t, stripes())), 0o644)
 			return 0
 		},
 	}
 	for range 2 {
 		var out, errOut strings.Builder
-		if code, err := Build(&out, &errOut, root, run); err != nil || code != 0 {
+		if code, err := Build(&out, &errOut, root, run, ""); err != nil || code != 0 {
 			t.Fatalf("code=%d err=%v\n%s%s", code, err, &out, &errOut)
 		}
 	}
@@ -385,7 +400,7 @@ func TestBuildStopsWhenTheEntryDoesNotWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, errOut strings.Builder
-	if _, err := Build(&out, &errOut, root, Runner{Prebuild: zero, Write: zero}); err == nil {
+	if _, err := Build(&out, &errOut, root, Runner{Prebuild: zero, Write: zero}, ""); err == nil {
 		t.Fatal("前の一覧のままページを作った")
 	}
 }

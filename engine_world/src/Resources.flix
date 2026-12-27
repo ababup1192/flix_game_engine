@@ -71,4 +71,11 @@ pub mod Resources {
     /// 外へ書く出力を組の出力へ持ち上げる（鍵と書く物は World から）。
     pub def liftOutput(output: App.Output[w]): App.Output[With[res, w]] =
         { keyOf = h -> output#keyOf(h#world), write = h -> output#write(h#world), onJump = output#onJump }
+
+    /// ゲームの一覧の動く説明を、組の動く説明へ持ち上げる（描く元はそのまま）。
+    pub def liftClip(res: res, clip: GameCatalog.Clip[w]): GameCatalog.Clip[With[res, w]] = match clip {
+        case GameCatalog.ClipData.Steps(c) =>
+            GameCatalog.stepClip({ name = c#name, seconds = c#seconds, first = () -> of(res, c#first()), next = (tick, h) -> { world = c#next(tick, h#world) | h } })
+        case GameCatalog.ClipData.FlowFile(name, path) => GameCatalog.flowClip(name, path)
+    }
 }

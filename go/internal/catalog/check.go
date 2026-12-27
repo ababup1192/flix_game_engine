@@ -158,6 +158,7 @@ func Check(out, errOut io.Writer, root string) (int, error) {
 		if book.stale != "" {
 			bad = append(bad, Problem{File: "一覧:", What: book.stale})
 		}
+		book.checkPictures(src)
 		bad = append(bad, book.problems...)
 		bad = append(bad, src.missingSections(book)...)
 		notes = append(notes, book.notes...)
