@@ -330,6 +330,11 @@
       "dest": "examples/netplay-demo/server/src/Shared/GameWorld.flix"
     },
     {
+      "src": "licenses",
+      "dest": "licenses",
+      "why": "同梱の書体の公式のライセンス文。fge font add がゲームへ写す"
+    },
+    {
       "src": "templates",
       "dest": "templates",
       "pruneDirs": ["lib", "build", ".devbox"],

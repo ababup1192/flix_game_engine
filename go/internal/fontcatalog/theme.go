@@ -2,6 +2,7 @@ package fontcatalog
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,6 +13,10 @@ import (
 const (
 	ThemePath   = "src/Theme.flix"
 	ThemeMarker = "// fge font:"
+	// DisplayMarker の下の行は題名（Ui.Role.Display）の書体と大きさ。
+	DisplayMarker = "// fge font display:"
+	// menuThemePath はスターターのテーマの置き場。
+	menuThemePath = "src/MenuTheme.flix"
 )
 
 var (
@@ -19,7 +24,52 @@ var (
 	pixelLine  = regexp.MustCompile(`^UiTheme\.customPixel\("default", [0-9]+(\.[0-9]+)?, palette\)$`)
 )
 
+var displayLine = regexp.MustCompile(`^let display = \{ font = "(default|display)", size = [0-9]+(\.[0-9]+)? \};$`)
+
 const bodySize = 23
+
+// ThemeFile はゲームのテーマのファイル（ゲームの根からの相対）。どちらも無ければ ThemePath。
+func ThemeFile(game string) string {
+	for _, p := range []string{ThemePath, menuThemePath} {
+		if _, err := os.Stat(filepath.Join(game, p)); err == nil {
+			return p
+		}
+	}
+	return ThemePath
+}
+
+// DisplaySize は題名の字の大きさ。画面の高さの 1 割で、ドット絵の書体は元の大きさの整数倍。
+func DisplaySize(pixel int, designHeight float64) float64 {
+	base := designHeight * 0.1
+	if pixel > 0 {
+		return float64(pixel) * math.Max(1, math.Round(base/float64(pixel)))
+	}
+	return math.Round(base)
+}
+
+// rewriteDisplay は題名の目印の下の行を替える。font が空なら、その行が default を指す時だけ大きさを替える。
+func rewriteDisplay(theme []byte, font string, size float64) ([]byte, string, bool) {
+	lines := strings.Split(string(theme), "\n")
+	for i := 0; i+1 < len(lines); i++ {
+		if !strings.HasPrefix(strings.TrimSpace(lines[i]), DisplayMarker) {
+			continue
+		}
+		m := displayLine.FindStringSubmatch(strings.TrimSpace(lines[i+1]))
+		if m == nil {
+			return theme, "", false
+		}
+		if font == "" {
+			if m[1] != "default" {
+				return theme, "", true
+			}
+			font = m[1]
+		}
+		line := fmt.Sprintf(`let display = { font = "%s", size = %s };`, font, number(size))
+		lines[i+1] = lines[i+1][:len(lines[i+1])-len(strings.TrimLeft(lines[i+1], " \t"))] + line
+		return []byte(strings.Join(lines, "\n")), line, true
+	}
+	return theme, "", false
+}
 
 func number(v float64) string {
 	s := strconv.FormatFloat(v, 'f', -1, 64)
@@ -39,7 +89,7 @@ func ThemeLine(pixel int, designHeight float64) string {
 
 // ScaledTo は Theme.flix の目印の下がなめらかな形の時、その scaledTo の数。
 func ScaledTo(game string) (float64, bool) {
-	b, err := os.ReadFile(filepath.Join(game, ThemePath))
+	b, err := os.ReadFile(filepath.Join(game, ThemeFile(game)))
 	if err != nil {
 		return 0, false
 	}
@@ -60,9 +110,9 @@ func ScaledTo(game string) (float64, bool) {
 func rewriteTheme(game, line string) ([]byte, error) {
 	refuse := func(why string) ([]byte, error) {
 		return nil, fmt.Errorf("%s %s。何も書き換えていません。目印の行を 1 つにして、下の行を次にしてください:\n    %s 下の 1 行は fge font add が書き替える\n    %s",
-			ThemePath, why, ThemeMarker, line)
+			ThemeFile(game), why, ThemeMarker, line)
 	}
-	b, err := os.ReadFile(filepath.Join(game, ThemePath))
+	b, err := os.ReadFile(filepath.Join(game, ThemeFile(game)))
 	if err != nil {
 		return refuse("がありません")
 	}

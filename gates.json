@@ -120,7 +120,7 @@
   "inert": {"anyOf": [{"prefixes": ["plans/", "spikes/", "release/", ".vscode/", "debug/"]}, {"prefixes": ["docs/"], "exceptPrefixes": []}]},
   "ledgerIgnoresUntracked": {"prefixes": ["plans/", "spikes/", ".vscode/", "debug/"]},
   "goReads": [
-    {"about": "字の一覧のテストが読むフォント", "reads": {"prefixes": ["templates/game-starter/assets/", "docs/gallery/fonts/"]}, "pkgs": ["fontcatalog"]},
+    {"about": "字の一覧のテストが読むフォント", "reads": {"prefixes": ["templates/game-starter/assets/", "docs/gallery/fonts/", "licenses/"]}, "pkgs": ["fontcatalog"]},
     {"about": "ドット絵の作例の生成とアニメーションのテスト", "reads": {"prefixes": ["examples/hanayoi/", "agents-pack/skills/pixel-art/tide/"]}, "pkgs": ["px"]},
     {"about": "TestComplexityResolvedPipes が読むコンパイラの出力", "reads": {"prefixes": ["build/refactor/generic-resolved/"]}, "pkgs": ["."]},
     {"about": "engine 側の src を読む go のテスト（api-digest・doc の参照・fallback・forbid・precommit ほか）", "reads": {"prefixes": ["engine/src/", "engine_world/src/", "engine_tools/src/", "render_gl/src/"]}, "pkgs": ["apidigest", "apiindex", "apireleased", "docrefs", "f32", "fallback", "flixdecl", "forbid", "headlessrun", "precommit", "quadratic", "viewperf", "."]},

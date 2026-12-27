@@ -526,6 +526,10 @@
     {
      "file": "novel.md",
      "re": "fonts"
+    },
+    {
+     "file": "guide/ui.md",
+     "re": "書体（フォント"
     }
    ]
   },

@@ -56,7 +56,10 @@ type AddOptions struct {
 type Report struct {
 	Rows      []string
 	ThemeLine string
-	Warnings  []string
+	// DisplayLine は題名の行を替えた時の新しい 1 行、ThemePath は書き替えたファイル。
+	DisplayLine string
+	ThemePath   string
+	Warnings    []string
 }
 
 func roleName(s string) (string, bool) {
@@ -353,18 +356,53 @@ func (env Env) AddFile(file, license, roleArg string, pixel int, opt AddOptions)
 	})
 }
 
-// prepare は今の project.json と Theme.flix を読み、書けない形ならここで止める。
-func (env Env) prepare(items map[string]pending) (Project, []byte, string, error) {
+type themeEdit struct {
+	data                   []byte
+	body, display, warning string
+}
+
+// prepare は今の project.json と テーマのファイルを読み、書けない形ならここで止める。
+func (env Env) prepare(items map[string]pending, explicit []string) (Project, themeEdit, error) {
+	var edit themeEdit
 	proj, _, err := env.open()
 	if err != nil {
-		return proj, nil, "", err
+		return proj, edit, err
 	}
-	body, ok := items["Body"]
-	if !ok {
-		return proj, nil, "", nil
+	written := func(role string) (pending, bool) {
+		it, ok := items[role]
+		return it, ok && (slices.Contains(explicit, role) || undecided(proj, roleRows[role]))
 	}
-	theme, line, err := env.themeFor(proj, "", body.pixel)
-	return proj, theme, line, err
+	body, hasBody := written("Body")
+	display, hasDisplay := written("Display")
+	if hasBody {
+		if edit.data, edit.body, err = env.themeFor(proj, "", body.pixel); err != nil {
+			return proj, edit, err
+		}
+	}
+	if !hasBody && !hasDisplay {
+		return proj, edit, nil
+	}
+	before := edit.data
+	if before == nil {
+		before, _ = os.ReadFile(filepath.Join(env.Game, ThemeFile(env.Game)))
+	}
+	font, pixel := "", body.pixel
+	if hasDisplay {
+		font, pixel = roleRows["Display"], display.pixel
+	}
+	if proj.DesignHeight > 0 && before != nil {
+		after, line, ok := rewriteDisplay(before, font, DisplaySize(pixel, proj.DesignHeight))
+		if ok {
+			if line != "" {
+				edit.data, edit.display = after, line
+			}
+			return proj, edit, nil
+		}
+	}
+	if hasDisplay {
+		edit.warning = "題名の目印（" + DisplayMarker + "）の行を替えられないので、画面の題名はそのままです。次: テーマの withText(Ui.Role.Display, …) の font を \"display\" にする"
+	}
+	return proj, edit, nil
 }
 
 func (env Env) write(items map[string]pending, explicit []string, opt AddOptions, load func() error) (Report, error) {
@@ -372,18 +410,18 @@ func (env Env) write(items map[string]pending, explicit []string, opt AddOptions
 	if strings.TrimSpace(opt.Reason) == "" {
 		return rep, fmt.Errorf("理由がありません。次: --reason \"選んだ理由 1 行\" を付ける")
 	}
-	if _, _, _, err := env.prepare(items); err != nil {
+	if _, _, err := env.prepare(items, explicit); err != nil {
 		return rep, err
 	}
 	if err := load(); err != nil {
 		return rep, err
 	}
 	// WhyNot: 取得の前に読んだ物を書かない — 取得の間に人が直した所が消える。
-	proj, theme, line, err := env.prepare(items)
+	proj, edit, err := env.prepare(items, explicit)
 	if err != nil {
 		return rep, err
 	}
-	rep.ThemeLine = line
+	rep.ThemeLine, rep.DisplayLine, rep.ThemePath = edit.body, edit.display, ThemeFile(env.Game)
 	credits := map[string]string{}
 	var glyphs []string
 	checked := map[string]bool{}
@@ -451,16 +489,19 @@ func (env Env) write(items map[string]pending, explicit []string, opt AddOptions
 		}
 	}
 	files := []replacement{{path: proj.Path, data: proj.bytes()}}
-	if theme != nil {
-		files = append(files, replacement{path: filepath.Join(env.Game, ThemePath), data: theme})
+	if edit.data != nil {
+		files = append(files, replacement{path: filepath.Join(env.Game, ThemeFile(env.Game)), data: edit.data})
 	}
 	if err := env.replace(files); err != nil {
-		return rep, fmt.Errorf("project.json と %s を書けません（どちらも元のまま）: %w。次: 書き込みの権限と空きを確かめて打ち直す", ThemePath, err)
+		return rep, fmt.Errorf("project.json と %s を書けません（どちらも元のまま）: %w。次: 書き込みの権限と空きを確かめて打ち直す", ThemeFile(env.Game), err)
 	}
 	if err := addCredits(env.Game, credits); err != nil {
 		return rep, err
 	}
 	rep.Warnings = append(sizeWarnings(env.Game, proj.Fonts), glyphs...)
+	if edit.warning != "" {
+		rep.Warnings = append(rep.Warnings, edit.warning)
+	}
 	rep.Warnings = append(rep.Warnings, leftovers(env.Game, proj.Fonts)...)
 	return rep, nil
 }
