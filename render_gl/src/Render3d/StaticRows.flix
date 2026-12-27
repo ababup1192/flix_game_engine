@@ -331,9 +331,6 @@ mod Render3d.StaticRows {
         ()
     }
 
-    /// 行の values の場面の共通の値を params にする（行の材質が読む値が前と同じなら何もせず偽・書き直したら真）。
-    pub def setShaderParams(c: CarriedRows, params: Map[String, Float64]): Bool \ IO = SceneParams.setParams(c#sceneParams, c#list, params)
-
     /// 行の頭の物の形の控え（list の後に shadowList）。
     def slotsOf(tables: Tables, list: SceneList, shadowList: SceneList): Vector[MeshTable.Slot] \ IO =
         let slotAt = (l: SceneList, row: Int32) -> MeshTable.slotOf(tables#meshes, tables#gen, headAt(l, row)#fields#mesh);
