@@ -96,4 +96,11 @@ pub mod App.Internal.Physics {
 
     /// 跳んだコマ（F8 の巻き戻し・命令口の差し替え）の後の StepState: 物理の貯めを 0 に戻す（跳ぶ前の端数で刻みが 1 つ多く回らないように）。
     pub def afterJump(state: App.StepState): App.StepState = { physicsCarry = 0i64 | state }
+
+    /// World を差し替えた後の StepState: UI の動きを終わった形にする。before = 差し替える前の StepState。
+    // WhyNot: state の番号に 1 足さない — 巻き戻し先の StepState は古い番号を持ち、今の番号と同じ値になりうる。
+    pub def cutAfter(before: App.StepState, state: App.StepState): App.StepState =
+        let session = before#ui;
+        let next = state#ui;
+        { ui = { cut = session#cut + 1 | next } | state }
 }

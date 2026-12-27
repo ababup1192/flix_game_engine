@@ -119,6 +119,20 @@ pub mod App.Internal.Paint {
                 { items = (fns#draw)(theme, ctx, session, world), rects = (fns#rectsOf)(theme, ctx, session, world) }
         }
 
+    /// 続けて描くコマの UI の動きを、コマの順に先に決める。描く順がコマの順でない描き出し（動画）が塗る前に呼ぶ。
+    /// frames の session は番号（frame）を持ち、番号は続き。Bool = 描くコマ（ほかは順に進めるだけで控えない）。
+    /// 塗り終わったら frames を Nil にしてもう一度呼び、控えを空にする。
+    pub def recordUiMotion(app: App[w, ef], design: Vec2.Vec2, frames: List[(w, UiHost.UiSession, Bool)]): Unit \ ef + IO =
+        let look = App.Internal.RecFields.lookOf(App.rec(app));
+        match look#ui {
+            case None => checked_ecast(())
+            case Some(UiHost.Screen.Screen(fns)) =>
+                (fns#record)(design, Display.desktop(design)#sizeClass, List.map(frame -> {
+                    let (world, session, isWanted) = frame;
+                    (UiHost.themeOf(look#uiTheme, fns, world), session, world, isWanted)
+                }, frames))
+        }
+
     /// 1 コマの Pass の計画と画面の絵（App.buildFrame の中身）。withPostStack があれば world を後がけの Pass へ回し、
     /// 画面には後がけの面と HUD を置く。計画の名前が重なれば後がけを掛けずに 1 行知らせる。
     pub def buildFrame(app: App[w, ef], design: Vec2.Vec2, base: App.ViewCtx, session: UiHost.UiSession, world: w,

@@ -38,7 +38,7 @@ pub mod Flow {
     use Flow.Internal.Cursor.{PlayState, PlayedOf, beginAt, playedIn, restIn, restartedWith, rewoundBy, steppedTo, withRest, withWorld, worldIn}
     use Flow.Internal.Input.{FrameOf, OptOf, dtAt, frameOf, isRaw, laterOpt, noOptOf, optRec, withLeft, withServedFiles}
     use Flow.Internal.Walk
-    use Flow.Internal.Rest.{Awaiting, Hand, Pressed, Rest, RestOf, awaitRelease, awaitedSeq, buttonsIn, cursorIn, pointerHeld, pointerHoldIn, countIn, cutAwaiting, downBefore, framed, freshHand,
+    use Flow.Internal.Rest.{Awaiting, Hand, Pressed, Rest, RestOf, awaitRelease, awaitedSeq, reloaded, buttonsIn, cursorIn, pointerHeld, pointerHoldIn, countIn, cutAwaiting, downBefore, framed, freshHand,
         heldKeys, isHolding, judged, jumped, marked, marksIn, noted, notesIn, outstandingRelease, releasedKeys, releasedWait, restFrom, restRec,
         restarted, restored, startsIn, stateIn, unjudgedNote, unreleasedWait}
 
@@ -698,7 +698,7 @@ pub mod Flow {
             case (None, _)               => Ok(restartedWith(c, worldIn(c), cutAwaiting(rest)))
             case (Some(_), None)         => Err(Stop.Stop(c, line, saveLoadWhy("表（App.withFlow）に saveRoundTrip が無い"), ""))
             case (Some(fresh), Some(rt)) => match roundTrip(rt, worldIn(c), fresh) {
-                case Ok(loaded) => Ok(restartedWith(c, loaded, cutAwaiting(rest)))
+                case Ok(loaded) => Ok(restartedWith(c, loaded, reloaded(cutAwaiting(rest))))
                 case Err(why)   => Err(Stop.Stop(c, line, saveLoadWhy(why), ""))
             }
         }

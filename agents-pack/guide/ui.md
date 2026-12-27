@@ -36,6 +36,21 @@ keywords: ZStack, y ソート, hit, modal, UiFocus, UiTooltip, Flex.wrappedText,
 | ドット絵の字がにじむ・ぼやける・くっきり描きたい（アンチエイリアスを切る） | project.json の `fonts[]` に `"antialias": false`（省くと true。縁とぼかし無しの影も二値・光とぼかしはそのまま） |
 | レターボックスを黒でなく背景で塗る | `App.withLetterboxView((ctx, w) -> 絵)` |
 
+画面の UI を動かす（`App.withUi` の画面だけ。静止画は出終わった形）:
+
+```flix
+Ui.column(List.map(i -> row(i) |> Ui.key(Ui.Key.Item("item", i)), ids)) |> Ui.key(Ui.Key.Name("items")) |> Ui.appearEach   // 直下の子を順に出す（列にも子にも鍵）
+dialog |> Ui.key(Ui.Key.Name("ask")) |> Ui.appear                    // 出る時と閉じる時に薄く
+cursor |> Ui.anchor(pos, Ui.Align.Start) |> Ui.key(Ui.Key.Name("cursor")) |> Ui.animated(Ui.Motion.standard() |> Ui.Motion.withTarget(selected))  // 選びが移る
+```
+
+- 出る・消える: `Ui.appear`。ずらす・小さくから・上から開くは `Ui.presence(Ui.Presence.standard() |> Ui.Presence.withSlide(..))`（`withScale`・`withReveal`・`withDelay`）
+  遅れて出る間も、消えきる前の画面でも、残る部品は押せる（待っている間も・消えきる前から押せる）
+- 確認の窓は `Ui.confirm(..) |> Ui.appear`（後ろの暗い面も一緒に薄く消える。`Ui.modal` の中の部品に付けると暗い面だけ先に消える）
+- 子を順に出す: `Ui.appearEach`（直下の子だけ。孫は配られない）。画面ごとに列の鍵を変える（同じ鍵だと、次の画面で順に出ない）。並びの中で場所が替わる物を寄せる: `Ui.animated`
+- `Ui.anchor`・offset・余白だけを替えても `Ui.animated` は動かない（1 コマで移る）。`Ui.Motion.withTarget(選んだ番号)` を付けると、番号が替わった時に動く
+- 動かす部品には `Ui.key` を付ける（無いと並びが変わった時に動かさず、知らせを出す）
+
 1 画面ぶんの見本（表紙・HUD・確認の窓）:
 
 ```flix

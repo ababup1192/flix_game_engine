@@ -42,7 +42,7 @@ mod TestUiPaint {
         let cfg = TestUiKit.configOf(theme, 400.0, 300.0);
         let fonts = UiFonts.fixedEm(UiFonts.names(theme :: Nil));
         let (arranged, _) = Ui.Internal.Arrange.arrange(Ui.Internal.Reuse.inputsOf(cfg, Map.empty()), fonts, root);
-        Ui.Internal.Paint.itemsOf(ctx("a"), { theme = theme, fonts = fonts }, arranged, root, art, Some(index))
+        Ui.Internal.Paint.itemsOf(ctx("a"), { theme = theme, fonts = fonts }, arranged, root, art, Some(index), Ui.Internal.Motion.still())
 
     /// 面 < 字 < 選択の印。印は後の兄弟より手前。
     @Test

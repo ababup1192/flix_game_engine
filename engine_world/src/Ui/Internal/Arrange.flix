@@ -343,7 +343,8 @@ pub mod Ui.Internal.Arrange {
 
     pub def extraOf(style: Style): Ui.Extra = match style#extra {
         case Some(x) => x
-        case None => { lineGap = None, alignSelf = None, aspect = None, zIndex = 0, transform = None, fan = None, sides = None, textAlign = None, isCard = false }
+        case None => { lineGap = None, alignSelf = None, aspect = None, zIndex = 0, transform = None, fan = None, sides = None, textAlign = None, isCard = false,
+                  presence = None, motion = None, clock = None }
     }
 
     /// WhyNot: 欄 1 つを読むのに extraOf を使わない — 指定の無い部品でも毎回 record を作る。

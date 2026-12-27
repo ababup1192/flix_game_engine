@@ -40,8 +40,16 @@ pub mod Flow.Internal.Rest {
     /// start の行の後: 持ち越し・手・返事待ちを初めに戻し、始まりを足す。
     pub def restarted(r: RestOf, name: String): RestOf =
         let rec = restRec(r);
-        RestOf.RestOf({ state = App.freshStepState(), hand = freshHand(), awaiting = None, pointerHold = None,
+        RestOf.RestOf({ state = restartedState(rec#state), hand = freshHand(), awaiting = None, pointerHold = None,
                         starts = (rec#count, name) :: rec#starts | rec })
+
+    // WhyNot: まだ 1 コマも進めていない時は番号を増やさない — 0 でない番号は、起動の画面の出る動きを止める。
+    def restartedState(before: App.StepState): App.StepState =
+        let fresh = App.freshStepState();
+        match before#ui#time {
+            case Some(_) => App.Internal.Physics.cutAfter(before, fresh)
+            case None => { ui = { cut = before#ui#cut | fresh#ui } | fresh }
+        }
 
     pub def marked(r: RestOf, name: String): RestOf =
         let rec = restRec(r);
@@ -60,7 +68,12 @@ pub mod Flow.Internal.Rest {
 
     pub def jumped(r: RestOf): RestOf =
         let rec = restRec(r);
-        RestOf.RestOf({ state = App.Internal.Physics.afterJump(rec#state) | rec })
+        RestOf.RestOf({ state = App.Internal.Physics.cutAfter(rec#state, App.Internal.Physics.afterJump(rec#state)) | rec })
+
+    /// World を読み込み直した（saveload）。
+    pub def reloaded(r: RestOf): RestOf =
+        let rec = restRec(r);
+        RestOf.RestOf({ state = App.Internal.Physics.cutAfter(rec#state, rec#state) | rec })
 
     pub def cutAwaiting(r: RestOf): RestOf = RestOf.RestOf({ awaiting = None | restRec(r) })
 

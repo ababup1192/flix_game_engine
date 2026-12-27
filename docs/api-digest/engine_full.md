@@ -152,7 +152,7 @@
 - writeFrames の、本編より先に Pass を描く形。passes = 字のアトラスの引き口 → World → Pass の計画（実機の App.withPassPlan と同じ物を渡す）。
   `pub def writeFramesWithPasses(settings: Settings, video: Video[w], passes: (String -> FontAtlas) -> w -> Render.PassPlan, worlds: List[w]): Painter \ IO`
 - flow を流して撮る区間。played = mark in_<名前> から out_<名前> までのフレーム（区間を始まりの順につないだ物・flow の fps のまま・
-  `pub type alias FlowTake[w] = { played = List[Flow.Played[w]], painted = List[w], shown = List[Flow.Played[w]], heard = List[(Flow.Played[w], Bool, Int32)], segments = Int32, whole = Bool, playFps = Float64 }`
+  `pub type alias FlowTake[w] = { played = List[Flow.Played[w]], painted = List[w], shown = List[Flow.Played[w]], heard = List[(Flow.Played[w], Bool, Int32)], segments = Int32, whole = Bool, playFps = Float64, frames = List[Flow.Played[w]] }`
 - flow（e2e と同じ実行器・同じ始まり）を新しく作った World から流し、mark in_<名前> / out_<名前> の区間を切り出して fps に間引く。
   `pub def flowTake(app: App.App[w, ef], design: Vec2.Vec2, flowPath: String, fps: Int32): Result[String, FlowTake[w]] \ ef + IO`
 - flow を流して、全コマ（間引かない）・音（audio.f64・fps.txt）・tape.json を video#outDir へ書く。video#fps は flow の fps に置き換える。

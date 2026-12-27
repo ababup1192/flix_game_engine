@@ -5,6 +5,7 @@ mod UiHost {
 
     use Ui.Internal.Arrange
     use Ui.Internal.Look
+    use Ui.Internal.Motion
     use Ui.Internal.Press
     use Ui.Internal.Reuse
     use UiCheck.UiIssue
@@ -18,7 +19,13 @@ mod UiHost {
         selection = UiSelection, layer = Option[Ui.Key], saved = List[(Option[Ui.Key], UiSelection)],
         scroll = Map[Ui.Key, Float64], sounds = List[String],
         // 最後に並べた時の、cursor の下の鍵（Frame#uiUnderCursor へ写す）。並べないコマは前の値を使う。
-        under = List[Ui.Key]
+        under = List[Ui.Key],
+        // 画面を続けて描いている時の実時間の秒。None = 静止画（動きは終わった形で描く）。
+        time = Option[Float64],
+        // World を読み込んだり巻き戻したりするたびに替わる番号（替わったコマは動きを終わった形にする）。
+        cut = Int32,
+        // 動画の描き出しだけが付けるコマの番号（先に決めた動きを引く）。
+        frame = Option[Int32]
     }
 
     /// UI が 1 コマの入力から読む欄。
@@ -38,6 +45,8 @@ mod UiHost {
         input = (UiTheme.Theme, Input, UiSession, w) -> Turn[w, ef] \ ef,
         draw = (UiTheme.Theme, Ctx, UiSession, w) -> List[Render.PlacedItem] \ ef,
         atlasNames = UiTheme.Theme -> List[String],
+        // コマの順に動きを決めて控える（描く順がコマの順でない動画の描き出しが先に呼ぶ）。
+        record = (Vec2.Vec2, Display.SizeClass, List[(UiTheme.Theme, UiSession, w, Bool)]) -> Unit \ ef + IO,
         // テーマを指定しないゲームの見た目。毎コマ組まないよう画面と一緒に持つ。
         development = UiTheme.Theme,
         // 鍵の部品の今の並びの中心（flow の ui:名前 が引く）。Err はいま並んでいる鍵。
@@ -55,7 +64,12 @@ mod UiHost {
     pub enum Screen[w: Type, ef: Eff](Fns[w, ef])
 
     /// 前に並べた結果と、読んだ書体。World から毎回作り直せる物だけを置く。
-    type alias Memo = { cache = Option[Reuse.Cached], fonts = Option[(List[String], Loaded)] }
+    /// motion = 直前に描いたコマの動きの記録・recorded = 先に順に決めた動き（コマの番号ごと）。
+    type alias Memo[msg] = {
+        cache = Option[Reuse.Cached], fonts = Option[(List[String], Loaded)], motion = Option[Motion.State[msg]],
+        // 番号 recordedFrom から順の、控えた動き。
+        recorded = Vector[Motion.Plan[msg]], recordedFrom = Int32
+    }
 
     /// aliases = テーマの名前と違う名前の atlas で描く物（開発用の見た目で fonts[] に無い名前）。
     type alias Loaded = { fonts = UiFonts.Fonts, aliases = Map[String, String] }
@@ -64,7 +78,7 @@ mod UiHost {
         { focus = UiFocusNav.empty(), index = -1, row = None }
 
     pub def freshSession(): UiSession =
-        { selection = freshSelection(), layer = None, saved = Nil, scroll = Map.empty(), sounds = Nil, under = Nil }
+        { selection = freshSelection(), layer = None, saved = Nil, scroll = Map.empty(), sounds = Nil, under = Nil, time = None, cut = 0, frame = None }
 
     pub def themeOf(f: Option[w -> UiTheme.Theme \ ef], screen: Fns[w, ef], world: w): UiTheme.Theme \ ef = match f {
         case Some(theme) => theme(world)
@@ -108,9 +122,13 @@ mod UiHost {
                 let shownCtx = if (Map.isEmpty(aliases)) ctx else aliased(aliases, ctx);
                 let canvasOf = (art, _) -> WarnSink.warnThen(ctx#warnOnce,
                     "ui: Ui.canvas(${art}) は App.withUi の画面ではまだ描かない", Nil);
+                let plan = match session#time {
+                    case None => Motion.still()
+                    case Some(now) => unsafe IO { planAt(memo, now, session, root, arranged) }
+                };
                 let items = Ui.Internal.Paint.itemsOf(shownCtx, { theme = theme, fonts = laid#loaded#fonts }, arranged, root,
-                                                      canvasOf, focused);
-                WarnSink.warnKeyedAllThen(ctx#warnOnce, warningsOf(arranged#issues), items)
+                                                      canvasOf, focused, plan);
+                WarnSink.warnKeyedAllThen(ctx#warnOnce, List.append(plan#warnings, warningsOf(arranged#issues)), items)
             },
             centerOf = (theme, size, session, w, key) -> {
                 let root = Press.framed(view(w));
@@ -124,6 +142,23 @@ mod UiHost {
             rectsOf = (theme, ctx, session, w) -> {
                 let laid = unsafe IO { layOut(memo, theme, session#scroll, ctx#visible#size, ctx#display#sizeClass, Press.framed(view(w))) };
                 keyedRects(laid#cached)
+            },
+            // WhyNot: record の IO を unsafe で隠さない — 返り値を使わないので、ゲームの ef が空だと呼び出しごと消される。
+            record = (size, sizeClass, frames) -> {
+                let (_, plans, first) = List.foldLeft((acc, frame) -> {
+                    let (theme, session, w, isWanted) = frame;
+                    let (state, done, start) = acc;
+                    match (session#time, session#frame) {
+                        case (Some(now), Some(number)) =>
+                            let root = Press.framed(view(w));
+                            let laid = unsafe IO { layOut(memo, theme, session#scroll, size, sizeClass, root) };
+                            let (next, plan) = Motion.step(state, now, session#cut, root, laid#cached#arranged);
+                            let kept = if (isWanted) plan else Motion.still();
+                            (Some(next), kept :: done, if (List.isEmpty(done)) number else start)
+                        case _ => (state, done, start)
+                    }
+                }, (None, Nil, 0), frames);
+                writeMemo(memo, { recorded = List.toVector(List.reverse(plans)), recordedFrom = first | readMemo(memo) })
             },
             atlasNames = theme -> {
                 let loaded = unsafe IO { loadedFor(memo, theme) };
@@ -173,18 +208,18 @@ mod UiHost {
 
     // WhyNot: 控えを World か StepState へ置かない — 並びと書体は World から毎回作り直せる物で、記録・巻き戻し・セーブに混ぜない。
     // WhyNot: 選びをここへ置かない — 描く側が、描く World と組でない最後の選びを読む。
-    def freshMemo(): Ref[Memo, Global] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Ref.fresh(Global, { cache = None, fonts = None })
+    def freshMemo(): Ref[Memo[msg], Global] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        Ref.fresh(Global, { cache = None, fonts = None, motion = None, recorded = Vector.empty(), recordedFrom = 0 })
     }
 
-    def readMemo(memo: Ref[Memo, Global]): Memo \ IO = unsafe { Read[Global] } as IO { Ref.get(memo) }
+    def readMemo(memo: Ref[Memo[msg], Global]): Memo[msg] \ IO = unsafe { Read[Global] } as IO { Ref.get(memo) }
 
-    def writeMemo(memo: Ref[Memo, Global], v: Memo): Unit \ IO = unsafe { Write[Global] } as IO { Ref.put(v, memo) }
+    def writeMemo(memo: Ref[Memo[msg], Global], v: Memo[msg]): Unit \ IO = unsafe { Write[Global] } as IO { Ref.put(v, memo) }
 
     /// 鍵の付いた部品と、今の並びの矩形。
     def keyedRects(cached: Reuse.Cached): List[(Ui.Key, Rect2.Rect2)] = Map.toList(cached#arranged#rects)
 
-    def layOut(memo: Ref[Memo, Global], theme: UiTheme.Theme, scroll: Map[Ui.Key, Float64], size: Vec2.Vec2,
+    def layOut(memo: Ref[Memo[msg], Global], theme: UiTheme.Theme, scroll: Map[Ui.Key, Float64], size: Vec2.Vec2,
                sizeClass: Display.SizeClass, root: Ui.Node[msg]): { cached = Reuse.Cached, loaded = Loaded } \ IO =
         let loaded = loadedFor(memo, theme);
         let m = readMemo(memo);
@@ -193,8 +228,23 @@ mod UiHost {
         writeMemo(memo, { cache = Some(cached) | m });
         { cached = cached, loaded = loaded }
 
+    /// 時刻 now のコマの動き。先に控えた時刻はそれを返し、無ければ直前のコマから 1 コマ進める。
+    def planAt(memo: Ref[Memo[msg], Global], now: Float64, session: UiSession, root: Ui.Node[msg],
+               arranged: Ui.Internal.Arrange.Arranged): Motion.Plan[msg] \ IO =
+        let m = readMemo(memo);
+        match session#frame {
+            // 番号のあるコマは動画の描き出し: 先に順に決めてある（控えに無ければ動きの無いコマ）。
+            case Some(number) =>
+                let at = number - m#recordedFrom;
+                if (at >= 0 and at < Vector.length(m#recorded)) Vector.get(at, m#recorded) else Motion.still()
+            case None =>
+                let (state, plan) = Motion.step(m#motion, now, session#cut, root, arranged);
+                writeMemo(memo, { motion = Some(state) | m });
+                plan
+        }
+
     /// テーマの使う名前の書体。前と同じ名前なら読み直さない。
-    def loadedFor(memo: Ref[Memo, Global], theme: UiTheme.Theme): Loaded \ IO =
+    def loadedFor(memo: Ref[Memo[msg], Global], theme: UiTheme.Theme): Loaded \ IO =
         let m = readMemo(memo);
         let names = UiFonts.names(theme :: Nil);
         match m#fonts {

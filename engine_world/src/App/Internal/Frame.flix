@@ -73,7 +73,7 @@ pub mod App.Internal.Frame {
         // 画面の UI は系より先に読む（押した結果を同じコマの系が見る）。固定刻みの回数に依らず実フレームに 1 回。
         let (touched, session, unused) = uiStep(app, frame, state, world);
         let (subFrames, stepped) = subFramesOf(fixedStep, unused, state);
-        let next = withUiSession(session, stepped);
+        let next = withUiSession(timed(stepped, session), stepped);
         let ticked = App.tickClocks(app, dtOf(frame), touched);
         let advanced = runSystems(systemsOf(app), subFrames, ticked);
         match fixedStep {
@@ -136,6 +136,10 @@ pub mod App.Internal.Frame {
     def sessionOf(state: App.StepState): UiHost.UiSession = state#ui
 
     def withUiSession(session: UiHost.UiSession, state: App.StepState): App.StepState = { ui = session | state }
+
+    /// 続けて描くコマの時刻を置く（UI の動きはこの時刻で進む）。
+    def timed(state: App.StepState, session: UiHost.UiSession): UiHost.UiSession =
+        { time = Some(Clock.secondsOf(Clock.nowOf(state#real))) | session }
 
     def fixedStepOf(app: App.App[w, ef]): Option[Float64] = App.Internal.RecFields.simOf(App.rec(app))#fixedStep
 

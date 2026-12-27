@@ -31,6 +31,7 @@
 | flexbox・CSS 風・アンカー（Control node・Anchor・レイアウト）で UI を並べる | UiLayout / Flex / Anchor |
 | HP バー・体力・プログレスバー・ゲージ・スコアの HUD（ステータスウィンドウ） | `Ui.progressBar`・`Ui.anchor`（見本は `bin/fge guide HUD`） |
 | 古い ui.json の画面へ値を結び付ける（UIバインド） | UiWidget / UiBinding |
+| 画面の UI の部品が出る・消える・場所が替わる時に動かす（トゥイーン・トランジション） | `Ui.appear` / `Ui.appearEach` / `Ui.animated`（細かくは `Ui.presence`・`Ui.Presence`・`Ui.Motion`。`Ui.key` を付ける） |
 | ボタン・確認の窓・一覧・HUD の画面（GUI・メニュー・設定・店） | `App.withUi({ view = view, update = update }, app)` と `Ui.button` / `Ui.confirm` / `Ui.list`（当たり・選び・音はエンジン） |
 | 字が枠に入らない時の縮め方・折り返し・省略（数は途中で切らない） | `UiTheme.withFit(role, Fit.Cut / Wrap / Whole, theme)`・1 つの字だけなら `Label.minScale` / `maxLines` |
 | 絵と字のカード（店の品・持ち物・ステータス）・面の余白と中の空きをテーマに持つ | `Ui.card(名前, 子)` と `UiTheme.withBox(名前, UiTheme.box(), theme)` |
