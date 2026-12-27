@@ -44,5 +44,5 @@ mod TestKitComposition {
         let during = PresentationKitExample.score(11);
         let atImpact = PresentationKitExample.score(10);
         let done = PresentationKitExample.score(36);
-        Assert.assertEq(expected = (List#{0, 1}, 50, 50, 90), (gained, atImpact, during, done))
+        Assert.assertEq(expected = (List#{0, 1}, 50i64, 50i64, 90i64), (gained, atImpact, during, done))
 }

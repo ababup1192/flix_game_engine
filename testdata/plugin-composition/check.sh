@@ -25,7 +25,10 @@ for mode in "${modes[@]}"; do
   mkdir -p "$dir/src/Plugin" "$dir/test" "$dir/lib"
   cp "$game/flix.toml" "$dir/"
   ln -s "$work/lib/github" "$work/lib/external" "$dir/lib/"
-  echo '{}' > "$dir/project.json"
+  # WhyNot: project.json を {} にしない — withUi の例を流すテストが書体を読めない知らせを標準エラーへ出し、失敗扱いになる。
+  mkdir "$dir/assets"
+  cp "$root/templates/game-starter/assets/PixelMplus10-Regular.ttf" "$dir/assets/font.ttf"
+  echo '{"title":"t","designWidth":1280,"designHeight":720,"windowWidth":1280,"windowHeight":720,"windowScale":1,"clearColor":{"r":0,"g":0,"b":0},"maxDeltaTime":0.05,"textures":[],"sounds":[],"fonts":[{"name":"default","path":"assets/font.ttf","fontSize":20.0}]}' > "$dir/project.json"
   for name in "${names[@]}"; do
     if [ "$mode" = all ] || [ "$mode" = "$name" ]; then
       set -- plugin add "$name" --engine "$root"

@@ -14,6 +14,8 @@ bin/fge plugin add turn-gauge --example
 - 使用スコープ　core
 - [サンプル](example.flix) · [テスト](test/)
 
+[例](example.flix)は行動順の画面です。engine 0.152.0 以降（`Ui` が必要）で、`App.loadAndLaunch(() -> TurnGaugeExample.app())` で開けます。
+
 ## API
 
 `Plugin.TurnGauge.preview(rules, 8, units)` で8手先まで予測します。次の行動者だけが必要なら `Plugin.TurnGauge.next` を使います。

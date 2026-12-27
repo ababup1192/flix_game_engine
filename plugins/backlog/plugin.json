@@ -8,6 +8,6 @@
   "requires": [
     "conversation"
   ],
-  "engine": "",
+  "engine": "0.152.0",
   "usage": "World の欄に backlog = Backlog.empty(200) と conversation を持たせ、Conversation.Hooks の line = Backlog.recordLine・chose = Backlog.recordChoice を渡す。描くのはゲーム: Backlog.view(w) の行（古い順・canReturn）。戻るのは Backlog.rollbackTo(program, now, hooks, i, w) / Backlog.rollback(program, now, hooks, w)・既読は Backlog.isRead(line, w)"
 }

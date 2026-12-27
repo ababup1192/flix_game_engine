@@ -1,0 +1,11 @@
+{
+  "name": "toast-queue",
+  "summary": "ゲームの画面に出す知らせ（通知・notification・snackbar）の列。同じ鍵はまとめ、件数の上限と寿命を持つ。Annotate.showToast（開発用）とは別。Plugin.ToastQueue（写して使う）",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [],
+  "engine": "0.152.0",
+  "usage": "World の欄に ToastQueue.empty(\"loot\") を持たせ、ToastQueue.push(Clock.nowOf(時計), ToastQueue.toast(鍵, 中身), q) で足す。描くのは ToastQueue.view(Clock.nowOf(時計), q, e -> 部品)。音は App.withAudio の中で ToastQueue.cuesOf({ before, after })"
+}

@@ -15,4 +15,4 @@ bin/fge plugin add trade --example
 
 複数の商品を扱う場合は、取引ごとに最新の所持金と対象商品の個数を渡します。価格、品目、店員との会話、手番の進行はゲーム側で決めます。店の資金に上限はありません。
 
-[接続例](example.flix)の `TradeExample.visitShop()` は所持金10で商品を6で買い、3で売って所持金7を返します。[単体テスト](test/TestPluginTrade.flix)
+[例](example.flix)は店の画面です。engine 0.152.0 以降（`Ui` が必要）で、`App.loadAndLaunch(() -> TradeExample.app())` で開けます。`TradeExample.visitShop()` は所持金10で商品を6で買い、3で売って所持金7を返します。[単体テスト](test/TestPluginTrade.flix)
