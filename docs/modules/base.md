@@ -9,7 +9,8 @@
 |---|---|
 | 0〜1 に収める・小数部だけ残す・周期で折り返す（負の値も安全） | Num.clamp01 / clamp / fract / wrapTo / lerp |
 | 床丸め・最近整数（0.5 は上へ）で Int32 に落とす（負の座標もマスが揃う） | Num.floorInt / roundInt |
-| 値を範囲に収める（1 軸） | Num.clamp（カメラの寄せ幅は CameraRig.clampAxis） |
+| 2 つの値の間をつなぐ（lerp・補間・線形補間。位置は Vec2.lerp・色は Color.mix・緩急は Curve.ease） | Num.lerp |
+| 値を範囲に収める（1 軸・clamp） | Num.clamp（カメラの寄せ幅は CameraRig.clampAxis） |
 | 番号（敵・日付・タイル）で列から 1 つ選ぶ（同じ番号なら毎回同じ・乱数の状態を持たない） | Hash01.pickBy({ index, channel }, 列) / indexOf(鍵, 個数) |
 | 乱数（Random.Range・randf・シード固定・重み付き抽選・ガチャ・ランダム） | Hash01 / RandomUtil |
 | ノイズ（Perlin・Simplex・fbm・value noise）で地形・揺らぎを作る | Noise |

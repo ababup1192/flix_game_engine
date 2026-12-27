@@ -4,7 +4,6 @@
 // 許す差を超えた場面がある・WebGPU の誤りの数が 0 でない、のどちらかで exit 1。絵は debug/gl・debug/webgpu に書く。
 mod V2Main {
     import java.util.Objects
-    def nullableToOption(x: a): Option[a] = if (Objects.isNull(x)) None else Some(x)
     use RenderPaint.Internal.WebGpuPaint
     use Render3d.WebGpuRenderer.SplitPassTrial
 
@@ -12,6 +11,8 @@ mod V2Main {
     import java.lang.System
     import java.nio.ByteBuffer
     import org.lwjgl.opengl.GL11
+
+    def nullableToOption(x: a): Option[a] = if (Objects.isNull(x)) None else Some(x)
 
     /// design 320×180 を何倍で描くか（bench/scene3d の窓と同じ 960×540）。
     def scale(): Int32 = 3
@@ -490,6 +491,7 @@ mod V2Main {
                 WebGpuPaint.present(paint, None);
                 k(())
             }
+            def saveThumbnail(_path, _width, _height, k) = k(false)
             def setCursor(_cursor, k) = k(())
             def setCursorVisible(_visible, k) = k(())
             def setMouseCaptured(_captured, k) = k(())
@@ -498,6 +500,7 @@ mod V2Main {
             def setDebugBadge(_enabled, k) = k(())
         } with handler Platform.FrameClock {
             def getDeltaTime(k) = k(Duration.seconds(1.0 / 60.0))
+            def wallTimeMillis(k) = k(0i64)
         } with handler Platform.Annotation {
             def saveAnnotation(_req, k) = k(None)
         }

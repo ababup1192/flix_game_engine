@@ -86,7 +86,9 @@
       "fields": {
         "name":     { "type": "text",  "label": "コードから呼ぶ名前（default が既定のフォント）", "order": 1, "required": true },
         "path":     { "type": "text",  "label": "ファイルの場所（assets/ からの相対）", "order": 2, "required": true },
-        "fontSize": { "type": "float", "label": "用意する大きさ（大きいほど拡大に強い・起動は遅い）", "order": 3, "min": 8, "max": 200, "default": 60 }
+        "fontSize": { "type": "float", "label": "用意する大きさ（大きいほど拡大に強い・起動は遅い）", "order": 3, "min": 8, "max": 200, "default": 60 },
+        "effectRange": { "type": "float", "label": "字の外側に影・光・縁を描ける幅（字の大きさに対する割合。太い縁や光を使う書体だけ書く）", "order": 4, "min": 0.01, "max": 0.5 },
+        "antialias": { "type": "bool", "label": "字の縁をならす（ドット絵の字をくっきり描くなら false）", "order": 5, "default": true }
       }
     },
 

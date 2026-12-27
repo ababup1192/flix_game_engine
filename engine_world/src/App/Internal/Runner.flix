@@ -268,7 +268,10 @@ pub mod App.Internal.Runner {
                                         hasCloseRequest = st0#flags#hasCloseRequest,
                                         paused = st0#anno#paused });
         let st = if (answer == CloseAnswer.AskGame) noticeCloseRequest(app, hooks, st0) else st0;
-        if (answer == CloseAnswer.Close or wantsQuit(app, frame, st#world)) (st#tools, st#world)
+        // WhyNot: 止めている間は UI の分を抜かない — UI が動いていないので、modal を開いたまま止めると Esc で抜けられなくなる。
+        if (answer == CloseAnswer.Close or
+            wantsQuit(app, if (st#anno#paused) frame else App.Internal.Frame.uiFiltered(app, frame, st#stepState, st#world), st#world))
+            (st#tools, st#world)
         else {
             // リモートコマンドを処理して localStep を休むフレームでは prevKeys / prevMouseButtons を
             // 進めない（進めると、そのコマに押された justPressed / mouseClicked のエッジが永久に消える）。
@@ -402,7 +405,7 @@ pub mod App.Internal.Runner {
         let nextRewind = App.Internal.RewindHistory.truncateAt(st#anno#scrub, st#rewind);
         App.Internal.DevTools.hookRecordJump(hooks, if (st#anno#scrub > 0) Some("rewind ${Int32.toString(st#anno#scrub)}") else None,
                          targetW, st#tools);
-        let (cache1, seen1, warned1) = App.Internal.Paint.renderFrame(app, st#warnOnce, diagnosticsOf(st#lastDiagnostics), st#design, display, targetW, App.Internal.Paint.plainLook(fpsOf(app, st#design, nextAnno)), st#tileCache, st#glyphSeen, st#budgetWarned);
+        let (cache1, seen1, warned1) = App.Internal.Paint.renderFrame(app, st#warnOnce, diagnosticsOf(st#lastDiagnostics), st#design, display, targetW, { ui = targetStep#ui | App.Internal.Paint.plainLook(fpsOf(app, st#design, nextAnno)) }, st#tileCache, st#glyphSeen, st#budgetWarned);
         { world = targetW, anno = nextAnno, history = nextHistory, rewind = nextRewind,
           // 記録に rewind の行が残る跳び（scrub が 1 以上）だけ物理の貯めを 0 に戻す。再生（Flow の rewind）も同じ所で戻す。
           stepState = if (st#anno#scrub > 0) App.Internal.Physics.afterJump(targetStep) else targetStep,
@@ -625,7 +628,8 @@ pub mod App.Internal.Runner {
         let waiting = App.Internal.Paint.loadingOverlayOf(app, st#warnOnce, st#design, display, st#publishedWait, App.Internal.LoadWait.rippleOriginOf(waitState, st#design));
         let fps = fpsOf(app, st#design, st#anno);
         let look = { fixedAlpha = App.Internal.Physics.fixedAlphaOf(app, st#stepState), physicsAlpha = App.Internal.Physics.physicsAlphaOf(app, st#stepState) | App.Internal.Paint.plainLook(if (List.isEmpty(waiting)) fps else List.append(waiting, fps)) };
-        App.Internal.Paint.buildPainted(app, st#warnOnce, frame#diagnostics, st#design, display, world, look, st#tileCache)
+        let shown = { ui = st#stepState#ui | look };
+        App.Internal.Paint.buildPainted(app, st#warnOnce, frame#diagnostics, st#design, display, world, shown, st#tileCache)
 
     /// 組んだ World を描いて画面へ出す。後から取るコードがそろう前の例外で描けなかったら None（画面へは出さない）。
     def paintGuarded(app: App[w, ef], st: LoopState[w], built: Option[App.Internal.Paint.Built], world: w, bump: Bool):
@@ -716,7 +720,7 @@ pub mod App.Internal.Runner {
             ((App.Internal.Paint.TileCache, Option[Int64], Bool), Int64) \ (ef + Platform.Window + Platform.Rendering + RenderTarget.Target + IO) =
         let start = System.nanoTime();
         let painted = App.Internal.Paint.renderFrame(app, st#warnOnce, frame#diagnostics, st#design, Platform.Window.getDisplay(), world,
-                          { fixedAlpha = App.Internal.Physics.fixedAlphaOf(app, st#stepState), physicsAlpha = App.Internal.Physics.physicsAlphaOf(app, st#stepState) | App.Internal.Paint.plainLook(fpsOf(app, st#design, st#anno)) },
+                          { fixedAlpha = App.Internal.Physics.fixedAlphaOf(app, st#stepState), physicsAlpha = App.Internal.Physics.physicsAlphaOf(app, st#stepState), ui = st#stepState#ui | App.Internal.Paint.plainLook(fpsOf(app, st#design, st#anno)) },
                           App.Internal.Paint.bumpTileGen(bump, st#tileCache), st#glyphSeen, st#budgetWarned);
         Platform.Window.presentFrame();
         (painted, System.nanoTime() - start)

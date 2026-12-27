@@ -8,6 +8,9 @@ mod Game {
             view = Resources.view(View.frame),
             reloads = Nil
         })
+            |> App.withUi({ view = Resources.read((res, w) -> MenuView.view(res, View.inputOf(w))),
+                            update = (press, h) -> Resources.mapWorld((_, w) -> World.press(press, w), h) })
+            |> App.withUiTheme(Resources.read((res, _) -> res#menuTheme))
             |> App.withDocTable(DocRow.toDocTable(Res.docRows()))
             |> App.withAudio(ws -> Sound.cueNames({ before = ws#before#world, after = ws#after#world }))
             |> App.withSustained(Resources.read((_, w) -> Sound.sustainOf(w)))

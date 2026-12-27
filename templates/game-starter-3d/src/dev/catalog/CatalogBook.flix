@@ -20,9 +20,9 @@ mod CatalogBook {
             sections = List#{ GameCatalog.section(ScreenCatalog.detail), GameCatalog.section(RuleCatalog.detail) },
             screens = List#{
                 { name = "表紙", howToOpen = "起動すると出る", shot = "title" },
-                { name = "遊びの画面", howToOpen = "表紙で Enter を押すか、画面を押す", shot = "main" },
+                { name = "遊びの画面", howToOpen = "表紙で Start を選ぶ", shot = "main" },
                 { name = "終了の確認", howToOpen = "Esc か、ウィンドウの閉じるボタンで出る", shot = "quit" }
             },
             clips = List.map(Resources.liftClip(res), CatalogClips.all(res))
-        }, (ctx, w) -> View.groups(ctx, View.inputOf(w#resources, w#world)), Game.app(res))
+        }, (_, _) -> Nil, Game.app(res))
 }

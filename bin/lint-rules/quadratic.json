@@ -34,6 +34,13 @@
     "engine_tools/src/ShadowmaskBake.flix::putChannel": "絵の枚数（2〜3）を引く",
     "engine_tools/src/ShadowmaskBake.flix::colorLights": "灯りの数（30 本まで）で回る",
     "engine/src/scene3d/Scene3d/Internal/Baked.flix::slotOf": "影を落とす灯り（8 本まで）ごとに動く物と地図を読む物の箱を見る。灯りの数は場面の物の数で増えない",
-    "engine/src/scene3d/Scene3d/Internal/Baked.flix::warningsOf": "場面の点光源とベイクした灯り（どちらも数十本まで）を比べる。位置は誤差つきで比べるので Set で引けない"
+    "engine/src/scene3d/Scene3d/Internal/Baked.flix::warningsOf": "場面の点光源とベイクした灯り（どちらも数十本まで）を比べる。位置は誤差つきで比べるので Set で引けない",
+    "engine_world/src/Annotate.flix::styledOf": "探す列は 1 つの字に掛けた層（影・縁・塗りで数枚）。字の数では増えない",
+    "engine_world/src/Flow/Parse.flix::lineInto": "探す列は flow の 1 行の中の語（数個）。行の数では増えない",
+    "engine_world/src/Ui/Internal/Arrange.flix::asFilling": "子ごとに自分の子だけを見るので、合計は部品の数に比例する",
+    "engine_world/src/Ui/Internal/Arrange.flix::placeRows": "探す列は知らせの種類（UiIssue の case と鍵の組）で、同じ種類は 1 つにまとめる。知らせの無い画面では空",
+    "engine_world/src/Ui/Internal/Tracks.flix::fitted": "探す列はその子がまたぐ列だけ（表の列の数まで）",
+    "engine_world/src/UiTheme.flix::hasSolidFill": "探す列は 1 つの役割の字に掛けた層（数枚）。テーマの検査だけが呼ぶ",
+    "engine_world/src/UiTheme.flix::contrastProblems": "探す列は状態 5 と見た目 4 で決まっている。テーマの検査だけが呼ぶ"
   }
 }

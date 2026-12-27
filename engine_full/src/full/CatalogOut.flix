@@ -58,14 +58,22 @@ pub mod CatalogOut {
     pub def measureShots(book: GameCatalog.Book[w], groups: (App.ViewCtx, w) -> List[NamedItems.Group], app: App.App[w, {}],
                          design: Vec2.Vec2, ctx: App.ViewCtx, sizeOf: String -> Option[GameEngine.TextureInfo]): Result[List[String], List[GameCatalog.Measured]] \ IO =
         let shots = App.shotNames(app);
+        let ids = GameCatalog.idsOf(book);
         let rows = book#screens |> List.map(s -> s#shot) |> List.distinct |> List.filter(shot -> List.memberOf(shot, shots)) |> List.map(shot ->
             match (run { App.buildStart(app, design, App.shotStartName(shot), Map.empty()) } with Fs.FileRead.runWithIO) {
                 case Err(why) => Err("[catalog] 場面 ${shot} を組めない: ${why}")
                 case Ok(w)    =>
                     let named = groups(ctx, w);
                     let drawn = App.buildSceneItems(app, design, ctx, w, ShotOut.viewOf(app));
-                    Ok({ shot = shot, parts = NamedItems.boundsOf(sizeOf, named), unnamed = NamedItems.unnamedCountsOf(named),
-                         outside = Int32.max(0, countOf2d(drawn) - countOf2d(NamedItems.itemsOf(named))),
+                    let ui = App.buildUiParts(app, design, ctx, w);
+                    let uiNamed = ui#rects |> List.filterMap(match (key, rect) -> match key {
+                        case Ui.Key.Name(id) if List.memberOf(id, ids) => Some({ id = id, rects = rect :: Nil })
+                        case _ => None
+                    });
+                    // WhyNot: 名前の付いた UI が 1 つでもあれば、残りの UI の数は数えない — 並べる仕組みの中の描画物は、どの部品の物か分からない。
+                    let uiCovered = if (List.isEmpty(uiNamed)) 0 else countOf2d(ui#items);
+                    Ok({ shot = shot, parts = NamedItems.boundsOf(sizeOf, named) ::: uiNamed, unnamed = NamedItems.unnamedCountsOf(named),
+                         outside = Int32.max(0, countOf2d(drawn) - countOf2d(NamedItems.itemsOf(named)) - uiCovered),
                          misplaced = NamedItems.misplacedIn(drawn, sizeOf, named) })
             });
         match rows |> List.filterMap(row -> match row {
@@ -86,6 +94,7 @@ pub mod CatalogOut {
         case Render.Item.Poly(_)          => true
         case Render.Item.Shader(_)        => true
         case Render.Item.MultiMesh2d(_)   => true
+        case Render.Item.Styled(_)        => true
     })
 
     def imageSizes(paths: Map[String, String]): List[{ name = String, width = Int32, height = Int32 }] \ IO =
@@ -124,6 +133,13 @@ pub mod CatalogOut {
     /// 動く説明の幅の上限（px）。
     def clipWidth(): Int32 = 480
 
+    /// ゲームの画面と UI を外し、draw だけを描く app。
+    // WhyNot: withView で描かない — ゲームの後がけが掛かって、アイコンの色が画面と変わる。
+    pub def drawingApp(size: Vec2.Vec2, draw: App.ViewCtx -> List[Render.PlacedItem], app: App.App[w, {}]): App.App[w, {}] =
+        let back = { at = Vec2.zero(), item = RawDraw.box(size, backColor(), 0) };
+        let withoutUi = App.App.App(App.Internal.RecFields.mapLook(g -> { ui = None | g }, App.rec(app)));
+        withoutUi |> App.withView((_, _) -> Nil) |> App.withHudView((ctx, _) -> back :: draw(ctx))
+
     /// drawing と shot の絵。
     def stillJob(design: Vec2.Vec2, app: App.App[w, {}], f: GameCatalog.PictureFile): Option[GpuShot.Job[w]] \ IO =
         let write = area -> (_, image) -> discard GpuShot.writeFastPng(shrink(stillWidth(), cut(design, area, image)), "${picturesDir()}/${f#file}");
@@ -132,10 +148,7 @@ pub mod CatalogOut {
                 println("[catalog] ${f#file} の drawing の大きさ ${size#x} x ${size#y} が、画面の設計 ${design#x} x ${design#y} より大きい");
                 None
             case GameCatalog.PictureData.Drawing(size, draw) =>
-                // WhyNot: withView で描かない — ゲームの後がけが掛かって、アイコンの色が画面と変わる。
-                let back = { at = Vec2.zero(), item = RawDraw.box(size, backColor(), 0) };
-                let shown = app |> App.withView((_, _) -> Nil) |> App.withHudView((ctx, _) -> back :: draw(ctx));
-                Some({ app = shown, worlds = (run { App.freshWorld(app, design) } with Fs.FileRead.runWithIO) :: Nil, write = write(Some({ position = Vec2.zero(), size = size })) })
+                Some({ app = drawingApp(size, draw, app), worlds = (run { App.freshWorld(app, design) } with Fs.FileRead.runWithIO) :: Nil, write = write(Some({ position = Vec2.zero(), size = size })) })
             case GameCatalog.PictureData.Shot(name, area) =>
                 match (run { App.buildStart(app, design, App.shotStartName(name), Map.empty()) } with Fs.FileRead.runWithIO) {
                     case Err(why)  => println("[catalog] 場面 ${name} を組めない: ${why}"); None

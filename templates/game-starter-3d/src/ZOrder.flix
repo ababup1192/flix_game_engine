@@ -5,16 +5,14 @@ mod ZOrder {
 
     pub enum Layer with Eq, ToString {
         case Hud
-        case Prompt
     }
 
     instance SortingLayer[Layer] {
         pub def zRange(layer: Layer): (Int32, Int32) =
             match layer {
-                case Layer.Hud    => (0, 199)
-                case Layer.Prompt => (300, 309)
+                case Layer.Hud => (0, 199)
             }
     }
 
-    pub def layers(): List[Layer] = Layer.Hud :: Layer.Prompt :: Nil
+    pub def layers(): List[Layer] = Layer.Hud :: Nil
 }

@@ -35,6 +35,8 @@ pub mod App {
         mouseClicked = Bool,               // 左ボタンがこのフレームで新しく押されたか（エッジ）
         mouseButtons = Set[GameEngine.MouseButton],        // いま押されているボタン（左・右・中。左は mouseDown と同じ）
         mouseClickedButtons = Set[GameEngine.MouseButton], // このフレームで新しく押されたボタン（エッジ。左は mouseClicked と同じ）
+        uiUnderCursor = List[Ui.Key],      // withUi の画面で cursor の下にある鍵つきの部品（手前から奥へ）。押せる部品・
+                                           // blockPointer・modal に当たった所で切る。Pointer が startKey / overKey に使う
         mouseMoved = Bool,                 // このフレームでマウスが動いたか（前フレームとの座標比較）
         wheel = Float64,                   // このフレームのホイール量（上が正・下が負。無ければ 0。
                                            // ランナーが毎フレーム consumeScrollDelta を読み切るので、
@@ -125,7 +127,7 @@ pub mod App {
     /// 知らせは黙る（同じ木を描く compose の側で出る）。当たりの矩形は字の幅から作らない —— この ctx では幅が 0 になる。
     pub def pickCtx(design: Vec2.Vec2): ViewCtx =
         let blank = { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0,
-                      lineGap = 0.0, glyphs = Map.empty() };
+                      lineGap = 0.0, effectRange = 0.0, glyphs = Map.empty() };
         { atlas = blank, fontOf = _ -> blank,
           visible = { position = { x = 0.0, y = 0.0 }, size = design },
           warnOnce = WarnSink.quiet(), diagnostics = None, display = Display.desktop(design), preload3d = Scene3d.noPreload(), fixedAlpha = 0.0, physicsAlpha = 0.0 }
@@ -193,7 +195,7 @@ pub mod App {
               closeRequest = None, fixedStep = None, physics = None, clocks = Nil, summaryMask = w -> w }),
           look = App.Internal.RecFields.LookOf.LookOf({ view = None, passes = _ -> checked_ecast(Render.passPlan(Nil)),
               postStack = None, screenClear = Color.rgb(0.0, 0.0, 0.0), camera = None, zoom = None, cameraBounds = None,
-              parallaxLayers = Nil, hudView = None, letterboxView = None, staticLayers = None,
+              parallaxLayers = Nil, hudView = None, ui = None, uiTheme = None, letterboxView = None, staticLayers = None,
               preload3d = None, autoPreload3d = AutoPreload3d.Cover, tileLayers = None, spriteAtlases = _ -> Nil, generatedTextures = _ -> Nil, pixelSnap = _ -> 0.0 }),
           sound = App.Internal.RecFields.SoundOf.SoundOf({ audio = _worlds -> checked_ecast(Nil), sustained = _world -> checked_ecast(Nil), mixer = None }),
           tools = App.Internal.RecFields.ToolsOf.ToolsOf({ worldDump = None, annotationContext = None, dialogueZ = Nil, statusLine = None,
@@ -203,7 +205,7 @@ pub mod App {
           loading = App.Internal.RecFields.LoadingOf.LoadingOf({ backgroundSteps = Nil, decodeBudget = _ -> LoadProgress.DecodeBudget.Idle(4.0),
               loadWaitView = None, loadingIndicator = LoadingIndicator.Default,
               loadGate = None, loadWaitCancelKeys = None }),
-          window = App.Internal.RecFields.WindowDeclOf.WindowDeclOf({ cursor = None, fullscreen = None, mouseCapture = None, thumbnailCapture = None }),
+          window = App.Internal.RecFields.WindowDeclOf.WindowDeclOf({ cursor = None, fullscreen = None, mouseCapture = None, touchDrag = None, thumbnailCapture = None }),
           scenes = App.Internal.RecFields.ScenesOf.ScenesOf({ outputs = Nil, starts = Nil, shots = Nil,
               flow = App.Internal.RecFields.FlowOf.FlowOf(Flow.emptyTable()) }) })
 
@@ -237,6 +239,15 @@ pub mod App {
     pub def withView(v: (ViewCtx, w) -> List[Render.PlacedItem] \ ef,
                      app: App[w, ef]): App[w, ef] =
         App.App(App.Internal.RecFields.mapLook(g -> { view = Some(App.Internal.RecFields.ViewFn.ViewFn(v)) | g }, rec(app)))
+
+    /// 画面の UI（世界の絵と hudView の上）: view は部品の木、押された msg は update へ。使ったキーとクリックは系と終了の判定へ渡らない（modal 中は UI のキー全部）。
+    pub def withUi(v: { view = w -> Ui.Node[msg] \ ef, update = (msg, w) -> w \ ef }, app: App[w, ef]): App[w, ef] =
+        let r = rec(app); let next = App.App(App.Internal.RecFields.mapLook(g -> { ui = Some(UiHost.make(v#view, v#update)) | g }, r));
+        if (Option.isEmpty(App.Internal.RecFields.lookOf(r)#ui)) next
+        else Log.fellBackThen("ui", "withUi の 2 回目", "後に書いた画面だけ", "画面は 1 つ。画面ごとの Msg は Ui.map でまとめる", next)
+    /// withUi の画面のテーマ。無ければ開発用の見た目（UiTheme.development）。
+    pub def withUiTheme(f: w -> UiTheme.Theme \ ef, app: App[w, ef]): App[w, ef] =
+        App.App(App.Internal.RecFields.mapLook(g -> { uiTheme = Some(f) | g }, rec(app)))
 
     /// 本編より先にレンダーターゲット（描いた結果を読み返せる描き込み先）へ描く計画（Render.PassPlan）を World から導く関数を繋ぐ。
     /// 1 枚は Render.Pass（名前・クリア指定・絵の列）で、名前がそのままテクスチャ名になる — view からは Render.sprite(名前, z) で貼れる。
@@ -492,7 +503,7 @@ pub mod App {
 
     /// デバッグ機能が使える構成か（debug 有効 かつ 凍結画面を描く手段 = view がある）。
     def canDebug(r: Rec[w, ef]): Bool =
-        r#debug and Option.nonEmpty(App.Internal.RecFields.lookOf(r)#view)
+        r#debug and Option.nonEmpty(App.Internal.Paint.viewOf(r))
 
     /// 注釈（F8 の矩形）を書き出すとき「囲った瞬間の World」をテキストにしてチケットへ
     /// world.json として同梱する関数を繋ぐ。絵の情報（annotation.json）とシムの中身を
@@ -735,6 +746,11 @@ pub mod App {
     pub def withMouseCapture(f: w -> Bool, app: App[w, ef]): App[w, ef] =
         App.App(App.Internal.RecFields.mapWindowDecl(g -> { mouseCapture = Some(f) | g }, rec(app)))
 
+    /// 「指を引く操作（地図を引く・品を引く）をゲームが受けるか」を World から宣言する。
+    /// 今は宣言を持つだけで、Web の指の扱い（縦に引くとホイール・離した時にクリック）は変わらない。
+    pub def withTouchDrag(f: w -> Bool, app: App[w, ef]): App[w, ef] =
+        App.App(App.Internal.RecFields.mapWindowDecl(g -> { touchDrag = Some(f) | g }, rec(app)))
+
     /// 描く側の診断（CPU・GPU の 1 コマの時間・3D の数）を集め、次のフレームの Frame#diagnostics と ViewCtx#diagnostics に渡す。
     /// 画面に出すなら view か hudView で ctx#diagnostics を FrameDiagnostics.summaryLines に通し、ゲームの字の部品で描く
     /// （出す所と見た目はゲームが決める。出すかどうかの切り替えだけを World に置く）。
@@ -947,46 +963,18 @@ pub mod App {
 
     // ── 純粋な芯（テストはここを直接叩く）──
 
-    /// 左ボタンだけの集合（押していなければ空）。frameOf が mouseDown・mouseClicked から mouseButtons・mouseClickedButtons を組む。
-    def leftOnly(on: Bool): Set[GameEngine.MouseButton] =
-        if (on) Set#{GameEngine.MouseButton.Left} else Set.empty()
-
-    /// 前フレームと今フレームのキー集合から Frame を組む。justPressed は差分
-    /// （今あって前に無いキー）なので、押しっぱなしはエッジにならない。
-    /// マウスも同じ考え方: mouseClicked は「今押されていて前は押されていない」エッジ、
-    /// mouseMoved は前フレームとの座標比較（最初のフレームは prevCursor = None で false）。
-    /// wheel はバックエンドが貯めた 1 フレームぶんの量を素通しする。
-    /// mouseButtons・mouseClickedButtons は左だけで組む（右と中も読むなら withMouseButtons で置き直す）。
+    /// 前フレームと今フレームのキー集合から Frame を組む。justPressed は差分（今あって前に無いキー）なので、押しっぱなしはエッジにならない。
+    /// マウスも同じ考え方: mouseClicked は「今押されていて前は押されていない」エッジ、mouseMoved は前フレームとの座標比較（最初のフレームは prevCursor = None で false）。
+    /// wheel はバックエンドが貯めた 1 フレームぶんの量を素通しする。mouseButtons・mouseClickedButtons は左だけで組む（右と中も読むなら withMouseButtons で置き直す）。
     /// mouseDelta は前フレームとの座標の差（最初のフレームは 0。実機のループはキャプチャしても出るバックエンドの量で置き直す）。
-    /// realNow は 0 秒で組み、advanceFrame が StepState の実時間の時計で置き直す。
-    /// leftStick・rightStick は (0, 0) で組む（実機のループが置き直す）。
+    /// realNow は 0 秒で組み、advanceFrame が StepState の実時間の時計で置き直す。leftStick・rightStick は (0, 0) で組む（実機のループが置き直す）。
     /// windowFocused は真・sizeClass は Large・diagnostics は None で組む（実機のループが置き直す）。
     pub def frameOf(prev: {prev = Set[GameEngine.Key]},
                     current: {current = Set[GameEngine.Key]}, dt: Float64,
                     viewport: Vec2.Vec2,
                     cursor: {prevCursor = Option[Vec2.Vec2], cursor = Vec2.Vec2},
                     mouse: {prevDown = Bool, down = Bool, wheel = Float64}): Frame =
-        { down = current#current,
-          justPressed = Set.difference(current#current, prev#prev),
-          dt = dt,
-          viewport = viewport,
-          cursor = cursor#cursor,
-          mouseDown = mouse#down,
-          mouseClicked = mouse#down and not mouse#prevDown,
-          mouseButtons = leftOnly(mouse#down),
-          mouseClickedButtons = leftOnly(mouse#down and not mouse#prevDown),
-          mouseMoved = Option.exists(p -> p#x != cursor#cursor#x or p#y != cursor#cursor#y, cursor#prevCursor),
-          wheel = mouse#wheel,
-          realNow = Clock.zero(),
-          padTouched = false,
-          padKind = GamepadMap.PadKind.Unknown,
-          leftStick = Vec2.zero(),
-          rightStick = Vec2.zero(),
-          mouseDelta = App.Internal.Frame.cursorDelta(cursor#prevCursor, cursor#cursor),
-          windowFocused = true,
-          sizeClass = Display.SizeClass.Large,
-          wallTimeMillis = 0i64,
-          diagnostics = None }
+        App.Internal.Frame.fromInput(prev, current, dt, viewport, cursor, mouse)
 
     /// 何も押していない・動いていない・dt 0 のフレーム（全部の欄が既定の値。viewport と cursor は (0, 0)）。
     /// テストや台本で Frame を組む時は、字で全部の欄を書かず `{ down = Set#{Key.Space}, dt = 0.016 | App.emptyFrame() }` の形で替える
@@ -1019,19 +1007,16 @@ pub mod App {
     /// withFixedStep がフレームをまたいで持ち回す状態（持ち越し秒 + 未消費エッジ）。
     /// 可変 dt（fixedStep = None）のゲームでは常に初期値のまま動かない。
     /// real は実時間の時計（advanceFrame が毎フレーム進め、Frame#realNow に置く）。physicsCarry は addPhysics2d の物理の貯め（遊びの時計のナノ秒・跳んだコマで 0）。
-    pub type alias StepState = { carry = Float64, pending = PendingEdges, real = Clock.Clock[Clock.Real], physicsCarry = Int64 }
+    pub type alias StepState = { carry = Float64, pending = PendingEdges, real = Clock.Clock[Clock.Real], physicsCarry = Int64, ui = UiHost.UiSession }
 
     /// 起動直後の StepState（貯金ゼロ・未消費エッジなし）。
     pub def freshStepState(): StepState =
-        { carry = 0.0, pending = App.Internal.Frame.noPending(), real = Clock.start(), physicsCarry = 0i64 }
+        { carry = 0.0, pending = App.Internal.Frame.noPending(), real = Clock.start(), physicsCarry = 0i64, ui = UiHost.freshSession() }
 
     /// 1 実フレームぶんの updateSystems 適用。fixedStep 未指定なら現行どおり frame を 1 回
-    /// そのまま流すだけ（挙動不変・pending も動かない）。指定していれば fixedSteps で回数を
-    /// 決め、取り置いたエッジを合流した Frame（dt は固定値）で 0〜5 回サブステップする
-    /// （2 回目以降は suppressEdges でエッジを消す）。
-    /// 0 回のフレームは World をそのまま返し、合流済みエッジを次フレームへ取り置く —
-    /// そうしないと prev 差分ゆえ二度と立たないエッジがそのまま失われる。
-    /// 系より先に、実時間の時計（Frame#realNow に置く）と addClock の時計を実時間の dt で 1 回進める
+    /// そのまま流すだけ（挙動不変・pending も動かない）。指定していれば fixedSteps で回数を決め、取り置いたエッジを合流した Frame（dt は固定値）で 0〜5 回サブステップする
+    /// （2 回目以降は suppressEdges でエッジを消す）。0 回のフレームは World をそのまま返し、合流済みエッジを次フレームへ取り置く —
+    /// そうしないと prev 差分ゆえ二度と立たないエッジがそのまま失われる。系より先に、実時間の時計（Frame#realNow に置く）と addClock の時計を実時間の dt で 1 回進める
     /// （刻みが 0 回のフレームも進む —— 止めていないのに時計が止まると、次のフレームで区間が飛ぶ）。
     pub def advanceFrame(app: App[w, ef], frame: Frame, state: StepState, world: w): (w, StepState) \ ef =
         App.Internal.Frame.advance(app, frame, state, world)
@@ -1057,15 +1042,12 @@ pub mod App {
         let derive = App.Internal.RecFields.soundOf(r)#audio;
         let declare = App.Internal.RecFields.soundOf(r)#sustained;
         let (after, nextState) = advanceFrame(app, frame, state, world);
-        let sounds = List.distinct(derive({ before = world, after = after }));
+        let sounds = List.distinct(List.append(derive({ before = world, after = after }), nextState#ui#sounds));
         ({ frame = { realNow = Clock.nowOf(nextState#real) | frame }, before = world, after = after, sounds = sounds, sustained = declare(after) }, nextState)
 
-    /// view 由来の絵（world）に camera（center と zoom。等倍は 1.0）を掛け、hud の絵を
-    /// 後ろに繋ぐ。hud には掛けない。center = None でも zoom ≠ 1.0 なら画面中央
-    /// （design/2 の world 点）を軸に寄り引きする（withZoom だけ繋いだゲームと同じ規則）。
-    /// 2 つの絵は同型のリストなので record で名前渡しにして取り違えを防ぐ。
-    /// hud の z は HUD の範囲（ZBand.liftHud）へ持ち上げる — world がどれだけ大きい z を
-    /// 使っても（爆発 z=1000 等）、hud はその手前に出る。hud の中の前後は元の z の
+    /// view 由来の絵（world）に camera（center と zoom。等倍は 1.0）を掛け、hud の絵を後ろに繋ぐ。hud には掛けない。center = None でも zoom ≠ 1.0 なら画面中央
+    /// （design/2 の world 点）を軸に寄り引きする（withZoom だけ繋いだゲームと同じ規則）。2 つの絵は同型のリストなので record で名前渡しにして取り違えを防ぐ。
+    /// hud の z は HUD の範囲（ZBand.liftHud）へ持ち上げる — world がどれだけ大きい z を使っても（爆発 z=1000 等）、hud はその手前に出る。hud の中の前後は元の z の
     /// まま（0..ZBand.innerMax に clamp）。world 側の z には触らない。
     pub def composeScene(center: Option[Vec2.Vec2], zoom: Float64, design: Vec2.Vec2,
                          items: { world = List[Render.PlacedItem], hud = List[Render.PlacedItem] }): List[Render.PlacedItem] =
@@ -1098,8 +1080,13 @@ pub mod App {
     /// base の visible は層ごとに見えている矩形へ置き換わり、ほかの欄（字・知らせ・診断）はどの層にも同じ値で渡る。
     pub def buildSceneItems(app: App[w, ef], design: Vec2.Vec2, base: ViewCtx, world: w,
                             toItems: (ViewCtx, w) -> List[Render.PlacedItem] \ ef): List[Render.PlacedItem] \ ef =
-        let layers = App.Internal.Paint.sceneLayers(app, design, base, world, toItems);
+        let layers = App.Internal.Paint.sceneLayers(app, design, base, UiHost.freshSession(), world, toItems);
         List.append(layers#world, layers#hud)
+
+    /// withUi の画面の絵（buildSceneItems にも入っている）と、鍵の付いた部品の矩形。画面が無ければ空。
+    pub def buildUiParts(app: App[w, ef], design: Vec2.Vec2, base: ViewCtx, world: w):
+            { items = List[Render.PlacedItem], rects = List[(Ui.Key, Rect2.Rect2)] } \ ef =
+        App.Internal.Paint.uiParts(app, design, base, UiHost.freshSession(), world)
 
     /// 1 コマの Pass の計画（withPassPlan の計画に withPostStack の Pass を足した物）と画面の絵（後がけを掛けた物）。
     /// 実機の毎コマと同じ物で、画面なしの描き出しが App から同じ絵を組む口。問題の知らせは base の warnOnce へ。
@@ -1107,7 +1094,7 @@ pub mod App {
     pub def buildFrame(app: App[w, ef], design: Vec2.Vec2, base: ViewCtx, world: w,
                        toItems: (ViewCtx, w) -> List[Render.PlacedItem] \ ef):
             { plan = Render.PassPlan, items = List[Render.PlacedItem], generated = List[GeneratedTexture] } \ ef =
-        let frame = App.Internal.Paint.buildFrame(app, design, base, world, toItems);
+        let frame = App.Internal.Paint.buildFrame(app, design, base, UiHost.freshSession(), world, toItems);
         { plan = frame#plan, items = frame#items, generated = generatedTexturesOf(app, world) }
 
     /// 一時停止を抜ける地点: スクラブで表示していた瞬間の World を現在とし、
@@ -1190,6 +1177,7 @@ pub mod App {
     def zMapped(f: Int32 -> Int32, item: Render.Item): Render.Item = match item {
         case Render.Item.Sprite(s)  => Render.Item.Sprite({ zIndex = f(s#zIndex) | s })
         case Render.Item.Text(x)    => Render.Item.Text({ zIndex = f(x#zIndex) | x })
+        case Render.Item.Styled(s)  => Render.Item.Styled({ zIndex = f(s#zIndex) | s })
         case Render.Item.Box(b)     => Render.Item.Box({ zIndex = f(b#zIndex) | b })
         case Render.Item.Poly(p)    => Render.Item.Poly({ zIndex = f(p#zIndex) | p })
         case Render.Item.Shader(s)  => Render.Item.Shader({ zIndex = f(s#zIndex) | s })

@@ -18,6 +18,7 @@ mod RenderFont {
     import org.lwjgl.system.MemoryStack
     import org.lwjgl.system.MemoryUtil
     import java.nio.ByteBuffer
+    import java.lang.ref.Reference
     import java.lang.System
     import java.lang.Exception
     import java.io.File
@@ -179,12 +180,12 @@ mod RenderFont {
     /// 探し方は二分探索。必要面積の下見（矩形の計算だけ）はラスタライズより桁違いに軽い。
     /// onProbe は 1 回の下見ごとに呼ぶ。下見は全字を走査するので日本語フォントでは数秒かかり、
     /// ここで何も知らせないと起動画面が止まって見える。
-    def fitBakeSize(fontInfo: STBTTFontinfo, requested: Float64, padding: Int32,
+    def fitBakeSize(fontInfo: STBTTFontinfo, requested: Float64, effectRange: Option[Float64],
                     oversample: Float64, cps: List[Int32],
                     onProbe: Unit -> Unit \ IO): Float64 \ IO =
         let fitsAt = size -> {
             onProbe();
-            neededArea(fontInfo, scaleOf(fontInfo, size, oversample), padding, cps)
+            neededArea(fontInfo, scaleOf(fontInfo, size, oversample), paddingFor(effectRange, size), cps)
                 <= atlasCapacity()
         };
         // 要求が下限より小さいなら縮める余地は無い（縮めるつまみなので、要求より
@@ -233,11 +234,15 @@ mod RenderFont {
     /// SDF 本体の生成より桁違いに軽い（矩形の計算だけでラスタライズしない）。
     /// どの候補にも収まらない見積もりでも最大候補を返し、実ベイクの溢れ検査に委ねる。
     def chooseAtlasSize(fontInfo: STBTTFontinfo, scale: Float32, padding: Int32, cps: List[Int32]): Int32 \ IO =
-        let needed = neededArea(fontInfo, scale, padding, cps);
-        let fits = size -> needed + needed / 7 <= size * size;
+        growableAtlasSide(neededArea(fontInfo, scale, padding, cps), () -> sdfCellsOf(fontInfo, scale, padding, cps))
+
+    /// Growable の辺。needed は字の面積の見積もり、cells は字ごとのセル（要る時だけ呼ぶ）。
+    pub def growableAtlasSide(needed: Int32, cells: Unit -> List[(Int32, Int32)] \ ef): Int32 \ ef =
+        // WhyNot: 面積の見積もりだけで 4096 を選ばない — 行の高さの隙間が余裕を超えると詰め切れず、起動が落ちる。
+        let fits = size -> needed + needed / 7 <= size * size and (size >= maxAtlasSize() or shelfFits(size, cells()));
         match List.find(fits, atlasSizeCandidates()) {
             case Some(size) => size
-            case None       => 8192
+            case None       => maxAtlasSize()
         }
 
     /// シェルフパッキングのカーソル。ここから tightAtlasSide までは、アトラスの詰め方の決め事（ゲームからは使わない）。
@@ -246,7 +251,9 @@ mod RenderFont {
     pub type alias Shelf = { cx = Int32, cy = Int32, rowH = Int32 }
 
     /// 空のアトラスの左上から詰め始めるカーソル。
-    pub def emptyShelf(): Shelf = { cx = 0, cy = 0, rowH = 0 }
+    // WhyNot: 上の 2 行に置かない — 0 行目の左上 2 画素は余白の値と、ならさない書体の印（RenderFontCache.markHard）の置き場。
+    // 1 行目も空けないと、LINEAR で読んだ上端の字に 0 行目の余白が半分混ざる。
+    pub def emptyShelf(): Shelf = { cx = 0, cy = 2, rowH = 0 }
 
     /// gw × gh の 1 字を辺 side のアトラスへ置く。行に収まらなければ次の行へ折り返す。
     /// 置けたら (左上 x, 左上 y, 次のカーソル)、アトラスの外へ出るなら None。
@@ -329,7 +336,7 @@ mod RenderFont {
 
     /// 作り方のバージョン。SDF の詰め方・padding・oversample・用意する字の選び方を変えたら 1 つ上げる。
     /// 上げないと、前の作り方で取っておいた物をそのまま読んでしまう。
-    pub def bakeVersion(): Int32 = 1
+    pub def bakeVersion(): Int32 = 3
 
     /// 距離場の作り方。起動時にまとめて用意する道と、あとから 1 字ずつ足す道
     /// （RenderGlyphGrow）が同じ見た目になるよう、決め事はここ 1 か所だけに置く。
@@ -341,7 +348,18 @@ mod RenderFont {
     pub def oversample(): Float64 = 3.0
     pub def padding(): Int32 = 5
     pub def onedge(): Int8 = 127i8
-    pub def pixDist(): Float32 = RenderUtil.f32(127.0 / 5.0)
+    pub def pixDistOf(padding: Int32): Float32 = RenderUtil.f32(127.0 / Int32.toFloat64(padding))
+
+    /// 字の外側に取る幅（生成する絵の px）。effectRange を書いた書体だけ広がり、書かない書体は既定の padding のまま。
+    /// 字の大きさに対する割合で受けるのは、縁や光の太さが字と一緒に伸びるため。bakeSize は縮めた後の値を渡す。
+    pub def paddingFor(effectRange: Option[Float64], bakeSize: Float64): Int32 = match effectRange {
+        case None    => padding()
+        case Some(r) => Int32.max(padding(), Float64.ceil(r * bakeSize * oversample()) |> Float64.tryToInt32 |> Option.getWithDefault(padding()))
+    }
+
+    /// 字の外側に実際に取れた幅を、字の大きさに対する割合で返す。
+    pub def effectRangeOf(effectRange: Option[Float64], bakeSize: Float64): Float64 =
+        Int32.toFloat64(paddingFor(effectRange, bakeSize)) / (oversample() * bakeSize)
 
     /// 1 字ぶんの寸法と切り出し位置。距離場を作った結果（画素の大きさ・はみ出し量・送り幅）と
     /// 置いた場所から組む。**起動時に用意するときと後から足すときで同じ式を使う** — ずれると、
@@ -424,9 +442,7 @@ mod RenderFont {
 
         // 作り方の決め事は共有（後から足すときと同じ見た目にするため）。
         let oversample = oversample();
-        let padding = padding();
-        let onedge = onedge();
-        let pixDist = pixDist();
+        let cff = RenderGlyphSdf.isCff(fontBuffer);
 
         // このフォントが持つ字を全部数え、要求された焼きサイズが最大アトラスに収まるか下見する。
         // 収まらなければ収まる大きさまで自動で縮める（少しぼやけるだけで、文字の並びは変わらない）。
@@ -436,13 +452,15 @@ mod RenderFont {
         // まだ何割かは言えないので、本数不明（0）として知らせる — 起動画面は
         // 溜まる棒でなく流れるバーになり、進み具合が出せない間も止まって見えない。
         onGlyph(0, 0);
-        let bakeSize = fitBakeSize(fontInfo, entry#fontSize, padding, oversample, cps,
+        let bakeSize = fitBakeSize(fontInfo, entry#fontSize, entry#effectRange, oversample, cps,
             () -> onGlyph(0, 0));
+        let padding = paddingFor(entry#effectRange, bakeSize);
         if (bakeSize < entry#fontSize)
             println("[RenderFont] '${entry#name}': ${List.length(cps)} 字は焼きサイズ "
                 + "${entry#fontSize} では最大アトラスに入らないので ${bakeSize} に縮めました"
                 + "（文字の並びは変わりません。くっきりさせたいなら字数の少ないフォントにするか、"
-                + "project.json の fontSize を下げて意図した値を明示してください）")
+                + "project.json の fontSize を下げて意図した値を明示してください"
+                + (if (Option.isEmpty(entry#effectRange)) "" else "。effectRange を小さくすると 1 字の場所が減ります") + "）")
         else ();
 
         // em ベースの補正サイズ。SDF/advance のスケールはこの emScale を使う（従来の
@@ -478,27 +496,23 @@ mod RenderFont {
         let bitmap = BufferUtils.createByteBuffer(bitmapSize * bitmapSize);
         let bakeGlyph = (st: PackState, cp: Int32) -> {
                 let stack = MemoryStack.stackPush();
-                let wBuf = stack.mallocInt(1);
-                let hBuf = stack.mallocInt(1);
-                let xoffBuf = stack.mallocInt(1);
-                let yoffBuf = stack.mallocInt(1);
                 let advBuf = stack.mallocInt(1);
                 let lsbBuf = stack.mallocInt(1);
                 STBTruetype.stbtt_GetCodepointHMetrics(fontInfo, cp, advBuf, lsbBuf);
                 let advance = Int32.toFloat64(advBuf.get(0)) * emScale;
-                let sdf = STBTruetype.stbtt_GetCodepointSDF(fontInfo, scale, cp, padding, onedge,
-                                                             pixDist, wBuf, hBuf, xoffBuf, yoffBuf);
+                let field = RenderGlyphSdf.ofCodepoint(fontInfo, cff, { scale = scale, codepoint = cp, padding = padding });
+                let sdf = field#pixels;
                 let next =
                     if (Objects.isNull(sdf))
                         // グリフ無し（スペース等）。advance だけ記録し矩形は 0。
                         { glyphs = Map.insert(cp, advanceOnlyGlyph(advance), st#glyphs) | st }
                     else {
-                        let gw = wBuf.get(0);
-                        let gh = hBuf.get(0);
+                        let gw = field#w;
+                        let gh = field#h;
                         match shelfPlace(bitmapSize, st#shelf, gw, gh) {
                         case None =>
                             // アトラス溢れ。描けないが advance は活かし、末尾で警告を出す。
-                            STBTruetype.stbtt_FreeSDF(sdf);
+                            (field#release)();
                             { glyphs = Map.insert(cp, advanceOnlyGlyph(advance), st#glyphs),
                               shelf = st#shelf, overflow = st#overflow + 1 }
                         case Some((cx0, cy0, nextShelf)) =>
@@ -514,10 +528,10 @@ mod RenderFont {
                                     dstAddr + Int32.toInt64((cy0 + y) * bitmapSize + cx0),
                                     rowBytes),
                                 List.range(0, gh));
-                            STBTruetype.stbtt_FreeSDF(sdf);
+                            (field#release)();
                             let gm = glyphMetricsOf(
                                 { px = cx0, py = cy0, gw = gw, gh = gh },
-                                { xoff = xoffBuf.get(0), yoff = yoffBuf.get(0), advance = advance },
+                                { xoff = field#xoff, yoff = field#yoff, advance = advance },
                                 bitmapSizeF);
                             { glyphs = Map.insert(cp, gm, st#glyphs),
                               shelf = nextShelf, overflow = st#overflow }
@@ -548,6 +562,12 @@ mod RenderFont {
             else
                 finalSt#glyphs;
 
+        // 左上の 1 画素 = 字の外側の余白（距離場の画素）。シェーダーが画面 1px ぶんの距離の変化を出すのに使う。
+        // WhyNot: instance や TextureInfo の欄で渡さない — アトラスごとの値 1 つで、絵と一緒に運べば描き手もキャッシュも同じ物を読む。
+        discard bitmap.put(0, Int32.tryToInt8(Int32.min(padding, 127)) |> Option.getWithDefault(127i8));
+
+        // fontInfo は fontBuffer の中身を指すだけ。焼き終わるまで回収させない（回収されると別の中身を読む）。
+        Reference.reachabilityFence(fontBuffer);
         fontInfo.free();
 
         // 焼きに何秒かかったかは起動時間の内訳そのもの。字数と一緒に必ず出す。
@@ -561,6 +581,7 @@ mod RenderFont {
             ascent = ascent,
             descent = descent,
             lineGap = lineGap,
+            effectRange = effectRangeOf(entry#effectRange, bakeSize),
             glyphs = glyphs
         };
         { atlas = atlas, side = bitmapSize, pixels = bitmap }

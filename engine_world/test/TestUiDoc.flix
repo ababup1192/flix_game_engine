@@ -52,7 +52,7 @@ mod TestUiDoc {
     /// テキスト計測用のダミーアトラス（グリフ無し）。FontAtlas は単純レコードなので直構築できる。
     def dummyAtlas(): FontAtlas =
         { textureName = "dummy", fontSize = 32.0, textureSize = 256.0,
-          ascent = 0.0, descent = 0.0, lineGap = 0.0, glyphs = Map.empty() }
+          ascent = 0.0, descent = 0.0, lineGap = 0.0, effectRange = 0.0, glyphs = Map.empty() }
 
     // ── parse: 基本形 ──
 

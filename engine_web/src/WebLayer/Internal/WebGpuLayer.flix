@@ -208,7 +208,7 @@ pub mod WebLayer.Internal.WebGpuLayer {
     def uploadAtlas(paint: WebGpuPaint.Paint, entry: RenderAsset.FontEntry): Option[(FontAtlas, RenderAsset.TextureInfo)] \ IO =
         let path = WebAssets.atlasPathOf(entry);
         let bytes = AssetTable.bytes(path);
-        let baked = if (Objects.isNull(bytes)) None else RenderFontCache.decode(bytes, WebAssets.fontTextureNameOf(entry));
+        let baked = if (Objects.isNull(bytes)) None else RenderFontCache.decodeFor(bytes, entry);
         match baked {
             case Some(font) =>
                 println("  Font '${entry#name}' read from ${path} (${font#side}x${font#side})");

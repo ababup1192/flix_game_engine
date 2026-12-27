@@ -73,7 +73,7 @@ mod RenderStub {
     }
 
     pub def atlas(): FontAtlas =
-        { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0, lineGap = 0.0, glyphs = Map.empty() }
+        { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0, lineGap = 0.0, effectRange = 0.0, glyphs = Map.empty() }
 
     def nameOf(g: Scene3d.StaticGroup): String = Scene3d.staticGroupFieldsOf(g)#name
 
@@ -87,10 +87,17 @@ mod RenderStub {
 
     /// design の窓 display で world の 1 コマを流し、次のコマの TileCache と、描き手が受けた頼みの並びを返す。
     /// preload = 描き手が preload3d に返す進み具合・warn = 知らせの受け手。
-    // WhyNot: 呼ぶ所へインライン展開させない — 4 つの handler の閉包が、frame を呼ぶテストの def ごとに書き写されてコード生成が重くなる。
-    @DontInline
     pub def frame(app: App[Int32, {}], display: Display.Display, world: Int32, cache: App.Internal.Paint.TileCache,
                   preload: Scene3d.PreloadProgress, warn: WarnSink.WarnSink): (App.Internal.Paint.TileCache, List[RenderOp]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        frameKeeping(Ref.fresh(Global, Nil), app, display, world, cache, preload, warn)
+    }
+
+    /// frame と同じで、描き手が受けた静的層の依頼そのものも statics へ残す。
+    // WhyNot: 呼ぶ所へインライン展開させない — 4 つの handler の閉包が、frame を呼ぶテストの def ごとに書き写されてコード生成が重くなる。
+    @DontInline
+    pub def frameKeeping(statics: Ref[List[GameEngine.StaticLayerCmd], Global], app: App[Int32, {}], display: Display.Display,
+                         world: Int32, cache: App.Internal.Paint.TileCache, preload: Scene3d.PreloadProgress,
+                         warn: WarnSink.WarnSink): (App.Internal.Paint.TileCache, List[RenderOp]) \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let log = Ref.fresh(Global, Nil);
         let note = op -> Ref.put(op :: Ref.get(log), log);
         let (next, _, _) = run {
@@ -102,6 +109,7 @@ mod RenderStub {
         } with handler Platform.Draw2d {
             def renderCommands(sprites, _tileMaps, polygons, staticLayers, k) = {
                 note(RenderOp.Render(List.map(l -> (l#id, l#key), staticLayers)));
+                Ref.put(staticLayers, statics);
                 if (List.exists(isCover, sprites) or List.exists(p -> p#zIndex == ZBand.autoPreloadCover(), polygons)) note(RenderOp.Cover) else ();
                 k(())
             }

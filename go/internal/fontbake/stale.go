@@ -17,10 +17,12 @@ type projectFont struct {
 	Name     string          `json:"name"`
 	Path     string          `json:"path"`
 	FontSize json.RawMessage `json:"fontSize"`
+	// EffectRange は字の外側に取る幅（任意）。書いていない書体は空。
+	EffectRange json.RawMessage `json:"effectRange"`
 }
 
 // InputsKey は生成した物が古いかを決める指紋: jar の指紋（engine・flix.toml・lib）・字の選び方（--glyphs）・
-// 集めた字の集合・project.json の fonts（name・path・fontSize）とフォントのファイルの中身。
+// 集めた字の集合・project.json の fonts（name・path・fontSize・effectRange）とフォントのファイルの中身。
 // WhyNot: project.json を丸ごと混ぜない — 窓の大きさや音を足すたびに、字に関係なく数十秒の作り直しになる。
 func InputsKey(game, jarKey, glyphs, charset string) (string, error) {
 	data, err := os.ReadFile(filepath.Join(game, "project.json"))
@@ -45,6 +47,9 @@ func InputsKey(game, jarKey, glyphs, charset string) (string, error) {
 			return "", fmt.Errorf("フォント %s が読めない: %w", f.Name, err)
 		}
 		fmt.Fprintf(h, "font=%s\t%s\t%s\t%s\n", f.Name, f.Path, string(f.FontSize), sum)
+		if len(f.EffectRange) > 0 {
+			fmt.Fprintf(h, "effectRange=%s\n", string(f.EffectRange))
+		}
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }

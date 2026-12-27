@@ -3,6 +3,7 @@ package doclookup
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Term は検索の語 1 つと重み。Covers はこの語が当たった時に「含む」と数える元の語（Query.Terms の頭の Primary 個）の番号。
@@ -29,7 +30,7 @@ func BuildQuery(raw string, r *Rules) Query {
 		first, last int
 	}
 	var chunks []chunk
-	words := splitWords(raw, r.SplitAtHiragana, false)
+	words := queryWords(raw, r.SplitAtHiragana)
 	tails := hiraganaTails(raw, words)
 	for wi, h := range words {
 		c := chunk{text: h, tail: tails[wi], first: len(q.Terms)}
@@ -78,6 +79,23 @@ func BuildQuery(raw string, r *Rules) Query {
 		add(q.Terms[i].Text, []int{i})
 	}
 	return q
+}
+
+// queryWords は問いを語に切る。hiragana ならひらがなの連なりも区切りにするが、ひらがな 2 字以上だけのかたまりは 1 語として残す。
+// WhyNot: ひらがなを全部は捨てない — 「ばね」「ほこり」のような語が、書いてあるのに当たりなしになる。
+func queryWords(raw string, hiragana bool) []string {
+	if !hiragana {
+		return splitWords(raw, false, false)
+	}
+	var out []string
+	for _, block := range splitWords(raw, false, false) {
+		words := splitWords(block, true, false)
+		if len(words) == 0 && utf8.RuneCountInString(block) >= 2 {
+			words = []string{block}
+		}
+		out = append(out, words...)
+	}
+	return out
 }
 
 // hiraganaTails は words の各々の語の、raw の中ですぐ後に続くひらがなの連なり（無ければ空）。

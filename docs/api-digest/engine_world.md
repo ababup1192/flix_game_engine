@@ -133,7 +133,7 @@
 - app が withFonts で宣言したフォントの名前（宣言の順）。
   `pub def fontsOf(app: App[w, ef]): List[String]`
 - このフレームの入力と時計のスナップショット。キーの生読みはランナーが済ませてあるので、
-  `pub type alias Frame = { down = Set[GameEngine.Key], justPressed = Set[GameEngine.Key], dt = Float64, viewport = Vec2.Vec2, cursor = Vec2.Vec2, mouseDown = Bool, mouseClicked = Bool, mouseButtons = Set[GameEngine.MouseButton], mouseClickedButtons = Set[GameEngine.MouseButton], mouseMoved = Bool, wheel = Float64, realNow = Clock.Time[Clock.Real], padTouched = Bool, padKind = GamepadMap.PadKind, leftStick = Vec2.Vec2, rightStick = Vec2.Vec2, mouseDelta = Vec2.Vec2, windowFocused = Bool, sizeClass = Display.SizeClass, wallTimeMillis = Int64, diagnostics = Option[FrameDiagnostics.Diagnostics] }`
+  `pub type alias Frame = { down = Set[GameEngine.Key], justPressed = Set[GameEngine.Key], dt = Float64, viewport = Vec2.Vec2, cursor = Vec2.Vec2, mouseDown = Bool, mouseClicked = Bool, mouseButtons = Set[GameEngine.MouseButton], mouseClickedButtons = Set[GameEngine.MouseButton], uiUnderCursor = List[Ui.Key], mouseMoved = Bool, wheel = Float64, realNow = Clock.Time[Clock.Real], padTouched = Bool, padKind = GamepadMap.PadKind, leftStick = Vec2.Vec2, rightStick = Vec2.Vec2, mouseDelta = Vec2.Vec2, windowFocused = Bool, sizeClass = Display.SizeClass, wallTimeMillis = Int64, diagnostics = Option[FrameDiagnostics.Diagnostics] }`
 - key がいま押されているか（押しっぱなしも true）。移動などの連続入力に。
   `pub def isDown(key: GameEngine.Key, frame: Frame): Bool`
 - key がこのフレームで新しく押されたか（押しっぱなしは false）。決定・発射などの単発入力に。
@@ -172,6 +172,10 @@
   `pub def watchFile(path: String, f: w -> w \ {Fs.FileRead}, app: App[w, ef]): App[w, ef]`
 - World を絵（(置き場所, 見せたい物) の列）へ投影する関数を繋ぐ。
   `pub def withView(v: (ViewCtx, w) -> List[Render.PlacedItem] \ ef, app: App[w, ef]): App[w, ef]`
+- 画面の UI（世界の絵と hudView の上）: view は部品の木、押された msg は update へ。使ったキーとクリックは系と終了の判定へ渡らない（modal 中は UI のキー全部）。
+  `pub def withUi(v: { view = w -> Ui.Node[msg] \ ef, update = (msg, w) -> w \ ef }, app: App[w, ef]): App[w, ef]`
+- withUi の画面のテーマ。無ければ開発用の見た目（UiTheme.development）。
+  `pub def withUiTheme(f: w -> UiTheme.Theme \ ef, app: App[w, ef]): App[w, ef]`
 - 本編より先にレンダーターゲット（描いた結果を読み返せる描き込み先）へ描く計画（Render.PassPlan）を World から導く関数を繋ぐ。
   `pub def withPassPlan(f: w -> Render.PassPlan \ ef, app: App[w, ef]): App[w, ef]`
 - 画面全体の後がけ（PostStack: 奥行きのぼかし・ブルーム・色の仕上げ・ビネット・露出・トーンマップ・FXAA）を繋ぐ。
@@ -302,6 +306,8 @@
   `pub def withFullscreen(f: w -> Bool, app: App[w, ef]): App[w, ef]`
 - 毎フレーム「マウスを窓にキャプチャしたいか」を World から宣言する（一人称の視点。Godot の MOUSE_MODE_CAPTURED・
   `pub def withMouseCapture(f: w -> Bool, app: App[w, ef]): App[w, ef]`
+- 「指を引く操作（地図を引く・品を引く）をゲームが受けるか」を World から宣言する。
+  `pub def withTouchDrag(f: w -> Bool, app: App[w, ef]): App[w, ef]`
 - 描く側の診断（CPU・GPU の 1 コマの時間・3D の数）を集め、次のフレームの Frame#diagnostics と ViewCtx#diagnostics に渡す。
   `pub def withDiagnostics(app: App[w, ef]): App[w, ef]`
 - 跳んだ拍（起動・START・/start・/step・/flow?apply・F8 の巻き戻しからの再開）に、出力をどう扱うか。
@@ -352,7 +358,7 @@
   `pub def summaryWorldOf(app: App[w, ef], world: w): w`
 - addClock で宣言した時計を、実時間 dt で 1 回ずつ進める（advanceFrame が系の前に呼ぶ）。
   `pub def tickClocks(app: App[w, ef], dt: Float64, world: w): w`
-- 前フレームと今フレームのキー集合から Frame を組む。justPressed は差分
+- 前フレームと今フレームのキー集合から Frame を組む。justPressed は差分（今あって前に無いキー）なので、押しっぱなしはエッジにならない。
   `pub def frameOf(prev: {prev = Set[GameEngine.Key]}, current: {current = Set[GameEngine.Key]}, dt: Float64, viewport: Vec2.Vec2, cursor: {prevCursor = Option[Vec2.Vec2], cursor = Vec2.Vec2}, mouse: {prevDown = Bool, down = Bool, wheel = Float64}): Frame`
 - 何も押していない・動いていない・dt 0 のフレーム（全部の欄が既定の値。viewport と cursor は (0, 0)）。
   `pub def emptyFrame(): Frame`
@@ -361,7 +367,7 @@
 - 0 サブステップのフレームで捨てられそうになったエッジのバッファ。エッジは prev との
   `pub type alias PendingEdges = { justPressed = Set[GameEngine.Key], mouseClicked = Bool, mouseClickedButtons = Set[GameEngine.MouseButton], mouseMoved = Bool, wheel = Float64, mouseDelta = Vec2.Vec2 }`
 - withFixedStep がフレームをまたいで持ち回す状態（持ち越し秒 + 未消費エッジ）。
-  `pub type alias StepState = { carry = Float64, pending = PendingEdges, real = Clock.Clock[Clock.Real], physicsCarry = Int64 }`
+  `pub type alias StepState = { carry = Float64, pending = PendingEdges, real = Clock.Clock[Clock.Real], physicsCarry = Int64, ui = UiHost.UiSession }`
 - 起動直後の StepState（貯金ゼロ・未消費エッジなし）。
   `pub def freshStepState(): StepState`
 - 1 実フレームぶんの updateSystems 適用。fixedStep 未指定なら現行どおり frame を 1 回
@@ -372,12 +378,14 @@
   `pub def trace(app: App[w, ef], frames: List[Frame], w0: w): List[TraceStep[w]] \ ef`
 - trace の 1 フレーム分。次のフレームの入力を World から組む道具（PropertyTest）はこれを回す。
   `pub def traceFrame(app: App[w, ef], frame: Frame, state: StepState, world: w): (TraceStep[w], StepState) \ ef`
-- view 由来の絵（world）に camera（center と zoom。等倍は 1.0）を掛け、hud の絵を
+- view 由来の絵（world）に camera（center と zoom。等倍は 1.0）を掛け、hud の絵を後ろに繋ぐ。hud には掛けない。center = None でも zoom ≠ 1.0 なら画面中央
   `pub def composeScene(center: Option[Vec2.Vec2], zoom: Float64, design: Vec2.Vec2, items: { world = List[Render.PlacedItem], hud = List[Render.PlacedItem] }): List[Render.PlacedItem]`
 - camera 中心と zoom から、画面に見えている world の矩形を出す（大きさ design/zoom。
   `pub def visibleOf(center: Option[Vec2.Vec2], zoom: Float64, design: Vec2.Vec2): Rect2.Rect2`
 - ViewCtx を 1 つ受けて、view・hudView・視差レイヤの絵に camera を掛けて 1 コマぶん並べる（窓なしで呼べる）。
   `pub def buildSceneItems(app: App[w, ef], design: Vec2.Vec2, base: ViewCtx, world: w, toItems: (ViewCtx, w) -> List[Render.PlacedItem] \ ef): List[Render.PlacedItem] \ ef`
+- withUi の画面の絵（buildSceneItems にも入っている）と、鍵の付いた部品の矩形。画面が無ければ空。
+  `pub def buildUiParts(app: App[w, ef], design: Vec2.Vec2, base: ViewCtx, world: w): { items = List[Render.PlacedItem], rects = List[(Ui.Key, Rect2.Rect2)] } \ ef`
 - 1 コマの Pass の計画（withPassPlan の計画に withPostStack の Pass を足した物）と画面の絵（後がけを掛けた物）。
   `pub def buildFrame(app: App[w, ef], design: Vec2.Vec2, base: ViewCtx, world: w, toItems: (ViewCtx, w) -> List[Render.PlacedItem] \ ef): { plan = Render.PassPlan, items = List[Render.PlacedItem], generated = List[GeneratedTexture] } \ ef`
 - 時間スクラブ用に持ち回す直近の World の数（60fps で約 30 秒）。
@@ -1396,7 +1404,7 @@
 - act の引数は (drive の始まりか最後の Tap・Restart から待った秒, いまの World)。
   `pub type alias DriveRow[w] = { name = String, doc = String, act = (Float64, w) -> DriveAct }`
 - ゲームが出す表。ready と replies を宣言しないゲームは、自動の待ちと返事の確かめをしない。
-  `pub type alias Table[w] = { roles = w -> InputMap.Table[String], probes = List[ProbeRow[w]], drives = List[DriveRow[w]], ready = Option[w -> Ready], replies = Option[w -> Int64], options = List[(String, List[String])], saveRoundTrip = Option[SaveRoundTrip[w]], walker = Option[Walker[w]] }`
+  `pub type alias Table[w] = { roles = w -> InputMap.Table[String], probes = List[ProbeRow[w]], drives = List[DriveRow[w]], ready = Option[w -> Ready], replies = Option[w -> Int64], options = List[(String, List[String])], saveRoundTrip = Option[SaveRoundTrip[w]], walker = Option[Walker[w]], points = List[(String, w -> Option[Vec2.Vec2])] }`
 - 一人称の体の今の様子。feet = 足元・facing = 水平の前の向き（y は見ない）・onFloor = 床に立っている。
   `pub type alias Pose = { feet = Vec3.Vec3, facing = Vec3.Vec3, onFloor = Bool }`
 - 歩いて行く先。at = 立つ点・radius = 着いたとみなす水平の半径（m）。
@@ -1415,7 +1423,7 @@
   `pub def rolesOf(name: a -> String, table: InputMap.Table[a]): InputMap.Table[String]`
 - `pub enum Kind with Eq, ToString { case Num case Text case Flag }`
 - 名前の一覧。roles は World から読むので、語彙は World を 1 つ決めて作る（ふつうは新しく作った初期の World）。
-  `pub type alias Vocab = { roles = List[String], probes = List[(String, Kind, String)], drives = List[(String, String)], starts = List[(String, String, Map[String, String])], options = List[(String, List[String])], keys = List[String], ready = Bool, replies = Bool, fingerprint = Bool, saveLoad = Bool, walker = Bool, places = List[String] }`
+  `pub type alias Vocab = { roles = List[String], probes = List[(String, Kind, String)], drives = List[(String, String)], starts = List[(String, String, Map[String, String])], options = List[(String, List[String])], keys = List[String], ready = Bool, replies = Bool, fingerprint = Bool, saveLoad = Bool, walker = Bool, places = List[String], points = List[String] }`
 - 手の語（閉じた一覧）。記録が書く語（reload・request・close・rewind）も同じ文法で読める。
   `pub def verbs(): List[String]`
 - エンジンが持つ設定の語（ゲームの設定は Table#options）。
@@ -1429,8 +1437,10 @@
 - `pub def vocabOf(app: App.App[w, ef], world: w): Vocab`
 - 語彙を e2e/vocab.json の形にする（bin/fge flow check が読む。キーの順は固定）。
   `pub def vocabJson(vocab: Vocab): String`
-- 押す物: 役の名前・キーの集合・画面の点（design 座標。クリック）。
-  `pub enum Target with Eq, ToString { case Role(String) case Keys(Set[Key]) case Point(Float64, Float64) }`
+- 押す物: 役の名前・キーの集合・画面の点（design 座標。クリック）・画面の部品・表の点。
+  `pub enum Target with Eq, ToString { case Role(String) case Keys(Set[Key]) case Point(Float64, Float64) case Widget(Ui.Key) case Named(String) }`
+- drag の速さの決め方: かける長さか、px/秒。
+  `pub enum Pace with Eq, ToString { case Over(Span) case Speed(Float64) }`
 - 長さ: 秒（fps でフレーム数に丸める）かフレーム数。
   `pub enum Span with Eq, ToString { case Secs(Float64) case Frames(Int32) }`
 - フレームの手の付け足し（ほとんどは記録が書く）。ns = フレームごとの経過ナノ秒（数がフレーム数）・dt = 経過秒・
@@ -1448,7 +1458,7 @@
 - 記録が書いたファイルの中身（再生はこの中身を読ませる）。Missing = 読めなかった（無いセーブ）。
   `pub enum File with Eq, ToString { case Text(String) case Missing }`
 - 手 1 つ。tap・hold・release・wait はフレームを使い、expect・mark は使わない。
-  `pub enum Step { case Start(String, Map[String, String], Map[String, File]) case Tap(Target, Opt) case Hold(Target, Option[Span], Opt) case Release(Target, Opt) case Wait(Span, Opt) case Until(Expr, Float64) case Drive(String, Expr, Float64) case Expect(Expr) case Mark(String) case Reload(String, Map[String, File]) case Request(String, Map[String, String], Map[String, File]) case Close case Rewind(Int32) case SaveLoad case Walk(String, Float64) case Face(String, Float64) }`
+  `pub enum Step { case Start(String, Map[String, String], Map[String, File]) case Tap(Target, Opt) case Hold(Target, Option[Span], Opt) case Release(Target, Opt) case Drag(Target, Target, Pace, Opt) case Move(Target, Span, Opt) case Wait(Span, Opt) case Until(Expr, Float64) case Drive(String, Expr, Float64) case Expect(Expr) case Mark(String) case Reload(String, Map[String, File]) case Request(String, Map[String, String], Map[String, File]) case Close case Rewind(Int32) case SaveLoad case Walk(String, Float64) case Face(String, Float64) }`
 - 手 1 つと、その書いてある所（失敗の知らせに載せる）。
   `pub type alias Line = { file = String, number = Int32, text = String, step = Step }`
 - 読んだ手順。ready = None は on と同じ（ready off だけが待ちと返事の確かめを止める）。
@@ -1770,6 +1780,8 @@
   `pub type alias PartBounds = { id = String, rects = List[Rect2.Rect2] }`
 - 場面 1 つを測った物。
   `pub type alias Measured = { shot = String, parts = List[PartBounds], unnamed = List[(String, Int32)], outside = Int32, misplaced = List[String] }`
+- 一覧に載せた全部の項目の ID。
+  `pub def idsOf(book: Book[w]): List[String]`
 - 項目の ID（「セクションの題/case」）。
   `pub def idOf(k: k): String with Entry[k]`
 - 書き出す絵 1 枚。file は置き場の下の名前（動く説明はコマを入れるフォルダ）。
@@ -1923,6 +1935,56 @@
 - t 秒時点の現在地。脚の途中なら src→dst の直線補間、全脚を過ぎたら
   `pub def sampleAt(legs: List[Leg], t: Float64): Sample`
 
+## KeyRepeat — `engine_world/src/KeyRepeat.flix`
+- delay = 押してから繰り返しが始まるまでの秒、interval = 繰り返しの間隔の秒。
+  `pub type alias Config = { delay = Float64, interval = Float64 }`
+- `pub type alias State[k] = StateValue[k]`
+- `pub def defaults(): Config`
+- `pub def empty(): State[k]`
+- 1 フレーム分。pressed = このフレームで押した物、held = 押している物。
+  `pub def step(cfg: Config, keys: { pressed = Option[k], held = List[k] }, dt: Float64, s: State[k]): (State[k], Option[k]) with Eq[k]`
+- 繰り返しに入っているか（一覧の端で、繰り返し中は止め、押し直した時だけ反対へ回す時に使う）。
+  `pub def isRepeating(s: State[k]): Bool`
+
+## Label — `engine_world/src/Label.flix`
+- リッチな見た目を使うか。書かなければ下地と役割で決まる。
+  `pub enum Rich with Eq, ToString { case On case Off }`
+- 字の下地。Surface と Frame の rect は面の外側で、枠の太さは口が引く。Frame の ground は字の色を選ぶためだけに使う。
+  `pub enum On { case Background case Surface(Surface) case Frame({ border = Ui.Insets, ground = Color }) }`
+- `pub type alias Place = { rect = Rect2.Rect2, on = On, z = Int32 }`
+- 字の指定。Ui.label に渡すか、手で置く。
+  `pub type alias Label = Ui.Internal.Typeset.LabelValue`
+- `pub type alias Kit = KitValue`
+- `pub def kit(ctx: { visible = Rect2.Rect2, fontOf = String -> FontAtlas, warnOnce = WarnSink.WarnSink | r }, theme: UiTheme.Theme, fonts: UiFonts.Fonts): Kit`
+- `pub def of(role: Role, text: String): Label`
+- 1 行の中で色や太さが変わる字。ルビはまだ出せず、渡すと知らせる。
+  `pub def spans(role: Role, spans: List[RichText.Span], rubies: List[RichText.Ruby]): Label`
+- `pub def rich(v: Rich, label: Label): Label`
+- `pub def variant(v: Variant, label: Label): Label`
+- `pub def align(v: TextAlign, label: Label): Label`
+- `pub def enabled(v: Bool, label: Label): Label`
+- `pub def selected(v: Bool, label: Label): Label`
+- `pub def overflow(v: Overflow, label: Label): Label`
+- `pub def maxLines(v: Int32, label: Label): Label`
+- 省略の前に、ここまで縮めてよい（役割の大きさに対する割合）。
+  `pub def minScale(v: Float64, label: Label): Label`
+- このコマの弾みの倍率。見える字の中央を軸に掛け、overflow が Contained と Visible の時は入る所で止める。
+  `pub def motionScale(v: Float64, label: Label): Label`
+- 一番長くなる文と弾む最大の倍率で場所を取る。部品の大きさは文が変わっても動かない。
+  `pub def reserve(v: { text = String, scale = Float64 }, label: Label): Label`
+- 文字送り。全部の文で並べて、先頭から count 字だけ出す。
+  `pub def visible(count: Int32, label: Label): Label`
+- 枠の中へ置く。縮めた・省いた・収まらないは ctx の warnOnce で知らせる。
+  `pub def inRect(kit: Kit, place: Place, label: Label): List[Render.PlacedItem]`
+- 点のまわりに置く。下地は背景。align が Start なら点が左端、End なら右端、書かなければ中央。縦はいつも中央。
+  `pub def atPoint(kit: Kit, point: Vec2.Vec2, z: Int32, label: Label): List[Render.PlacedItem]`
+- on の下地へ縮めも折り返しもせず置くのに要る、外側の大きさ（枠・余白を含む。枠の線のある面では影と縁の分も）。
+  `pub def sizeOf(kit: Kit, on: On, label: Label): Vec2.Vec2`
+- inRect で置いた時に起きる事の列。無ければ Nil。
+  `pub def issuesOf(kit: Kit, place: Place, label: Label): List[UiIssue]`
+- 確かめ用の線。枠の内側（白）・絵が越えてはいけない所（黄）・字の絵のある所（赤）を 1px で描く。
+  `pub def guidesOf(kit: Kit, place: Place, label: Label): List[Render.PlacedItem]`
+
 ## Lifetime — `engine_world/src/Lifetime.flix`
 - `pub type alias Lifetime = { startedAt = Float64, dur = Float64 }`
 - 時刻 now に、長さ dur で発火する。WhyNot: Fx の Burst が秒（Float64）で持つので、時計の型を付けない版を残す。
@@ -2051,6 +2113,8 @@
   `pub type alias Group = GroupData`
 - 名前の付いた部品。items が空なら、その画面には出ていない事になる。
   `pub def named(k: k, items: List[Render.PlacedItem]): Group with GameCatalog.Entry[k]`
+- App.withUi の画面の部品に、一覧の名前を付ける。枠は並べた結果から測るので、named の列には入れない。
+  `pub def withUiName(k: k, node: Ui.Node[msg]): Ui.Node[msg] with GameCatalog.Entry[k]`
 - 画面を暗くする幕のように、名前で呼ぶ事の無い物。what は何かの 1 語（"画面を暗くする幕"）で、一覧に数と一緒に出る。
   `pub def unnamed(what: String, items: List[Render.PlacedItem]): Group`
 - 並べた順のままの描画物（App.withView が返す物）。
@@ -2294,6 +2358,24 @@
   `pub def toBytes(w: PhysicsWorld3d): Vector[Int8]`
 - toBytes で書き出したバイナリから World を復元する。壊れたデータや未対応バージョンは Err を返す。
   `pub def fromBytes(bytes: Vector[Int8]): Result[String, PhysicsWorld3d]`
+
+## Pointer — `engine_world/src/Pointer.flix`
+- 押下の追跡の状態。World に置く。
+  `pub type alias State = StateValue`
+- 押し 1 回ぶんの今の値。座標は design px。
+  `pub type alias Press = { button = GameEngine.MouseButton, start = Vec2.Vec2, at = Vec2.Vec2, delta = Vec2.Vec2, velocity = Vec2.Vec2, seconds = Float64, swipe = Option[Dir4.Dir4], startKey = Option[Ui.Key], overKey = Option[Ui.Key] }`
+- step が出す出来事。
+  `pub enum Gesture { case Down(Press) case Tap(Press) case LongPress(Press) case DragStart(Press) case Drag(Press) case DragEnd(Press) case Cancel(Press) }`
+- buttons = 追うボタン / dragDistance = 引き始める距離（画面の高さに対する割合） /
+  `pub type alias Settings = { buttons = Set[GameEngine.MouseButton], dragDistance = Float64, longPressSeconds = Float64, swipeSpeed = Float64 }`
+- 何も押していない状態。押したままここへ戻すと、次に押し直すまで何も始まらない。
+  `pub def empty(): State`
+- 左ボタンだけ・引き始め 0.014・長押し 0.5 秒・払い 0.8。
+  `pub def defaults(): Settings`
+- 1 コマ進めて、次の状態とこのコマの出来事（起きた順）を返す。
+  `pub def step(cfg: Settings, f: App.Frame, s: State): (State, List[Gesture])`
+- 押している間の今の値。押していなければ None。
+  `pub def pressOf(s: State): Option[Press]`
 
 ## PostStack — `engine_world/src/PostStack.flix`
 - ブルーム（明るい所をにじませて足す）。threshold = にじみ始める明るさ（1 を超える所が光る所）・smoothness = threshold から
@@ -2629,9 +2711,13 @@
 
 ## Render — `engine_world/src/Render.flix`
 - 傾き（rotation）の単位は「回転数」— 1 周 = 1.0・正で時計回り。ラジアンへの変換は
-  `pub enum Item { case Sprite({ texture = String, tint = Color, alpha = Float64, scale = Vec2.Vec2, rotation = Float64, centered = Bool, flipH = Bool, flipV = Bool, sourceRect = Option[Rect2.Rect2], zIndex = Int32, blend = DrawCmd.BlendMode, maskPolys = List[List[Vec2.Vec2]], squashY = Float64 }) case Text({ text = String, fontAtlas = FontAtlas, fontSize = Float64, tint = Color, alpha = Float64, rotation = Float64, zIndex = Int32, wrapWidth = Option[Float64] }) case Box({ size = Vec2.Vec2, color = Color, alpha = Float64, rotation = Float64, style = Option[GameEngine.BoxStyle], zIndex = Int32, blend = DrawCmd.BlendMode }) case Poly({ vertices = List[Vec2.Vec2], color = Color, alpha = Float64, zIndex = Int32, blend = DrawCmd.BlendMode, grad = Option[List[DrawCmd.VertexTint]], triangles = Option[Vector[Int32]], texture = Option[DrawCmd.PolyTexture] }) case Clipped({ rect = Rect2.Rect2, inner = Item }) case Shader({ rect = Rect2.Rect2, spec = ShaderDoc.Spec, t = Float64, mask = List[List[Vec2.Vec2]], zIndex = Int32, blend = DrawCmd.BlendMode, alpha = Float64, params = Map[String, Float64] }) case Scene3d(Scene3d.Scene3dCmd) case MultiMesh2d(Render.Internal.MultiMeshItem.Group) }`
+  `pub enum Item { case Sprite({ texture = String, tint = Color, alpha = Float64, scale = Vec2.Vec2, rotation = Float64, centered = Bool, flipH = Bool, flipV = Bool, sourceRect = Option[Rect2.Rect2], zIndex = Int32, blend = DrawCmd.BlendMode, maskPolys = List[List[Vec2.Vec2]], squashY = Float64, fit = Option[Vec2.Vec2] }) case Text({ text = String, fontAtlas = FontAtlas, fontSize = Float64, tint = Color, alpha = Float64, rotation = Float64, zIndex = Int32, wrapWidth = Option[Float64] }) case Styled({ style = LayerStyle.LayerStyle, alpha = Float64, shape = StyledShape, rotation = Float64, zIndex = Int32 }) case Box({ size = Vec2.Vec2, color = Color, alpha = Float64, rotation = Float64, style = Option[GameEngine.BoxStyle], zIndex = Int32, blend = DrawCmd.BlendMode }) case Poly({ vertices = List[Vec2.Vec2], color = Color, alpha = Float64, zIndex = Int32, blend = DrawCmd.BlendMode, grad = Option[List[DrawCmd.VertexTint]], triangles = Option[Vector[Int32]], texture = Option[DrawCmd.PolyTexture] }) case Clipped({ rect = Rect2.Rect2, inner = Item }) case Shader({ rect = Rect2.Rect2, spec = ShaderDoc.Spec, t = Float64, mask = List[List[Vec2.Vec2]], zIndex = Int32, blend = DrawCmd.BlendMode, alpha = Float64, params = Map[String, Float64] }) case Scene3d(Scene3d.Scene3dCmd) case MultiMesh2d(Render.Internal.MultiMeshItem.Group) }`
+- 層を重ねる形（Item.Styled の中身）。欄は Item.Text の同じ名前の欄と同じ。
+  `pub enum StyledShape { case TextShape({ text = String, fontAtlas = FontAtlas, fontSize = Float64, tint = Color, wrapWidth = Option[Float64], pieces = List[{ text = String, x = Float64 }] }) }`
 - 置き場所つきの描画物。View はこの列を組み、draw が描画命令へ変換する。
   `pub type alias PlacedItem = { at = Vec2.Vec2, item = Item }`
+- Sprite を box の中へ縦横の比を保って収める（置き場所は Sprite の centered のまま）。ほかの物は変えない。
+  `pub def fitted(box: Vec2.Vec2, item: Item): Item`
 - 全テクスチャ・等倍・中心原点のスプライト（最頻ケース）。反転が要るときは spriteFlipped。
   `pub def sprite(texture: String, zIndex: Int32): Item`
 - 絵の一部 rect（テクスチャの px）を切り出した、等倍・左上原点のスプライト。表示の大きさは rect の大きさ。
@@ -2683,8 +2769,14 @@
   `pub def rounded(radius: Float64, item: Item): Item`
 - 透明度（alpha）を指定した値にする（Sprite / Box / Poly / Text に効く。Text は字の画素の濃さ）。
   `pub def fade(alpha: Float64, item: Item): Item`
+- 文字に層（影・光・縁・塗り）を重ねる。2 回掛けると後の物に替わる。文字でない物は素通し。
+  `pub def styled(style: LayerStyle.LayerStyle, item: Item): Item`
+- styled の 1 行の字を、切れ端ごとの左からの位置へ置く（字間や数字の等幅）。層は切れ端をまたいで下から順に重なる。
+  `pub def spreadOver(pieces: List[{ text = String, x = Float64 }], item: Item): Item`
 - 置き場所はそのままに、中身（Item）だけ入れ替える。`fade` や `rounded` のような
   `pub def overItem(f: Item -> Item \ ef, placed: PlacedItem): PlacedItem \ ef`
+- 列の全部の濃さに alpha を掛ける（置き換える `fade` と違い、入れ子は積になる）。1.0 は素通し、0.003 以下は何も出さない。
+  `pub def fadeBy(alpha: Float64, items: List[PlacedItem]): List[PlacedItem]`
 - 組み上がった列を丸ごと薄くする（`fade` の列版）。覆い・淡い層・消えていく残像に使う。
   `pub def fadeAll(alpha: Float64, items: List[PlacedItem]): List[PlacedItem]`
 - ピクセルの重ね方を変える（Sprite / Box / Poly に効く。Text は文字の可読性が第一で対象外）。
@@ -3452,6 +3544,156 @@
 - 遷移が終わっているか（t が 1.0 に達した）。
   `pub def done(progress: Progress): Bool`
 
+## Ui — `engine_world/src/Ui.flix`
+- 部品を指す鍵。Item は一覧の行（一覧の名前と品の番号。list が付ける）。
+  `pub enum Key with Eq, Order, ToString { case Name(String) case Item(String, Int32) }`
+- Fit = 中身の大きさ・Grow(重み) = 残りを分ける・Px = 固定・Percent(0〜1) = 親の内側に対する割合。
+  `pub enum Size with Eq, ToString { case Fit case Grow(Float64) case Px(Float64) case Percent(Float64) }`
+- 間隔と内側の余白の段。Small・Medium・Large の値はテーマが決める。
+  `pub enum Gap with Eq, ToString { case None case Small case Medium case Large case Px(Float64) }`
+- 交差軸のそろえ。
+  `pub enum Align with Eq, ToString { case Start case Center case End case Stretch case Baseline }`
+- 主軸のそろえ。
+  `pub enum Justify with Eq, ToString { case Start case Center case End case SpaceBetween }`
+- 字の行のそろえ。
+  `pub enum TextAlign with Eq, ToString { case Start case Center case End }`
+- 字の役割。大きさとフォントはテーマが決める。Custom はテーマに宣言した名前だけ。
+  `pub enum Role with Eq, Order, ToString { case Display case Heading case Body case Caption case Button case Numeric case Custom(String) }`
+- 字の部品の高さ。Line = 行の高さ × 行数・Visible = 1 行目の上と最後の行の下を字の種類の高さで切る。
+  `pub enum TextBox with Eq, ToString { case Line case Visible }`
+- 枠の内側をはみ出してよいか。WhileMoving = 弾む・揺れる間だけ・Visible = 書いた px だけその向きへ。
+  `pub enum Overflow { case Contained case WhileMoving case Visible({ left = Float64, top = Float64, right = Float64, bottom = Float64 }) }`
+- 面の役割。絵はテーマが決める。
+  `pub enum Surface with Eq, Order, ToString { case Window case Card case Item case Button case Track case Fill case KeyCap }`
+- 同じ役割の中の種類。
+  `pub enum Variant with Eq, ToString { case Normal case Primary case Danger case Quiet case Custom(String) }`
+- マス目の列の幅と行の高さ・list の列の幅。Grow(重み) = 残りを分ける・Digits(桁) = 数字がその桁だけ入る幅・
+  `pub enum Track with Eq, ToString { case Px(Float64) case Grow(Float64) case Digits(Int32) case Fit case MinMax(Float64, Float64, Track) }`
+- 部品の状態（同時に起きる）。テーマの面と字の色の関数が読む。
+  `pub type alias Flags = { focused = Bool, pressed = Bool, selected = Bool, disabled = Bool, progress = Float64 }`
+- 画面の端の避ける幅（安全領域）。screen の内側だけに効く。
+  `pub type alias Insets = { left = Float64, top = Float64, right = Float64, bottom = Float64 }`
+- 部品の木。
+  `pub type alias Node[msg] = NodeValue[msg]`
+- テーマ・フォント・画面の大きさ。arrange と render に同じ物を渡す。
+  `pub type alias Config = ConfigValue`
+- 画面をまたいで残る値（並べた結果）。World に 1 つ持つ。セーブしない。
+  `pub type alias State = StateValue`
+- 画面の骨組み。端から 5% 空け、body が残りを全部使う。要らない帯には none を渡す。
+  `pub def screen(parts: { header = Node[msg], body = Node[msg], footer = Node[msg] }): Node[msg]`
+- 横に並べる。字が 1 つでもあればベースラインで、無ければ縦の中央でそろえる。
+  `pub def row(children: List[Node[msg]]): Node[msg]`
+- 横に並べ、入らない子は次の行へ送る（CSS の flex-wrap）。justify と Grow は行ごと。SpaceBetween の最後の行は左へ寄せる。
+  `pub def wrapRow(children: List[Node[msg]]): Node[msg]`
+- 横に並べ、入らなければ子の大きさを変えずに等間隔で重ねる（手札）。後の子ほど手前。
+  `pub def overlapRow(children: List[Node[msg]]): Node[msg]`
+- 縦に並べる。
+  `pub def column(children: List[Node[msg]]): Node[msg]`
+- 重ねる。後の子ほど手前。
+  `pub def stack(children: List[Node[msg]]): Node[msg]`
+- マス目に並べる。columns は列の幅（同じ幅の n 列は equal(n)）。子は左上から右へ置き、行の高さは中の一番高い物。
+  `pub def grid(columns: List[Track], children: List[Node[msg]]): Node[msg]`
+- 同じ幅の n 列。
+  `pub def equal(n: Int32): List[Track]`
+- grid の行の高さ（上から当てる。足りない行は Fit）。grid 以外は変えない。
+  `pub def rows(tracks: List[Track], n: Node[msg]): Node[msg]`
+- grid の子が横に columns マス・縦に rows マスを取る（CSS の span）。
+  `pub def span(columns: Int32, rows: Int32, n: Node[msg]): Node[msg]`
+- 行や列の余りを取る空き。
+  `pub def spacer(): Node[msg]`
+- 区切りの線。row では縦・column では横になる。
+  `pub def divider(): Node[msg]`
+- 何も出さない（大きさ 0・前後の間隔も取らない）。
+  `pub def none(): Node[msg]`
+- 字。幅に入らなければ折り返す。
+  `pub def text(role: Role, s: String): Node[msg]`
+- 1 行の字。入らなければ「…」。
+  `pub def oneLine(role: Role, s: String): Node[msg]`
+- 指定つきの字。text と oneLine はこれの短い書き方。
+  `pub def label(v: Label.Label): Node[msg]`
+- 面の上に child を置く。Item と Button の中身は縦の中央、ほかは上。
+  `pub def panel(surface: Surface, child: Node[msg]): Node[msg]`
+- 0〜1 の量を示す棒。row の中で幅を指定しなければ残りいっぱい。
+  `pub def progressBar(value: Float64): Node[msg]`
+- ゲームが自分で描く場所。中の絵は render の canvasOf が art を見て返す。
+  `pub def canvas(art: Key, size: Vec2.Vec2): Node[msg]`
+- 絵 1 枚。size の場所を取り、その中へ縦横の比を保って中央に収める。sprite は textures の名前。
+  `pub def image(sprite: String, size: Vec2.Vec2): Node[msg]`
+- 高さが同じ行の一覧。見える行だけ rowAt を呼ぶ。行の鍵は Item(name, 品の番号)（rowAt の根の key は上書きする）。
+  `pub def list(name: String, count: Int32, rowAt: Int32 -> Node[msg]): Node[msg]`
+- list の行の高さを替える。list 以外は変えない。
+  `pub def rowHeight(px: Float64, n: Node[msg]): Node[msg]`
+- 押すと msg を update へ渡す（どの部品にも付けられる）。
+  `pub def onPress(msg: msg, n: Node[msg]): Node[msg]`
+- 部品の木の msg を f で包み替える。画面ごとの Msg を 1 つの App にまとめる時に使う。
+  `pub def map(f: a -> b, n: Node[a]): Node[b]`
+- 押せる部品。押すと msg を update へ渡す。
+  `pub def button(label: String, msg: msg): Node[msg]`
+- 画面が開いた時に選ばれている部品にする。
+  `pub def initialFocus(n: Node[msg]): Node[msg]`
+- ポインターを奥へ通さない部品にする。この上の左右のクリックはゲームの frame から抜き、
+  `pub def blockPointer(n: Node[msg]): Node[msg]`
+- 後ろを暗くして child を画面の中央に出す。木のどこに書いても画面全体を覆い、開いている間は後ろの部品を押せない。
+  `pub def modal(child: Node[msg]): Node[msg]`
+- はい・いいえの確認の窓。初めの選びはいいえで、取り消しもいいえと同じ。
+  `pub def confirm(v: { question = String, yes = (String, msg), no = (String, msg) }): Node[msg]`
+- 操作の案内の帯。(キー, 操作の名前) を左から並べる。
+  `pub def keyHints(hints: List[(String, String)]): Node[msg]`
+- list の行や column のすぐ下の row の列をそろえる（row の子へ左から当てる。面で包んだ row にも当たる）。
+  `pub def columns(tracks: List[Track], n: Node[msg]): Node[msg]`
+- list の行の品の番号（並べ替えても品に付いていく番号）。list 以外は変えない。
+  `pub def itemIds(idAt: Int32 -> Int32, n: Node[msg]): Node[msg]`
+- rectOf で引く鍵を付ける。
+  `pub def key(v: Key, n: Node[msg]): Node[msg]`
+- `pub def width(v: Size, n: Node[msg]): Node[msg]`
+- `pub def height(v: Size, n: Node[msg]): Node[msg]`
+- `pub def minWidth(v: Float64, n: Node[msg]): Node[msg]`
+- `pub def maxWidth(v: Float64, n: Node[msg]): Node[msg]`
+- `pub def minHeight(v: Float64, n: Node[msg]): Node[msg]`
+- `pub def maxHeight(v: Float64, n: Node[msg]): Node[msg]`
+- `pub def padding(v: Gap, n: Node[msg]): Node[msg]`
+- 内側の余白を辺ごとに。padding より後の指定として勝つ。
+  `pub def paddingSides(v: { left = Gap, top = Gap, right = Gap, bottom = Gap }, n: Node[msg]): Node[msg]`
+- `pub def gap(v: Gap, n: Node[msg]): Node[msg]`
+- `pub def align(v: Align, n: Node[msg]): Node[msg]`
+- `pub def justify(v: Justify, n: Node[msg]): Node[msg]`
+- stack の子・grid のマスの中で置く所（横・縦）。Stretch はその軸いっぱい。
+  `pub def anchor(h: Align, v: Align, n: Node[msg]): Node[msg]`
+- row・wrapRow の子は行の高さの中の上下、column・panel・screen の子は内側の幅の中の左右（CSS の align-self）。
+  `pub def alignSelf(v: Align, n: Node[msg]): Node[msg]`
+- wrapRow の行の間。無指定は gap と同じ。
+  `pub def lineGap(v: Gap, n: Node[msg]): Node[msg]`
+- 幅 ÷ 高さを保つ。幅と高さの両方が決まる時は、内側に収まる最大を anchor（無指定は中央）に置く。
+  `pub def aspectRatio(widthPerHeight: Float64, n: Node[msg]): Node[msg]`
+- 兄弟の中の前後（大きいほど手前・同じ値は後の子が手前）。並びは変えない。
+  `pub def zIndex(z: Int32, n: Node[msg]): Node[msg]`
+- 並べ終わった後に、絵と押せる範囲だけを部品の中心で動かす。rotate は回転数（正で時計回り）・opacity は掛け算。
+  `pub def transform(v: { offset = Vec2.Vec2, rotate = Float64, scale = Float64, opacity = Float64 }, n: Node[msg]): Node[msg]`
+- overlapRow の子の弧（端が下がる px）・傾き（端の角度、度）・持ち上げ（px・子の高さまで）。
+  `pub def fan(v: { index = Int32, count = Int32, arc = Float64, tilt = Float64, lift = Float64 }, n: Node[msg]): Node[msg]`
+- `pub def variant(v: Variant, n: Node[msg]): Node[msg]`
+- 中の字すべての左右のそろえ。内側の指定が勝ち、字に書いた Label.align が一番勝つ。
+  `pub def textAlign(v: TextAlign, n: Node[msg]): Node[msg]`
+- 名前つきのカード（Surface.Card の面で Variant.Custom(name)）。余白と中の空きは UiTheme.withBox(name) が持つ。
+  `pub def card(name: String, child: Node[msg]): Node[msg]`
+- 選択の見た目にする。
+  `pub def selected(v: Bool, n: Node[msg]): Node[msg]`
+- false で使えない見た目にする。
+  `pub def enabled(v: Bool, n: Node[msg]): Node[msg]`
+- 幅と高さを親いっぱいにする。
+  `pub def fill(n: Node[msg]): Node[msg]`
+- theme と fonts と画面の大きさから Config を作る。
+  `pub def config(theme: UiTheme.Theme, fonts: UiFonts.Fonts, screen: { size = Vec2.Vec2, sizeClass = Display.SizeClass }): Config`
+- 安全領域を足す（既定は 0）。
+  `pub def withInsets(v: Insets, c: Config): Config`
+- `pub def initial(): State`
+- root を並べて覚える（押す操作の無い描き出し・テストの下ごしらえ）。前と同じ木なら並べ直さない。
+  `pub def arrange(cfg: Config, root: Node[msg], s: State): State`
+- 画面の絵。z は 0 から詰めてあるので ZStack.leaf へそのまま入る。canvasOf が返す z は 0..31。
+  `pub def render(ctx: { atlas = FontAtlas, fontOf = String -> FontAtlas, warnOnce = WarnSink.WarnSink | r }, cfg: Config, root: Node[msg], s: State, canvasOf: (Key, Rect2.Rect2) -> List[Render.PlacedItem]): List[Render.PlacedItem]`
+- 鍵の部品を最後の arrange で置いた矩形（飛ぶ硬貨の行き先など）。
+  `pub def rectOf(key: Key, s: State): Option[Rect2.Rect2]`
+
 ## UiBinding — `engine_world/src/UiBinding.flix`
 - bindings store を走査し、resolve が Some を返した entity の text を差し替える。
   `pub def apply(resolve: String -> Option[String], ui: UiStore.UiWorld): UiStore.UiWorld`
@@ -3469,6 +3711,14 @@
   `pub def isHovered(press: Press, rect: Rect2.Rect2): Bool`
 - ボタン 1 つ。地・枠・中央寄せの字（z+2）を描く物にし、press が rect の中の左クリックなら clicked = true。
   `pub def make(atlas: FontAtlas, press: Press, rect: Rect2.Rect2, label: String, style: Style): Button`
+
+## UiCheck — `engine_world/src/UiCheck.flix`
+- はみ出した向き。
+  `pub enum Axis with Eq, ToString { case Horizontal case Vertical }`
+- Overflow(部品, 向き, 量) = 箱から出た・DuplicateKey = 同じ鍵が 2 つ・MissingKey = 操作する部品に鍵が無い・
+  `pub enum UiIssue with Eq, ToString { case Overflow(Key, Axis, Float64) case DuplicateKey(Key) case MissingKey(String) case UnboundedList(String) case MissingGlyph(String, String) case ColumnMismatch(String, Int32) case EmptyArea(Float64) case SmallTarget(Key) case TightText(Key) case MissingFont(String) case TouchesFrame(String) case Truncated(String) case Shrunk(String, Float64) case FontWithoutGlyphBoxes(String) case UnusedOverflow(String) case UnknownRole(String) case UnknownBox(String) case UndeclaredFrame(String) case Ignored(String) case SpanOutOfColumns(Key, Int32, Int32) case AspectConflict(Key) case IgnoredPlacement(Key) }`
+- root を cfg の画面に並べた時の間違い。無ければ Nil。
+  `pub def issuesOf(cfg: Ui.Config, root: Ui.Node[msg]): List[UiIssue]`
 
 ## UiDialog — `engine_world/src/UiDialog.flix`
 - 会話 1 行。speaker = 話者名（空文字なら地の文）、body = 本文のスパン列。
@@ -3600,6 +3850,18 @@
 - 字の実寸を atlasOf で測った枠で組む targetsOfUi（字の兄弟の後ろの項目も、描いた所の枠になる）。
   `pub def targetsOfUiWith(atlasOf: String -> FontAtlas \ ef, listPath: String, ui: UiStore.UiWorld, design: Vec2.Vec2): List[Target[String]] \ ef`
 
+## UiFonts — `engine_world/src/UiFonts.flix`
+- フォントの名前 → 字の送りと上下の高さ。
+  `pub type alias Fonts = FontsValue`
+- テーマが使うフォントの名前（重なりは 1 つ）。
+  `pub def names(themes: List[UiTheme.Theme]): List[String]`
+- (名前, TTF の道) の列を読む。
+  `pub def load(paths: List[(String, String)]): Result[String, Fonts] \ Fs.FileRead`
+- load して、読めない時と themes の名前が足りない時は起動を止める。
+  `pub def loadOrBug(themes: List[UiTheme.Theme], paths: List[(String, String)]): Fonts \ Fs.FileRead`
+- どの字も 1 em の仮の表（テストでフォントを読まない時）。
+  `pub def fixedEm(names: List[String]): Fonts`
+
 ## UiHierarchy — `engine_world/src/UiHierarchy.flix`
 - parent を親に持つ entity を order 昇順で返す。
   `pub def childrenOf(parent: EntityId, parents: Map[EntityId, EntityId], order: Map[EntityId, Int32]): List[EntityId]`
@@ -3609,6 +3871,26 @@
   `pub def descendants(root: EntityId, parents: Map[EntityId, EntityId]): Set[EntityId]`
 - 親を隠すと子も隠れる、を反映した各要素の実際の表示可否。
   `pub def resolveInherited(visible: Map[EntityId, Bool], parents: Map[EntityId, EntityId], root: EntityId, order: Map[EntityId, Int32]): Map[EntityId, Bool]`
+
+## UiHost — `engine_world/src/UiHost.flix`
+- 一番手前の層で選んでいる部品。
+  `pub type alias UiSelection = { focus = UiFocusNav.Focus[Ui.Key], index = Int32, row = Option[(String, Int32)] }`
+- withUi の画面が持ち回す物。layer = 一番手前の modal の鍵（無ければ None）・saved = 下の層へ戻った時に戻す選び・
+  `pub type alias UiSession = { selection = UiSelection, layer = Option[Ui.Key], saved = List[(Option[Ui.Key], UiSelection)], scroll = Map[Ui.Key, Float64], sounds = List[String], under = List[Ui.Key] }`
+- UI が 1 コマの入力から読む欄。
+  `pub type alias Input = { cursor = Vec2.Vec2, down = Set[GameEngine.Key], justPressed = Set[GameEngine.Key], mouseButtons = Set[GameEngine.MouseButton], mouseClickedButtons = Set[GameEngine.MouseButton], mouseClicked = Bool, mouseMoved = Bool, viewport = Vec2.Vec2, sizeClass = Display.SizeClass }`
+- UI を描く時に読む欄。
+  `pub type alias Ctx = { atlas = FontAtlas, fontOf = String -> FontAtlas, visible = Rect2.Rect2, display = Display.Display, warnOnce = WarnSink.WarnSink }`
+- `pub type alias Fns[w: Type, ef: Eff] = { input = (UiTheme.Theme, Input, UiSession, w) -> Turn[w, ef] \ ef, draw = (UiTheme.Theme, Ctx, UiSession, w) -> List[Render.PlacedItem] \ ef, atlasNames = UiTheme.Theme -> List[String], development = UiTheme.Theme, centerOf = (UiTheme.Theme, Vec2.Vec2, UiSession, w, Ui.Key) -> Result[List[Ui.Key], Vec2.Vec2] \ ef, rectsOf = (UiTheme.Theme, Ctx, UiSession, w) -> List[(Ui.Key, Rect2.Rect2)] \ ef }`
+- 1 コマの入力の答え。under = cursor の下の鍵・usedKeys と isClickUsed = UI が取った入力・apply = 押された msg を update へ通す。
+  `pub type alias Turn[w: Type, ef: Eff] = { session = UiSession, under = List[Ui.Key], usedKeys = List[GameEngine.Key], isClickUsed = Bool, apply = Unit -> w \ ef }`
+- `pub enum Screen[w: Type, ef: Eff](Fns[w, ef])`
+- `pub def freshSelection(): UiSelection`
+- `pub def freshSession(): UiSession`
+- `pub def themeOf(f: Option[w -> UiTheme.Theme \ ef], screen: Fns[w, ef], world: w): UiTheme.Theme \ ef`
+- `pub def make(view: w -> Ui.Node[msg] \ ef, update: (msg, w) -> w \ ef): Screen[w, ef]`
+- 一番手前の modal が替わった時の選び。上の層へは初めから、下の層へ戻る時は元の選びにする。
+  `pub def settle(layer: Option[Ui.Key], session: UiSession): UiSession`
 
 ## UiLayout — `engine_world/src/UiLayout.flix`
 - 主軸方向。Row=横並び（主軸=X）、Column=縦並び（主軸=Y）。
@@ -3817,6 +4099,68 @@
   `pub def focusOn(path: String, ui: UiWorld): UiWorld`
 - フォーカス scope を解除する。
   `pub def clearFocus(ui: UiWorld): UiWorld`
+
+## UiTheme — `engine_world/src/UiTheme.flix`
+- 役割の字が入らない時の縮め方。Cut = 1 行で下限まで縮め、入らなければ「…」。
+  `pub enum Fit with Eq, ToString { case Cut(Float64) case Wrap(Float64, Int32) case Whole }`
+- 色の置き場。
+  `pub enum Slot with Eq, Order, ToString { case Window case Card case Item case Button case Track case Fill case Ink case QuietInk case Accent case Danger }`
+- `pub type alias Palette = PaletteValue`
+- font = フォントの名前（太さは、太い書体を別の名前で登録して選ぶ）・size = 字の大きさ・
+  `pub type alias TextStyle = { font = String, size = Float64, lineHeight = Float64, spacing = Float64, isUppercase = Bool, ink = Slot }`
+- 並びに効く値。6 つの役割と Custom の字と、間隔の 3 段、一覧の行の間隔、行の高さの下限（SmallTarget）。
+  `pub type alias Metrics = { display = TextStyle, heading = TextStyle, body = TextStyle, caption = TextStyle, button = TextStyle, numeric = TextStyle, custom = Map[String, TextStyle], small = Float64, medium = Float64, large = Float64, listGap = Float64, minTarget = Float64, barWidth = Float64 }`
+- 面と選択の印を描く関数が受け取る値。
+  `pub type alias FaceInput = { surface = Surface, rect = Rect2.Rect2, flags = Flags, variant = Variant, palette = Palette }`
+- 字の色を決める関数が受け取る値。under は字の下の面を描いた時の入力（面の上でなければ None）。
+  `pub type alias InkInput = { role = Role, flags = Flags, variant = Variant, under = Option[FaceInput], palette = Palette }`
+- `pub type alias Theme = ThemeValue`
+- 4 色から全部の色を作る。
+  `pub def palette(base: { ground = Color, surface = Color, ink = Color, accent = Color }): Palette`
+- `pub def withColor(slot: Slot, c: Color, p: Palette): Palette`
+- `pub def colorOf(slot: Slot, p: Palette): Color`
+- 全部の役割が font のテーマ。bodySize は本文の字の大きさ。
+  `pub def custom(font: String, bodySize: Float64, palette: Palette): Theme`
+- ドット絵向けのテーマ。nativeSize は書体の元の大きさ。Display だけ 2 倍・ほかは等倍で、間隔と行の高さは整数。
+  `pub def customPixel(font: String, nativeSize: Float64, palette: Palette): Theme`
+- list の行に使う高さ（本文の 1 行と、面の上下の余白）。
+  `pub def rowHeightOf(theme: Theme): Float64`
+- App.withUi の画面の音（project.json の音の名前）。move = 選びが移った・press = 押した・cancel = 取り消した・
+  `pub type alias Sounds = { move = String, press = String, cancel = String, blocked = String }`
+- `pub def withSounds(sounds: Sounds, t: Theme): Theme`
+- 画風を決める前の仮のテーマ。画面に開発用の印が出る。
+  `pub def development(): Theme`
+- role の字だけ別のフォントにする。
+  `pub def withFont(role: Role, font: String, t: Theme): Theme`
+- `pub def withText(role: Role, style: TextStyle, t: Theme): Theme`
+- `pub def withGaps(g: { small = Float64, medium = Float64, large = Float64 }, t: Theme): Theme`
+- list の行と行の間隔（画面ごとには Ui.gap で替える）。
+  `pub def withListGap(v: Float64, t: Theme): Theme`
+- 面の絵を差し替える。ground はその面の代表の色（check の明るさの比に使う）。
+  `pub def withFace(ground: FaceInput -> Color, face: FaceInput -> List[Render.PlacedItem], t: Theme): Theme`
+- 選択の印を差し替える。何も描かなくても部品が枠を出す。
+  `pub def withMark(mark: FaceInput -> List[Render.PlacedItem], t: Theme): Theme`
+- surface の面の絵と、その枠の太さ（面の外の端から内側の線の終わりまで）。手で置く字は枠の内側へ収まる。
+  `pub def withFrame(surface: Surface, border: Ui.Insets, art: FaceInput -> List[Render.PlacedItem], t: Theme): Theme`
+- role の字のリッチな見た目（影・縁・塗りの層）。
+  `pub def withTextLayers(role: Role, style: LayerStyle.LayerStyle, t: Theme): Theme`
+- 名前つきの面の余白と、直下の並びの空き。
+  `pub type alias BoxStyle = { padding = Gap, gap = Gap }`
+- 面の既定の余白と空き（変えたい欄だけ書き換える）。
+  `pub def box(): BoxStyle`
+- Variant.Custom(name) の面（Ui.card など）の余白と、直下の並びの空き。部品に直に書いた padding と gap が勝つ。
+  `pub def withBox(name: String, box: BoxStyle, t: Theme): Theme`
+- role の字の部品の高さの取り方（書かなければ Button は Line・ほかは Visible）。
+  `pub def withTextBox(role: Role, box: Ui.TextBox, t: Theme): Theme`
+- role の字が入らない時の縮め方（書かなければ縮めずに省く）。Label.minScale・maxLines を書いた字はそちらが勝つ。
+  `pub def withFit(role: Role, fit: Fit, t: Theme): Theme`
+- `pub def withInk(ink: InkInput -> Color, t: Theme): Theme`
+- 720 より高い設計の画面向けに、基準の高さからの倍率で字と間隔を広げる。
+  `pub def scaledTo(height: Float64, theme: Theme): Theme`
+- 小さい画面では字と間隔を広げる。
+  `pub def forSizeClass(c: Display.SizeClass, theme: Theme): Theme`
+- 読みにくくなる所の列（docs/ui-design.md の V1〜V4）。空なら合格。
+  `pub def check(theme: Theme): List[String]`
 
 ## UiTooltip — `engine_world/src/UiTooltip.flix`
 - 窓を出す向き（見ている物から見て）。Over は脇ではなく見ている物の上に重ねる
@@ -4028,6 +4372,8 @@
   `pub def warnThen(w: WarnSink, line: String, value: a): a`
 - lines を順に w へ知らせてから value を返す。空なら w を見ずに value。
   `pub def warnAllThen(w: WarnSink, lines: List[String], value: a): a`
+- (鍵, 行) を順に w へ知らせてから value を返す。同じ鍵を 1 回にする出し先は、行の中身が違っても 2 回目を出さない。
+  `pub def warnKeyedAllThen(w: WarnSink, lines: List[(String, String)], value: a): a`
 
 ## Water3d — `engine_world/src/Water3d.flix`
 - 水の見た目の値。Doc（docs/water.schema.json）と同じ欄。コードで替えるときは `{ roughness = 0.1 | Water3d.defaults() }` と書く（欄を足しても壊れない）。

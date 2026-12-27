@@ -339,6 +339,7 @@ type Hit struct {
 // 語ごとに、その語の 2 文字の組が全部そろう件だけを数える。1 文字の語は本文の部分一致で数える。
 func (ix *Index) Search(q Query, limit int) []Hit {
 	r := ix.r
+	phrase := phraseOf(q)
 	n := float64(len(ix.items))
 	score := map[int32]float64{}
 	covered := map[int32]map[int]bool{}
@@ -389,6 +390,9 @@ func (ix *Index) Search(q Query, limit int) []Hit {
 		if q.Primary > 0 {
 			cov = float64(len(covered[d])) / float64(q.Primary)
 		}
+		if phrase != "" && strings.Contains(ix.lower[d], phrase) {
+			s, cov = s*phraseBoost, 1.0
+		}
 		hits = append(hits, Hit{Item: &ix.items[d], Score: s, Coverage: cov})
 	}
 	ix.sortHits(hits)
@@ -404,6 +408,19 @@ func (ix *Index) Search(q Query, limit int) []Hit {
 		hits = hits[:limit]
 	}
 	return hits
+}
+
+// phraseBoost は問いの言い回しがそのまま書いてある件に掛ける倍率。
+const phraseBoost = 8.0
+
+// phraseOf は言い回しごと探す字。語が 1 つだけの問いと 3 字以下の問いは空（語の点数と同じ事を 2 度数える）。
+// WhyNot: 語に切った点数だけに任せない — 「画面の切り替え」は「画面」「切」「替」に分かれ、短い別の行が、同じ言い回しの長い行に勝つ。
+func phraseOf(q Query) string {
+	raw := strings.ToLower(strings.TrimSpace(q.Raw))
+	if q.Primary < 2 || len([]rune(raw)) <= 3 {
+		return ""
+	}
+	return raw
 }
 
 // sortHits は点の高い順・同点は sources の並び順 → ファイル → 行。

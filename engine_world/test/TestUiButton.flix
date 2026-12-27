@@ -3,7 +3,7 @@ mod TestUiButton {
 
     def atlas(): FontAtlas =
         let glyph = { xOff = 0.0, yOff = 0.0, glyphW = 6.0, glyphH = 12.0, advance = 6.0, s0 = 0.0, t0 = 0.0, s1 = 0.0, t1 = 0.0 };
-        { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0, ascent = 12.0, descent = 4.0, lineGap = 0.0,
+        { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0, ascent = 12.0, descent = 4.0, lineGap = 0.0, effectRange = 0.0,
           glyphs = List.range(32, 127) |> List.map(cp -> (cp, glyph)) |> List.toMap }
 
     def rect(): Rect2.Rect2 = { position = { x = 10.0, y = 20.0 }, size = { x = 100.0, y = 40.0 } }

@@ -86,6 +86,7 @@ pub mod UiRender {
         match item {
             case Render.Item.Sprite(s)  => Render.Item.Sprite({ zIndex = f(s#zIndex) | s })
             case Render.Item.Text(x)    => Render.Item.Text({ zIndex = f(x#zIndex) | x })
+            case Render.Item.Styled(s)  => Render.Item.Styled({ zIndex = f(s#zIndex) | s })
             case Render.Item.Box(b)     => Render.Item.Box({ zIndex = f(b#zIndex) | b })
             case Render.Item.Poly(p)    => Render.Item.Poly({ zIndex = f(p#zIndex) | p })
             case Render.Item.Shader(s)  => Render.Item.Shader({ zIndex = f(s#zIndex) | s })

@@ -14,8 +14,8 @@ pub mod RenderAsset {
     /// 論理名 → TextureInfo
     pub type alias TextureRegistry = Map[String, TextureInfo]
 
-    /// フォントマニフェスト 1 エントリ
-    pub type alias FontEntry = { name = String, path = String, fontSize = Float64 }
+    /// フォントマニフェスト 1 エントリ。effectRange は字の外側に影・光・縁を描ける幅（字の大きさに対する割合）。None は既定の幅
+    pub type alias FontEntry = { name = String, path = String, fontSize = Float64, effectRange = Option[Float64], antialias = Bool }
 
     /// サウンドマニフェスト 1 エントリ。looping = true でループ再生
     pub type alias AudioEntry = { name = String, path = String, looping = Bool }

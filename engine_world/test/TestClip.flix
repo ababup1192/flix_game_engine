@@ -161,7 +161,7 @@ mod TestClip {
                              flipH = true, flipV = true, sourceRect = sourceRect, zIndex = 9,
                              blend = DrawCmd.BlendMode.Add,
                              maskPolys = ({ x = 0.0, y = 0.0 } :: { x = 4.0, y = 0.0 } :: { x = 0.0, y = 4.0 } :: Nil) :: Nil,
-                             squashY = 0.5 })
+                             squashY = 0.5, fit = None })
 
     /// 角丸の style を付けて傾けた Box。
     def busyBox(): Render.Item =
@@ -172,7 +172,7 @@ mod TestClip {
 
     /// 'A' 1 字だけを持つフォント。
     def oneGlyphFont(): FontAtlas =
-        { textureName = "font", fontSize = 16.0, textureSize = 64.0, ascent = 12.0, descent = 4.0, lineGap = 0.0,
+        { textureName = "font", fontSize = 16.0, textureSize = 64.0, ascent = 12.0, descent = 4.0, lineGap = 0.0, effectRange = 0.0,
           glyphs = Map#{ 65 => { xOff = 0.0, yOff = 0.0, glyphW = 8.0, glyphH = 12.0, advance = 9.0,
                                  s0 = 0.0, t0 = 0.0, s1 = 0.125, t1 = 0.1875 } } }
 

@@ -60,12 +60,26 @@ mod RenderFontCache {
         } };
         (entry, onGlyph) -> {
             let fontBytes = readAllBytes(entry#path);
-            match bakedForStartup(rootDir, mode, entry, fontBytes) {
-                case Some(baked) => baked
+            let baked = match bakedForStartup(rootDir, mode, entry, fontBytes) {
+                case Some(found) => found
                 case None        => loadOrBake(entry, fontBytes, wanted(), onGlyph)
-            }
+            };
+            // 今生成した物は decodeFor を通らない。
+            markHard(entry, baked);
+            baked
         }
     }
+
+    /// ならさない書体の印。シェーダーはアトラスの (1, 0) を読む（そこは最初の字の枠の角で、距離は 0）。値 1 は字の縁より外で見えない。
+    // WhyNot: 生成して取っておく前に書かない — antialias を切り替えるたびに作り直しになる。
+    def markHard(entry: RenderAsset.FontEntry, baked: RenderFont.BakedFont): Unit \ IO =
+        if (entry#antialias) () else discard baked#pixels.put(1i32, 1i8)
+
+    /// entry の書体として decode し、ならさない書体には印を置く。ファイルから読む物は、デスクトップもブラウザもここを通る。
+    pub def decodeFor(bytes: Array[Int8, Global], entry: RenderAsset.FontEntry): Option[RenderFont.BakedFont] \ IO =
+        let font = decode(bytes, { textureName = "font_${entry#name}", effectRange = entry#effectRange });
+        Option.forEach(baked -> markHard(entry, baked), font);
+        font
 
     /// 生成した物を起動に使えるなら Some。使わない選び方（glyphs: all・FLIX_GE_BAKED_FONT=0）と、無い時は黙って None。
     /// 有るのに使えない時は 1 行言って None。
@@ -113,10 +127,10 @@ mod RenderFontCache {
             let keyFile = new File("${path}.key");
             if (not keyFile.isFile())
                 Err("${path}.key が無い（.key を書かない古い engine の font-bake で生成した物）")
-            else if (String.trim(Files.readString(keyFile.toPath())) != bakedKeyOf(fontBytes, entry#fontSize))
-                Err("フォント・fontSize・engine の作り方のどれかが生成した時と違う（make font-bake で作り直す）")
+            else if (String.trim(Files.readString(keyFile.toPath())) != bakedKeyOf(fontBytes, entry))
+                Err("フォント・fontSize・effectRange・engine の作り方のどれかが生成した時と違う（make font-bake で作り直す）")
             else
-                decode(readAllBytes(path), "font_${entry#name}")
+                decodeFor(readAllBytes(path), entry)
                     |> Option.toOk("${path} が読めない（壊れている）")
                     |> Result.flatMap(growableOf(entry))
         } catch {
@@ -132,15 +146,23 @@ mod RenderFontCache {
 
     /// 生成した .fontatlas の隣に置く .key の中身: フォントの中身・用意する大きさ・作り方の版。
     /// font-bake が書き、起動時に同じ関数で作った値と比べる（書く物と読む物がずれない）。
-    pub def bakedKeyOf(fontBytes: Array[Int8, Global], fontSize: Float64): String \ IO =
-        "${fontHash(fontBytes)}_${sanitize(Float64.toString(fontSize))}_${RenderFont.bakeVersion()}"
+    pub def bakedKeyOf(fontBytes: Array[Int8, Global], entry: RenderAsset.FontEntry): String \ IO =
+        "${fontHash(fontBytes)}_${sizeMarkOf(entry)}_${RenderFont.bakeVersion()}"
+
+    /// 大きさの印。effectRange を書いた書体だけ幅の印が付く。
+    // WhyNot: 書かない書体に「既定」の印を足さない — 前から取ってある物が全部のゲームで作り直しになる。
+    def sizeMarkOf(entry: RenderAsset.FontEntry): String =
+        sanitize(Float64.toString(entry#fontSize)) + (match entry#effectRange {
+            case None    => ""
+            case Some(r) => "e${sanitize(Float64.toString(r))}"
+        })
 
     /// 取ってあれば読み、無ければ生成して取っておく。fontBytes は entry#path の中身。
     pub def loadOrBake(entry: RenderAsset.FontEntry, fontBytes: Array[Int8, Global], wanted: Option[Set[Int32]],
                        onGlyph: (Int32, Int32) -> Unit \ IO): RenderFont.BakedFont \ IO =
         // 用意する字も鍵に混ぜる。混ぜないと、文言を足したのに前に生成した物を読んでしまい、
         // 足したはずの字が出ないまま気付けない。
-        let key = keyOf(fontBytes, entry#fontSize, wanted);
+        let key = keyOf(fontBytes, entry, wanted);
         let useCache = enabled();
         match (if (useCache) load(key, entry) else None) {
             case Some(baked) =>
@@ -156,13 +178,13 @@ mod RenderFontCache {
     /// TTF の中身・用意する大きさ・作り方のバージョンから決まる見分けの印。ファイルの置き場所は含めない —
     /// 同じ字形なら、どこに置いてあっても同じ物を使い回せる。
     /// 中身から作るので、起動のたびに TTF を読み直して数え直す手間はかかる（10MB 級で数十 ms）。
-    pub def keyOf(fontBytes: Array[Int8, Global], fontSize: Float64,
+    pub def keyOf(fontBytes: Array[Int8, Global], entry: RenderAsset.FontEntry,
                   wanted: Option[Set[Int32]]): String \ IO =
         let marks = match wanted {
             case None      => "all"
             case Some(cps) => "${Set.size(cps)}x${Set.foldLeft((acc, cp) -> acc + cp, 0, cps)}"
         };
-        "${fontHash(fontBytes)}_${sanitize(Float64.toString(fontSize))}${sanitize(marks)}_${RenderFont.bakeVersion()}"
+        "${fontHash(fontBytes)}_${sizeMarkOf(entry)}${sanitize(marks)}_${RenderFont.bakeVersion()}"
 
     /// 字形そのものを表す 16 桁。区切りに使う "_" を含まない形にしてある —
     /// 含むと、同じフォントの古い大きさを片付ける prefix 照合が他のフォントまで巻き込む。
@@ -186,15 +208,16 @@ mod RenderFontCache {
         try {
             let path = pathOf(key);
             if (not new File(path).exists()) None
-            else decode(readAllBytes(path), "font_${entry#name}")
+            else decodeFor(readAllBytes(path), entry)
         } catch {
             case _: Exception => None
         }
 
     /// アトラスのファイルの中身（store が書く形）を読む。壊れている・版が違う・検算が合わないときは None。
+    /// effectRange は生成した時に書体へ書いてあった値（ファイルには持たない — 違う値で生成した物は名前が違うので混ざらない）。
     /// ファイルを開かないので、ファイルの無い機種（アセットバンドルの byte 列）からも同じ物で読める。
     /// pixels は GC に任せる直接バッファ（起動の間ずっと持つ）。
-    pub def decode(bytes: Array[Int8, Global], textureName: String): Option[RenderFont.BakedFont] \ IO = unsafe { Read[Global], Write[Global] } as IO {
+    pub def decode(bytes: Array[Int8, Global], font: { textureName = String, effectRange = Option[Float64] }): Option[RenderFont.BakedFont] \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let input = ByteBuffer.wrap(bytes);
         if (Array.length(bytes) < headerSize() or input.getLong() != magic() or input.getInt() != RenderFont.bakeVersion()) None
         else {
@@ -225,10 +248,11 @@ mod RenderFontCache {
                 // 字の置き場所だけがずれる — 2 回目の起動でだけ字が乱れる形になり、一番気付きにくい。
                 if (checksumOf(table) != storedTable or crc.getValue() != storedPixels) None
                 else Some({
-                    atlas = { textureName = textureName,
+                    atlas = { textureName = font#textureName,
                               fontSize = fontSize,
                               textureSize = Int32.toFloat64(side),
                               ascent = ascent, descent = descent, lineGap = lineGap,
+                              effectRange = RenderFont.effectRangeOf(font#effectRange, fontSize),
                               glyphs = decodeGlyphs(table, glyphCount) },
                     side = side, pixels = pixels })
             }

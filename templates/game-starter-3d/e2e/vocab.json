@@ -1,5 +1,5 @@
 {
-  "verbs": ["start", "tap", "hold", "release", "wait", "until", "drive", "expect", "mark", "run", "saveload", "reload", "request", "close", "rewind", "walk", "face"],
+  "verbs": ["start", "tap", "hold", "release", "wait", "until", "drive", "expect", "mark", "run", "saveload", "reload", "request", "close", "rewind", "walk", "face", "drag", "move"],
   "settings": ["fps", "ready"],
   "options": {},
   "roles": ["forward", "back", "left", "right", "turnLeft", "turnRight", "jump", "confirm", "cancel"],

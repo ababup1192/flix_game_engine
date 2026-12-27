@@ -8,7 +8,8 @@ pub mod GameEngine {
     pub type alias TextureEntry = { name = String, path = String, hasAlpha = Bool }
 
     /// フォントアセットのマニフェストエントリ
-    pub type alias FontEntry = { name = String, path = String, fontSize = Float64 }
+    /// antialias = false の書体は、字の縁をならさず二値で塗る（ドット絵の字・project.json では省くと true）。
+    pub type alias FontEntry = { name = String, path = String, fontSize = Float64, effectRange = Option[Float64], antialias = Bool }
 
     /// サウンドアセットのマニフェストエントリ
     /// looping = true でループ再生する

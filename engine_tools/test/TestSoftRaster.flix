@@ -156,7 +156,7 @@ mod TestSoftRaster {
             texturePath = Map.empty(),
             fontTtf = "test/assets/Xolonium-Regular.ttf",
             fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0,
-                          ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
+                          ascent = 12.0, descent = 4.0, lineGap = 0.0, effectRange = 0.0, glyphs = Map.empty() },
             outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil, generated = Nil }, SoftRaster.noExtras());
         let grayAt = y -> { let (_, r, _, _) = channels(img.getRGB(1i32, y)); r };
         Assert.assertEq(expected = 32 :: 96 :: 159 :: 223 :: Nil,
@@ -180,7 +180,7 @@ mod TestSoftRaster {
             texturePath = Map.empty(),
             fontTtf = "test/assets/Xolonium-Regular.ttf",
             fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0,
-                          ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
+                          ascent = 12.0, descent = 4.0, lineGap = 0.0, effectRange = 0.0, glyphs = Map.empty() },
             outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil,
             generated = { name = "corners", key = "corners", image = { width = 2, height = 2, argb = corners } } :: Nil }, SoftRaster.noExtras());
         let at = (x, y) -> channels(img.getRGB(x, y));
@@ -204,7 +204,7 @@ mod TestSoftRaster {
             texturePath = Map.empty(),
             fontTtf = "test/assets/Xolonium-Regular.ttf",
             fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0,
-                          ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
+                          ascent = 12.0, descent = 4.0, lineGap = 0.0, effectRange = 0.0, glyphs = Map.empty() },
             outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil,
             generated = { name = "maskSrc", key = "maskSrc", image = { width = 2, height = 2, argb = pixels } } :: Nil }, SoftRaster.noExtras());
         let at = (x, y) -> channels(img.getRGB(x, y));
@@ -237,7 +237,7 @@ mod TestSoftRaster {
                 texturePath = Map.empty(),
                 fontTtf = "test/assets/Xolonium-Regular.ttf",
                 fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0,
-                              ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
+                              ascent = 12.0, descent = 4.0, lineGap = 0.0, effectRange = 0.0, glyphs = Map.empty() },
                 outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil,
                 generated = { name = "solid", key = "solid", image = { width = 2, height = 2, argb = solidPx } }
                          :: { name = "maskAtlas", key = "maskAtlas", image = { width = 2, height = 2, argb = maskPx } } :: Nil }, SoftRaster.noExtras());
@@ -267,7 +267,7 @@ mod TestSoftRaster {
           texturePath = Map.singleton("t", path),
           fontTtf = "test/assets/Xolonium-Regular.ttf",
           fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0,
-                        ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
+                        ascent = 12.0, descent = 4.0, lineGap = 0.0, effectRange = 0.0, glyphs = Map.empty() },
           outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil, generated = Nil }
 
     def centerOf(img: BufferedImage): Int32 \ IO = img.getRGB(1i32, 1i32)

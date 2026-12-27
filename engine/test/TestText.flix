@@ -23,6 +23,7 @@ mod TestText {
             ascent      = 8.0,
             descent     = 2.0,
             lineGap     = 0.0,
+            effectRange = 0.0,
             glyphs      = glyphs
         }: FontAtlas)
 

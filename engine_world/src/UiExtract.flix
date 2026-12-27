@@ -220,7 +220,7 @@ pub mod UiExtract {
             scale = { x = dst#x / src#size#x, y = dst#y / src#size#y },
             rotation = 0.0, centered = false, flipH = false, flipV = false,
             sourceRect = Some(src), zIndex = box#zIndex, blend = DrawCmd.BlendMode.Normal,
-            maskPolys = Nil, squashY = 1.0 })
+            maskPolys = Nil, squashY = 1.0, fit = None })
 
     /// text の Item。atlasOf で font 名から FontAtlas を引き、wrap 宣言を実際の折り返し幅へ
     /// 解き、fit なら矩形の縦に収まる fontSize まで縮めてから組む。
@@ -273,7 +273,7 @@ pub mod UiExtract {
                                   scale = sprite#scale, rotation = 0.0, centered = false,
                                   flipH = sprite#flipH, flipV = sprite#flipV,
                                   sourceRect = regionOpt, zIndex = sprite#zIndex,
-                                  blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0})
+                                  blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0, fit = None })
 
     /// 表示セルの切り出し矩形を求める。sourceRect が明示されていればそれを使う。
     /// 無く格子分割がある場合はテクスチャ寸法を引き、frame をセルへ写す（engine Sprite.computeUv と

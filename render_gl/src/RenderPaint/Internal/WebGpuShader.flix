@@ -4,12 +4,13 @@
 pub mod RenderPaint.Internal.WebGpuShader {
 
     /// スプライト・字・箱の WGSL。入口は vs_main・fs_main・fs_multiply（Multiply の blend の時の rgb × a）。
-    /// group 0 = 射影の行列（uniform）・group 1 = 絵の view と sampler。字の絵（R8_UNORM）は .r を距離場として読む。
+    /// group 0 = 射影の行列（uniform）と層の値の表（RenderFrame.Internal.LayerTable）・group 1 = 絵の view と sampler。字の絵（R8_UNORM）は .r を距離場として読む。
     // WhyNot: 標本と微分を分岐の中で取らない — WGSL は値で分かれる分岐の中で textureSample と fwidth を呼べない（式の値は GLSL と同じ）。
     // WhyNot: % で縞と市松を取らない — WGSL の % は 0 の向きに切り、負の値で GLSL の mod と答えが違う。
     pub def spriteWgsl(): String =
         "struct Frame { projection: mat4x4f };\n" +
         "@group(0) @binding(0) var<uniform> frame: Frame;\n" +
+        "@group(0) @binding(1) var layerTable: texture_2d<f32>;\n" +
         "@group(1) @binding(0) var image: texture_2d<f32>;\n" +
         "@group(1) @binding(1) var imageSampler: sampler;\n" +
         "struct VsOut {\n" +
@@ -30,13 +31,22 @@ pub mod RenderPaint.Internal.WebGpuShader {
         "                   @location(10) inst10: vec4f) -> VsOut {\n" +
         "    var quad = array<vec4f, 6>(vec4f(0.0, 1.0, 0.0, 1.0), vec4f(1.0, 0.0, 1.0, 0.0), vec4f(0.0, 0.0, 0.0, 0.0),\n" +
         "                               vec4f(0.0, 1.0, 0.0, 1.0), vec4f(1.0, 1.0, 1.0, 1.0), vec4f(1.0, 0.0, 1.0, 0.0));\n" +
-        "    let vertex = quad[vi];\n" +
+        "    var vertex = quad[vi];\n" +
+        "    var tilted = false;\n" +
+        "    if (inst5.z > 0.5 && inst5.x < 0.5 && inst6.x > 0.0 && inst6.y > 0.0) {\n" +
+        "        tilted = min(abs(inst1.x), abs(inst1.y)) > 0.0001 * max(abs(inst1.x), abs(inst1.y));\n" +
+        "    }\n" +
+        "    if (tilted) {\n" +
+        "        let grow = (vertex.xy * 2.0 - 1.0) * (vec2f(2.0) / inst6.xy);\n" +
+        "        vertex = vec4f(vertex.xy + grow, vertex.zw + grow);\n" +
+        "    }\n" +
         "    var o: VsOut;\n" +
         "    let world = mat2x2f(inst1.xy, inst1.zw) * vertex.xy + inst2;\n" +
         "    o.position = frame.projection * vec4f(world, 0.0, 1.0);\n" +
         "    o.texCoords = vertex.zw * inst3.zw + inst3.xy;\n" +
         "    o.color = inst4;\n" +
         "    o.flags = inst5;\n" +
+        "    if (tilted) { o.flags.z = 2.0; }\n" +
         "    o.rect = inst6;\n" +
         "    o.border = inst7;\n" +
         "    o.hatch = inst8;\n" +
@@ -49,13 +59,80 @@ pub mod RenderPaint.Internal.WebGpuShader {
         "    return min(max(q.x, q.y), 0.0) + length(max(q, vec2f(0.0))) - r;\n" +
         "}\n" +
         "fn glslMod(x: f32, y: f32) -> f32 { return x - y * floor(x / y); }\n" +
+        // 層を掛けた字（GLSL の layeredGlyph と 1 行ずつ同じ式）。
+        "fn layerTexel(row: i32, x: i32) -> vec4f { return textureLoad(layerTable, vec2i(x, row), 0); }\n" +
+        "fn layerStop(row: i32, at: i32, i: i32) -> f32 {\n" +
+        "    let four = layerTexel(row, at + 2 + i / 4);\n" +
+        "    return four[i - i / 4 * 4];\n" +
+        "}\n" +
+        "fn layerRamp(i: VsOut, row: i32, at: i32, p: vec2f) -> vec4f {\n" +
+        "    let head = layerTexel(row, at);\n" +
+        "    var area = layerTexel(row, at + 1);\n" +
+        "    if (head.z < 0.5) { area = i.hatch; }\n" +
+        "    else if (head.z < 1.5) { area = vec4f(i.hatch.x, i.hatchDim.x, i.hatch.z, i.hatchDim.y - i.hatchDim.x); }\n" +
+        "    else if (head.z < 2.5) { area = i.checker; }\n" +
+        "    let span = max(dot(abs(head.xy), area.zw), 0.0001);\n" +
+        "    let u = clamp(0.5 + dot(p - area.xy - area.zw * 0.5, head.xy) / span, 0.0, 1.0);\n" +
+        "    var c = layerTexel(row, at + 4);\n" +
+        "    let n = i32(head.w + 0.5);\n" +
+        "    for (var k = 1; k < n; k++) {\n" +
+        "        let a = layerStop(row, at, k - 1);\n" +
+        "        let b = layerStop(row, at, k);\n" +
+        "        c = mix(c, layerTexel(row, at + 4 + k), clamp((u - a) / max(b - a, 0.00001), 0.0, 1.0));\n" +
+        "    }\n" +
+        "    return c;\n" +
+        "}\n" +
+        "fn layerDistance(d: f32, range: f32) -> f32 { return (d - 127.0 / 255.0) * (255.0 / 127.0) * range; }\n" +
+        "fn layeredGlyph(i: VsOut, uvX: vec2f, uvY: vec2f) -> vec4f {\n" +
+        "    let row = i32(i.flags.w - 0.5);\n" +
+        "    let shape = layerTexel(row, 0);\n" +
+        "    let extra = layerTexel(row, 1);\n" +
+        "    let range = i.rect.y;\n" +
+        "    let pxS = max(0.5 * (length(uvX * i.rect.x) + length(uvY * i.rect.x)), 0.0001);\n" +
+        "    let w = pxS * 0.25;\n" +
+        "    let lo = max(shape.y, -0.96 * range);\n" +
+        "    let cut = max(extra.x, -0.96 * range);\n" +
+        "    let hi = max(shape.z, lo);\n" +
+        "    let wLo = min(w, max(lo + 0.99 * range, 0.0001));\n" +
+        "    let wF = min(w, 0.99 * range);\n" +
+        // ならさない書体（atlas の (1, 0) が 0 でない）は、固い層を中心の 1 点で二値にする。光とぼかしはそのまま。
+        "    let hard = textureLoad(image, vec2i(1, 0), 0).r > 0.0 && (shape.x <= 0.5 || (shape.w <= 0.5 && hi - lo <= 0.001));\n" +
+        "    let bias = 0.28 * range / max(textureLoad(image, vec2i(0, 0), 0).r * 255.0, 1.0);\n" +
+        "    var sum = 0.0;\n" +
+        "    for (var k = 0; k < 4; k++) {\n" +
+        "        let o = vec2f(select(-0.25, 0.25, (k & 1) == 1), select(-0.25, 0.25, k > 1)) * select(1.0, 0.0, hard);\n" +
+        "        let uv = i.texCoords + uvX * o.x + uvY * o.y;\n" +
+        "        let s = layerDistance(textureSampleLevel(image, imageSampler, uv, 0.0).r, range);\n" +
+        "        var ak = clamp(s / max(2.0 * wF, 0.0001) + 0.5, 0.0, 1.0);\n" +
+        "        if (shape.x > 0.5) {\n" +
+        "            let g = clamp((s - lo) / max(hi - lo, 0.0001), 0.0, 1.0);\n" +
+        "            if (shape.w > 0.5) { ak = g * g; } else if (hi - lo > 0.001) { ak = smoothstep(lo - wLo, hi + wLo, s); } else { ak = clamp((s - lo) / max(2.0 * wLo, 0.0001) + 0.5, 0.0, 1.0); }\n" +
+        "            let cutUv = uv + i.hatchDim.zw;\n" +
+        "            let cutS = layerDistance(textureSampleLevel(image, imageSampler, cutUv, 0.0).r, range);\n" +
+        "            let inCell = all(cutUv >= i.border.xy) && all(cutUv <= i.border.zw);\n" +
+        "            let wc = pxS * 0.5;\n" +
+        "            if (inCell) { ak *= 1.0 - smoothstep(cut + wc, cut + 2.0 * wc, cutS); }\n" +
+        "            if (hard) { ak = select(0.0, 1.0, s >= lo - bias && !(inCell && cutS >= cut - bias)); }\n" +
+        "        } else if (hard) { ak = select(0.0, 1.0, s >= -bias); }\n" +
+        "        sum += ak;\n" +
+        "    }\n" +
+        "    let a = sum * 0.25;\n" +
+        "    var ink = i.color;\n" +
+        "    if (extra.y > 0.5) { ink *= layerRamp(i, row, i32(extra.y + 0.5), i.texCoords * i.rect.x + i.rect.zw); }\n" +
+        "    return vec4f(ink.rgb, ink.a * a);\n" +
+        "}\n" +
         "fn shade(i: VsOut) -> vec4f {\n" +
         "    let t = textureSample(image, imageSampler, i.texCoords);\n" +
         "    let d = t.r;\n" +
+        "    let uvX = dpdx(i.texCoords);\n" +
+        "    let uvY = dpdy(i.texCoords);\n" +
         "    let aaText = fwidth(d);\n" +
         "    let hsz = i.rect.xy * 0.5;\n" +
         "    let p = i.texCoords * i.rect.xy - hsz;\n" +
         "    let cr = clamp(i.rect.z, 0.0, min(hsz.x, hsz.y));\n" +
+        "    let pdx = dpdx(p);\n" +
+        "    let pdy = dpdy(p);\n" +
+        "    let pxLen = max(0.5 * (length(pdx) + length(pdy)), 0.0001);\n" +
         "    let dOuter = roundedBox(p, hsz, cr);\n" +
         "    let aaO = max(fwidth(dOuter), 0.0001);\n" +
         "    let ri = max(cr - i.rect.w, 0.0);\n" +
@@ -66,7 +143,27 @@ pub mod RenderPaint.Internal.WebGpuShader {
         "    let hvAa = max(fwidth(hv), 0.0001);\n" +
         "    if (i.flags.x > 0.5) {\n" +
         "        if (i.flags.y > 0.5) {\n" +
-        "            let a = smoothstep(0.5 - aaText, 0.5 + aaText, d);\n" +
+        "            if (i.flags.w > 0.5) {\n" +
+        "                let c = layeredGlyph(i, uvX, uvY);\n" +
+        "                if (c.a < 0.004) { discard; }\n" +
+        "                return c;\n" +
+        "            }\n" +
+        "            var a = smoothstep(0.5 - aaText, 0.5 + aaText, d);\n" +
+        "            let pad = textureLoad(image, vec2i(0, 0), 0).r * 255.0;\n" +
+        "            if (pad > 0.5) {\n" +
+        "                let texSize = vec2f(textureDimensions(image));\n" +
+        "                let tpp = 0.5 * (length(uvX * texSize) + length(uvY * texSize));\n" +
+        "                let g = clamp(tpp * (127.0 / 255.0) / pad * 0.5, 0.0001, 0.99);\n" +
+        "                var sum = 0.0;\n" +
+        "                for (var k = 0; k < 4; k++) {\n" +
+        "                    let o = vec2f(select(-0.25, 0.25, (k & 1) == 1), select(-0.25, 0.25, k > 1));\n" +
+        "                    let s = textureSampleLevel(image, imageSampler, i.texCoords + uvX * o.x + uvY * o.y, 0.0).r;\n" +
+        "                    sum += clamp((s - 127.0 / 255.0) / g + 0.5, 0.0, 1.0);\n" +
+        "                }\n" +
+        "                a = sum * 0.25;\n" +
+        "            }\n" +
+        // 0.14 / pad = 字の縁から外へ 0.28 bake px。1.5 倍で画素の中心がちょうど縁に乗っても線が欠けない。
+        "            if (textureLoad(image, vec2i(1, 0), 0).r > 0.0) { a = select(0.0, 1.0, d >= 127.0 / 255.0 - 0.14 / max(pad, 1.0)); }\n" +
         "            if (a < 0.004) { discard; }\n" +
         "            return vec4f(i.color.rgb, i.color.a * a);\n" +
         "        }\n" +
@@ -94,8 +191,25 @@ pub mod RenderPaint.Internal.WebGpuShader {
         "            fillRgb = select(fillRgb, (i.checker.rgb * ca + fillRgb * fillA * (1.0 - ca)) / outA, outA > 0.0001);\n" +
         "            fillA = outA;\n" +
         "        }\n" +
-        "        let rgb = mix(i.border.rgb, fillRgb, fillCov);\n" +
-        "        let a = mix(i.border.a, fillA, fillCov) * outerCov;\n" +
+        "        var rgb = mix(i.border.rgb, fillRgb, fillCov);\n" +
+        "        var a = mix(i.border.a, fillA, fillCov) * outerCov;\n" +
+        "        if (i.flags.z > 1.5) {\n" +
+        "            rgb = fillRgb;\n" +
+        "            a = fillA * clamp(0.5 - dOuter / pxLen, 0.0, 1.0);\n" +
+        "        }\n" +
+        "        if (i.rect.w > 0.0) {\n" +
+        "            let onTilt = i.flags.z > 1.5;\n" +
+        "            let onCorner = cr > 0.0 && all(abs(p) > hsz - vec2f(cr));\n" +
+        "            var inner = clamp(0.5 - dInner / pxLen, 0.0, 1.0);\n" +
+        "            if (!onTilt && !onCorner) { inner = clamp(floor(-dOuter / pxLen + 0.001) + 1.0 - i.rect.w / pxLen, 0.0, 1.0); }\n" +
+        "            inner = min(inner, clamp(2.0 * min(hi.x, hi.y) / pxLen, 0.0, 1.0));\n" +
+        "            var outer = outerCov;\n" +
+        "            if (onTilt) { outer = clamp(0.5 - dOuter / pxLen, 0.0, 1.0); }\n" +
+        "            let fa = fillA * inner;\n" +
+        "            let ba = i.border.a * (1.0 - inner);\n" +
+        "            rgb = (fillRgb * fa + i.border.rgb * ba) / max(fa + ba, 0.0001);\n" +
+        "            a = (fa + ba) * outer;\n" +
+        "        }\n" +
         "        if (a < 0.004) { discard; }\n" +
         "        return vec4f(rgb, a);\n" +
         "    }\n" +

@@ -12,7 +12,7 @@ mod ScreenPart {
         pub def section(_: Kind): String = "画面の部品"
         pub def all(): List[Kind] = List#{Kind.Title, Kind.Hero, Kind.QuitPrompt}
         pub def label(k: Kind): GameCatalog.Label = match k {
-            case Kind.Title      => { name = "題と案内", group = "表紙" }
+            case Kind.Title      => { name = "題と始めるボタン", group = "表紙" }
             case Kind.Hero       => { name = "主人公", group = "遊びの画面" }
             case Kind.QuitPrompt => { name = "終了の確認", group = "遊びの画面" }
         }

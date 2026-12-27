@@ -92,28 +92,33 @@ pub mod SoftRaster.Internal.Text {
     /// ベースラインはセル上端（drawable#position#y）から ascent × bakeScale 下。
     /// uvOffset をセル px へ戻して codepoint を逆引きし、その 1 文字を drawString する。
     pub def drawGlyph(g: Graphics2D, sf: Float64, fctx: FontCtx, d: DrawCmd.DrawableSpec): Unit \ IO =
+        match placedGlyphOf(sf, fctx, d) {
+            case None                                             => ()
+            case Some({ str = str, font = font, x = x, y = y }) =>
+                g.setFont(font);
+                g.setColor(awtColor(d#color, f32(d#alpha)));
+                let left = f32(x);
+                let baseline = f32(y);
+                let off: JObject = RenderingHints.VALUE_TEXT_ANTIALIAS_OFF;
+                if (off.equals(g.getRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING)))
+                    fillGlyphOutline(g, font, str, left, baseline)
+                else
+                    g.drawString(str, left, baseline)
+        }
+
+    /// グリフ Drawable の字・出力解像度の Font・ベースラインの左端（出力 px）。アトラスに無い字は None。
+    pub def placedGlyphOf(sf: Float64, fctx: FontCtx, d: DrawCmd.DrawableSpec): Option[{ str = String, font = Font, x = Float64, y = Float64 }] \ IO =
         let atlas = fctx#atlas;
         let ts = atlas#textureSize;
         let rowH = atlas#ascent + atlas#descent + 2.0;
         let cellH = d#scale#y * ts;
         let bakeScale = if (rowH > 0.0) cellH / rowH else 0.0;
-        let displayFontSize = bakeScale * atlas#fontSize;
-        let outFontSize = displayFontSize * sf;
         let cellKey = (ri(d#uvOffset#x * ts), ri(d#uvOffset#y * ts));
         match Map.get(cellKey, fctx#codepointByCell) {
-            case None     => ()
-            case Some(cp) =>
-                let str = JChar.toString(cp);
-                let baselineX = d#position#x * sf;
-                let baselineY = (d#position#y + atlas#ascent * bakeScale) * sf;
-                let font = fctx#baseFont.deriveFont(f32(outFontSize));
-                g.setFont(font);
-                g.setColor(awtColor(d#color, f32(d#alpha)));
-                let off: JObject = RenderingHints.VALUE_TEXT_ANTIALIAS_OFF;
-                if (off.equals(g.getRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING)))
-                    fillGlyphOutline(g, font, str, f32(baselineX), f32(baselineY))
-                else
-                    g.drawString(str, f32(baselineX), f32(baselineY))
+            case None     => None
+            case Some(cp) => Some({ str = JChar.toString(cp),
+                                    font = fctx#baseFont.deriveFont(f32(bakeScale * atlas#fontSize * sf)),
+                                    x = d#position#x * sf, y = (d#position#y + atlas#ascent * bakeScale) * sf })
         }
 
     /// 字の縁をならさない字は、字の輪郭を面として縁を切って塗る（字の色と背景の色だけになる）。

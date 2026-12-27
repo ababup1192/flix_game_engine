@@ -66,6 +66,7 @@ pub mod Render.Internal.MultiMeshItem {
             case Render.Item.Sprite(s)      => dropWaiting(s#zIndex, waiting, fallen)
             case Render.Item.Box(b)         => dropWaiting(b#zIndex, waiting, fallen)
             case Render.Item.Text(t)        => dropWaiting(t#zIndex, waiting, fallen)
+            case Render.Item.Styled(s)      => dropWaiting(s#zIndex, waiting, fallen)
             case Render.Item.Shader(s)      => dropWaiting(s#zIndex, waiting, fallen)
             case Render.Item.Clipped(_)     => scanItem(Render.leafOf(item), idx, waiting, fallen)
             // WhyNot: Poly・Scene3d は待ちを落とさない — 別の列で群れの後ろに描くので、z が同じでも群れの前後は変わらない（partitionMultiMeshes の doc）。

@@ -18,6 +18,7 @@ mod TestAllocGrowth {
             ascent      = 8.0,
             descent     = 2.0,
             lineGap     = 0.0,
+            effectRange = 0.0,
             glyphs      = Map.empty() |> Map.insert(65, metrics)
         }: FontAtlas)
 

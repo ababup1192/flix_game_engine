@@ -12,8 +12,6 @@ mod StarterPreview {
         hero = Option[Vec2.Vec2],
         heroClip = String,
         heroFlipped = Bool,
-        onTitle = Bool,
-        game = GameDoc.Rec,
         shader = ShaderDoc.Spec,
         theme = ThemeDoc.Doc,
         sprites = PxSpriteDoc.Doc,
@@ -22,7 +20,7 @@ mod StarterPreview {
     }
 
     /// 描く物に名前を付けた列（奥から手前の順）。
-    pub def parts(ctx: App.ViewCtx, res: Res.Res, world: SceneInput.In): List[(List[Render.PlacedItem] -> NamedItems.Group, ZStack.Tree[Layer, World.Press])] =
+    pub def parts(res: Res.Res, world: SceneInput.In): List[(List[Render.PlacedItem] -> NamedItems.Group, ZStack.Tree[Layer, World.Press])] =
         let w = inputOf(res, world);
         List#{
             (NamedItems.unnamed("空"), ZStack.leaf(backdrop(w) :: Nil)),
@@ -31,18 +29,17 @@ mod StarterPreview {
             (NamedItems.unnamed("小石と花"), ZStack.leaf(scatter(w, false))),
             (NamedItems.named(ScreenPart.Kind.Hero), ZStack.leaf(hero(w))),
             (NamedItems.unnamed("小石と花"), ZStack.leaf(scatter(w, true))),
-            (NamedItems.unnamed("手前の草"), ZStack.leaf(foreground(w))),
-            (NamedItems.named(ScreenPart.Kind.Title), ZStack.leaf(title(ctx, w)))
+            (NamedItems.unnamed("手前の草"), ZStack.leaf(foreground(w)))
         }
 
     def inputOf(res: Res.Res, w: SceneInput.In): In =
-        let (hero, clip, flipped, title) = match w#screen {
+        let (hero, clip, flipped) = match w#screen {
             case World.Screen.Play(s) =>
-                (Some({ x = s#x, y = s#y }), if (s#walking) "walk" else "idle", s#facing == World.Facing.Left, false)
-            case World.Screen.Title => (None, "idle", false, true)
+                (Some({ x = s#x, y = s#y }), if (s#walking) "walk" else "idle", s#facing == World.Facing.Left)
+            case World.Screen.Title => (None, "idle", false)
         };
         { t = w#t, hero = hero, heroClip = clip, heroFlipped = flipped,
-          onTitle = title, game = GameDoc.rec(res#game), shader = res#shader, theme = res#theme,
+          shader = res#shader, theme = res#theme,
           sprites = res#sprites, atlas = res#atlas, heroBox = World.heroBox() }
 
     def spriteScale(): Int32 = 2
@@ -127,23 +124,4 @@ mod StarterPreview {
             let x = Int32.toFloat64(i) * 72.0 + rand(0) * 40.0;
             drawSprite(w, "tuft", swayFrame(w, "tuft", t + rand(1) * 10.0), { x = x, y = World.height() - 14.0 }, false)
         }) |> List.flatten
-
-    // WhyNot: 字を絵の上へ直に置かない。最も暗い色の板を敷いて読めるようにする。
-    def title(ctx: App.ViewCtx, w: In): List[Render.PlacedItem] =
-        if (not w#onTitle) Nil
-        else {
-            let c = colors(w);
-            let size = { x = 260.0, y = 92.0 };
-            let at = { x = (World.width() - size#x) / 2.0, y = World.height() * 0.2 };
-            let center = y -> { x = World.width() / 2.0, y = y };
-            let hint = TextDraw.centeredAt({ text = w#game#hint, atlas = ctx#atlas, size = 14.0,
-                                             color = c#accent, z = 3, center = center(at#y + 70.0) });
-            // WhyNot: Render.outline にしない。縁の付き方が違い、表紙で約 9,000 画素・確認の窓で約 8,000 画素の絵が変わる（2 枚重ねの縁を保つ）。
-            let panel = { at = { x = at#x - 4.0, y = at#y - 4.0 }, item = RawDraw.box({ x = size#x + 8.0, y = size#y + 8.0 }, c#accent, 0) }
-                :: { at = at, item = RawDraw.box(size, c#bg, 1) } :: Nil;
-            let blink = Sway.wave(w#t, 0.0, 1.2) > -0.7;
-            List.append(panel,
-                TextDraw.centeredAt({ text = w#game#title, atlas = ctx#atlas, size = 32.0, color = c#accentLight, z = 3, center = center(at#y + 32.0) })
-                    :: (if (blink) hint :: Nil else Nil))
-        }
 }

@@ -123,6 +123,15 @@ func TestCheckStopsNewUnusedPub(t *testing.T) {
 	}
 }
 
+// trait の instance の def は、名前で引く呼び手が無くても数えない。
+func TestCheckSkipsUnusedInstanceDef(t *testing.T) {
+	frozen := strings.Replace(tinyManifest, `"frozen": {"reverseEdges": [{"from": "renderer:plan", "to": "renderer:gl", "refs": 2}]}`, frozenBoth, 1)
+	decls := tinyDecls + "def-decl\tengine/src/Scene3d.flix\t5\t1\t5\t2\tzRange\tzRange\tpub inst ext=5:1:5:9\n"
+	if code, _, errOut := runCheck(t, frozen, decls); code != 0 {
+		t.Fatalf("instance の def で止まった: %d %s", code, errOut)
+	}
+}
+
 // 純粋な役のファイルに `\ IO` が新しく入ると止まる。
 func TestCheckStopsNewIOInPureRole(t *testing.T) {
 	frozen := strings.Replace(tinyManifest, `"frozen": {"reverseEdges": [{"from": "renderer:plan", "to": "renderer:gl", "refs": 2}]}`, `"ioForbidden": ["scene"], `+frozenBoth, 1)

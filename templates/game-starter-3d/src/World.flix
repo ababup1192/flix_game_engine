@@ -13,6 +13,7 @@ mod World {
     }
 
     pub enum Press with Eq, ToString {
+        case Start
         case QuitYes
         case QuitNo
     }
@@ -132,6 +133,13 @@ mod World {
         if (w#quit != Quit.Asking) w
         else if (yes) { quit = Quit.Confirmed | w }
         else { quit = Quit.Playing | w }
+
+    /// 画面の UI（MenuView）で押した物を受ける。
+    pub def press(res: Res.Res, p: Press, w: World): World = match p {
+        case Press.Start   => captureMouse(begin(res, w))
+        case Press.QuitYes => answerQuit(true, w)
+        case Press.QuitNo  => answerQuit(false, w)
+    }
 
     pub def isAskingQuit(w: World): Bool = w#quit == Quit.Asking
 

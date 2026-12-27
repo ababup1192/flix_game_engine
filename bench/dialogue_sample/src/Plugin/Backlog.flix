@@ -4,7 +4,7 @@
 // 例:
 //   World:  { conversation = Conversation.empty(), backlog = Backlog.empty(200), ... }
 //   hooks:  { line = Backlog.recordLine, chose = Backlog.recordChoice, ... }（ゲームの舞台の処理を足すなら (r, l, w) -> Backlog.recordLine(r, l, w) |> ...）
-//   描く:   Backlog.view(w) の行（古い順）を UiScroll に載せる。canReturn の行だけ「ここへ戻る」を出す
+//   描く:   Backlog.view(w) の行（古い順）を Ui.list に載せる。canReturn の行だけ「ここへ戻る」を出す
 //   戻る:   Backlog.rollbackTo(program, now, hooks, i, w)（i 行目へ）・Backlog.rollback(program, now, hooks, w)（1 つ前の台詞へ）
 //   既読:   Backlog.isRead(line, w)（早送りで未読で止める）・保存は Backlog.readKeys(w) / Backlog.withRead(keys, w)
 pub mod Plugin.Backlog {

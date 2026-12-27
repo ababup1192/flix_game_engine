@@ -490,6 +490,7 @@ pub mod PostStack.Internal.Passes {
         case Render.Item.Clipped(c)   => sceneIn(at, c#inner)
         case Render.Item.Sprite(_) => None
         case Render.Item.Text(_) => None
+        case Render.Item.Styled(_) => None
         case Render.Item.Box(_) => None
         case Render.Item.Poly(_) => None
         case Render.Item.Shader(_) => None
@@ -522,6 +523,7 @@ pub mod PostStack.Internal.Passes {
             (next, Render.Item.Clipped({ inner = inner | c }))
         case Render.Item.Sprite(_) => (count, item)
         case Render.Item.Text(_) => (count, item)
+        case Render.Item.Styled(_) => (count, item)
         case Render.Item.Box(_) => (count, item)
         case Render.Item.Poly(_) => (count, item)
         case Render.Item.Shader(_) => (count, item)

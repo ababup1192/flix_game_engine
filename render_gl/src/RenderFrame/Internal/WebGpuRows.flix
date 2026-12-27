@@ -6,10 +6,11 @@ pub mod RenderFrame.Internal.WebGpuRows {
     import java.nio.FloatBuffer
     use RenderFrame.{addCountsTo, closeRuns, countPolyDraw, countSceneRow, countSingleDraw, countSpriteDraw, emitMerged, mergedByZ, newRunState,
                      polyVertCap, spriteCaps, surfaceMaskCap, upsideDownTargetsOf, usesStencil, writeInstAt}
+    use RenderFrame.Internal.LayerTable
     use RenderFrame.Internal.MultiMeshRows
     use RenderFrame.Internal.RenderList.{DepthStencil, ListRowKind, PassSpec, blendAt, bufferAt, clipFlagAt, clipX0At, clipX1At, clipY0At, clipY1At, countAt,
                                          drawCountCodeOf, firstAt, glViewportOf, hasClipColumns, hasLetterbox, hasTextureColumn, kindAt, maskFirstVertexAt,
-                                         maskInstanceAt, maskStencilRefAt, maskVertexCountAt, newRenderList, nextInstanceOf, nextVertexOf, readFields, readsOf,
+                                         maskInstanceAt, maskStencilRefAt, maskVertexCountAt, newRenderListWith, nextInstanceOf, nextVertexOf, readFields, readsOf,
                                          rowCountOf, rowsOf, sceneIndexAt, screenClearColorOf, setDesignSize, stencilRefOf, surfaceFirstReadAt, surfaceMaskCountAt,
                                          surfaceMaskFirstAt, surfaceReadCountAt, surfaceStencilAt, targetTextureOf, texVertexSlots, textureAt, valueCountOf, valuesAt, valuesOf}
 
@@ -63,6 +64,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
     ///   sprites・tileMaps・polygons・staticRanges・multiMeshes・registry = 描き物と絵の表（GL の FrameArgs と同じ物）・designW/H = 射影の寸
     ///   sceneZs = 3D の場面の z（i 番目 = 番号 i の場面。GL の Scene3dRenderer.Prepared#zIndexes と同じ並び）
     ///   pass = 描き先と、その始末・viewport（描き先と同じ絵を読む行は描かずに知らせる）
+    ///   layers = 層の値の表（upload を呼ぶ時に、増えた行も GPU へ送る）
     ///   instancesFor(n)・verticesFor(n) = n 体・n 頂点ぶん書ける入れ物（呼ぶ側の LITTLE_ENDIAN の ByteBuffer の float の見方）
     ///   upload(体数, 頂点数, values, values の数) = 入れ物の頭と values を GPU へ送る。返すのは送った位置（instance の番号, 頂点の番号, values の bytes）
     ///   openPass(pass) = pass の色の始末と depthStencil で render pass を開く（stencil は 0 で clear。instance の buffer を頂点の buffer の 0 番に付けておく）
@@ -91,6 +93,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
         pass = PassSpec,
         texWarnLog = Ref[Set[String], Global],
         drawCounts = RenderDrawCounts.Holder,
+        layers = LayerTable.LayerTable,
         instancesFor = Int32 -> FloatBuffer \ IO,
         verticesFor = Int32 -> FloatBuffer \ IO,
         upload = (Int32, Int32, Array[Float32, Global], Int32) -> UploadBases \ IO,
@@ -115,7 +118,8 @@ pub mod RenderFrame.Internal.WebGpuRows {
             let (spriteCount, maskVerts) = spriteCaps(cfg#sprites);
             let instances = cfg#instancesFor(spriteCount + MultiMeshRows.multiMeshCaps(cfg#multiMeshes) + 1);
             let st = newRunState(cfg#drawCounts);
-            let list = newRenderList(instances, cfg#verticesFor(Int32.max(3, polyVertCap(cfg#polygons) + maskVerts + surfaceMaskCap(cfg#surfaces))));
+            let list = newRenderListWith(instances, cfg#verticesFor(Int32.max(3, polyVertCap(cfg#polygons) + maskVerts + surfaceMaskCap(cfg#surfaces))),
+                                         cfg#layers);
             setDesignSize(list, cfg#designW, cfg#designH);
             // WhyNot: 並べた 1 個ごとに cfg の欄を読まない — 開いた record の欄は読むたびに欄の列を辿り、2 万個の画面ではそれだけで 1 コマに出る。
             let registry = cfg#registry;

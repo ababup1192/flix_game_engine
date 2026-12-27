@@ -19,6 +19,8 @@
   `pub def measureShots(book: GameCatalog.Book[w], groups: (App.ViewCtx, w) -> List[NamedItems.Group], app: App.App[w, {}], design: Vec2.Vec2, ctx: App.ViewCtx, sizeOf: String -> Option[GameEngine.TextureInfo]): Result[List[String], List[GameCatalog.Measured]] \ IO`
 - 絵の地の色。
   `pub def backColor(): Color`
+- ゲームの画面と UI を外し、draw だけを描く app。
+  `pub def drawingApp(size: Vec2.Vec2, draw: App.ViewCtx -> List[Render.PlacedItem], app: App.App[w, {}]): App.App[w, {}]`
 - 動く説明のコマの World。
   `pub def framesOf(design: Vec2.Vec2, app: App.App[w, {}], clip: GameCatalog.Clip[w]): Result[String, List[w]] \ IO`
 
@@ -99,10 +101,14 @@
   `pub def oneMain(spec: Spec[w]): Unit \ IO`
 - 場面を全部 build/shots/ へ書く入口。
   `pub def allMain(spec: Spec[w]): Unit \ IO`
+- withUi の画面がある App の、実機と同じ名前で描く書体（textureName → 本）。画面の無い App は空（今までの絵を変えない）。
+  `pub def uiFontsOf(app: App.App[w, {}], manifest: List[GameEngine.FontEntry], world: w): Map[String, SoftRaster.FontEntry] \ IO`
 - App の view（無ければ何も描かない）。
   `pub def viewOf(app: App.App[w, {}]): (App.ViewCtx, w) -> List[Render.PlacedItem]`
-- project.json の fonts の "default"（無ければ先頭）の字のパス。rootDir の "./" は落とす（ゲームが書く "assets/…" と同じ字にする）。
-  `pub def fontPathOf(fonts: List[{ name = String, path = String, fontSize = Float64 }]): Option[String]`
+- defaultFontOf の字のパス。rootDir の "./" は落とす（ゲームが書く "assets/…" と同じ字にする）。
+  `pub def fontPathOf(fonts: List[GameEngine.FontEntry]): Option[String]`
+- project.json で antialias = false の書体を、CPU の描き出しの本ごとの表にする。font_ui は既定の字（fontPathOf の 1 本）。
+  `pub def fontAntialiasOf(fonts: List[GameEngine.FontEntry]): SoftRaster.FontAntialias`
 - project.json の textures から CPU 描き出し用の texturePath マップを組む（先頭の "./" は落とす）。
   `pub def texturePathsOf(textures: List[{ name = String, path = String, hasAlpha = Bool }]): Map[String, String]`
 
@@ -146,7 +152,7 @@
 - writeFrames の、本編より先に Pass を描く形。passes = 字のアトラスの引き口 → World → Pass の計画（実機の App.withPassPlan と同じ物を渡す）。
   `pub def writeFramesWithPasses(settings: Settings, video: Video[w], passes: (String -> FontAtlas) -> w -> Render.PassPlan, worlds: List[w]): Painter \ IO`
 - flow を流して撮る区間。played = mark in_<名前> から out_<名前> までのフレーム（区間を始まりの順につないだ物・flow の fps のまま・
-  `pub type alias FlowTake[w] = { played = List[Flow.Played[w]], painted = List[w], heard = List[(Flow.Played[w], Bool, Int32)], segments = Int32, whole = Bool, playFps = Float64 }`
+  `pub type alias FlowTake[w] = { played = List[Flow.Played[w]], painted = List[w], shown = List[Flow.Played[w]], heard = List[(Flow.Played[w], Bool, Int32)], segments = Int32, whole = Bool, playFps = Float64 }`
 - flow（e2e と同じ実行器・同じ始まり）を新しく作った World から流し、mark in_<名前> / out_<名前> の区間を切り出して fps に間引く。
   `pub def flowTake(app: App.App[w, ef], design: Vec2.Vec2, flowPath: String, fps: Int32): Result[String, FlowTake[w]] \ ef + IO`
 - flow を流して、全コマ（間引かない）・音（audio.f64・fps.txt）・tape.json を video#outDir へ書く。video#fps は flow の fps に置き換える。

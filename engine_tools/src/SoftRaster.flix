@@ -121,7 +121,7 @@ pub mod SoftRaster {
     /// 描き物 1 件（z 合流用の内部タグ）。Drawable / Polygon / シェーダー面を
     /// 1 列に混ぜて (zIndex, 追加順) で安定ソートするための包み。
     enum RItem {
-        case RDraw(DrawCmd.DrawableSpec)
+        case RDraw(DrawCmd.DrawableSpec, DrawCmd.LayerRef)
         case RPoly(GameEngine.PolygonRenderCmd)
         case RSurf(SurfaceCmd)
         case RScene(Scene3d.RenderCmd)

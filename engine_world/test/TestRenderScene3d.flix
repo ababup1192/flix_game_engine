@@ -18,7 +18,7 @@ mod TestRenderScene3d {
 
     def quiet(): App.ViewCtx =
         let atlas = { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0,
-                      lineGap = 0.0, glyphs = Map.empty() };
+                      lineGap = 0.0, effectRange = 0.0, glyphs = Map.empty() };
         { atlas = atlas, fontOf = _ -> atlas,
           visible = { position = { x = 0.0, y = 0.0 }, size = { x = 1.0, y = 1.0 } },
           warnOnce = WarnSink.quiet(), diagnostics = None, display = Display.desktop({ x = 1.0, y = 1.0 }), preload3d = Scene3d.noPreload(), fixedAlpha = 0.0, physicsAlpha = 0.0 }

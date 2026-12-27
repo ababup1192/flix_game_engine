@@ -1,6 +1,6 @@
 ### 入力・窓・機種
 summary: 入力（パッド・スティック・右クリック）・窓（全画面・閉じる確認）・機種と起動
-keywords: Platform, 窓の大きさ, 1280x720, project.json, renderCommands, FLIX_GE_BACKEND, パッド, 全画面, LoadProgress, 起動, 引数, args, 環境変数, K=V
+keywords: Platform, 払う, スワイプ, ドラッグ, つかむ, Pointer, 窓の大きさ, 1280x720, project.json, renderCommands, FLIX_GE_BACKEND, パッド, 全画面, LoadProgress, 起動, 引数, args, 環境変数, K=V
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
@@ -14,6 +14,7 @@ keywords: Platform, 窓の大きさ, 1280x720, project.json, renderCommands, FLI
 | パッドのスティックで 360 度に動かす・カメラを回す | `frame#leftStick` / `frame#rightStick`（長さ 0..1・上が +y・遊びは外した値）・記録は `lstick=` / `rstick=` |
 | テストで入力・窓・描く op を偽物にする・handler を書く | 触る役の effect だけ張る: `Platform.Input`・`Platform.Window`・`Platform.FrameClock`・`Platform.Draw2d`・`Platform.Draw3d`・`Platform.GpuResources`・`Platform.Diagnostics`・`Platform.Annotation`（handler は effect ごとに 1 つ） |
 | 自分で `renderCommands` を呼んで窓へ出す（bench） | `Platform.Draw2d.renderCommands` の後に `Platform.Window.presentFrame()`（1 コマに 1 回・`renderCommands` は swap しない）・`Platform.Window.pollEvents()` も 1 コマに 1 回 |
+| つかむ・ドラッグ・払う（スワイプ・フリック）・長押し・タップ（マウスと 1 本指） | `Pointer.step(Pointer.defaults(), frame, w#ptr)` を毎コマ 1 回（`w#ptr` は `Pointer.empty()` で始める）→ `Down`・`Tap`・`LongPress`・`DragStart`・`Drag`・`DragEnd`（`swipe`）・`Cancel`。押した部品は `startKey`、落とした先は `overKey`（`App.withUi` の画面の `Ui.key`）。引く部品には `onPress` を付けず `Tap` で受ける（`onPress` の部品・`modal`・`Ui.blockPointer` の上のクリックは左右とも frame から抜かれる）。自前で押した点や速さを持たない |
 | 右クリック・中ボタンを読む | `frame#mouseClickedButtons` / `frame#mouseButtons` を `Set.memberOf(GameEngine.MouseButton.Right, ..)` で（`mouseDown`・`mouseClicked` は左だけ・`isMouseButtonPressed` を系から呼ばない）・flow は `mouse=right` |
 | PC の描き手を GL にする | `bin/fge run FLIX_GE_BACKEND=gl`・ブラウザは `?fge=webgl2` |
 | 初めて出る字のヒッチ（「足した字」） | `make font-bake`（`glyphs: used` にしない） |

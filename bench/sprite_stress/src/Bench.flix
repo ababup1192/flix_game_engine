@@ -3,7 +3,7 @@
 // 描画量が揺れて、エンジン改修の差分と見分けが付かなくなるため。
 
 mod Bench {
-    use fge::{App, Color, DrawCmd, FontAtlas, MultiMesh2d, PxSpriteAtlas, RawDraw, Render, RenderUtil}
+    use fge::{App, Color, DrawCmd, FontAtlas, MultiMesh2d, Num, PxSpriteAtlas, RawDraw, Render, RenderUtil}
 
     /// 描く物の組み方。
     /// Mixed = 半分が単色の箱・半分が同じ絵のスプライト・SDF の字が約 300 字。
