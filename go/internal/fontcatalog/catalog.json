@@ -633,7 +633,13 @@
      "gitSha1": "d8c10d553d95b5175e734795097299270994bbc5",
      "sha256": "01b5e4aea5a3bbe80463c178e7868d5a34cd75e8ed7bc4d97097ebb1a71af7c7"
     }
-   ]
+   ],
+   "licenseFile": {
+    "path": "licenses/mplus_bitmap_fonts/LICENSE_E",
+    "bytes": 375,
+    "gitSha1": "3e6f89cb439e6f6b2f2ea158bfbfc5ab0033f245",
+    "sha256": "907e9f5ac24cba6ce2523cd2a66d6ba143e082c685344dfa8d30ef12f67410a0"
+   }
   }
  ]
 }

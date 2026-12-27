@@ -25,6 +25,21 @@ func TestEveryEntryCanBeVerified(t *testing.T) {
 	}
 }
 
+// 同梱の書体は取りに行かないので、エンジンの中の書体とライセンス文がカタログの値と合うこと。
+func TestBundledFilesMatchTheCatalog(t *testing.T) {
+	env := Env{Engine: "../../..", Catalog: Load()}
+	for _, e := range env.Catalog.Fonts {
+		if !e.Bundled {
+			continue
+		}
+		for _, f := range append([]File{e.LicenseFile}, e.Files...) {
+			if _, err := env.load(e, f, false); err != nil {
+				t.Errorf("%s: %v", e.ID, err)
+			}
+		}
+	}
+}
+
 func TestSearchByMood(t *testing.T) {
 	got := ids(Load().Search([]string{"ホラー"}))
 	if got != "shippori-mincho" {

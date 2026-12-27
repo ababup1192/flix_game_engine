@@ -120,7 +120,12 @@ mod WebAssets {
         match baked {
             case Ok(font) =>
                 println("  Font '${entry#name}' read from ${path} (${font#side}x${font#side})");
-                Some((font#atlas, RenderTexture.uploadAlphaMask(gl, font#side, font#pixels)))
+                let limit = gl.getInteger(GlConst.MAX_TEXTURE_SIZE);
+                let loaded = Some((font#atlas, RenderTexture.uploadAlphaMask(gl, font#side, font#pixels)));
+                match RenderFontCache.oversizeWarning(entry#name, font#side, limit) {
+                    case Some(line) => Log.warnThen(line, loaded)
+                    case None       => loaded
+                }
             case Err(why) =>
                 Log.warnThen("font: '${entry#name}' のアトラス ${path} が${why} — 組み込みフォントで出す（bin/fge export-web で書き出し直す）", None)
         }

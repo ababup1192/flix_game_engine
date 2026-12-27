@@ -20,7 +20,7 @@
 | 候補の見本の場所を引く（通信も java も要らない。カタログの書体だけ） | `preview <id> <id>…`（載っている一覧の絵と位置を出す） |
 | 書体の状態 | `fontSelection` が `required` で未選択なら check・描き出し・起動が止まる。仮（`--provisional`）は配布だけ止まる |
 | 許可が取れず仮に決める（配布は止まる） | `add --provisional …`（`--plan` の形は許可がある時、名前の形は通信なし） |
-| 同梱の PixelMplus10 を使う（ドット絵） | `add PixelMplus10 --role Body --reason …`。公式のライセンス文をまだ同梱していないので仮扱い（配布は止まる） |
+| 同梱の PixelMplus10 を使う（ドット絵） | `add PixelMplus10 --role Body --reason …`。公式のライセンス文（LICENSE_E）も一緒に入る |
 | 選んだ役割を替える | その役割を名指しする。省いた役割は、まだ選んでいない行と仮の行だけを書く |
 | 手持ちの書体を使う | `add <ファイル> --license <ライセンス文> --role <役割> --reason …`（OS の書体の写しは入れない） |
 

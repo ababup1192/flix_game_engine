@@ -34,3 +34,6 @@ bin/flix         text eol=lf
 
 # 公式の作例の見本。CRLF のまま読めることを確かめるテストの入力なので、改行を変えない。
 testdata/yarn/official/ShortcutOptions.yarn -text
+
+# 公式のライセンス文。中身を sha256 で照合するので、改行を変えない。
+licenses/** -text

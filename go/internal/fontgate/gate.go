@@ -179,7 +179,8 @@ func themeNotices(game string, p fontcatalog.Project) []string {
 	var out []string
 	pixel := false
 	for _, row := range p.Fonts {
-		if string(row.Get("antialias")) == "false" {
+		// WhyNot: antialias の欄だけで見ない — スターターの PixelMplus10 の行には欄が無い。
+		if string(row.Get("antialias")) == "false" || strings.Contains(row.Text("path"), "PixelMplus") {
 			pixel = true
 		}
 	}
@@ -191,7 +192,7 @@ func themeNotices(game string, p fontcatalog.Project) []string {
 		out = append(out, "なめらかな書体だけですが、src/ に UiTheme.customPixel があります")
 	}
 	if h, ok := fontcatalog.ScaledTo(game); ok && p.DesignHeight > 0 && h != p.DesignHeight {
-		out = append(out, fmt.Sprintf("%s の scaledTo(%s) が project.json の designHeight %s と違います", fontcatalog.ThemePath, number(h), number(p.DesignHeight)))
+		out = append(out, fmt.Sprintf("%s の scaledTo(%s) が project.json の designHeight %s と違います", fontcatalog.ThemeFile(game), number(h), number(p.DesignHeight)))
 	}
 	return out
 }

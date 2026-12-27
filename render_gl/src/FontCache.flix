@@ -75,6 +75,12 @@ mod RenderFontCache {
     def markHard(entry: RenderAsset.FontEntry, baked: RenderFont.BakedFont): Unit \ IO =
         if (entry#antialias) () else discard baked#pixels.put(1i32, 1i8)
 
+    /// 端末が持てる絵の辺 limit を超える字のアトラスの知らせ。超えないか、上限が分からない（0 以下）なら None。
+    pub def oversizeWarning(name: String, side: Int32, limit: Int32): Option[String] =
+        if (limit <= 0 or side <= limit) None
+        else Some("font: '${name}' のアトラスは ${side}px 四方が要りますが、この端末の上限は ${limit}px です — 字が出ません。"
+            + "project.json の fontSize を下げて書き出し直してください")
+
     /// entry の書体として decode し、ならさない書体には印を置く。ファイルから読む物は、デスクトップもブラウザもここを通る。
     pub def decodeFor(bytes: Array[Int8, Global], entry: RenderAsset.FontEntry): Option[RenderFont.BakedFont] \ IO =
         let font = decode(bytes, { textureName = "font_${entry#name}", effectRange = entry#effectRange });

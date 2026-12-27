@@ -15,6 +15,8 @@ keywords: ZStack, y ソート, hit, modal, UiFocus, UiTooltip, Flex.wrappedText,
 | 画面の UI にアイコン・絵を 1 枚置く | `Ui.image("coin", { x = 28.0, y = 28.0 })`（テクスチャ名。縦横の比を保って収める。`Ui.width` を広げても絵は大きさのまま。ドット絵は絵の整数倍の大きさに） |
 | 中の字をまとめて左右の中央にそろえる | `Ui.textAlign(Ui.TextAlign.Center, node)`（内側の指定と字の `Label.align` が勝つ。幅が字ぴったりの row の中では動かない） |
 | 画面の UI のテーマ（書体・色・面）を差し替える | `App.withUiTheme(_ -> theme, app)`。テーマは 1 回だけ組む（`let theme = …` を外で作って渡す。渡す関数の中で組むと毎コマ組み直す） |
+| 書体（フォント・font）を選んで取る（画面を書く前に） | `bin/fge font search <雰囲気>` → `preview <id> <id>` → `plan --role Body=<id> --role Display=<id>` → 表を人に見せて聞く → `add --plan <ID> --reason "…"`。手元にある書体は `add <id> --role Body --reason "…"`（ライセンス文とテーマの目印の行も書く） |
+| 書体の選び方（役ごとの大きさ・太さ・行間） | 1 画面 2 書体まで（本文と題名。太字は本文の系統の Bold）。題名は本文の 2.5〜3 倍、注釈も読める下限を割らない。行間は本文 1.5・見出し 1.2（`UiTheme.withText` の `lineHeight`）。台詞に筆・飾り書体を使わない。ドット絵の書体は元の大きさの整数倍 |
 | 世界の絵を必ず手前に出す（演出の幕・ポーズの暗転） | `ZStack.topLayer(層, 木)`・層は `SortingLayer` の enum |
 | 役割の字に色・影・縁・色の段（グラデーション）を付ける | `UiTheme.withInk(f, theme)`（色）・`UiTheme.withTextLayers(role, LayerStyle, theme)`（影・縁・色の段。面の上でも付く。層は字の枠の外へ描くので、字の位置も大きさも変わらない。枠の線のある面と押せる面だけ、字と線（選択の印）の間を層の広がりぶん以上空ける。`Label.rich(Off)` は全部切る）。勝ち負け: 使えない ＞ spans の色 ＞ 層の色の段 ＞ `withInk` ＞ `TextStyle.ink` |
 | 2D の重なり順を足元の y 座標で決める（見下ろしの y ソート） | `ZStack.zIndex(Depth.orderAt(足元のy), leaf(人))` |
