@@ -146,6 +146,18 @@ mod TestGameCatalog {
         Assert.assertEq(expected = 1, List.length(problemsOf({ overview = { camera = camera | book#overview } | book })))
 
     @Test
+    def testPictureTellsWhetherItIsTheWholeScreen(): Unit \ Assert =
+        let part = GameCatalog.shotPart("main", { position = { x = 0.0, y = 0.0 }, size = { x = 10.0, y = 10.0 } });
+        let camera = GameCatalog.detail(GameCatalog.shot("main"), "横から") |> GameCatalog.withPictures(("近く", part) :: Nil);
+        let book = bookWith("main");
+        let areas = match GameCatalog.toJson({ overview = { camera = camera | book#overview } | book }, "main" :: Nil, measured()) {
+            case Ok(json) => json |> field("overview") |> rows |> List.filter(i -> text("id", i) == "全体/camera")
+                |> List.flatMap(i -> rows(field("pictures", i))) |> List.map(text("area"))
+            case Err(_)   => Nil
+        };
+        Assert.assertEq(expected = "whole" :: "part" :: Nil, areas)
+
+    @Test
     def testClipMadeFromAFlowKeepsItsPath(): Unit \ Assert =
         let book = { clips = GameCatalog.flowClip("dash", "e2e/dash.flow") :: Nil | bookWith("main") };
         let paths = match GameCatalog.toJson(book, "main" :: Nil, measured()) {

@@ -132,6 +132,13 @@ async function copy(b){
     const a=document.createElement('textarea');a.value=text;document.body.append(a);a.select();document.execCommand('copy');a.remove()}
   b.textContent='写した';setTimeout(()=>b.textContent='名前を写す',1200);
 }
+// 画面から切り出した小さい絵は、整数の倍率で大きくする。ぼかすと、ドットの形が読めない。
+// load は親へ伝わらないので、伝わる前（capture）に受ける。
+document.addEventListener('load',v=>{
+  const m=v.target;if(m.tagName!=='IMG'||!m.closest('.pics'))return;
+  const k=Math.floor(Math.min(320/m.naturalWidth,240/m.naturalHeight));
+  if(k>1){m.style.width=m.naturalWidth*k+'px';m.style.height='auto';m.style.imageRendering='pixelated'}
+},true);
 document.addEventListener('click',v=>{
   const b=v.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.copy!==undefined)return void copy(b);

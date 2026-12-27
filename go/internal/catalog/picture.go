@@ -26,6 +26,7 @@ type Picture struct {
 	Still   string `json:"still,omitempty"` // 動く説明の、止まった絵
 	From    string `json:"from"`            // 何から描いたか
 	source  string // 動く説明にする flow の道
+	whole   bool   // 画面の全部を写した物
 }
 
 // clipFps は動く説明の 1 秒のコマの数（GameCatalog.clipFps と同じ）。
@@ -44,7 +45,7 @@ const (
 
 // picture は絵 1 枚の道と、何から描いたかを引く。
 func (b *Book) picture(ri rawItem, rp rawPicture, src *Source) Picture {
-	p := Picture{Caption: rp.Caption, Image: PicturesDir + "/" + rp.File}
+	p := Picture{Caption: rp.Caption, Image: PicturesDir + "/" + rp.File, whole: rp.Area == "whole"}
 	switch rp.From {
 	case "imageFile":
 		p.Image, p.From = rp.Path, "絵のファイル"
@@ -112,11 +113,13 @@ type crop struct {
 	area     [4]float64
 }
 
+// areaOf は、枠の画面の中に出ている所の広さ（画面全体を 1 とする）。
+func areaOf(r [4]float64) float64 {
+	return max(0, min(1, r[0]+r[2])-max(0, r[0])) * max(0, min(1, r[1]+r[3])-max(0, r[1]))
+}
+
 // addPartPictures は onScreen の絵に、その部品が出ている最初の画面の、一番大きい枠を割り当てる。
 func (b *Book) addPartPictures(src *Source) {
-	areaOf := func(r [4]float64) float64 {
-		return max(0, min(1, r[0]+r[2])-max(0, r[0])) * max(0, min(1, r[1]+r[3])-max(0, r[1]))
-	}
 	largest := func(x, y [4]float64) int { return cmp.Compare(areaOf(x), areaOf(y)) }
 	_ = b.eachItem(func(it *Item) error {
 		for i := range it.Pictures {

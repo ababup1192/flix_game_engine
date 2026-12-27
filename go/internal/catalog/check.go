@@ -199,6 +199,7 @@ func inspect(out, errOut io.Writer, root string, required, starter bool) (int, e
 			bad = append(bad, Problem{File: "一覧:", What: book.stale})
 		}
 		book.checkPictures(src)
+		book.noteSimilarThumbs()
 		bad = append(bad, book.problems...)
 		bad = append(bad, src.missingSections(book)...)
 		if required {
@@ -207,6 +208,7 @@ func inspect(out, errOut io.Writer, root string, required, starter bool) (int, e
 				return 2, err
 			}
 			bad = append(bad, book.demands(docs)...)
+			bad = append(bad, book.wholePictures(src)...)
 		}
 		notes = append(notes, book.notes...)
 		items += len(book.Overview)
