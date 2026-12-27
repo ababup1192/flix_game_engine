@@ -303,11 +303,17 @@ pub mod GameCatalog {
             case PictureData.Model(_)            => ("from", "model") :: Nil
             case PictureData.GlbNode(path, node) => ("from", "glbNode") :: ("path", path) :: ("key", node) :: Nil
             case PictureData.ImageFile(path)     => ("from", "imageFile") :: ("path", path) :: Nil
-            case PictureData.Shot(name, _)       => ("from", "shot") :: ("key", name) :: Nil
-            case PictureData.Clip(name, _)       => ("from", "clip") :: ("path", flowPath(name)) :: ("key", name) :: Nil
+            case PictureData.Shot(name, area)    => ("from", "shot") :: ("key", name) :: ("area", areaText(area)) :: Nil
+            case PictureData.Clip(name, area)    => ("from", "clip") :: ("path", flowPath(name)) :: ("key", name) :: ("area", areaText(area)) :: Nil
             case PictureData.OnScreen            => ("from", "onScreen") :: Nil
         };
         row(("caption", p#caption) :: ("file", fileOf(p)) :: own)
+
+    /// 画面の全部か一部か。敵や道具の絵が画面全体のままの項目を、check が見分ける。
+    def areaText(area: Option[Rect2.Rect2]): String = match area {
+        case Some(_) => "part"
+        case None    => "whole"
+    }
 
     def factJson(f: Fact): Json =
         match f {

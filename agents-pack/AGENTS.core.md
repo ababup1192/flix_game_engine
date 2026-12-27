@@ -24,6 +24,7 @@
 
 - 部品・ルール・敵・武器・道具の名前と絵と値の一覧。スターターの見本（`src/dev/catalog/`）へ足す。書き方は `docs/game-catalog.md`。
 - **作ったその時に足す**: 名前の enum に case → 絵と説明 → 使う Doc の値を `docFact` で指す。描く物は `NamedItems.named`（背景は `unnamed`）へ。
+- 敵・武器・道具の 1 枚目は**その物が大きく写る絵**（2D は `onScreen()`・`drawing`、3D は `model`・`glbNode`）。動きは `withPictures` で 2 枚目に。
 - 仕上げは、ほかの直しを済ませてから `bin/fge catalog build` を 1 回 → `bin/fge lint`。
 - 入口や名前が無い・「スターターの見本」の説明のままならコミットが、絵や値の載せ忘れは lint が止める。Doc にも enum にも無い物は見つからないので、完成前に遊びに出る物と照らす。
 

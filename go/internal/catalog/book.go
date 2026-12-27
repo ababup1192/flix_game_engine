@@ -39,6 +39,7 @@ type rawPicture struct {
 	File    string `json:"file"`
 	Path    string `json:"path"`
 	Key     string `json:"key"`
+	Area    string `json:"area"` // 場面と動く説明で、画面の全部なら whole・一部なら part
 }
 
 type rawItem struct {
