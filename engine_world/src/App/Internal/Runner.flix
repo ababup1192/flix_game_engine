@@ -285,13 +285,13 @@ pub mod App.Internal.Runner {
                 // /halt・/resume が矢印とキャプチャを上書きするので、宣言は次に動くフレームで当て直す。
                 case Some(App.Internal.DevTools.RemoteOutcome.PaintedThenJumped(painted, next)) =>
                     loop(app, hooks, { world = next#world, anno = next#anno, history = next#history, rewind = next#rewind,
-                                       stepState = next#stepState, tools = next#tools,
+                                       stepState = App.Internal.Physics.cutAfter(st#stepState, next#stepState), tools = next#tools,
                                        tileCache = painted#tileCache, glyphSeen = painted#glyphSeen, budgetWarned = painted#budgetWarned,
                                        cursorShown = App.CursorLook.State.Stale, captureShown = None,
                                        outputKeys = App.Internal.Output.keysAfterJump(app, next#world, st#outputKeys) | st })
                 case Some(App.Internal.DevTools.RemoteOutcome.Jumped(next)) =>
                     loop(app, hooks, { world = next#world, anno = next#anno, history = next#history, rewind = next#rewind,
-                                       stepState = next#stepState, tools = next#tools,
+                                       stepState = App.Internal.Physics.cutAfter(st#stepState, next#stepState), tools = next#tools,
                                        cursorShown = App.CursorLook.State.Stale, captureShown = None,
                                        outputKeys = App.Internal.Output.keysAfterJump(app, next#world, st#outputKeys) | st })
                 case None =>
@@ -408,7 +408,7 @@ pub mod App.Internal.Runner {
         let (cache1, seen1, warned1) = App.Internal.Paint.renderFrame(app, st#warnOnce, diagnosticsOf(st#lastDiagnostics), st#design, display, targetW, { ui = targetStep#ui | App.Internal.Paint.plainLook(fpsOf(app, st#design, nextAnno)) }, st#tileCache, st#glyphSeen, st#budgetWarned);
         { world = targetW, anno = nextAnno, history = nextHistory, rewind = nextRewind,
           // 記録に rewind の行が残る跳び（scrub が 1 以上）だけ物理の貯めを 0 に戻す。再生（Flow の rewind）も同じ所で戻す。
-          stepState = if (st#anno#scrub > 0) App.Internal.Physics.afterJump(targetStep) else targetStep,
+          stepState = if (st#anno#scrub > 0) App.Internal.Physics.cutAfter(st#stepState, App.Internal.Physics.afterJump(targetStep)) else targetStep,
           tileCache = cache1, glyphSeen = seen1, budgetWarned = warned1,
           outputKeys = App.Internal.Output.keysAfterJump(app, targetW, st#outputKeys) | st }
 
@@ -425,9 +425,11 @@ pub mod App.Internal.Runner {
         let (reloaded, reloadFired) = applyReload(app, frame, watched, f -> App.Internal.DevTools.hookRunReload(hooks, watchedTools, "key", f));
         let assets = Option.map(refreshAssetWatch, st#assets);
         let opened = { reloaded = reloaded, tools = watchedTools, fired = watchFired or reloadFired, collecting = collecting };
+        // World を作り直したコマは、UI の動きを終わった形にする。
+        let st1 = if (reloadFired) { stepState = App.Internal.Physics.cutAfter(st#stepState, st#stepState) | st } else st;
         match assets |> Option.flatMap(a -> slowWatchOf(a, waitStateOf(st#loadWait)) |> Option.map(watch -> (a, watch))) {
-            case None              => fastStep(app, hooks, frame, frameStart, { assets = assets | st }, opened)
-            case Some((a, watch)) => slowStep(app, hooks, frame, frameStart, { assets = Some(a) | st }, opened, a, watch)
+            case None              => fastStep(app, hooks, frame, frameStart, { assets = assets | st1 }, opened)
+            case Some((a, watch)) => slowStep(app, hooks, frame, frameStart, { assets = Some(a) | st1 }, opened, a, watch)
         }
 
     /// 進める前に済ませた物（読み直した World・道具の状態・読み直しが起きたか・診断を集めるか）。

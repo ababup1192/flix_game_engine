@@ -171,7 +171,36 @@ pub mod VideoOut {
     /// heard = 音に混ぜるフレームと（聞こえるか・区間の番号。Flow.Cut.cutOf）・segments = 区間の数・whole = in_ / out_ が無く全体を 1 区間にした・
     /// playFps = flow の fps。
     pub type alias FlowTake[w] = { played = List[Flow.Played[w]], painted = List[w], shown = List[Flow.Played[w]], heard = List[(Flow.Played[w], Bool, Int32)],
-                                   segments = Int32, whole = Bool, playFps = Float64 }
+                                   segments = Int32, whole = Bool, playFps = Float64, frames = List[Flow.Played[w]] }
+
+    /// フレームに流した順の番号を付ける（UI の動きを、描くコマの順によらず引くため）。
+    def numbered(frames: List[Flow.Played[w]]): List[Flow.Played[w]] =
+        frames |> List.zipWithIndex |> List.map(pair -> {
+            let (number, played) = pair;
+            let state = played#state;
+            let session = state#ui;
+            { state = { ui = { frame = Some(number) | session } | state } | played }
+        })
+
+    /// frames を順に流して、shown のコマの UI の動きを控える。frames の番号は numbered の 0 からの続き。
+    def recordUiMotion(app: App.App[w, ef], design: Vec2.Vec2, frames: List[Flow.Played[w]], shown: List[Flow.Played[w]]): Unit \ ef + IO =
+        let isShown = marksOf(List.length(frames), shown);
+        App.Internal.Paint.recordUiMotion(app, design, frames |> List.zipWithIndex |> List.map(pair -> {
+            let (number, played) = pair;
+            (played#step#after, played#state#ui, Vector.get(number, isShown))
+        }))
+
+    def marksOf(count: Int32, shown: List[Flow.Played[w]]): Vector[Bool] = region rc {
+        let marks = Array.repeat(rc, count, false);
+        List.forEach(played -> match played#state#ui#frame {
+            case Some(number) => Array.put(true, number, marks)
+            case None => ()
+        }, shown);
+        Array.toVector(marks)
+    }
+
+    def forgetUiMotion(app: App.App[w, ef], design: Vec2.Vec2): Unit \ ef + IO =
+        recordUiMotion(app, design, Nil, Nil)
 
     /// flow（e2e と同じ実行器・同じ始まり）を新しく作った World から流し、mark in_<名前> / out_<名前> の区間を切り出して fps に間引く。
     /// 読めない・途中で止まった（walk の詰まりも）・印の組が壊れている時は、その訳の 1 行。fps は flow の fps を割り切る数。
@@ -192,8 +221,9 @@ pub mod VideoOut {
             case Ok(outcome)  =>
                 Flow.Cut.segmentsOf(outcome#marks, List.length(outcome#frames)) |> Result.mapErr(why -> "${flowPath} の mark: ${why}")
                     |> Result.map(plan -> {
-                        let cut = Flow.Cut.cutOf(outcome#frames, plan#segments, Flow.Cut.strideOf(script#fps, fps));
-                        { played = cut#played, painted = cut#painted |> List.map(p -> p#step#after), shown = cut#painted, heard = cut#heard,
+                        let frames = numbered(outcome#frames);
+                        let cut = Flow.Cut.cutOf(frames, plan#segments, Flow.Cut.strideOf(script#fps, fps));
+                        { frames = frames, played = cut#played, painted = cut#painted |> List.map(p -> p#step#after), shown = cut#painted, heard = cut#heard,
                           segments = List.length(plan#segments), whole = plan#whole, playFps = script#fps }
                     })
         }
@@ -245,7 +275,10 @@ pub mod VideoOut {
         let rate = Float64.tryToInt32(Float64.round(script#fps)) |> Option.getWithDefault(30);
         writeText("${out}/fps.txt", Int32.toString(rate));
         writeAudio("${out}/audio.f64", script#fps, app, outcome#frames |> List.map(played -> (played, true, 0)));
-        discard writeFramesWith(settings, { fps = rate | video }, passes, bare, List.map(shownOf, outcome#frames));
+        let frames = numbered(outcome#frames);
+        recordUiMotion(app, video#soft#design, frames, frames);
+        discard writeFramesWith(settings, { fps = rate | video }, passes, bare, List.map(shownOf, frames));
+        forgetUiMotion(app, video#soft#design);
         let marks = script#lines |> List.filterMap(line -> match line#step {
             case Flow.Step.Mark(name) => Some(name)
             case _                    => None
@@ -936,7 +969,7 @@ pub mod VideoOut {
                 let design = { x = Int32.toFloat64(designW), y = Int32.toFloat64(designH) };
                 let atlas = HeadlessFont.buildUiAtlas(ttf, ttf);
                 let out = Map.getWithDefault("FLOW_OUT", "debug/video/tape", env);
-                let toItems = App.Internal.Paint.viewOf(App.rec(app)) |> Option.getWithDefault((_, _) -> Nil);
+                let toItems = ShotOut.viewOf(app);
                 let fresh = run { App.freshWorld(app, design) } with Fs.FileRead.runWithIO;
                 let generated = App.buildFrame(app, design, App.viewCtxOf(atlas, design), fresh, toItems)#generated;
                 let scale = CaptureSize.scale(Flow.Cli.getEnvOr(env, "FGE_CAPTURE_SCALE", ""), designW, designH, spec#scale);
@@ -1020,7 +1053,10 @@ pub mod VideoOut {
                 if (take#whole) println("[video] in_/out_ が無いので先頭から（${Float64.toString(seconds)} 秒）を撮る") else ();
                 writeAudio("${out}/audio.f64", take#playFps, app, take#heard);
                 let withClip = { fps = clip#fps, encoders = clipEncoder(out, clip, part, crf) :: Nil | video };
+                // 区間の外のコマも順に進める（途中から撮る初めのコマが、出直さないように）。
+                recordUiMotion(app, video#soft#design, take#frames, take#shown);
                 let painter = writeFramesWith(settings, withClip, passes, bare, List.map(shownOf, take#shown));
+                forgetUiMotion(app, video#soft#design);
                 let code = match painter {
                     case Painter.Gl => 0
                     case Painter.KeysOnly => 2

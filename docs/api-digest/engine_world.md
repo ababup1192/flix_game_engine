@@ -3573,6 +3573,10 @@
   `pub type alias Flags = { focused = Bool, pressed = Bool, selected = Bool, disabled = Bool, progress = Float64 }`
 - 画面の端の避ける幅（安全領域）。screen の内側だけに効く。
   `pub type alias Insets = { left = Float64, top = Float64, right = Float64, bottom = Float64 }`
+- 動きの長さと曲がり方。Ui.Motion の関数で組む。
+  `pub type alias Motion = MotionValue`
+- 出る・消える時の動き。Ui.Presence の関数で組む。
+  `pub type alias Presence = PresenceValue`
 - 部品の木。
   `pub type alias Node[msg] = NodeValue[msg]`
 - テーマ・フォント・画面の大きさ。arrange と render に同じ物を渡す。
@@ -3669,6 +3673,16 @@
   `pub def zIndex(z: Int32, n: Node[msg]): Node[msg]`
 - 並べ終わった後に、絵と押せる範囲だけを部品の中心で動かす。rotate は回転数（正で時計回り）・opacity は掛け算。
   `pub def transform(v: { offset = Vec2.Vec2, rotate = Float64, scale = Float64, opacity = Float64 }, n: Node[msg]): Node[msg]`
+- 出る時と消える時の動き。押せる範囲は最後の矩形のまま。
+  `pub def presence(p: Presence, n: Node[msg]): Node[msg]`
+- 置き場所（親・兄弟の中の順・withTarget の番号）が替わった時に、前の場所から動かす。key が要る。
+  `pub def animated(m: Motion, n: Node[msg]): Node[msg]`
+- presence(Ui.Presence.standard()) の短い書き方。
+  `pub def appear(n: Node[msg]): Node[msg]`
+- 直下の子を順に出す。
+  `pub def appearEach(n: Node[msg]): Node[msg]`
+- 中の動きを now の時計で測る（内側が勝つ）。書かなければ実時間。
+  `pub def clock(now: Clock.Time[c], n: Node[msg]): Node[msg]`
 - overlapRow の子の弧（端が下がる px）・傾き（端の角度、度）・持ち上げ（px・子の高さまで）。
   `pub def fan(v: { index = Int32, count = Int32, arc = Float64, tilt = Float64, lift = Float64 }, n: Node[msg]): Node[msg]`
 - `pub def variant(v: Variant, n: Node[msg]): Node[msg]`
@@ -3693,6 +3707,39 @@
   `pub def render(ctx: { atlas = FontAtlas, fontOf = String -> FontAtlas, warnOnce = WarnSink.WarnSink | r }, cfg: Config, root: Node[msg], s: State, canvasOf: (Key, Rect2.Rect2) -> List[Render.PlacedItem]): List[Render.PlacedItem]`
 - 鍵の部品を最後の arrange で置いた矩形（飛ぶ硬貨の行き先など）。
   `pub def rectOf(key: Key, s: State): Option[Rect2.Rect2]`
+
+## Ui.Motion — `engine_world/src/Ui/Motion.flix`
+- `pub def ease(seconds: Float64, curve: Curve.Ease): Motion`
+- (時刻の割合, 進み) の列。最初が (0, 0)・最後が (1, 1) で時刻の順。違えば直して 1 回知らせる。
+  `pub def keyframes(seconds: Float64, points: List[(Float64, Float64)]): Motion`
+- 0.2 秒・OutCubic。
+  `pub def standard(): Motion`
+- 途中で height px だけ上へ弧を描く。
+  `pub def withArc(height: Float64, m: Motion): Motion`
+- 進みが progress になるまで前の絵を描く。
+  `pub def withSwapAt(progress: Float64, m: Motion): Motion`
+- 大きさは変えず、場所だけを動かす（字の部品向け）。
+  `pub def withoutScale(m: Motion): Motion`
+- 置き場所が同じでも、番号が替われば動く。
+  `pub def withTarget(id: Int32, m: Motion): Motion`
+
+## Ui.Presence — `engine_world/src/Ui/Presence.flix`
+- m の長さと曲がり方で、濃さだけを変える出方。
+  `pub def of(m: Motion): Presence`
+- Ui.Motion.standard() の濃さだけの出方。
+  `pub def standard(): Presence`
+- 出る時は最後の場所から v だけずれた所から来る。
+  `pub def withSlide(v: Vec2.Vec2, p: Presence): Presence`
+- start 倍の大きさから、元の大きさへ。
+  `pub def withScale(start: Float64, p: Presence): Presence`
+- 最後の大きさで並べて、上から切り開く。
+  `pub def withReveal(p: Presence): Presence`
+- seconds 秒待ってから始める。
+  `pub def withDelay(seconds: Float64, p: Presence): Presence`
+- 部品そのものは動かさず、直下の子を step 秒ずつ遅らせて出す。
+  `pub def withStagger(step: Float64, p: Presence): Presence`
+- withStagger の順を、最後の子からにする。
+  `pub def withStaggerFromLast(p: Presence): Presence`
 
 ## UiBinding — `engine_world/src/UiBinding.flix`
 - bindings store を走査し、resolve が Some を返した entity の text を差し替える。
@@ -3876,12 +3923,12 @@
 - 一番手前の層で選んでいる部品。
   `pub type alias UiSelection = { focus = UiFocusNav.Focus[Ui.Key], index = Int32, row = Option[(String, Int32)] }`
 - withUi の画面が持ち回す物。layer = 一番手前の modal の鍵（無ければ None）・saved = 下の層へ戻った時に戻す選び・
-  `pub type alias UiSession = { selection = UiSelection, layer = Option[Ui.Key], saved = List[(Option[Ui.Key], UiSelection)], scroll = Map[Ui.Key, Float64], sounds = List[String], under = List[Ui.Key] }`
+  `pub type alias UiSession = { selection = UiSelection, layer = Option[Ui.Key], saved = List[(Option[Ui.Key], UiSelection)], scroll = Map[Ui.Key, Float64], sounds = List[String], under = List[Ui.Key], time = Option[Float64], cut = Int32, frame = Option[Int32] }`
 - UI が 1 コマの入力から読む欄。
   `pub type alias Input = { cursor = Vec2.Vec2, down = Set[GameEngine.Key], justPressed = Set[GameEngine.Key], mouseButtons = Set[GameEngine.MouseButton], mouseClickedButtons = Set[GameEngine.MouseButton], mouseClicked = Bool, mouseMoved = Bool, viewport = Vec2.Vec2, sizeClass = Display.SizeClass }`
 - UI を描く時に読む欄。
   `pub type alias Ctx = { atlas = FontAtlas, fontOf = String -> FontAtlas, visible = Rect2.Rect2, display = Display.Display, warnOnce = WarnSink.WarnSink }`
-- `pub type alias Fns[w: Type, ef: Eff] = { input = (UiTheme.Theme, Input, UiSession, w) -> Turn[w, ef] \ ef, draw = (UiTheme.Theme, Ctx, UiSession, w) -> List[Render.PlacedItem] \ ef, atlasNames = UiTheme.Theme -> List[String], development = UiTheme.Theme, centerOf = (UiTheme.Theme, Vec2.Vec2, UiSession, w, Ui.Key) -> Result[List[Ui.Key], Vec2.Vec2] \ ef, rectsOf = (UiTheme.Theme, Ctx, UiSession, w) -> List[(Ui.Key, Rect2.Rect2)] \ ef }`
+- `pub type alias Fns[w: Type, ef: Eff] = { input = (UiTheme.Theme, Input, UiSession, w) -> Turn[w, ef] \ ef, draw = (UiTheme.Theme, Ctx, UiSession, w) -> List[Render.PlacedItem] \ ef, atlasNames = UiTheme.Theme -> List[String], record = (Vec2.Vec2, Display.SizeClass, List[(UiTheme.Theme, UiSession, w, Bool)]) -> Unit \ ef + IO, development = UiTheme.Theme, centerOf = (UiTheme.Theme, Vec2.Vec2, UiSession, w, Ui.Key) -> Result[List[Ui.Key], Vec2.Vec2] \ ef, rectsOf = (UiTheme.Theme, Ctx, UiSession, w) -> List[(Ui.Key, Rect2.Rect2)] \ ef }`
 - 1 コマの入力の答え。under = cursor の下の鍵・usedKeys と isClickUsed = UI が取った入力・apply = 押された msg を update へ通す。
   `pub type alias Turn[w: Type, ef: Eff] = { session = UiSession, under = List[Ui.Key], usedKeys = List[GameEngine.Key], isClickUsed = Bool, apply = Unit -> w \ ef }`
 - `pub enum Screen[w: Type, ef: Eff](Fns[w, ef])`

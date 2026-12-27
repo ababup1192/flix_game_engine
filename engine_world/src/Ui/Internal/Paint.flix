@@ -18,14 +18,18 @@ pub mod Ui.Internal.Paint {
     use Ui.Internal.Arrange
     use Ui.Internal.Arrange.{Arranged, Box}
     use Ui.Internal.Look
+    use Ui.Internal.Motion
     use Ui.Internal.Typeset
     use Ui.Internal.Typeset.Ground
 
     pub type alias Skin = { theme = UiTheme.Theme, fonts = UiFonts.Fonts }
 
-    type alias Env = {
+    type alias Env[msg] = {
         atlas = FontAtlas, fontOf = String -> FontAtlas, parts = Look.ThemeParts, fonts = UiFonts.Fonts, measures = Typeset.Measures,
-        boxes = Vector[Box], canvasOf = (Key, Rect2.Rect2) -> List[Render.PlacedItem], focused = Option[Int32]
+        boxes = Vector[Box], canvasOf = (Key, Rect2.Rect2) -> List[Render.PlacedItem], focused = Option[Int32],
+        slots = Vector[Motion.Slot[msg]],
+        // 消える絵を描く間だけ: 今の木にも居て描かない部品（箱の番号で引く。無ければ空）。
+        hidden = Vector[Bool]
     }
 
     /// 親から受け継ぐ状態。isInOverlap は親が overlapRow（扇が効く）。
@@ -35,7 +39,11 @@ pub mod Ui.Internal.Paint {
     }
 
     /// groups = (段, その段へ足した描く物)。後に足した物が先頭。marks = まだ段に置いていない選択の印（逆順）。
-    type alias Out = { groups = List[(Int32, List[Render.PlacedItem])], marks = List[Render.PlacedItem] }
+    /// free = 祖先の動きを掛けない段の組（animated で引き継いだ部品）。
+    type alias Out = {
+        groups = List[(Int32, List[Render.PlacedItem])], marks = List[Render.PlacedItem],
+        free = List[(Int32, List[Render.PlacedItem])]
+    }
 
     /// 既定の選択の印の太さの上限。面の余白はこの分を空ける。
     pub def markLimit(): Float64 = 4.0
@@ -55,19 +63,22 @@ pub mod Ui.Internal.Paint {
 
     /// 絵の列。z は 0 から詰めてある。
     pub def itemsOf(ctx: { atlas = FontAtlas, fontOf = String -> FontAtlas, warnOnce = WarnSink.WarnSink | r }, skin: Skin, arranged: Arranged, root: Ui.Node[msg],
-                    canvasOf: (Key, Rect2.Rect2) -> List[Render.PlacedItem], focused: Option[Int32]): List[Render.PlacedItem] =
+                    canvasOf: (Key, Rect2.Rect2) -> List[Render.PlacedItem], focused: Option[Int32],
+                    plan: Motion.Plan[msg]): List[Render.PlacedItem] =
         let parts = Look.partsOf(skin#theme);
         let env = { atlas = ctx#atlas, fontOf = ctx#fontOf, parts = parts, fonts = skin#fonts, measures = Typeset.measuresOf(parts),
-                    boxes = arranged#boxes, canvasOf = canvasOf, focused = focused };
+                    boxes = arranged#boxes, canvasOf = canvasOf, focused = focused, slots = plan#slots, hidden = Vector.empty() };
         let start = { selected = false, disabled = false, focused = false, under = None, clip = None, isInOverlap = false };
-        let (_, top, out) = paint(env, start, root, 0, 0, { groups = Nil, marks = Nil });
+        // 残る祖先の無い物は、今の画面の下の段に描く。
+        let (under, below) = paintGhosts(env, start, plan#below, 0, { groups = Nil, marks = Nil, free = Nil });
+        let (_, top, out) = paint(env, start, root, 0, under, below);
         let (top2, marked) = flushMarks(top, out);
         let finished = if (env#parts#isDevelopment) developmentMark(env, top2, marked) else marked;
         // 開発用の印は top2 の段を使うので + 1。
-        let leaves = levelsOf(top2 + 1, finished#groups) |> List.map(ZStack.leaf);
+        let leaves = levelsOf(top2 + 1, List.append(finished#free, finished#groups)) |> List.map(ZStack.leaf);
         SortingLayer.stack(ctx, UiPaintLayer.Content, ZStack.of(leaves))
 
-    def developmentMark(env: Env, level: Int32, out: Out): Out =
+    def developmentMark(env: Env[msg], level: Int32, out: Out): Out =
         let mark = TextDraw.left({ text = "DEV", atlas = env#atlas, size = 16.0, color = Color.rgb8(255, 0, 255),
                                    z = 0, x = 4.0, y = 4.0 });
         add(level, None, mark :: Nil, out)
@@ -77,6 +88,10 @@ pub mod Ui.Internal.Paint {
             case Some(r) => Render.clippedAll(r, items)
             case None => items
         }
+
+    /// 中で先に描いた free の組へ、親の切り抜きを掛ける。
+    def freeWithin(scope: Scope, free: List[(Int32, List[Render.PlacedItem])]): List[(Int32, List[Render.PlacedItem])] =
+        List.map(g -> { let (level, items) = g; (level, clipped(scope#clip, items)) }, free)
 
     def add(level: Int32, clip: Option[Rect2.Rect2], items: List[Render.PlacedItem], out: Out): Out =
         if (List.isEmpty(items)) out
@@ -100,19 +115,97 @@ pub mod Ui.Internal.Paint {
         if (List.isEmpty(out#marks)) (top, out)
         else (top + 1, add(top, None, List.reverse(out#marks), { marks = Nil | out }))
 
+    /// ghosts（消える途中の物）を base の段から描く。返り値は使った段の次。
+    def paintGhosts(env: Env[msg], scope: Scope, ghosts: List[Motion.Ghost[msg]], base: Int32, out: Out): (Int32, Out) =
+        List.foldLeft((acc, g) -> {
+            let (top, done) = acc;
+            paintOld(env, scope, g#old, g#effect, top, done)
+        }, (base, out), ghosts)
+
+    /// 前のコマの部品を effect の形で描く。scope = 今の親が子へ渡す状態（切り抜き・使えない・選択中・面）。親の切り抜きは動かさない。
+    def paintOld(env: Env[msg], scope: Scope, old: Motion.Old[msg], effect: Motion.Effect, base: Int32, out: Out): (Int32, Out) =
+        let then = { boxes = old#arranged#boxes, focused = None, slots = Vector.empty(), hidden = maskOf(Vector.length(old#arranged#boxes), old#hidden) | env };
+        let (isModal, body) = undimmed(old#node);
+        let bodyBase = if (isModal) base + 1 else base;
+        let (_, used, part) = paint(then, {clip = None | scope}, body, old#index, bodyBase, { groups = Nil, marks = Nil, free = Nil });
+        let (top, flushed) = flushMarks(used, part);
+        let merged = List.foldRight((group, acc) -> {
+            let (level, items) = group;
+            add(level, scope#clip, shaped(effect, items), acc)
+        }, out, flushed#groups);
+        (top, if (isModal) dimmed(scope, base, Vector.get(old#index, old#arranged#boxes)#rect, effect#opacity, merged) else merged)
+
+    def maskOf(count: Int32, marked: List[Int32]): Vector[Bool] =
+        if (List.isEmpty(marked)) Vector.empty()
+        else region rc {
+            let mask = Array.repeat(rc, count, false);
+            List.forEach(i -> Array.put(true, i, mask), marked);
+            Array.toVector(mask)
+        }
+
+    // WhyNot: modal の暗い面に縮みとずれを掛けない — 画面の端に暗くならない帯ができる。濃さだけを掛ける。
+    def undimmed(n: Ui.Node[msg]): (Bool, Ui.Node[msg]) =
+        let NodeValue.NodeValue(kind, style, press, children) = n;
+        if (style#isModal) (true, NodeValue.NodeValue(kind, { isModal = false | style }, press, children))
+        else (false, n)
+
+    def dimmed(scope: Scope, level: Int32, rect: Rect2.Rect2, opacity: Float64, out: Out): Out =
+        add(level, scope#clip, Render.fadeBy(opacity, dimOf(rect)), out)
+
+    def shaped(effect: Motion.Effect, items: List[Render.PlacedItem]): List[Render.PlacedItem] =
+        posed({ center = { x = 0.0, y = 0.0 }, offset = effect#offset, turns = 0.0, scale = effect#scale,
+                opacity = effect#opacity }, items)
+
     /// n を base の段から描く。返り値は（次の箱の番号, 使った段の次, 出した物）。
-    def paint(env: Env, scope: Scope, n: Ui.Node[msg], index: Int32, base: Int32, out: Out): (Int32, Int32, Out) =
+    def paint(env: Env[msg], scope: Scope, n: Ui.Node[msg], index: Int32, base: Int32, out: Out): (Int32, Int32, Out) =
+        if (not Vector.isEmpty(env#hidden) and Vector.get(index, env#hidden)) (boxesAfter(env, n, index), base, out)
+        else if (Vector.isEmpty(env#slots)) paintPosed(env, scope, n, index, base, out)
+        else {
+            let slot = Vector.get(index, env#slots);
+            let (next, used, drawn) = match slot#effect {
+                case None => paintPosed(env, scope, n, index, base, out)
+                case Some(effect) =>
+                    let empty = { groups = Nil, marks = Nil, free = Nil };
+                    let (isModal, body) = undimmed(n);
+                    let bodyBase = if (isModal) base + 1 else base;
+                    let (after, top, part) = match slot#swap {
+                        case None => paintPosed(env, {clip = None | scope}, body, index, bodyBase, empty)
+                        case Some((old, was)) =>
+                            let (top, part) = paintOld(env, {clip = None | scope}, old, was, base, empty);
+                            (boxesAfter(env, n, index), top, part)
+                    };
+                    let (level2, flushed) = flushMarks(top, part);
+                    let isSwapped = Option.nonEmpty(slot#swap);
+                    let merged = List.foldRight((group, acc) -> {
+                        let (level, items) = group;
+                        let cut = clipped(effect#reveal, if (isSwapped) items else shaped(effect, items));
+                        if (effect#isFree) { free = (level, clipped(scope#clip, cut)) :: acc#free | acc }
+                        else add(level, scope#clip, cut, acc)
+                    }, {free = List.append(freeWithin(scope, flushed#free), out#free) | out}, flushed#groups);
+                    let shaded =
+                        if (isModal and not isSwapped)
+                            dimmed(scope, base, Vector.get(index, env#boxes)#rect, effect#opacity, merged)
+                        else merged;
+                    (after, level2, shaded)
+            };
+            let (top, ghosted) =
+                if (List.isEmpty(slot#ghosts)) (used, drawn)
+                else paintGhosts(env, childScopeOf(env, scope, n, index), slot#ghosts, used, drawn);
+            (next, top, ghosted)
+        }
+
+    def paintPosed(env: Env[msg], scope: Scope, n: Ui.Node[msg], index: Int32, base: Int32, out: Out): (Int32, Int32, Out) =
         let NodeValue.NodeValue(_, style, _, _) = n;
         match Arrange.poseOf(style, Vector.get(index, env#boxes)#rect, scope#isInOverlap) {
             case None => paintPart(env, scope, n, index, base, out)
             case Some(pose) =>
                 // 部品の中だけを先に描いてから動かす。親の切り抜きは動かさないので、後で掛ける。
-                let (next, used, part) = paintPart(env, {clip = None | scope}, n, index, base, { groups = Nil, marks = Nil });
+                let (next, used, part) = paintPart(env, {clip = None | scope}, n, index, base, { groups = Nil, marks = Nil, free = Nil });
                 let (top, flushed) = flushMarks(used, part);
                 let merged = List.foldRight((group, acc) -> {
                     let (level, items) = group;
                     add(level, scope#clip, posed(pose, items), acc)
-                }, out, flushed#groups);
+                }, {free = List.append(freeWithin(scope, flushed#free), out#free) | out}, flushed#groups);
                 (next, top, merged)
         }
 
@@ -168,13 +261,39 @@ pub mod Ui.Internal.Paint {
         case Render.Item.MultiMesh2d(_) => item
     }
 
-    def paintPart(env: Env, scope: Scope, n: Ui.Node[msg], index: Int32, base: Int32, out: Out): (Int32, Int32, Out) =
+    /// 部品の中へ渡す状態（面と切り抜き以外）。
+    def stateOf(scope: Scope, kind: Kind[msg], style: Style, isFocus: Bool): Scope =
+        { selected = scope#selected or style#selected, disabled = scope#disabled or not style#enabled,
+          focused = scope#focused or isFocus, under = scope#under, clip = scope#clip,
+          isInOverlap = match kind { case Kind.Row(RowFlow.Overlap) => true case _ => false } }
+
+    /// paintPart が子へ渡すのと同じ状態。親の下で消える物を描くのに使う。
+    def childScopeOf(env: Env[msg], scope: Scope, n: Ui.Node[msg], index: Int32): Scope =
+        let NodeValue.NodeValue(kind, style, _, _) = n;
+        let inner = stateOf(scope, kind, style, env#focused == Some(index));
+        let box = Vector.get(index, env#boxes);
+        match kind {
+            case Kind.Panel(surface) =>
+                let flags = { focused = inner#focused, pressed = false, selected = inner#selected, disabled = inner#disabled,
+                              progress = 0.0 };
+                { under = Some(inputOf(env, surface, style, box#rect, flags)) | inner }
+            case Kind.ListView(_) =>
+                let view = Option.getWithDefault({ clip = box#rect, drawClip = box#rect, bar = None }, box#view);
+                { clip = Some(clipInside(scope#clip, view#drawClip)) | inner }
+            case _ => inner
+        }
+
+    def clipInside(outer: Option[Rect2.Rect2], inner: Rect2.Rect2): Rect2.Rect2 =
+        match outer {
+            case Some(c) => Rect2.intersect(c, inner)
+            case None => inner
+        }
+
+    def paintPart(env: Env[msg], scope: Scope, n: Ui.Node[msg], index: Int32, base: Int32, out: Out): (Int32, Int32, Out) =
         let NodeValue.NodeValue(kind, style, _, children) = n;
         let box = Vector.get(index, env#boxes);
         let isFocus = env#focused == Some(index);
-        let inner = { selected = scope#selected or style#selected, disabled = scope#disabled or not style#enabled,
-                      focused = scope#focused or isFocus, under = scope#under, clip = scope#clip,
-                      isInOverlap = match kind { case Kind.Row(RowFlow.Overlap) => true case _ => false } };
+        let inner = stateOf(scope, kind, style, isFocus);
         let flags = { focused = inner#focused, pressed = false, selected = inner#selected, disabled = inner#disabled, progress = 0.0 };
         // 後ろを暗くする面は、この部品より前の段の物を全部覆う段に置く。
         let dimmedOut = if (style#isModal) add(base, scope#clip, dimOf(box#rect), out) else out;
@@ -235,10 +354,7 @@ pub mod Ui.Internal.Paint {
             case Kind.ListView(spec) =>
                 let rows = List.map(spec#rowAt, List.range(box#first, box#last));
                 let view = Option.getWithDefault({ clip = box#rect, drawClip = box#rect, bar = None }, box#view);
-                let clip = match scope#clip {
-                    case Some(c) => Rect2.intersect(c, view#drawClip)
-                    case None => view#drawClip
-                };
+                let clip = clipInside(scope#clip, view#drawClip);
                 let (after, top, painted) = paintChildren(env, {clip = Some(clip) | inner}, rows, next, base1, marked);
                 match view#bar {
                     case None => (after, top, painted)
@@ -252,10 +368,20 @@ pub mod Ui.Internal.Paint {
     def disabledOpacity(): Float64 = 0.4
 
     /// 重ならない並びの子。zIndex か動きのある子がいれば、重ねて描く。
-    def paintChildren(env: Env, scope: Scope, children: List[Ui.Node[msg]], index: Int32, base: Int32,
+    def paintChildren(env: Env[msg], scope: Scope, children: List[Ui.Node[msg]], index: Int32, base: Int32,
                       out: Out): (Int32, Int32, Out) =
-        if (List.exists(isLifted, children)) paintOver(env, scope, children, index, base, out)
+        // WhyNot: 動いている子がいる時に同じ段へ描かない — すれ違う行の面が相手の字の下に入り、字が混ざる。
+        if (List.exists(isLifted, children) or isMoving(env, children, index)) paintOver(env, scope, children, index, base, out)
         else paintShared(env, scope, children, index, base, base, out)
+
+    /// 子かその下に、このコマで形を変える部品があるか。
+    def isMoving(env: Env[msg], children: List[Ui.Node[msg]], index: Int32): Bool =
+        if (Vector.isEmpty(env#slots)) false
+        else movedBetween(env#slots, index, List.foldLeft((at, c) -> boxesAfter(env, c, at), index, children))
+
+    def movedBetween(slots: Vector[Motion.Slot[msg]], at: Int32, end: Int32): Bool =
+        if (at >= end) false
+        else Option.nonEmpty(Vector.get(at, slots)#effect) or movedBetween(slots, at + 1, end)
 
     def isLifted(n: Ui.Node[msg]): Bool =
         let NodeValue.NodeValue(_, style, _, _) = n;
@@ -269,7 +395,7 @@ pub mod Ui.Internal.Paint {
         Arrange.zIndexOf(style)
 
     /// 重なる子。(zIndex, 順) の小さい方から描く。
-    def paintOver(env: Env, scope: Scope, children: List[Ui.Node[msg]], index: Int32, base: Int32,
+    def paintOver(env: Env[msg], scope: Scope, children: List[Ui.Node[msg]], index: Int32, base: Int32,
                   out: Out): (Int32, Int32, Out) =
         if (List.forAll(c -> zOf(c) == 0, children)) paintStacked(env, scope, children, index, base, out)
         else {
@@ -289,7 +415,7 @@ pub mod Ui.Internal.Paint {
         }
 
     /// n の下の箱を飛ばした次の番号。
-    def boxesAfter(env: Env, n: Ui.Node[msg], index: Int32): Int32 =
+    def boxesAfter(env: Env[msg], n: Ui.Node[msg], index: Int32): Int32 =
         let NodeValue.NodeValue(kind, _, _, children) = n;
         match kind {
             case Kind.ListView(spec) =>
@@ -299,7 +425,7 @@ pub mod Ui.Internal.Paint {
         }
 
     /// 重ならない子。どの子も同じ段から描く。
-    def paintShared(env: Env, scope: Scope, children: List[Ui.Node[msg]], index: Int32, base: Int32, top: Int32,
+    def paintShared(env: Env[msg], scope: Scope, children: List[Ui.Node[msg]], index: Int32, base: Int32, top: Int32,
                     out: Out): (Int32, Int32, Out) =
         match children {
             case Nil => (index, top, out)
@@ -309,7 +435,7 @@ pub mod Ui.Internal.Paint {
         }
 
     /// 重ねる子。子ごとに前の子の上の段から描き、子の中の選択の印もその子の上に置く。
-    def paintStacked(env: Env, scope: Scope, children: List[Ui.Node[msg]], index: Int32, base: Int32,
+    def paintStacked(env: Env[msg], scope: Scope, children: List[Ui.Node[msg]], index: Int32, base: Int32,
                      out: Out): (Int32, Int32, Out) =
         match children {
             case Nil => (index, base, out)
@@ -319,23 +445,23 @@ pub mod Ui.Internal.Paint {
                 paintStacked(env, scope, rest, next, top, { marks = out#marks | flushed })
         }
 
-    def inputOf(env: Env, surface: Surface, style: Style, rect: Rect2.Rect2, flags: Flags): UiTheme.FaceInput =
+    def inputOf(env: Env[msg], surface: Surface, style: Style, rect: Rect2.Rect2, flags: Flags): UiTheme.FaceInput =
         { surface = surface, rect = rect, flags = flags, variant = style#variant, palette = env#parts#palette }
 
-    def faceOf(env: Env, surface: Surface, style: Style, rect: Rect2.Rect2, flags: Flags): List[Render.PlacedItem] =
+    def faceOf(env: Env[msg], surface: Surface, style: Style, rect: Rect2.Rect2, flags: Flags): List[Render.PlacedItem] =
         env#parts#face(inputOf(env, surface, style, rect, flags))
 
-    def tintColor(env: Env): Color = UiTheme.colorOf(UiTheme.Slot.Accent, env#parts#palette)
+    def tintColor(env: Env[msg]): Color = UiTheme.colorOf(UiTheme.Slot.Accent, env#parts#palette)
 
     def tintOpacity(): Float64 = 0.3
 
-    def tintBox(env: Env, rect: Rect2.Rect2): Render.PlacedItem =
+    def tintBox(env: Env[msg], rect: Rect2.Rect2): Render.PlacedItem =
         let box = RawDraw.box(rect#size, tintColor(env), 0);
         { at = rect#position, item = Render.fade(tintOpacity(), box) }
 
     /// 面の一番広い箱か多角形の形をなぞって選択の色を重ねる。形を持たない面は絵を選択の色にして重ね、絵も無ければ矩形。
     // WhyNot: 面の全部の層へ重ねない — 影と枠の分だけ色が濃くなる。
-    def selectedTint(env: Env, rect: Rect2.Rect2, face: List[Render.PlacedItem]): List[Render.PlacedItem] =
+    def selectedTint(env: Env[msg], rect: Rect2.Rect2, face: List[Render.PlacedItem]): List[Render.PlacedItem] =
         let color = tintColor(env);
         let widest = List.foldLeft((best, placed) -> match shapeTint(color, placed#item) {
             case Some((area, item)) =>
@@ -406,7 +532,7 @@ pub mod Ui.Internal.Paint {
         span(xs) * span(ys)
 
     /// 今の選びの印。テーマが何も描かなければ部品の枠を出す。
-    def markOf(env: Env, scope: Scope, kind: Kind[msg], style: Style, box: Box, flags: Flags): List[Render.PlacedItem] =
+    def markOf(env: Env[msg], scope: Scope, kind: Kind[msg], style: Style, box: Box, flags: Flags): List[Render.PlacedItem] =
         let surface = match kind {
             case Kind.Panel(s) => s
             case _ => Option.map(f -> f#surface, scope#under) |> Option.getWithDefault(Surface.Item)
@@ -419,7 +545,7 @@ pub mod Ui.Internal.Paint {
         clipped(scope#clip, items)
 
     /// 並べた時の置き方を描く。選び・使えない・variant は、字の指定に書いてあればそちらが勝つ。
-    def textOf(env: Env, scope: Scope, spec: Typeset.Spec, style: Style, box: Box, flags: Flags): List[Render.PlacedItem] =
+    def textOf(env: Env[msg], scope: Scope, spec: Typeset.Spec, style: Style, box: Box, flags: Flags): List[Render.PlacedItem] =
         match box#text {
             case None => Nil
             case Some(layout) =>

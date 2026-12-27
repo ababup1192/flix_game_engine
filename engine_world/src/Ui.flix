@@ -124,13 +124,36 @@ pub mod Ui {
 
     type alias TransformSpec = { offset = Vec2.Vec2, rotate = Float64, scale = Float64, opacity = Float64 }
 
+    /// 進みの曲がり方。Keys は (時刻の割合, 進み)。
+    enum Timing with Eq {
+        case Eased(Curve.Ease)
+        case Keys(List[(Float64, Float64)])
+    }
+
+    type alias MotionSpec = { seconds = Float64, timing = Timing, arc = Float64, swapAt = Float64, isScaled = Bool,
+                              target = Int32, isFixed = Bool }
+
+    type alias PresenceSpec = { motion = MotionSpec, slide = Vec2.Vec2, scaleFrom = Float64, isReveal = Bool,
+                                delay = Float64, stagger = Option[Float64], isFromLast = Bool }
+
+    enum MotionValue { case MotionValue(MotionSpec) }
+
+    enum PresenceValue { case PresenceValue(PresenceSpec) }
+
+    /// 動きの長さと曲がり方。Ui.Motion の関数で組む。
+    pub type alias Motion = MotionValue
+
+    /// 出る・消える時の動き。Ui.Presence の関数で組む。
+    pub type alias Presence = PresenceValue
+
     type alias FanSpec = { index = Int32, count = Int32, arc = Float64, tilt = Float64, lift = Float64 }
 
     /// たまにしか指定しない欄。Style へ直に足さない — Flix の record は欄の数だけ引くのが遅くなり、全部品の比べと並べに効く。
     type alias Extra = { lineGap = Option[Gap], alignSelf = Option[Align], aspect = Option[Float64], zIndex = Int32,
                          transform = Option[TransformSpec], fan = Option[FanSpec],
                          sides = Option[{ left = Gap, top = Gap, right = Gap, bottom = Gap }],
-                         textAlign = Option[TextAlign], isCard = Bool }
+                         textAlign = Option[TextAlign], isCard = Bool,
+                         presence = Option[PresenceSpec], motion = Option[MotionSpec], clock = Option[Float64] }
 
     type alias Style = {
         width = Size, height = Size, minW = Float64, maxW = Float64, minH = Float64, maxH = Float64,
@@ -391,6 +414,24 @@ pub mod Ui {
     /// 並べ終わった後に、絵と押せる範囲だけを部品の中心で動かす。rotate は回転数（正で時計回り）・opacity は掛け算。
     pub def transform(v: { offset = Vec2.Vec2, rotate = Float64, scale = Float64, opacity = Float64 }, n: Node[msg]): Node[msg] =
         mapExtra(x -> {transform = Some(v) | x}, n)
+    /// 出る時と消える時の動き。押せる範囲は最後の矩形のまま。
+    /// 動くのは App.withUi の画面だけ（Ui.render で自分で描く形では、終わった形になる）。
+    pub def presence(p: Presence, n: Node[msg]): Node[msg] =
+        let PresenceValue.PresenceValue(spec) = p;
+        mapExtra(x -> {presence = Some(spec) | x}, n)
+    /// 置き場所（親・兄弟の中の順・withTarget の番号）が替わった時に、前の場所から動かす。key が要る。
+    /// 動くのは App.withUi の画面だけ（Ui.render で自分で描く形では動かない）。
+    pub def animated(m: Motion, n: Node[msg]): Node[msg] =
+        let MotionValue.MotionValue(spec) = m;
+        mapExtra(x -> {motion = Some(spec) | x}, n)
+    /// presence(Ui.Presence.standard()) の短い書き方。
+    pub def appear(n: Node[msg]): Node[msg] = presence(Ui.Presence.standard(), n)
+    /// 直下の子を順に出す。
+    pub def appearEach(n: Node[msg]): Node[msg] =
+        presence(Ui.Presence.standard() |> Ui.Presence.withStagger(0.035), n)
+    /// 中の動きを now の時計で測る（内側が勝つ）。書かなければ実時間。
+    pub def clock(now: Clock.Time[c], n: Node[msg]): Node[msg] =
+        mapExtra(x -> {clock = Some(Clock.secondsOf(now)) | x}, n)
     /// overlapRow の子の弧（端が下がる px）・傾き（端の角度、度）・持ち上げ（px・子の高さまで）。
     pub def fan(v: { index = Int32, count = Int32, arc = Float64, tilt = Float64, lift = Float64 }, n: Node[msg]): Node[msg] =
         mapExtra(x -> {fan = Some(v) | x}, n)
@@ -434,7 +475,8 @@ pub mod Ui {
         let StateValue.StateValue(prev) = s;
         let (cached, _) = Ui.Internal.Reuse.cachedFor(cfg, root, prev);
         let ConfigValue.ConfigValue(r) = cfg;
-        let items = Ui.Internal.Paint.itemsOf(ctx, { theme = r#theme, fonts = r#fonts }, cached#arranged, root, canvasOf, None);
+        let items = Ui.Internal.Paint.itemsOf(ctx, { theme = r#theme, fonts = r#fonts }, cached#arranged, root, canvasOf, None,
+                                               Ui.Internal.Motion.still());
         WarnSink.warnAllThen(ctx#warnOnce, List.map(i -> "ui layout: ${i}", cached#arranged#issues), items)
 
     /// 鍵の部品を最後の arrange で置いた矩形（飛ぶ硬貨の行き先など）。
