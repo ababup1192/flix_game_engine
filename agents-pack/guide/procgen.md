@@ -1,0 +1,91 @@
+### 自動生成（プロシージャル）
+summary: 地形・ダンジョン・島・町・花など、遊ぶたびに変わる物を seed から作る（部品の選び方・作る順・検査・自然に見せる決まり）
+keywords: 自動生成, プロシージャル, ランダム生成, seed, 地形, 島, 山, 町, 道, ダンジョン, 洞窟, 毎回変わる
+> この節は `bin/fge guide procgen` で丸ごと読んでよい（作り始める前に 1 回）
+
+| やりたいこと | 使う道具 |
+|---|---|
+| 自動生成・プロシージャル・手続き生成（procedural）・ランダム生成で、遊ぶたびに毎回変わる物を seed から作る（最初に読む） | `bin/fge guide procgen`（部品の選び方・作る順・検査・見本のコード）。部品が無い物も同じ型で自作する |
+| ダンジョン・迷宮・迷路・dungeon（部屋と通路）を自動生成 | `bin/fge plugin add grid-level --example` → `GridLevelExample.dungeon(columns, rows, seed)` を写して直す。部屋の数・大きさを階ごとに変える |
+| 洞窟を自動生成（上から見る・3D） | `grid-level` の `buildCave`。壁はマスの箱で描かず、2D は下の「壁」、3D は `outlineOf` の線から面と当たりを作る |
+| 横から見る洞窟・ステージの自動生成（ジャンプで届くか） | `grid-level` の `buildCave` + `platformer-body`。`GridLevel.check` は隣のマスだけなので、届くかは `PlatformerBody.step` を操作ごとに回して調べる。`solid` は `Vector` を引く（`Set` だと遅い） |
+| 地形（terrain・heightmap）・島・山・丘・峡谷を自動生成（3D 地形） | 専用の部品は無い。高さの関数 `(x, z) -> y` を `Noise` で作る → 点の格子に控える → `Mesh3d.fromArrays`（頂点色・塊に分ける）。`Camera3d` の `far` は既定 100 なので広い島は伸ばす |
+| 坂・でこぼこの地面の上を歩く（高さの地形の当たり・三人称） | 足元に、地面に接する傾いた箱を毎コマ 1 枚作り、`CharacterBody3d.moveAndSlide`・`ThirdPerson.stepWith` の `moving` に渡す。入れない急な坂と海は、動いた後に戻す（下の見本） |
+| 町・村・街・道・家並みを自動生成 | 専用の部品は無い。中心から曲がる道を伸ばす → 枝道 → 道の両側に敷地（場所・向き・大きさ）を重ならずに並べる → 敷地に家。玄関まで歩けるかは `grid-level` の `check`、空き地の緑は `scatter` |
+| 花・敵・武器・宝石・惑星など、1 つずつ違う物を自動生成（個体差・かけ合わせ） | 番号 → 性質の record を `Hash01.at(番号, 性質の番号)` で決め、描く関数は record だけを見る。種類と主な色は下の「散らす」で偏りを防ぐ。かけ合わせは形を片親・色をもう片親・大きさを中間に |
+| 木・岩・草・小物をばらけて置く（自動配置） | `bin/fge plugin add scatter --example`。`Plugin.Scatter.place(密度の関数, area)`。密度は道・家・水で 0 にする。種類分けは `assignKinds` |
+| 自動生成の seed を決める・同じ seed で同じ物を出す（seed の取り方） | 乱数の状態を持たず `Hash01.at`・`Noise` に seed を渡す。遊ぶたびに変えるなら、始めるを押した時の `World` の時計から seed を作る（flow の再生でも同じになる） |
+| 自動生成した結果の置き場と、生成の重さ（待ち・固まる） | 結果は seed と一緒に `World` に持ち、毎コマ作らない。重いなら「作っています」を 1 コマ描いてから次のコマで作る。`BackgroundLoad` はファイルを読む口で、計算は裏に回せない |
+| 行けない場所・失敗した間取りを作り直す（生成の検査） | 作る → 検査 → だめなら別の seed、を 1 つの関数にし、使えた seed も返す（下の `firstGood`）。テストは seed 12 個以上で「目的地に着ける」「戻れない穴が無い」 |
+| 自動生成の壁・岩・水ぎわを 2D で描く（マス目を見せない） | 角ごとに `DualGrid.resolve` → `Material.place`（下の見本）。`jitter` は px で、丸い角には効かない。重ねる物は z を分ける（同じ z は書いた順にならない） |
+| 自動生成が不自然・どれも似る・繰り返しに見える | 骨組みから変える（峰・部屋・道の本数と向きを seed で選ぶ）→ 大きい形 → 細かい凹凸の順に足す。丸い山 1 つ・等間隔・同じ部品の列にしない。seed 6 個を並べた絵で見比べて直す |
+
+作る順: 高さか間取り → 道 → 敷地 → 地面をならす → 着けるかの検査 → 木や敵の配置。
+道の勾配は、ならした後にもう一度確かめる。3D の水は、海の底まで地形を続ける（切ると端が四角く見える）。
+
+```flix
+/// 使えるまで seed を変えて作り直す。seed を 1 ずつずらすと、隣の seed と同じ物が出る。
+def firstGood(tries: Int32, seed: Int32, build: Int32 -> Option[a]): Option[{ seed = Int32, value = a }] =
+    if (tries <= 0) None
+    else match build(seed) {
+        case Some(value) => Some({ seed = seed, value = value })
+        case None        => firstGood(tries - 1, seed + 100003, build)
+    }
+
+/// 遊び始めた時の時計（秒）から seed を作る。
+def seedAt(seconds: Float64): Int32 =
+    Float64.tryToInt32(seconds * 9973.0) |> Option.map(n -> Int32.modulo(n, 90001) + 1) |> Option.getWithDefault(1)
+
+/// 散らす: 続いた番号で同じ種類が並ばない。step は count と公約数を持たない数（例 count 8 なら 3）。色は別の step で引く。
+def kindOf(number: Int32, step: Int32, count: Int32): Int32 = Int32.modulo(number * step, count)
+```
+
+2D の壁（`isWall` はマス (列, 行) が壁か・`corners` は画面に入る角。水は `HeightProfile.Flat`）:
+
+```flix
+def walls(tile: Float64, isWall: ((Int32, Int32)) -> Bool, corners: List[(Int32, Int32)], z: Int32): List[Render.PlacedItem] =
+    let spec = { fill = Color.rgb8(74, 70, 82), edgeWidth = 2.0, forceStyle = None, jitter = 3.0, surface = Nil, blotch = None, mottle = 0.0,
+        edge = Material.EdgeKind.ByNormal({ top = Color.rgb8(132, 126, 140), side = Color.rgb8(74, 70, 82), shade = Color.rgb8(40, 37, 48) }),
+        height = Material.HeightProfile.Lifted({ height = 8.0, front = Color.rgb8(52, 48, 60), shade = Color.rgb8(34, 31, 42), clipToFloor = true }) };
+    corners |> List.flatMap(corner -> {
+        let (i, j) = corner;
+        let around = { tl = isWall((i - 1, j - 1)), tr = isWall((i, j - 1)), bl = isWall((i - 1, j)), br = isWall((i, j)) };
+        if (not (around#tl or around#tr or around#bl or around#br)) Nil
+        else {
+            // 石積みは square を大きく、岩は round を 0.4 ほどに。
+            let style = DualGrid.styleAt({ round = 0.4, square = 0.0 }, corner);
+            Material.place(spec, DualGrid.resolve({ tile = tile, corner = corner, style = style, jitter = spec#jitter }, around),
+                DualGrid.originOf(tile, corner), { fill = z, stroke = z + 1 })
+        }
+    })
+```
+
+高さの地形を歩く（`heightAt` は描いた面と同じ高さを返す関数・`isDry` は海や盤の外でない所）:
+
+```flix
+def normalAt(heightAt: (Float64, Float64) -> Float64, x: Float64, z: Float64): Vec3.Vec3 =
+    let d = 0.05;
+    let sx = (heightAt(x + d, z) - heightAt(x - d, z)) / (2.0 * d);
+    let sz = (heightAt(x, z + d) - heightAt(x, z - d)) / (2.0 * d);
+    Vec3.normalized(Vec3.v3(0.0 - sx, 1.0, 0.0 - sz))
+
+/// 足元の地面に接する箱。
+def groundBox(heightAt: (Float64, Float64) -> Float64, x: Float64, z: Float64): CollisionShape3d.Box3d =
+    let n = normalAt(heightAt, x, z);
+    let ax = Vec3.normalized(Vec3.v3(n#y, 0.0 - n#x, 0.0));
+    let half = Vec3.v3(1.5, 0.5, 1.5);
+    { center = Vec3.sub(Vec3.v3(x, heightAt(x, z), z), Vec3.mul(n, 0.5)), ax = ax, ay = n, az = Vec3.cross(ax, n), half = half }
+
+/// 1 コマ歩く。45 度より急な坂と海へは入らず、ふちに沿って進む。
+def walkOn(heightAt: (Float64, Float64) -> Float64, isDry: (Float64, Float64) -> Bool, world: CollisionWorld3d.CollisionWorld3d,
+           s: CharacterBody3d.Settings, motion: Vec3.Vec3, dt: Float64, body: CharacterBody3d.Body): CharacterBody3d.Body =
+    let before = body#feet;
+    let moved = CharacterBody3d.moveAndSlide(world, groundBox(heightAt, before#x, before#z) :: Nil, s, motion, dt, body);
+    let isOpen = (x, z) -> isDry(x, z) and normalAt(heightAt, x, z)#y >= 0.7071;
+    let at = (x, z) -> { feet = Vec3.v3(x, heightAt(x, z), z) | body };
+    let after = moved#feet;
+    if (isOpen(after#x, after#z)) moved
+    else if (isOpen(after#x, before#z)) at(after#x, before#z)
+    else if (isOpen(before#x, after#z)) at(before#x, after#z)
+    else body
+```

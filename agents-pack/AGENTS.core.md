@@ -71,4 +71,5 @@
 | 描き出した絵がリファレンスと違った（画素の差が出た）時のコミット | 狙っていない差なら入れずに止めて報告。意図した差は `bin/fge reference update` で直した `reference/SHA256SUMS.txt` を同じコミットに（無いと pre-commit が止める） |
 | 起動して確かめるだけ（数十秒で自分で止め、ウィンドウを残さない） | `bin/fge run --seconds 40`（プロセスの組ごと止め、時間で止めた時は成功で返る） |
 | ゲームの定義を引く | `bin/fge src <名前>` |
+| 地形・ダンジョン・町など、毎回変わる物の自動生成 | 先に `bin/fge guide procgen` |
 | 3D の形（小物・建物・地形）を作る（Blender の Python を書かない） | コードなら `Mesh3dShapes`（box・cylinder・cone・plane・transformed）・Blender があれば `assets/shapes/<名前>.shape.json` → `bin/fge shape`（`bin/fge guide 3d-shape`） |

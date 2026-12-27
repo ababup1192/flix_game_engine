@@ -27,3 +27,4 @@ keywords: PostStack, fieldsOf, bloom, 揺らぎ, CRT, ShaderDoc, spriteRegion, t
 | 全画素のむらを速く作る | 画素ごとに `Noise.fbm` を呼ばず `region rc { let xs = Array.init(rc, i -> Int32.toFloat64(x0 + i) / 26.0, w); let ys = …; Noise.buildField(rc, Noise.FieldKind.Fbm(3), xs, ys, seed) }` を 1 回作って `Array.get`（pure から引くなら `Array.toVector`） |
 | 少ない色段・palette へ丸める | `Dither.toLevels(v, levels, x, y)`・`Dither.nearest`・しきい値は `Dither.bayer4` / `bayer8`（3D は `Scene3d.Psx.ditherAt` で別） |
 | 1 枚の絵を三角形の列で曲げて貼る（髪・布・旗・2D の骨・呼吸） | `Render.texturedPolygon(絵の名前, [{ pos, uv }], Vector#{0,1,2,..}, z)`（頂点を毎コマ動かす・色は `tinted`・静的層には入らない・engine の `docs/backend-parity.md`） |
+| 重ねた図形・絵が書いた順にならない（同じ z の描く順） | 同じ z は tiles → sprites → polygons → static → surfaces → 3D の場面の順。前後を決めたい物は z を分ける |

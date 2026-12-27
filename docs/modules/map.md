@@ -26,7 +26,7 @@
 | 視界・見通し（FOV・line of sight・fog of war・マス目の raycast） | GridRay |
 | オートタイル（autotile・タイルの縁を自動でつなぐ・ブロブ） | DualGrid / Terrain / TileScene |
 | ローグライク・ターン制のマス目移動（Grid 移動・ダンジョンの盤・タイルマップの座標） | Grid / GridSearch / TileState |
-| 手続き生成（procedural generation。ダンジョン・ワールドの自動作成）の材料（決定論の乱数・ノイズ・無限の撒き方） | Hash01 / Noise / Scatter |
+| 手続き生成（procedural generation。ダンジョン・ワールドの自動作成）の材料（決定論の乱数・ノイズ・無限の撒き方。作り方は `bin/fge guide procgen`） | Hash01 / Noise / Scatter |
 
 ## モジュール 1 行紹介
 
