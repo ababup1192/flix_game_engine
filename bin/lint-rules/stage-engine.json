@@ -213,6 +213,10 @@
       "dest": "docs/audio.md"
     },
     {
+      "src": "docs/ui-design.md",
+      "dest": "docs/ui-design.md"
+    },
+    {
       "src": "docs/pacing.md",
       "dest": "docs/pacing.md"
     },

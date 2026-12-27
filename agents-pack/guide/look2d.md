@@ -9,7 +9,7 @@ keywords: PostStack, fieldsOf, bloom, 揺らぎ, CRT, ShaderDoc, spriteRegion, t
 | コードで作った画素（マスク）を名前付きテクスチャにする | `App.withGeneratedTextures`（画素は World か Resources に作り置き）・描き出しは `RenderConfig#generated` に `App.generatedOfAtlases`（PNG を経由しない） |
 | 後処理（ブルーム・ぼかし）を半分の解像度で組む | `App.withPassPlan`（`targets` に `RenderTarget.Descriptor` の scale）+ `Render.shaderFill`・なめらかに読むのは ShaderDoc の `sampler`（描き出しは `Render.passSpecsOf`） |
 | 灯り・ネオンだけをにじませる（灯りでない明るい物はにじませない） | 光る物の Pass を `App.withPassPlan` で足す（光らない物は `Render.silhouetteAll`）→ `PostStack.withBloom(Some({ strength = .., source = PostStack.BloomSource.Pass({ name = ".." }) \| PostStack.bloom() }))`（threshold は効かない・post.json は `"source": { "kind": "Pass", "name": ".." }`・engine の `docs/modules/render.md`「光る物だけをにじませる」） |
-| 後がけを掛けない会話の窓・メニュー・字幕 | `App.withHudView` に置く |
+| 後がけを掛けない HUD・会話の窓・メニュー・字幕 | `App.withUi` の view で組む（`bin/fge guide HUD`）。部品でない絵だけ `App.withHudView` |
 | 画面を時間で揺らがせる（陽炎・水の中・魔法） | `PostStack.withDistortion(Some({ strength = .., mask = PostStack.DistortionMask.BottomBand({ top, soft }) \| PostStack.distortion() }))` + `PostStack.noParams() \|> PostStack.withParamsTime(遊びの時計)`（Spec を手で組まない） |
 | 揺らぎを熱い所だけに掛ける | `mask = PostStack.DistortionMask.Texture(型紙の Pass)`・型紙は `PostStack.withCustom` |
 | PS1 の頃のテレビのにじみ（走査線・色のにじみ） | 読み込みで 1 回 `PostStack.preset(PostStack.Preset.Neutral) \|> PostStack.withCrt(Some({ compositeBlur = 1.5, scanlines = 0.3 \| PostStack.crt() }))` を Res に置き `App.withPostStackParams(w -> Stack, _ -> PostStack.noParams())`（Spec で手で組まない・engine の `docs/scene3d.md`「テレビのにじみ」） |
