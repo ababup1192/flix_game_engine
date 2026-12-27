@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/dist"
+	"github.com/ababup1192/flix_game_engine/go/internal/fontgate"
 	"github.com/ababup1192/flix_game_engine/go/internal/headlessjar"
 	"github.com/ababup1192/flix_game_engine/go/internal/launcher"
 )
@@ -14,15 +15,23 @@ import (
 func init() {
 	register("dist",
 		"ゲームの jar・その OS の JRE・起動を 1 本の配布物にまとめる。dist <linux|macos|windows|all> [DIST_NAME=…] [DIST_VERSION=…] [DIST_OUT=…] [DIST_INCLUDE=…]（jar とフォントのアトラスも先に新しくする。--jar を渡せばそれを使う）",
-		func(out, errOut *strings.Builder, rest []string, asJSON bool) int {
-			args, dir, hasJar := distArgs(dropJSONFlag(rest))
-			if len(args) > 0 && (dist.Targets[args[0]].Key != "" || args[0] == "all") && !hasJar {
-				if code := prepareDist(dir); code != 0 {
-					return code
-				}
+		cmdDist)
+}
+
+func cmdDist(out, errOut *strings.Builder, rest []string, _ bool) int {
+	args, dir, hasJar := distArgs(dropJSONFlag(rest))
+	if len(args) > 0 && (dist.Targets[args[0]].Key != "" || args[0] == "all") {
+		if msg := fontgate.Check(dir).Message(true); msg != "" {
+			fmt.Fprintf(errOut, "[dist] %s\n", msg)
+			return 1
+		}
+		if !hasJar {
+			if code := prepareDist(dir); code != 0 {
+				return code
 			}
-			return dist.Run(out, errOut, args)
-		})
+		}
+	}
+	return dist.Run(out, errOut, args)
 }
 
 var distVars = map[string]string{"DIST_NAME": "--name", "DIST_VERSION": "--version", "DIST_OUT": "--out", "DIST_INCLUDE": "--include"}

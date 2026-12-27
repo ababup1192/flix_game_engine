@@ -56,11 +56,8 @@ func RunFlixWork(errOut io.Writer, root string, in io.Reader) int {
 		return 0
 	}
 	files := changedFlixFiles(r, root)
-	if len(files) == 0 {
-		return 0
-	}
-
-	var failures []string
+	// WhyNot: 下の型検査の早抜け（差分なし・前回と同じ・コメントだけ）の後に置かない — 書体は .flix の差分と関係なく直る。
+	failures := fontFailures(r, root, session, files)
 	groups := groupByPkg(r, files)
 	for _, pkg := range sortedKeys(groups) {
 		pkgFiles := groups[pkg]

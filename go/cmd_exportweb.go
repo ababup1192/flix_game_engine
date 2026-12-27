@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/fontbake"
+	"github.com/ababup1192/flix_game_engine/go/internal/fontgate"
 )
 
 const exportWebUsage = `使い方: fge export-web <ゲームのフォルダ> [--out <dir>] [--check] [--id <名前>] [--font-atlas-dir <dir>]
@@ -190,6 +191,9 @@ func reportExportFailure(errOut *strings.Builder, f *exportFailure) int {
 
 // exportWeb は書き出しの段を順に流す。
 func exportWeb(out, errOut *strings.Builder, o exportWebOptions) (int, *exportFailure) {
+	if msg := exportFontStop(o); msg != "" {
+		return 0, exportFail(1, fmt.Errorf("%s", msg))
+	}
 	c, fail := loadExportConfig(o)
 	if fail != nil {
 		return 0, fail
@@ -237,6 +241,9 @@ func exportWeb(out, errOut *strings.Builder, o exportWebOptions) (int, *exportFa
 	a, fail := assembleWebBundle(o, c)
 	if fail != nil {
 		return 0, fail
+	}
+	if err := copyFontLicenses(p.Game, p.Out); err != nil {
+		return 0, exportFail(1, err)
 	}
 	hash, fail := writeExportPage(c, &a, wasm)
 	if fail != nil {
@@ -301,6 +308,10 @@ func finishExport(out, errOut *strings.Builder, o exportWebOptions, c exportConf
 	if v == exportDraft {
 		b.Draft, b.DraftReasons = true, draftReasonsWith(g.Red, c.Shaders, o.Telemetry)
 	}
+	fonts := fontDraftReasons(p.Game)
+	if len(fonts) > 0 {
+		b.Draft, b.DraftReasons = true, append(b.DraftReasons, fonts...)
+	}
 	var err error
 	// WhyNot: 確かめの結果を書き出し先の外（report）に置かない — gh-pages の根や play/ に写したフォルダを web-check が Chrome 無しで読めなくなる。
 	if v != exportStop {
@@ -314,7 +325,7 @@ func finishExport(out, errOut *strings.Builder, o exportWebOptions, c exportConf
 			g = after
 			v = exportVerdictOf(true, o.Draft, c.Budget)
 			if v == exportDraft {
-				b.Draft, b.DraftReasons = true, draftReasonsWith(g.Red, c.Shaders, o.Telemetry)
+				b.Draft, b.DraftReasons = true, append(draftReasonsWith(g.Red, c.Shaders, o.Telemetry), fonts...)
 				if hash, err = writeWebPageMeta(p, *b, w.TeavmCore); err != nil {
 					return 0, exportFail(1, err)
 				}
@@ -390,4 +401,44 @@ func draftReasonsWith(red []string, shaders shaderBakePlan, telemetry bool) []st
 		reasons = append(reasons, telemetryDraftReason)
 	}
 	return reasons
+}
+
+// copyFontLicenses は書体のライセンス文を書き出し先の licenses/ へ置く（書体は字の絵にして配るので、文は別に付ける）。
+func copyFontLicenses(game, out string) error {
+	for _, rel := range fontgate.Licenses(game) {
+		b, err := os.ReadFile(filepath.Join(game, filepath.FromSlash(rel)))
+		if err != nil {
+			return fmt.Errorf("書体のライセンス文を読めない: %w", err)
+		}
+		dir := filepath.Join(out, "licenses")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		name := filepath.Base(filepath.Dir(filepath.FromSlash(rel))) + "-" + filepath.Base(filepath.FromSlash(rel))
+		if err := os.WriteFile(filepath.Join(dir, name), b, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// exportFontStop は書体のせいで書き出しを始めない時の字。仮の書体は、公開できない束（--draft・--telemetry・実演）なら通す。
+func exportFontStop(o exportWebOptions) string {
+	if o.Check {
+		return ""
+	}
+	r := fontgate.Check(o.Game)
+	unpublishable := o.Draft || o.Telemetry || o.LiveDemo
+	if r.State == fontgate.Provisional && len(r.NoLicense) == 0 && unpublishable {
+		return ""
+	}
+	return r.Message(true)
+}
+
+// fontDraftReasons は書体のせいで束に draft のマーカーを付ける理由。
+func fontDraftReasons(game string) []string {
+	if fontgate.Check(game).State == fontgate.Provisional {
+		return []string{fontgate.ProvisionalLabel + "（選び直すまで公開できない）"}
+	}
+	return nil
 }

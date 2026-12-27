@@ -365,6 +365,7 @@ dialog .symbol,.icon-btn .symbol{width:19px;height:19px;flex:none}
           class:running?'btn small game-running':'btn small',disabled:running,onclick:play
         },running && h('i',{class:'led','aria-hidden':'true'}),icon('game'),g.desktop?.starting?tr('起動準備中…','Starting…'):running?tr('ゲーム実行中',"Game running"):tr('ゲームを起動',"Play game"))) : h('p',{class:'warn'},g.checking?tr('フォルダを確認中です。アクセス許可の画面が出ていないか確認してください。','Checking the folder. Look for a permission prompt.'):g.denied?tr('フォルダへのアクセスが許可されていません。','Access to this folder was denied.'):tr('フォルダがありません','Folder not found')),
         g.desktop?.starting && h('p',{class:'hint'},tr('初回はビルドに数分かかることがあります。ゲーム画面が開くまでお待ちください。','The first build may take a few minutes. Your game will open automatically.')),
+        g.fontProvisional && h('p',{class:'warn'},tr('書体が仮です（配布物は作れません）','Placeholder font (release builds are blocked)')),
         warning, g.exists && liveControls(g),
         management(g),
         h('div',{class:'times'},activity('ai',g.aiUpdatedAt?tr('AI の最終更新','Last AI edit'):tr('プロジェクト更新','Project updated'),g.aiUpdatedAt||g.projectModified||null),activity('web',tr('Web ビルド完了',"Web build completed"),g.webBuiltAt))));

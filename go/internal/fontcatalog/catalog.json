@@ -1,0 +1,639 @@
+{
+ "commit": "d50d12f162efc7bde4ce60f64b03949c56c9f317",
+ "fonts": [
+  {
+   "id": "mplus1p",
+   "name": "M PLUS 1p",
+   "category": "ゴシック",
+   "license": "OFL-1.1",
+   "reserved": "",
+   "roles": [
+    "Body",
+    "Strong",
+    "Numeric"
+   ],
+   "moods": [
+    "ゴシック",
+    "本文",
+    "HUD",
+    "アクション",
+    "現代",
+    "平ら",
+    "カジュアル"
+   ],
+   "pixelSize": 0,
+   "files": [
+    {
+     "weight": "Regular",
+     "path": "ofl/mplus1p/MPLUS1p-Regular.ttf",
+     "bytes": 1758688,
+     "gitSha1": "e16cd93613c26bb9d66d2060d6fd491c7222689f",
+     "sha256": "2f294ad496432b1608f070d310e3aa2adcf1de4af429f4901df97ec4bd361ed1"
+    },
+    {
+     "weight": "Bold",
+     "path": "ofl/mplus1p/MPLUS1p-Bold.ttf",
+     "bytes": 1766552,
+     "gitSha1": "5abdf40d8a48036dbdf5ee3986cea69adf839976",
+     "sha256": "76eb077b0a31ca33ca40238e47da5a17e2786741607cec09678d7d2e5ab1afc1"
+    }
+   ],
+   "licenseFile": {
+    "path": "ofl/mplus1p/OFL.txt",
+    "bytes": 4389,
+    "gitSha1": "c173f0d8c43767c1e65b336d46a95c27b61bde92",
+    "sha256": "da15da6b1496d4de18f97e2ad1b722ef8a1c121149c2c93b2cf7eac6ac27b35c"
+   }
+  },
+  {
+   "id": "zen-kaku-gothic-new",
+   "missing": "―～",
+   "name": "Zen Kaku Gothic New",
+   "category": "ゴシック",
+   "license": "OFL-1.1",
+   "reserved": "",
+   "roles": [
+    "Body",
+    "Strong"
+   ],
+   "moods": [
+    "ゴシック",
+    "本文",
+    "見出し",
+    "ファンタジー",
+    "戦略",
+    "現代"
+   ],
+   "pixelSize": 0,
+   "files": [
+    {
+     "weight": "Regular",
+     "path": "ofl/zenkakugothicnew/ZenKakuGothicNew-Regular.ttf",
+     "bytes": 2360248,
+     "gitSha1": "9940304caecd27df011ef6d15af9e187713967be",
+     "sha256": "b840cd07a67d89cacca44249ae49aa99ee7640eb5ce623be8d8983d6aabac801"
+    },
+    {
+     "weight": "Bold",
+     "path": "ofl/zenkakugothicnew/ZenKakuGothicNew-Bold.ttf",
+     "bytes": 2314424,
+     "gitSha1": "e8143e657afdb0a74da509cb07e007592105d271",
+     "sha256": "0081cedabc4921982fcd061f845a005664ac7fb642af2dd34b4007bc63ccd235"
+    }
+   ],
+   "licenseFile": {
+    "path": "ofl/zenkakugothicnew/OFL.txt",
+    "bytes": 4401,
+    "gitSha1": "c05130c2195586600c9bc245c88a67d1154369a8",
+    "sha256": "0fac78a235c98d640cb06332eb5362c211d86fa03c011df438c35005d22ad2c7"
+   }
+  },
+  {
+   "id": "ibm-plex-sans-jp",
+   "name": "IBM Plex Sans JP",
+   "category": "ゴシック",
+   "license": "OFL-1.1",
+   "reserved": "Plex",
+   "roles": [
+    "Body",
+    "Strong",
+    "Numeric"
+   ],
+   "moods": [
+    "ゴシック",
+    "SF",
+    "サイバー",
+    "計器",
+    "業務"
+   ],
+   "pixelSize": 0,
+   "files": [
+    {
+     "weight": "Regular",
+     "path": "ofl/ibmplexsansjp/IBMPlexSansJP-Regular.ttf",
+     "bytes": 2396484,
+     "gitSha1": "f7ea368508d862d9c2fca78359d8fa61ada51ffa",
+     "sha256": "372f8bba95f386856ae435dc0e69f08db1cac29bed513d99171a0ae2d307ba2a"
+    },
+    {
+     "weight": "Bold",
+     "path": "ofl/ibmplexsansjp/IBMPlexSansJP-Bold.ttf",
+     "bytes": 2391376,
+     "gitSha1": "8281e3ada7cca6a5d652fbd28bd6447d4a0f54b9",
+     "sha256": "bd8a98b9b55c9ea3f0fa1ed094c15981788cc9a41b0357f4453014fd1d44da19"
+    }
+   ],
+   "licenseFile": {
+    "path": "ofl/ibmplexsansjp/OFL.txt",
+    "bytes": 4456,
+    "gitSha1": "c35c4c618fab33da8695177b3a6cefe0810b7b28",
+    "sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da"
+   }
+  },
+  {
+   "id": "biz-udp-gothic",
+   "name": "BIZ UDPGothic",
+   "category": "ゴシック",
+   "license": "OFL-1.1",
+   "reserved": "",
+   "roles": [
+    "Body",
+    "Strong"
+   ],
+   "moods": [
+    "ゴシック",
+    "UD",
+    "読みやすい",
+    "情報が多い",
+    "TV",
+    "経営",
+    "戦略"
+   ],
+   "pixelSize": 0,
+   "files": [
+    {
+     "weight": "Regular",
+     "path": "ofl/bizudpgothic/BIZUDPGothic-Regular.ttf",
+     "bytes": 4669688,
+     "gitSha1": "0753da0963c2fa25c5b5990d13f51842cb34e50d",
+     "sha256": "258d7156c165f2ff774b6efee637c22c3b950de0d8a10e501137061bc8085d01"
+    },
+    {
+     "weight": "Bold",
+     "path": "ofl/bizudpgothic/BIZUDPGothic-Bold.ttf",
+     "bytes": 4640596,
+     "gitSha1": "8cfe34552b6106d0a686b376b8047ca562a74847",
+     "sha256": "30eba52fc837e8b62c97d4b82e6706583149fb7294e3712dd71a655eaea80a90"
+    }
+   ],
+   "licenseFile": {
+    "path": "ofl/bizudpgothic/OFL.txt",
+    "bytes": 4408,
+    "gitSha1": "4df8604ddf1c71f3976116927dab08aada51cfd1",
+    "sha256": "e753d7155d53c747d037a445e584c8ecfca6dd79846db610417e282a736b28bc"
+   }
+  },
+  {
+   "id": "zen-maru-gothic",
+   "missing": "―～",
+   "name": "Zen Maru Gothic",
+   "category": "丸ゴシック",
+   "license": "OFL-1.1",
+   "reserved": "",
+   "roles": [
+    "Body",
+    "Strong",
+    "Numeric"
+   ],
+   "moods": [
+    "丸ゴシック",
+    "かわいい",
+    "子ども",
+    "日常",
+    "パーティ",
+    "のんびり"
+   ],
+   "pixelSize": 0,
+   "files": [
+    {
+     "weight": "Regular",
+     "path": "ofl/zenmarugothic/ZenMaruGothic-Regular.ttf",
+     "bytes": 3832756,
+     "gitSha1": "c622402a1acf00c3481334de56439b3703cdcbb6",
+     "sha256": "a0c0b53543e0993ae2225e629c833f3d51495ad31720694ff112ce4ce11111ef"
+    },
+    {
+     "weight": "Bold",
+     "path": "ofl/zenmarugothic/ZenMaruGothic-Bold.ttf",
+     "bytes": 3779008,
+     "gitSha1": "aeaf890a35366fc7d08781886d2a04b85b5bec8c",
+     "sha256": "fe24426b9c8b5523a0146a8235c8674eccf0493af354a53ec895c3596d9eb745"
+    }
+   ],
+   "licenseFile": {
+    "path": "ofl/zenmarugothic/OFL.txt",
+    "bytes": 4402,
+    "gitSha1": "7dc44f8017161dc4e1346b24cfd6e195c402633a",
+    "sha256": "2a20cf7ce1909d8ee1e949095d340f7d7656705f7c810a2d6faf56800ad0cb3d"
+   }
+  },
+  {
+   "id": "shippori-mincho",
+   "name": "Shippori Mincho",
+   "category": "明朝",
+   "license": "OFL-1.1",
+   "reserved": "",
+   "roles": [
+    "Body",
+    "Strong",
+    "Display"
+   ],
+   "moods": [
+    "明朝",
+    "ホラー",
+    "怪談",
+    "文芸",
+    "暗いファンタジー",
+    "物語"
+   ],
+   "pixelSize": 0,
+   "files": [
+    {
+     "weight": "Medium",
+     "path": "ofl/shipporimincho/ShipporiMincho-Medium.ttf",
+     "bytes": 8678848,
+     "gitSha1": "b0afeb289e438fff78c9c98fc56079f3f15f8700",
+     "sha256": "700e505afc4cded2338eba29478a041e04c1c2ea5114fbb3e0b04e76c302c5d8"
+    },
+    {
+     "weight": "Bold",
+     "path": "ofl/shipporimincho/ShipporiMincho-Bold.ttf",
+     "bytes": 8563788,
+     "gitSha1": "f56e74f4c468b6594ecf6446e83c960f6add1a9e",
+     "sha256": "63bc4eddc74793f671c3ab827c5175e773ffbe569d0bf50ee65375ea9e3bc286"
+    }
+   ],
+   "licenseFile": {
+    "path": "ofl/shipporimincho/OFL.txt",
+    "bytes": 4399,
+    "gitSha1": "a3f24cb5d7e61907ac03eecd760cb1e65a9eaef4",
+    "sha256": "41fba056279be5f45ff9a99e44b7b53897b42732f5806d8e666e0ab49ac6bd38"
+   }
+  },
+  {
+   "id": "zen-old-mincho",
+   "missing": "―～",
+   "name": "Zen Old Mincho",
+   "category": "明朝",
+   "license": "OFL-1.1",
+   "reserved": "",
+   "roles": [
+    "Body",
+    "Strong",
+    "Numeric"
+   ],
+   "moods": [
+    "明朝",
+    "歴史",
+    "幻想",
+    "ファンタジー",
+    "時代物"
+   ],
+   "pixelSize": 0,
+   "files": [
+    {
+     "weight": "Regular",
+     "path": "ofl/zenoldmincho/ZenOldMincho-Regular.ttf",
+     "bytes": 5442512,
+     "gitSha1": "0086880c10a9925338a87b1b1e199e1ef6e9ca39",
+     "sha256": "4c051a78a21c4e8e9dccf1c754776d33f356b8cc6ef95d9b64761b9bae814b84"
+    },
+    {
+     "weight": "Bold",
+     "path": "ofl/zenoldmincho/ZenOldMincho-Bold.ttf",
+     "bytes": 5436460,
+     "gitSha1": "7eaaeee9edb9f2bbbfd64568f6fdb2691885e71e",
+     "sha256": "d6b95c1ff45c8dac153d28961e4c37d7d03b648330c71f884d124dc652a13c0d"
+    }
+   ],
+   "licenseFile": {
+    "path": "ofl/zenoldmincho/OFL.txt",
+    "bytes": 4399,
+    "gitSha1": "665345ba7787f0bfb9c5942e2a02a28b1082aa68",
+    "sha256": "469d214f9842809659c827b7f2adaf40ec0df6efdd5fe18b7127665c32aafaec"
+   }
+  },
+  {
+   "id": "kaisei-tokumin",
+   "name": "Kaisei Tokumin",
+   "category": "明朝",
+   "license": "OFL-1.1",
+   "reserved": "",
+   "roles": [
+    "Display",
+    "Strong",
+    "Body"
+   ],
+   "moods": [
+    "明朝",
+    "見出し",
+    "題字",
+    "章名",
+    "王道ファンタジー",
+    "羊皮紙"
+   ],
+   "pixelSize": 0,
+   "files": [
+    {
+     "weight": "Regular",
+     "path": "ofl/kaiseitokumin/KaiseiTokumin-Regular.ttf",
+     "bytes": 4581732,
+     "gitSha1": "23eadaffb59695aea3409ac5945b7beea3f24ed6",
+     "sha256": "3fbdbec539369aed11bb1fa0cdda1d19ea246e795107357383dfa561848a427d"
+    },
+    {
+     "weight": "Bold",
+     "path": "ofl/kaiseitokumin/KaiseiTokumin-Bold.ttf",
+     "bytes": 4366200,
+     "gitSha1": "7663fad4a9054f916e82dc6b1dd81120af06c097",
+     "sha256": "4540f6b5c32724acc9c4ba77692195078de43a4ee762d436e39d32fa8d1a73c9"
+    }
+   ],
+   "licenseFile": {
+    "path": "ofl/kaiseitokumin/OFL.txt",
+    "bytes": 4383,
+    "gitSha1": "60ad1b2898d1e02903ea7f55380b5a9ce30cee77",
+    "sha256": "6c5445d4febbf6d84025b874a85c51e7e4bfa7495279eccdb4c317a6de857b46"
+   }
+  },
+  {
+   "id": "klee-one",
+   "name": "Klee One",
+   "category": "手書き",
+   "license": "OFL-1.1",
+   "reserved": "",
+   "roles": [
+    "Body",
+    "Strong"
+   ],
+   "moods": [
+    "手書き",
+    "硬筆",
+    "手紙",
+    "台詞",
+    "絵本",
+    "恋愛",
+    "ノベル",
+    "和風"
+   ],
+   "pixelSize": 0,
+   "files": [
+    {
+     "weight": "Regular",
+     "path": "ofl/kleeone/KleeOne-Regular.ttf",
+     "bytes": 8724204,
+     "gitSha1": "106bd3dbcfb24f7c971b761d63223b37104d4b6f",
+     "sha256": "bf4063f030cc2ae6adf0a11424a1888e5c0eb4438f1f6d02f52294af868e9b3a"
+    },
+    {
+     "weight": "SemiBold",
+     "path": "ofl/kleeone/KleeOne-SemiBold.ttf",
+     "bytes": 8905128,
+     "gitSha1": "aa30525e375c811d763675277cb3ae3ed56ddcbc",
+     "sha256": "b031ec426c23ca1143ef1f7d58bee7a79efe119ed654152f121c922202b303fd"
+    }
+   ],
+   "licenseFile": {
+    "path": "ofl/kleeone/OFL.txt",
+    "bytes": 4479,
+    "gitSha1": "cb9ced3f0aad10958824080d84c391100bc53986",
+    "sha256": "e376b0df8e8a2345a9533db6f0a5333a1107975569ad9d1973a7ee557161ca38"
+   }
+  },
+  {
+   "id": "kaisei-decol",
+   "name": "Kaisei Decol",
+   "category": "明朝",
+   "license": "OFL-1.1",
+   "reserved": "",
+   "roles": [
+    "Display",
+    "Strong",
+    "Numeric"
+   ],
+   "moods": [
+    "明朝",
+    "装飾",
+    "恋愛",
+    "大正",
+    "和風",
+    "日常"
+   ],
+   "pixelSize": 0,
+   "files": [
+    {
+     "weight": "Regular",
+     "path": "ofl/kaiseidecol/KaiseiDecol-Regular.ttf",
+     "bytes": 4503152,
+     "gitSha1": "d764a7456778af76d42dc735637654701d943199",
+     "sha256": "fb9202b97944fa00b5f145ad4701def5c306bcd0d26407917baef9e01b042056"
+    },
+    {
+     "weight": "Bold",
+     "path": "ofl/kaiseidecol/KaiseiDecol-Bold.ttf",
+     "bytes": 4286896,
+     "gitSha1": "e2062d66f31dd00a82e71bce529c63bfbe12b8f8",
+     "sha256": "0e3a6da5145fdbba32cfb1c806812d95457506e1698f5d61e8f834fb847f0d6f"
+    }
+   ],
+   "licenseFile": {
+    "path": "ofl/kaiseidecol/OFL.txt",
+    "bytes": 4383,
+    "gitSha1": "60ad1b2898d1e02903ea7f55380b5a9ce30cee77",
+    "sha256": "6c5445d4febbf6d84025b874a85c51e7e4bfa7495279eccdb4c317a6de857b46"
+   }
+  },
+  {
+   "id": "dela-gothic-one",
+   "name": "Dela Gothic One",
+   "category": "デザイン",
+   "license": "OFL-1.1",
+   "reserved": "",
+   "roles": [
+    "Display",
+    "Numeric"
+   ],
+   "moods": [
+    "極太",
+    "題字",
+    "アクション",
+    "格闘",
+    "熱血",
+    "ポスター"
+   ],
+   "pixelSize": 0,
+   "files": [
+    {
+     "weight": "Regular",
+     "path": "ofl/delagothicone/DelaGothicOne-Regular.ttf",
+     "bytes": 2508848,
+     "gitSha1": "258f93526667223b6fd9476258d42ace60c7bfd6",
+     "sha256": "4ff87a0965f1b0505e5a2c58424bc6ad3cff27e56a82f21c2fc9d6b0e3857ee2"
+    }
+   ],
+   "licenseFile": {
+    "path": "ofl/delagothicone/OFL.txt",
+    "bytes": 4392,
+    "gitSha1": "87fae845f60599624117220cf9477a0eca0785c2",
+    "sha256": "c0014792d4f4abc0508c295b277f2b17ae44465c8dc88d12af9cea48279b5fda"
+   }
+  },
+  {
+   "id": "mochiy-pop-one",
+   "missing": "※★",
+   "name": "Mochiy Pop One",
+   "category": "デザイン",
+   "license": "OFL-1.1",
+   "reserved": "",
+   "roles": [
+    "Display"
+   ],
+   "moods": [
+    "ポップ",
+    "かわいい",
+    "子ども",
+    "パーティ",
+    "題字"
+   ],
+   "pixelSize": 0,
+   "files": [
+    {
+     "weight": "Regular",
+     "path": "ofl/mochiypopone/MochiyPopOne-Regular.ttf",
+     "bytes": 5163948,
+     "gitSha1": "f239f79ceabc9badc25538ab578b81fcc1f116fa",
+     "sha256": "9e009430e1316c271a5f34759c6b65fc343c4e806f193042528887e7235a92c6"
+    }
+   ],
+   "licenseFile": {
+    "path": "ofl/mochiypopone/OFL.txt",
+    "bytes": 4387,
+    "gitSha1": "86795012f007cabeb9436324516df761ca239d3e",
+    "sha256": "76be26178f13ef82866cf6a5c54272191bb583c203ad7035021c7681c9043558"
+   }
+  },
+  {
+   "id": "yusei-magic",
+   "name": "Yusei Magic",
+   "category": "手書き",
+   "license": "OFL-1.1",
+   "reserved": "",
+   "roles": [
+    "Display",
+    "Body"
+   ],
+   "moods": [
+    "マーカー",
+    "手書き",
+    "子ども",
+    "工作",
+    "絵本",
+    "のんびり"
+   ],
+   "pixelSize": 0,
+   "files": [
+    {
+     "weight": "Regular",
+     "path": "ofl/yuseimagic/YuseiMagic-Regular.ttf",
+     "bytes": 3134968,
+     "gitSha1": "76e228f8f4cb429e1dc843f461fece77dddb8a49",
+     "sha256": "82098615f39ed9da6a8ccc674b9006e49c70dd5b775a7a1697f6bedd22ce25a2"
+    }
+   ],
+   "licenseFile": {
+    "path": "ofl/yuseimagic/OFL.txt",
+    "bytes": 4393,
+    "gitSha1": "2e231ec4688fbfeb3eb071682f1f70dddea100d3",
+    "sha256": "c74e8c47951ddd9c902f07097761cfa0457993e28d8e1e946e273c0250be77c9"
+   }
+  },
+  {
+   "id": "yuji-syuku",
+   "missing": "〜",
+   "name": "Yuji Syuku",
+   "category": "筆",
+   "license": "OFL-1.1",
+   "reserved": "",
+   "roles": [
+    "Display"
+   ],
+   "moods": [
+    "筆",
+    "和風",
+    "時代物",
+    "必殺技",
+    "題字"
+   ],
+   "pixelSize": 0,
+   "files": [
+    {
+     "weight": "Regular",
+     "path": "ofl/yujisyuku/YujiSyuku-Regular.ttf",
+     "bytes": 8430348,
+     "gitSha1": "8a7db48fbf431ea97f14bedf6a4f5472347ab8a0",
+     "sha256": "82728ebafc8c97391e2dab633414a806f344b8e4e2227d307179f07b548fca61"
+    }
+   ],
+   "licenseFile": {
+    "path": "ofl/yujisyuku/OFL.txt",
+    "bytes": 4386,
+    "gitSha1": "cff4fd743037483847e8d10afbc7ebc5e9226553",
+    "sha256": "ef7c85c72ae94381c8bc4832ae4e6fbabdeafa2bb8a31313cd75dce95a690256"
+   }
+  },
+  {
+   "id": "dotgothic16",
+   "name": "DotGothic16",
+   "category": "ピクセル",
+   "license": "OFL-1.1",
+   "reserved": "",
+   "roles": [
+    "Body",
+    "Display",
+    "Numeric"
+   ],
+   "moods": [
+    "ドット絵",
+    "ピクセル",
+    "レトロ",
+    "8bit"
+   ],
+   "pixelSize": 16,
+   "files": [
+    {
+     "weight": "Regular",
+     "path": "ofl/dotgothic16/DotGothic16-Regular.ttf",
+     "bytes": 2069236,
+     "gitSha1": "844fc6373c3d5716eb9bde1d0663d8fffa4f8f06",
+     "sha256": "3ad9af88726d42b40f7f365f0dcac785af73cf20ea6f1d5b44e57cc21150b8f1"
+    }
+   ],
+   "licenseFile": {
+    "path": "ofl/dotgothic16/OFL.txt",
+    "bytes": 4492,
+    "gitSha1": "8a8f6546423f37d1306d76abedaa3c496b933c73",
+    "sha256": "b6630c61ea078cacd7fabe37d14ffe557a0b45b06683374a9aa9e24262993e33"
+   }
+  },
+  {
+   "id": "pixelmplus10",
+   "missing": "—〜",
+   "name": "PixelMplus10",
+   "category": "ピクセル",
+   "license": "M+ FONT LICENSE",
+   "reserved": "",
+   "roles": [
+    "Body",
+    "Numeric"
+   ],
+   "moods": [
+    "ドット絵",
+    "ピクセル",
+    "レトロ",
+    "8bit",
+    "同梱"
+   ],
+   "pixelSize": 10,
+   "bundled": true,
+   "files": [
+    {
+     "weight": "Regular",
+     "path": "templates/game-starter/assets/PixelMplus10-Regular.ttf",
+     "bytes": 1133216,
+     "gitSha1": "d8c10d553d95b5175e734795097299270994bbc5",
+     "sha256": "01b5e4aea5a3bbe80463c178e7868d5a34cd75e8ed7bc4d97097ebb1a71af7c7"
+    }
+   ]
+  }
+ ]
+}
