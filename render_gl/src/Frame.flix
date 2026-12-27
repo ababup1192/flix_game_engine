@@ -8,6 +8,7 @@
 
 mod RenderFrame {
     import java.nio.FloatBuffer
+    use RenderFrame.Internal.LayerTable
     use RenderFrame.Internal.MultiMeshRows
     use RenderFrame.Internal.RenderList.{RenderList, appendMaskRow, appendPolyRow, appendSceneRow, appendSpriteRow, appendStaticRow, appendSurfaceRow,
                                          appendTexPolyMaskedRow, appendTexPolyRow, appendTileRow, designHeightOf, designWidthOf, instanceFloats,
@@ -296,7 +297,7 @@ mod RenderFrame {
         let DrawCmd.Drawable.Drawable(_tex, _px, _py, _sx, _sy, rot,
                                       cr, cg, cb, a, _cen,
                                       uox, uoy, usx, usy, _z,
-                                      style, _clip, _blend, _mask, sq) = drawable;
+                                      style, _clip, _blend, _mask, sq, _ly) = drawable;
         writeInstCore(data, slot, posX, posY, sizeX, sizeY, rot, cr, cg, cb, a, uox, uoy, usx, usy, sq, style, useTex, sdf)
 
     /// writeInstAt の式の本体（Drawable をほどいた後のスカラーだけを受ける）。Drawable を作らない書き手（MultiMesh2d の群れ）も同じ式を通す。
@@ -380,6 +381,86 @@ mod RenderFrame {
                 discard data.put(base + 36, f32(kb));
                 discard data.put(base + 37, f32(ka))
         }
+
+    /// 層を掛けた字の値を、writeInstCore が書いた 1 体の上に重ねて書く（層の無い物は何もしない）。
+    /// 17 = 層の表の行の番号 + 1（0 = 層なし）・18 = uv 1.0 が何 px か・19 = 距離を持っている幅・20〜21 = uv 0 の位置（px）・
+    /// 22〜25 = 字の四角の uv の左上と右下・26〜29 = 行の箱・30〜31 = 数字と大文字の上端と下端・32〜33 = 影で抜く時に uv を戻す量・34〜37 = 文字列全体の箱。
+    /// どれも字は読まない欄（角丸・枠・縞・市松の値）で、px は回す前の、層の row と同じ単位。
+    // WhyNot: writeInstCore の引数に足さない — 群れと箱も通る式で、使わない値を 1 体ごとに渡すことになる。
+    def writeLayer(list: RenderList, slot: Int32, layer: DrawCmd.LayerRef, uox: Float64, uoy: Float64, usx: Float64, usy: Float64): Unit \ IO =
+        match layer {
+            case DrawCmd.LayerRef.NoLayer             => ()
+            case DrawCmd.LayerRef.GlyphLayer(g, x, y) =>
+                let f32 = RenderUtil.f32;
+                let data = list#instances;
+                let base = slot * instanceFloats();
+                let (index, _) = LayerTable.indexOf(list#layers, g#row);
+                let k = g#pxPerUv;
+                let line = g#line;
+                let block = g#block;
+                let cut = g#cut;
+                discard data.put(base + 17, Int32.toFloat32(index + 1));
+                discard data.put(base + 18, f32(k));
+                discard data.put(base + 19, f32(g#range));
+                discard data.put(base + 20, f32(x - uox * k));
+                discard data.put(base + 21, f32(y - uoy * k));
+                discard data.put(base + 22, f32(uox));
+                discard data.put(base + 23, f32(uoy));
+                discard data.put(base + 24, f32(uox + usx));
+                discard data.put(base + 25, f32(uoy + usy));
+                discard data.put(base + 26, f32(line#position#x));
+                discard data.put(base + 27, f32(line#position#y));
+                discard data.put(base + 28, f32(line#size#x));
+                discard data.put(base + 29, f32(line#size#y));
+                discard data.put(base + 30, f32(g#glyphTop));
+                discard data.put(base + 31, f32(g#glyphBottom));
+                discard data.put(base + 32, f32(cut#x / k));
+                discard data.put(base + 33, f32(cut#y / k));
+                discard data.put(base + 34, f32(block#position#x));
+                discard data.put(base + 35, f32(block#position#y));
+                discard data.put(base + 36, f32(block#size#x));
+                discard data.put(base + 37, f32(block#size#y))
+        }
+
+    /// 層が思った通りに出ない時に、名前ごとに 1 回知らせる（行ごとに 1 回だけ調べる）。
+    def warnLayer(list: RenderList, warnLog: Ref[Set[String], Global], tex: String, layer: DrawCmd.LayerRef): Unit \ IO =
+        match layer {
+            case DrawCmd.LayerRef.NoLayer             => ()
+            case DrawCmd.LayerRef.GlyphLayer(g, _, _) =>
+                let (_, isNew) = LayerTable.indexOf(list#layers, g#row);
+                if (not isNew) ()
+                else {
+                    let row = g#row;
+                    let reach = 0.0 - Vector.get(1, row);
+                    let dropped = Float64.clampToInt32({min = 0}, {max = 255}, {nanValue = 0}, Vector.get(6, row));
+                    if (reach > 0.0 and g#range <= 0.0)
+                        warnOnce(warnLog, "layer range " + tex, "字の影・光・縁が出ない — '${tex}' は字の外側の距離を持たない書体（別の書体で描く）")
+                    else if (reach > g#range * 0.96)
+                        warnOnce(warnLog, "layer range " + tex, "字の層が途中で切れる — '${tex}' が持つ字の外側の幅より太い（フォントの設定の effectRange を今の ${timesUp(reach / (g#range * 0.96))} 倍にして焼き直す）")
+                    else ();
+                    if (Int32.bitwiseAnd(dropped, LayerStyle.droppedStops()) != 0)
+                        warnOnce(warnLog, "layer stops", "LayerStyle の色の段が ${LayerStyle.maxStops()} 個より多い — 後ろの段は使わない")
+                    else ();
+                    if (Int32.bitwiseAnd(dropped, LayerStyle.outerAfterFill()) != 0)
+                        warnOnce(warnLog, "layer order", "LayerStyle の影・光・縁が Fill の後にある — 塗りの上に重なる（Fill より前に書く）")
+                    else ();
+                    if (LayerTable.isFull(list#layers))
+                        warnOnce(warnLog, "layer table", "1 コマに使う層の種類が ${LayerTable.height()} を超えた — 入りきらない層は別の層の見た目になる")
+                    else ()
+                }
+        }
+
+    /// 小数 1 桁へ切り上げる。
+    def timesUp(ratio: Float64): Float64 = Float64.ceil(ratio * 10.0) / 10.0
+
+    /// text を key ごとに 1 回だけ知らせる。
+    def warnOnce(warnLog: Ref[Set[String], Global], key: String, text: String): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+        if (Set.memberOf(key, Ref.get(warnLog))) ()
+        else {
+            Ref.put(Set.insert(key, Ref.get(warnLog)), warnLog);
+            Log.warn(text)
+        }
+    }
 
     // ── 詰め込みループの run 状態（front-end の状態）──────────────────────────────
     // run（同テクスチャ・同 clip 矩形・同 blend の連続列）の状態と draw call の数えは Int32 配列 1 本（st）に置く。
@@ -569,7 +650,7 @@ mod RenderFrame {
         let DrawCmd.Drawable.Drawable(_tex, _px, _py, _sx, _sy, rot,
                                       cr, cg, cb, a, _cen,
                                       uox, uoy, usx, usy, _z,
-                                      style, _clip, _blend, _mask, sq) = drawable;
+                                      style, _clip, _blend, _mask, sq, ly) = drawable;
         let count = Array.get(7, st);
         let sameKey = count != 0
             and Array.get(0, st) == texId
@@ -579,11 +660,13 @@ mod RenderFrame {
                                    and Array.get(4, st) == x1 and Array.get(5, st) == y1));
         if (sameKey) {
             writeInstCore(list#instances, Array.get(runFirstSlot(), st) + count, posX, posY, sizeX, sizeY, rot, cr, cg, cb, a, uox, uoy, usx, usy, sq, style, useTex, sdf);
+            writeLayer(list, Array.get(runFirstSlot(), st) + count, ly, uox, uoy, usx, usy);
             Array.put(count + 1, 7, st)
         } else {
             closeSpriteRun(st, list);
             let first = nextInstanceOf(list);
             writeInstCore(list#instances, first, posX, posY, sizeX, sizeY, rot, cr, cg, cb, a, uox, uoy, usx, usy, sq, style, useTex, sdf);
+            writeLayer(list, first, ly, uox, uoy, usx, usy);
             Array.put(first, runFirstSlot(), st);
             Array.put(texId, 0, st);
             Array.put(clipFlag, 1, st);
@@ -653,7 +736,7 @@ mod RenderFrame {
         let DrawCmd.Drawable.Drawable(tex, _px, _py, _sx, _sy, _rot,
                                       _cr, _cg, _cb, _a, _cen,
                                       uox, uoy, usx, usy, _z,
-                                      _style, _clip, _blend, _mask, _sq) = drawable;
+                                      _style, _clip, _blend, _mask, _sq, _ly) = drawable;
         if (Set.memberOf(tex, upsideDownTargets))
             DrawCmd.withUv({ x = uox, y = 1.0 - uoy },
                            { x = usx, y = 0.0 - usy }, drawable)
@@ -678,7 +761,7 @@ mod RenderFrame {
         let DrawCmd.Drawable.Drawable(tex, px, py, sx, sy, _rot,
                                       _cr, _cg, _cb, _a, cen,
                                       _uox, _uoy, _usx, _usy, _z,
-                                      _style, _clip, _blend, _mask, _sq) = drawable;
+                                      _style, _clip, _blend, _mask, _sq, ly) = drawable;
         if (String.isEmpty(tex)) {
             pushSpriteItem(st, list, scaleX, scaleY, 0,
                            px, py, sx, sy, drawable, false, false)
@@ -691,6 +774,7 @@ mod RenderFrame {
                     let posY = originAxis(cen, py, displayH);
                     // フォントアトラス (font_*) は SDF テキストとして描く。
                     let isFont = String.startsWith({prefix = "font_"}, tex);
+                    warnLayer(list, warnLog, tex, ly);
                     let d = targetUvFlipped(upsideDownTargets, drawable);
                     pushSpriteItem(st, list, scaleX, scaleY,
                                    GpuHandle.textureIdInt(texInfo#id),
@@ -711,7 +795,7 @@ mod RenderFrame {
         let DrawCmd.Drawable.Drawable(tex, px, py, sx, sy, _rot,
                                       _cr, _cg, _cb, _a, cen,
                                       _uox, _uoy, _usx, _usy, _z,
-                                      _style, _clip, _blend, _mask, _sq) = drawable;
+                                      _style, _clip, _blend, _mask, _sq, ly) = drawable;
         if (String.isEmpty(tex)) {
             pushMaskedItem(st, list, scaleX, scaleY, 0, px, py, sx, sy, drawable, false, false)
         } else {
@@ -722,6 +806,7 @@ mod RenderFrame {
                     let posX = originAxis(cen, px, displayW);
                     let posY = originAxis(cen, py, displayH);
                     let isFont = String.startsWith({prefix = "font_"}, tex);
+                    warnLayer(list, warnLog, tex, ly);
                     // uv 反転は emitSprite と同じ（mask は形の変換なので uv には触らない）。
                     let d = targetUvFlipped(upsideDownTargets, drawable);
                     pushMaskedItem(st, list, scaleX, scaleY, GpuHandle.textureIdInt(texInfo#id),
@@ -738,8 +823,8 @@ mod RenderFrame {
                        drawable: RenderType.Drawable, useTex: Bool, sdf: Bool): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let DrawCmd.Drawable.Drawable(_tex, _px, _py, _sx, _sy, rot,
                                       _cr, _cg, _cb, _a, _cen,
-                                      _uox, _uoy, _usx, _usy, _z,
-                                      _style, clip, blend, mask, sq) = drawable;
+                                      uox, uoy, usx, usy, _z,
+                                      _style, clip, blend, mask, sq, ly) = drawable;
         let (clipFlag, x0, y0, x1, y1) = match clip {
             case None    => (0, 0, 0, 0, 0)
             case Some(r) =>
@@ -749,6 +834,7 @@ mod RenderFrame {
         closeRuns(st, list);
         let instanceAt = nextInstanceOf(list);
         writeInstAt(list#instances, instanceAt, posX, posY, sizeX, sizeY, drawable, useTex, sdf);
+        writeLayer(list, instanceAt, ly, uox, uoy, usx, usy);
         let maskFirst = nextVertexOf(list);
         let written = RenderSprite.writeMaskVerts(list#vertices, maskFirst, maskToScreen(rot, sq, posX, posY, sizeX, sizeY, mask));
         let maskCount = if (written < 3) 0 else written;

@@ -6,20 +6,48 @@ pub mod App.Internal.Paint {
     /// withFonts で宣言された名前を先に全部引いておき、名前 → アトラスの純粋な引き当てを作る。
     /// view は純粋（ef）なので、その場で getFontAtlas を呼べない — ここで先に解いておく。
     /// 宣言していない名前は既定フォントへ落とす（字が消えるより既定で出るほうがよい）。
-    def fontResolver(fonts: List[String], dflt: FontAtlas): (String -> FontAtlas) \ Platform.GpuResources =
+    def fontResolver(fonts: List[String], dflt: FontAtlas, warnOnce: WarnSink.WarnSink): (String -> FontAtlas) \ Platform.GpuResources =
         let table = fonts |> List.foldLeft((acc, n) ->
             Map.insert(n, Platform.GpuResources.getFontAtlas(n), acc),
             (Map.empty(): Map[String, FontAtlas]));
-        name -> Map.get(name, table) |> Option.getWithDefault(dflt)
+        name -> match Map.get(name, table) {
+            case Some(atlas) => atlas
+            case None if name == "default" => dflt
+            case None => WarnSink.warnThen(warnOnce,
+                Log.fellBackLine("font", "ctx#fontOf(\"${name}\")", "既定の書体", "App.withFonts に宣言が無い"), dflt)
+        }
+
+    /// fontNamesOf と同じ。withUi の画面が無い App では空。
+    pub def uiFontNamesOf(app: App[w, ef], world: w): List[String] \ ef =
+        if (Option.isEmpty(App.Internal.RecFields.lookOf(App.rec(app))#ui)) Nil else fontNamesOf(app, world)
+
+    /// この World の 1 コマで名前から引ける書体: withFonts の宣言と、withUi の画面のテーマが使う名前。
+    pub def fontNamesOf(app: App[w, ef], world: w): List[String] \ ef =
+        let look = App.Internal.RecFields.lookOf(App.rec(app));
+        match look#ui {
+            case None => App.rec(app)#fonts
+            case Some(UiHost.Screen.Screen(fns)) =>
+                List.append(App.rec(app)#fonts, (fns#atlasNames)(UiHost.themeOf(look#uiTheme, fns, world)))
+        }
+
+    /// 絵を組む関数。view が無くても withUi の画面があれば、空の絵として組む。
+    pub def viewOf(r: App.Rec[w, ef]): Option[(App.ViewCtx, w) -> List[Render.PlacedItem] \ ef] =
+        let look = App.Internal.RecFields.lookOf(r);
+        match look#view {
+            case Some(v) => Some(App.Internal.RecFields.viewFnOf(v))
+            case None => if (Option.isEmpty(look#ui)) None else Some((_, _) -> checked_ecast(Nil))
+        }
 
     /// world から画面に出す絵一式を組む（実機の字のフォントで buildSceneItems）。diagnostics は前のフレームの診断で、
     /// view・hudView・視差レイヤの ViewCtx#diagnostics に入る。F8 スクラブ中は「表示中の瞬間」の World を渡すこと — 現在の world を
     /// 渡すと絵は過去・カメラは現在のズレた画面になり、注釈の当たり判定も全部ずれる。
     pub def sceneItems(app: App[w, ef], design: Vec2.Vec2, display: Display.Display, atlas: FontAtlas, warnOnce: WarnSink.WarnSink,
-                       diagnostics: Option[FrameDiagnostics.Diagnostics], world: w,
+                       diagnostics: Option[FrameDiagnostics.Diagnostics], session: UiHost.UiSession, world: w,
                        toItems: (App.ViewCtx, w) -> List[Render.PlacedItem] \ ef):
             List[Render.PlacedItem] \ (ef + Platform.GpuResources) =
-        App.buildSceneItems(app, design, baseCtx(app, design, display, atlas, warnOnce, diagnostics), world, toItems)
+        let base = baseCtxWith(fontNamesOf(app, world), design, display, atlas, warnOnce, diagnostics);
+        let layers = sceneLayers(app, design, base, session, world, toItems);
+        List.append(layers#world, layers#hud)
 
     /// このコマの View に渡す進み具合: 前のコマに描き手が返した値。宣言の key がそれと違えば（最初のコマ・key が替わったコマ）まだ済んでいない値。
     // WhyNot: key が替わったコマに前の値を渡さない — 前の宣言の「済んだ」を見て集まりを載せると、そのコマで全部作って止まる。
@@ -38,12 +66,15 @@ pub mod App.Internal.Paint {
     // WhyNot: baseCtx の本体に ViewCtx の組み立てを書かない — World の型ごとに ViewCtx の大きな型の木ごと作り直される。
     def baseCtxWith(fonts: List[String], design: Vec2.Vec2, display: Display.Display, atlas: FontAtlas, warnOnce: WarnSink.WarnSink,
                     diagnostics: Option[FrameDiagnostics.Diagnostics]): App.ViewCtx \ Platform.GpuResources =
-        { atlas = atlas, fontOf = fontResolver(fonts, atlas),
+        { atlas = atlas, fontOf = fontResolver(fonts, atlas, warnOnce),
           visible = App.visibleOf(None, 1.0, design), warnOnce = warnOnce, diagnostics = diagnostics, display = display, preload3d = Scene3d.noPreload(), fixedAlpha = 0.0, physicsAlpha = 0.0 }
 
     /// 見えている矩形だけを置き換えた ViewCtx。
     // WhyNot: 多相な def の中で { visible = .. | base } と書かない — 理由は baseCtxWith と同じ。
     def ctxAt(base: App.ViewCtx, visible: Rect2.Rect2): App.ViewCtx = { visible = visible | base }
+
+    def uiCtxOf(base: App.ViewCtx, visible: Rect2.Rect2): UiHost.Ctx =
+        { atlas = base#atlas, fontOf = base#fontOf, visible = visible, display = base#display, warnOnce = base#warnOnce }
 
     /// look の値と 3D の用意の進みを入れた ViewCtx。
     def ctxWithLook(base: App.ViewCtx, preload3d: Scene3d.PreloadProgress, look: Look): App.ViewCtx =
@@ -51,7 +82,7 @@ pub mod App.Internal.Paint {
 
     /// view・視差レイヤの絵に camera を掛けた物（world）と、HUD の範囲へ持ち上げた hudView の絵（hud）。
     /// base の visible は層ごとに見えている矩形へ置き換わり、ほかの欄（字・知らせ・診断）はどの層にも同じ値で渡る。
-    pub def sceneLayers(app: App[w, ef], design: Vec2.Vec2, base: App.ViewCtx, world: w,
+    pub def sceneLayers(app: App[w, ef], design: Vec2.Vec2, base: App.ViewCtx, session: UiHost.UiSession, world: w,
                         toItems: (App.ViewCtx, w) -> List[Render.PlacedItem] \ ef): { world = List[Render.PlacedItem], hud = List[Render.PlacedItem] } \ ef =
         let r = App.rec(app);
         let (center, z) = resolvedCamera(r, world, design);
@@ -66,21 +97,39 @@ pub mod App.Internal.Paint {
             let lcenter = Option.map(c -> CameraRig.parallaxCenter(factor, c, design = design), center);
             App.composeScene(lcenter, z, design, { world = App.Internal.RecFields.viewFnOf(lview)(ctxAt(base, App.visibleOf(lcenter, z, design)), world), hud = Nil })
         });
+        let screen = match App.Internal.RecFields.lookOf(r)#ui {
+            case None => Nil
+            case Some(UiHost.Screen.Screen(fns)) =>
+                let look = App.Internal.RecFields.lookOf(r);
+                (fns#draw)(UiHost.themeOf(look#uiTheme, fns, world), uiCtxOf(base, App.visibleOf(None, 1.0, design)), session, world)
+        };
         let ctx = ctxAt(base, App.visibleOf(center, z, design));
         { world = List.append(layers, App.composeScene(center, z, design, { world = toItems(ctx, world), hud = Nil })),
-          hud = App.composeScene(None, 1.0, design, { world = Nil, hud = hud }) }
+          hud = App.composeScene(None, 1.0, design, { world = Nil, hud = List.append(hud, screen) }) }
+
+    /// withUi の画面の絵と、鍵の付いた部品の矩形。画面が無ければ空。
+    pub def uiParts(app: App[w, ef], design: Vec2.Vec2, base: App.ViewCtx, session: UiHost.UiSession, world: w):
+            { items = List[Render.PlacedItem], rects = List[(Ui.Key, Rect2.Rect2)] } \ ef =
+        let look = App.Internal.RecFields.lookOf(App.rec(app));
+        match look#ui {
+            case None => { items = Nil, rects = Nil }
+            case Some(UiHost.Screen.Screen(fns)) =>
+                let theme = UiHost.themeOf(look#uiTheme, fns, world);
+                let ctx = uiCtxOf(base, App.visibleOf(None, 1.0, design));
+                { items = (fns#draw)(theme, ctx, session, world), rects = (fns#rectsOf)(theme, ctx, session, world) }
+        }
 
     /// 1 コマの Pass の計画と画面の絵（App.buildFrame の中身）。withPostStack があれば world を後がけの Pass へ回し、
     /// 画面には後がけの面と HUD を置く。計画の名前が重なれば後がけを掛けずに 1 行知らせる。
-    pub def buildFrame(app: App[w, ef], design: Vec2.Vec2, base: App.ViewCtx, world: w,
+    pub def buildFrame(app: App[w, ef], design: Vec2.Vec2, base: App.ViewCtx, session: UiHost.UiSession, world: w,
                     toItems: (App.ViewCtx, w) -> List[Render.PlacedItem] \ ef): FramePlan \ ef =
-        buildFrameReusing(app, design, base, world, toItems, None)
+        buildFrameReusing(app, design, base, session, world, toItems, None)
 
     /// buildFrame の、前のコマの後がけの骨組み skeleton を使い回す形（実機の毎コマ）。FramePlan#skeleton が次のコマの skeleton。
-    pub def buildFrameReusing(app: App[w, ef], design: Vec2.Vec2, base: App.ViewCtx, world: w,
+    pub def buildFrameReusing(app: App[w, ef], design: Vec2.Vec2, base: App.ViewCtx, session: UiHost.UiSession, world: w,
                     toItems: (App.ViewCtx, w) -> List[Render.PlacedItem] \ ef, skeleton: Option[PostStack.Skeleton]): FramePlan \ ef =
         let r = App.rec(app);
-        let layers = sceneLayers(app, design, base, world, toItems);
+        let layers = sceneLayers(app, design, base, session, world, toItems);
         let gamePlan = (App.Internal.RecFields.lookOf(r)#passes)(world);
         match App.Internal.RecFields.lookOf(r)#postStack {
             case None       => { plan = gamePlan, items = worldThenHud(layers#world, layers#hud), skeleton = skeleton }
@@ -178,7 +227,7 @@ pub mod App.Internal.Paint {
     /// 字はゲームのフォントではなく組み込みフォントで出す — ゲームごとにフォント名が違い、
     /// 特定の名前を当てにすると名前が違うゲームで fps 表示が出せなくなる。
     pub def fpsOverlayOf(r: App.Rec[w, ef], design: Vec2.Vec2, anno: Annotate.State): List[Render.PlacedItem] \ Platform.GpuResources =
-        if (not r#debug or Option.isEmpty(App.Internal.RecFields.lookOf(r)#view)) Nil
+        if (not r#debug or Option.isEmpty(viewOf(r))) Nil
         else {
             let atlas = Platform.GpuResources.getFontAtlas(BootFont.name());
             // 組み込みフォントはドット絵なので、作った大きさの等倍で出す。
@@ -241,14 +290,17 @@ pub mod App.Internal.Paint {
                       // 多角形へ直してから渡す — 静的層が生成するのは多角形チャンネルだけ。
                       polys = () -> {
                           // 群れ（MultiMesh2d）は多角形ではないので外す（Render.draw の Drawable は捨てる列で、切り出しつきは止まるため）。
-                          let (kept, groups) = Render.Internal.MultiMeshItem.withoutGroups(Render.boxesAsPolys(items()));
+                          // Sprite も外す（切り出し・fit つきは寸法を引かない Render.draw が止まるため）。
+                          let (kept, groups, sprites) = Render.Internal.Extract.withoutGroupsAndSprites(Render.boxesAsPolys(items()));
                           let (_, polys) = Render.draw(kept);
                           // 絵つきは焼けず（RenderStatic.bake が外す）、サンクは作り直しの時だけ呼ばれるので 1 回だけ知らせる。
                           let skipped = List.count(pc -> not Option.isEmpty(pc#texture), polys);
                           let skippedPolys = if (skipped == 0) polys
                               else Log.warnThen("static layer ${spec#id}: 絵つきの多角形 ${Int32.toString(skipped)} 個は静的層に焼けないので描かれない（動的な Item で置く）", polys);
-                          if (groups == 0) skippedPolys
-                          else Log.warnThen("static layer ${spec#id}: 群れ（MultiMesh2d）${Int32.toString(groups)} 個は静的層に焼けないので描かれない（動的な Item で置く）", skippedPolys) },
+                          let skippedGroups = if (groups == 0) skippedPolys
+                              else Log.warnThen("static layer ${spec#id}: 群れ（MultiMesh2d）${Int32.toString(groups)} 個は静的層に焼けないので描かれない（動的な Item で置く）", skippedPolys);
+                          if (sprites == 0) skippedGroups
+                          else Log.warnThen("static layer ${spec#id}: Sprite ${Int32.toString(sprites)} 個は静的層に焼けないので描かれない（動的な Item で置く）", skippedGroups) },
                       viewOffset = viewOffset, viewScale = viewScale, halfDesign = halfDesign }
                 })
 
@@ -415,12 +467,13 @@ pub mod App.Internal.Paint {
         fixed = List[Render.PlacedItem],       // 見え方の後に重ねる物（fps・トースト・スクラブの位置）
         fixedAlpha = Float64,                  // ViewCtx#fixedAlpha に渡す系の固定刻みの端数（止めた画面は 0）
         physicsAlpha = Float64,                // ViewCtx#physicsAlpha に渡す物理の刻みの端数（止めた画面は 0）
-        camera3d = Option[Camera3d.Camera3d]   // 自由カメラ（3D）の姿勢。Some の間だけ主役の Scene3d の姿勢を差し替える
+        camera3d = Option[Camera3d.Camera3d],  // 自由カメラ（3D）の姿勢。Some の間だけ主役の Scene3d の姿勢を差し替える
+        ui = UiHost.UiSession  // 描く World と組の、withUi の画面の選びと送った位置
     }
 
     /// 等倍の見え方に fixed を重ねるだけの Look。design は等倍なので使われず、0 で足りる。
     pub def plainLook(fixed: List[Render.PlacedItem]): Look =
-        { view = { zoom = 1.0, pan = Vec2.zero(), design = Vec2.zero() }, inspected = Nil, fixed = fixed, fixedAlpha = 0.0, physicsAlpha = 0.0, camera3d = None }
+        { view = { zoom = 1.0, pan = Vec2.zero(), design = Vec2.zero() }, inspected = Nil, fixed = fixed, fixedAlpha = 0.0, physicsAlpha = 0.0, camera3d = None, ui = UiHost.freshSession() }
 
     /// フレームをまたいで持ち回す、描き方の覚え（タイル層の VAO・欠けの無かった字の指紋・予算を知らせたか）。
     pub type alias Painted = { tileCache = TileCache, glyphSeen = Option[Int64], budgetWarned = Bool }
@@ -573,10 +626,11 @@ pub mod App.Internal.Paint {
                          design: Vec2.Vec2, display: Display.Display, world: w, look: Look, tileCache: TileCache):
             Option[Built] \ (ef + Platform.GpuResources) =
         let r = App.rec(app);
-        App.Internal.RecFields.lookOf(r)#view |> Option.map(App.Internal.RecFields.viewFnOf) |> Option.map(toItems -> {
+        viewOf(r) |> Option.map(toItems -> {
             let atlas = Platform.GpuResources.getFontAtlas("default");
-            let ctx = ctxWithLook(baseCtx(app, design, display, atlas, warnOnce, diagnostics), progressFor(app, tileCache, world), look);
-            let framed = buildFrameReusing(app, design, ctx, world, toItems, tileCache#postSkeleton);
+            let declared = baseCtxWith(fontNamesOf(app, world), design, display, atlas, warnOnce, diagnostics);
+            let ctx = ctxWithLook(declared, progressFor(app, tileCache, world), look);
+            let framed = buildFrameReusing(app, design, ctx, look#ui, world, toItems, tileCache#postSkeleton);
             let frame = match look#camera3d {
                 case None => framed
                 case Some(free) =>

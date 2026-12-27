@@ -7,8 +7,8 @@
 //         `SortingLayer.compose(ctx, (GameLayer.Scene, scene) :: (GameLayer.Talk, talk) :: Nil)` で 1 本の絵の列にする。
 //         場面の奥から出す説明の窓は `ZStack.topLayer(GameLayer.Pointer, leaf(tip))` で Pointer の層へ送る。
 // 押す物の当たり（pickFrom）: 描く木に積んだ ZStack.hit を、compose と同じ前後で手前から選ぶ（当たりの表を別に書かない）。
-//         `let layers = (GameLayer.Scene, of(leaf(door) :: hit(Press.Door, doorRect) :: Nil)) ::
-//                       (GameLayer.Prompt, modal(GameLayer.Prompt, Some(Press.No), of(leaf(ask) :: hit(Press.Yes, yesRect) :: Nil))) :: Nil;
+//         `let layers = (GameLayer.Scene, of(leaf(door) :: hit(MenuPress.Door, doorRect) :: Nil)) ::
+//                       (GameLayer.Prompt, modal(GameLayer.Prompt, Some(MenuPress.No), of(leaf(ask) :: hit(MenuPress.Yes, yesRect) :: Nil))) :: Nil;
 //          SortingLayer.compose(ctx, layers)          // 描く
 //          SortingLayer.pickFrom(pointer, layers)     // 押した物（窓の間は Door に届かない）`
 //         HUD の木は場面より手前なので `pickIn(点, over(hitsOf(HUD の層), hitsOf(場面の層)))`。
@@ -391,6 +391,7 @@ pub mod SortingLayer {
         match item {
             case Render.Item.Sprite(s)  => Render.Item.Sprite({ zIndex = f(s#zIndex) | s })
             case Render.Item.Text(x)    => Render.Item.Text({ zIndex = f(x#zIndex) | x })
+            case Render.Item.Styled(s)  => Render.Item.Styled({ zIndex = f(s#zIndex) | s })
             case Render.Item.Box(b)     => Render.Item.Box({ zIndex = f(b#zIndex) | b })
             case Render.Item.Poly(p)    => Render.Item.Poly({ zIndex = f(p#zIndex) | p })
             case Render.Item.Shader(s)  => Render.Item.Shader({ zIndex = f(s#zIndex) | s })

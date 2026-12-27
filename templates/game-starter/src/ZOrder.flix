@@ -7,7 +7,6 @@ mod ZOrder {
         case Scene
         // WhyNot: Frame の z を compose に任せない。App.withStaticLayer で 1 度だけ作る静的な絵で compose を通らないので、zRange の bottom で引く。
         case Frame
-        case Prompt
     }
 
     instance SortingLayer[Layer] {
@@ -15,9 +14,8 @@ mod ZOrder {
             match layer {
                 case Layer.Scene  => (0, 199)
                 case Layer.Frame  => (200, 209)
-                case Layer.Prompt => (300, 309)
             }
     }
 
-    pub def layers(): List[Layer] = Layer.Scene :: Layer.Frame :: Layer.Prompt :: Nil
+    pub def layers(): List[Layer] = Layer.Scene :: Layer.Frame :: Nil
 }

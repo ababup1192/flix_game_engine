@@ -185,6 +185,10 @@ pub mod GameCatalog {
         misplaced = List[String]         // 測った場所に描かれていない部品の ID
     }
 
+    /// 一覧に載せた全部の項目の ID。
+    pub def idsOf(book: Book[w]): List[String] =
+        book#sections |> List.flatMap(s -> { let SectionData.SectionData(d) = s; d#rows |> List.map(r -> r#id) })
+
     /// 項目の ID（「セクションの題/case」）。
     pub def idOf(k: k): String with Entry[k] = "${Entry.section(k)}/${k}"
 

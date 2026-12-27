@@ -32,8 +32,8 @@ World・Doc・入力の型を変更したら関連テストも更新し、`bin/f
 
 ## このゲームのカタログ
 
-- 入口は `src/dev/catalog/CatalogBook.flix`（全体の説明・セクション・画面）。部品の名前は `src/ScreenPart.flix`（題と案内・主人公・終了の確認）、ルールは `RuleCatalog.flix`、動く説明は `CatalogClips.flix`。敵・武器・道具を足したら、その enum に `GameCatalog.Entry` を付けて `sections` に足す。
-- 描く物は `View.sceneParts` に足す（画面とカタログの両方に出る）。`View.layers` に層を足した時だけ `View.groups` にも足す。
+- 入口は `src/dev/catalog/CatalogBook.flix`（全体の説明・セクション・画面）。部品の名前は `src/ScreenPart.flix`（題と始めるボタン・主人公・終了の確認）、ルールは `RuleCatalog.flix`、動く説明は `CatalogClips.flix`。敵・武器・道具を足したら、その enum に `GameCatalog.Entry` を付けて `sections` に足す。
+- HUD・ボタン・一覧は `MenuView` に `Ui` の部品で足し、`NamedItems.withUiName` で名前を付ける。場面に描く物は `View.sceneParts` に足す（どちらも画面とカタログの両方に出る）。`View.layers` に層を足した時だけ `View.groups` にも足す。
 - 説明の「スターターの見本」は仮の文。このゲームの説明に書き直す（残っているとコミットが止まる）。
 
 ## このゲームの BGM
@@ -42,7 +42,7 @@ World・Doc・入力の型を変更したら関連テストも更新し、`bin/f
 
 ## 骨組みの形
 
-- 表紙（`World.Screen.Title`）から Enter かクリックで遊び（`Play`）へ進む。主人公は `Play` の中にだけいる。
+- 表紙（`World.Screen.Title`）の Start で遊び（`Play`）へ進む。主人公は `Play` の中にだけいる。
 - 終了の確認（`World.Quit`・`Press`・`askQuit`・`e2e/quit.flow`）と、窓の文言は骨組みの一部。
 
 ## 動画を撮る

@@ -8,6 +8,7 @@
 | やりたいこと | モジュール |
 |---|---|
 | 値を滑らかに動かす（tween・補間） | EcsTween / Curve |
+| キーフレーム（keyframe）の列・時刻と値の表から、今の値を引く（測った動きをそのまま写す） | Curve.piecewiseLinear |
 | 2 つの値の間をどんな速さでつなぐか（ease の名前: linear・smoothstep・Penner の inOutCubic など） | Curve（Ease・ease・easeTable）/ EcsTween（toEase） |
 | 途中で動く目標を、速さを保ったままなめらかに追う（ばね・追従・SmoothDamp・カメラや狙い・遅れて揺れる物） | Spring（critical / fromFrequency → step / step2 / step3 / stepAngle） |
 | 整数を 1 つずつ動かす（数え下がり・数え上がり・巡って止まるルーレット） | EcsTween（steppedInt） |
@@ -16,6 +17,7 @@
 | 演出の長さ・待ち・溜めの目安（窓の出入り 200〜300ms・待ちは 1 秒まで・溜めは 15F・音と絵のずれ） | docs/pacing.md（目安の表と出典。曲に乗る演出は拍へ読み替えて Timeline に書く） |
 | ポーズ・メニューで止める・ゆっくりにする・ヒットストップで音が鳴り直す・止めても動く物（点滅・雨）を分ける | Clock（型で分けた時計 Clock[c] / Time[c]・Clock.Run / Pace / withSlow）+ App.addClock・実時間は frame#realNow（docs/clock.md。実例: `templates/sound-novel-starter`） |
 | 途中で始まる演出（起点の時刻を World に持つ）の音と進みを、同じ時刻表から引く | 時計を使うゲームは Timeline.soundsOnClock(時計, 起点, 表) / progressOn(時計, 起点, タグ, 表)。時計を持たないゲームは Timeline.soundsOn(Play, playheadAt(前の秒), playheadAt(今の秒), 表) / progressOf(タグ, playheadAt(今 - 起点), 表) |
+| 決まった時刻をまたいだコマに 1 回だけ音を鳴らす（前のコマの秒と今の秒を比べる式を書かない） | Timeline（withSoundAt で表に置き、時計があれば soundsOnClock・無ければ soundsBetweenTimes） |
 | 曲に乗せる（次の小節の頭まで伸ばす・頭から n 拍目まで・次の小節の頭の n 拍前） | Timeline（Duration.ToNextBar / ToBeat / ToPickup。テンポは Timeline.tempo に譜面の bpm を渡す） |
 | ヒットストップ・スローモーション（hitstop・ゲームの時計を一時的に遅くする） | TimeScale |
 | 長押しで決める・飛ばす（会話のスキップ・消去の確認） | HoldPress |

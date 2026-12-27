@@ -192,6 +192,19 @@ func TestSplitWordsAtHiraganaAndScriptChange(t *testing.T) {
 	}
 }
 
+func TestQueryWordsKeepHiraganaOnlyBlocks(t *testing.T) {
+	for raw, want := range map[string]string{
+		"ばね":        "ばね",
+		"ばね カメラ":    "ばね|カメラ",
+		"敵が多くて重い":   "敵|多|重",
+		"カメラ を 動かす": "カメラ|動",
+	} {
+		if got := strings.Join(queryWords(raw, true), "|"); got != want {
+			t.Errorf("%s: got %s want %s", raw, got, want)
+		}
+	}
+}
+
 func TestSplitWordsAtScriptChangeOnly(t *testing.T) {
 	if got := strings.Join(splitWords("生成テクスチャ", false, true), "|"); got != "生成|テクスチャ" {
 		t.Errorf("got %s", got)
@@ -251,5 +264,18 @@ func TestTimingDiscoveryWithoutAPINames(t *testing.T) {
 		if !strings.Contains(strings.Join(lines[:min(3, len(lines))], "\n"), tc.api) {
 			t.Errorf("%s: %s", tc.query, lines[0])
 		}
+	}
+}
+
+func TestSearchPutsTheWrittenPhraseFirst(t *testing.T) {
+	r := testRules(t)
+	items := []Item{
+		{Kind: KindModule, Display: "画面の矩形", Text: "画面の矩形", Boost: 1},
+		{Kind: KindModule, Display: "解像度の切り替え", Text: "解像度の切り替え", Boost: 1},
+		{Kind: KindModule, Display: "wanted", Text: "場面転換・画面遷移・画面の切り替え・シーン切り替え・暗転・フェード・ワイプ・覆う・晴らす", Boost: 1},
+	}
+	hits := BuildIndex(items, r).Search(BuildQuery("画面の切り替え", r), 0)
+	if len(hits) == 0 || hits[0].Item.Display != "wanted" || hits[0].Coverage != 1 {
+		t.Errorf("言い回しがそのまま書いてある行を先頭に出す: %+v", hits)
 	}
 }

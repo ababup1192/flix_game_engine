@@ -38,6 +38,7 @@ type Vocab struct {
 	SaveLoad    bool     `json:"saveLoad"`
 	Walker      bool     `json:"walker"`
 	Places      []string `json:"places"`
+	Points      []string `json:"points"`
 }
 
 // LoadVocab は vocab.json を読む。
@@ -84,12 +85,33 @@ func CheckFile(v Vocab, path string) (problems []Problem, steps int, notes []Pro
 		return []Problem{{File: path, Why: fmt.Sprintf("%s を読めない（%v）", path, err)}}, 0, nil
 	}
 	c := &checker{vocab: v}
+	for _, point := range v.Points {
+		if why := pointNameProblem(v, point); why != "" {
+			c.problems = append(c.problems, Problem{File: path,
+				Why: fmt.Sprintf("表の点 '%s' は%s。App.withFlow の points の名前を替える", point, why)})
+		}
+	}
 	c.lines(path, string(data), 0)
 	c.problems = append(c.problems, c.lonelyMarks()...)
 	if len(c.problems) == 0 && c.steps == 0 {
 		c.problems = append(c.problems, Problem{Why: "手が 1 つも無い"})
 	}
 	return c.problems, c.steps, c.notes
+}
+
+// pointNameProblem は表の点の名前が台本で点として読めない・ほかの対象と取り違える理由（無ければ空）。
+func pointNameProblem(v Vocab, point string) string {
+	switch {
+	case contains(v.Roles, point):
+		return "役と同じ名前（どちらを押すか決まらない）"
+	case containsFold(v.Keys, point):
+		return "キーと同じ名前（どちらを押すか決まらない）"
+	case strings.HasPrefix(point, "ui:"):
+		return "ui: で始まる（画面の部品の指し方と重なる）"
+	case strings.ContainsAny(point, ", \t"):
+		return "カンマか空白入り（台本に 1 語で書けない）"
+	}
+	return ""
 }
 
 // deadReckoningRun は推測航法の知らせを出す、続いた長さつきの hold の行の数。
@@ -234,6 +256,43 @@ func (c *checker) line(depth int, w []string) (bool, string) {
 			rest = rest[1:]
 		}
 		return true, opts(v, rest)
+	case verb == "drag" && n >= 4 && w[2] == "to":
+		rest := w[4:]
+		pace := ""
+		if len(rest) >= 2 && rest[0] == "over" {
+			pace, rest = span(rest[1]), rest[2:]
+		} else if len(rest) >= 2 && rest[0] == "speed" {
+			speed, why := number(rest[1])
+			if why == "" && speed <= 0 {
+				why = "speed は正の数（px/秒）"
+			}
+			pace, rest = why, rest[2:]
+		}
+		if pace == "" && (contains(rest, "over") || contains(rest, "speed")) {
+			pace = "over と speed はどちらか一方"
+		}
+		for _, why := range []string{c.pointTarget(w[1]), c.pointTarget(w[3]), pace} {
+			if why != "" {
+				return true, why
+			}
+		}
+		return true, opts(v, rest)
+	case verb == "drag":
+		return true, "drag は 'drag <点> to <点> [over <長さ>|speed <px/秒>] [mouse=…]'（点は x,y・ui:名前・表の点）"
+	case verb == "move" && n >= 2:
+		rest := w[2:]
+		pace := ""
+		if len(rest) >= 2 && rest[0] == "over" {
+			pace, rest = span(rest[1]), rest[2:]
+		}
+		for _, why := range []string{c.pointTarget(w[1]), pace} {
+			if why != "" {
+				return true, why
+			}
+		}
+		return true, opts(v, rest)
+	case verb == "move":
+		return true, "move は 'move <点> [over <長さ>]'（点は x,y・ui:名前・表の点）"
 	case verb == "wait" && n >= 2:
 		if why := span(w[1]); why != "" {
 			return true, why
@@ -354,6 +413,15 @@ func (c *checker) target(text string) string {
 	if contains(v.Roles, text) {
 		return ""
 	}
+	if strings.HasPrefix(text, "ui:") {
+		if text == "ui:" {
+			return "ui: の後ろに部品の名前を書く（ui:slot3・一覧の行は ui:名前/番号）"
+		}
+		return ""
+	}
+	if contains(v.Points, text) {
+		return ""
+	}
 	parts := strings.Split(text, ",")
 	if len(parts) == 2 {
 		if _, err := strconv.ParseFloat(parts[0], 64); err == nil {
@@ -366,7 +434,24 @@ func (c *checker) target(text string) string {
 	if keySet(v, text) == "" {
 		return ""
 	}
-	return fmt.Sprintf("役かキー '%s' は無い%s", text, suggest.Hint(text, append(append([]string{}, v.Roles...), v.Keys...)))
+	return fmt.Sprintf("役かキー '%s' は無い%s", text, suggest.Hint(text, append(append(append([]string{}, v.Roles...), v.Points...), v.Keys...)))
+}
+
+// pointTarget は drag と move の端を確かめる（Flow.Parse.pointTargetOf と同じ。キーと役は指せない）。
+func (c *checker) pointTarget(text string) string {
+	v := c.vocab
+	isRole := contains(v.Roles, text)
+	if !isRole && ((strings.HasPrefix(text, "ui:") && text != "ui:") || contains(v.Points, text)) {
+		return ""
+	}
+	if parts := strings.Split(text, ","); !isRole && len(parts) == 2 {
+		_, first := number(parts[0])
+		_, second := number(parts[1])
+		if first == "" && second == "" {
+			return ""
+		}
+	}
+	return fmt.Sprintf("点 '%s' は無い（x,y・ui:名前・表の点）%s", text, suggest.Hint(text, v.Points))
 }
 
 func keySet(v Vocab, text string) string {

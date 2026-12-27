@@ -36,6 +36,45 @@ mod TestProjectLoader {
                          budgetCountOf(projectJson(", \"scene3dTextureBudgetCount\": -5")),
                          budgetCountOf(projectJson(", \"scene3dTextureBudgetCount\": \"many\""))))
 
+    // ── 書体の effectRange ──
+
+    /// fonts に 1 本だけ書いた project.json を読んだ時の effectRange。読めなければ Err。
+    def effectRangeOf(extra: String): Result[String, Option[Float64]] =
+        let font = "{\"name\": \"default\", \"path\": \"a.ttf\", \"fontSize\": 48.0${extra}}";
+        let json = projectJson("") |> String.replace(src = "\"fonts\": []", dst = "\"fonts\": [${font}]");
+        projectOf(json) |> Result.map(p -> p#config#fontManifest |> List.head |> Option.flatMap(f -> f#effectRange))
+
+    /// 書かなければ None（既定の幅）。
+    @Test
+    def testEffectRangeAbsentIsNone(): Unit \ Assert =
+        Assert.assertEq(expected = Ok(None), effectRangeOf(""))
+
+    /// 書いた割合がそのまま入る。
+    @Test
+    def testEffectRangeReadsValue(): Unit \ Assert =
+        Assert.assertEq(expected = Ok(Some(0.12)), effectRangeOf(", \"effectRange\": 0.12"))
+
+    /// 0 以下・0.5 を超える値・数でない値は読めない。
+    @Test
+    def testEffectRangeRejectsOutOfRange(): Unit \ Assert =
+        let bad = v -> Result.isErr(effectRangeOf(", \"effectRange\": ${v}"));
+        Assert.assertEq(expected = (true, true, true), (bad("0.0"), bad("0.6"), bad("\"wide\"")))
+
+    def antialiasOf(extra: String): Result[String, Option[Bool]] =
+        let font = "{\"name\": \"default\", \"path\": \"a.ttf\", \"fontSize\": 48.0${extra}}";
+        let json = projectJson("") |> String.replace(src = "\"fonts\": []", dst = "\"fonts\": [${font}]");
+        projectOf(json) |> Result.map(p -> p#config#fontManifest |> List.head |> Option.map(f -> f#antialias))
+
+    /// 書かなければ字の縁をならす。false と書けばならさない。
+    @Test
+    def testAntialiasReadsValueAndDefaultsToTrue(): Unit \ Assert =
+        Assert.assertEq(expected = (Ok(Some(true)), Ok(Some(false))), (antialiasOf(""), antialiasOf(", \"antialias\": false")))
+
+    /// 真偽でない値は読めない。
+    @Test
+    def testAntialiasRejectsNonBool(): Unit \ Assert =
+        Assert.assertEq(expected = true, Result.isErr(antialiasOf(", \"antialias\": \"off\"")))
+
     // ── 縦の design（web.portraitDesign）──
 
     /// project.json の中身 json を読んだ結果。

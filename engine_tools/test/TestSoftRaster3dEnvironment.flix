@@ -41,7 +41,7 @@ mod TestSoftRaster3dEnvironment {
               texturePath = Map.empty(),
               fontTtf = "test/assets/Xolonium-Regular.ttf",
               fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0,
-                            ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
+                            ascent = 12.0, descent = 4.0, lineGap = 0.0, effectRange = 0.0, glyphs = Map.empty() },
               outPath = "", shapeAntialias = true, textAntialias = true,
               scenes = { at = Vec2.zero(), clip = None, scene = scene } :: Nil, generated = Nil };
         SoftRaster.renderToImage(req, SoftRaster.noExtras())

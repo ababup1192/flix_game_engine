@@ -7,6 +7,7 @@
 
 | やりたいこと | モジュール |
 |---|---|
+| つかむ・ドラッグ・払う（スワイプ・フリック）・長押し・叩く（タップ）をマウスや指で読む（品を引いて落とす・地図を引く・引いて飛ばす・カードを場へ出す） | Pointer（World に `Pointer.State` を置き、毎コマ `Pointer.step(Pointer.defaults(), frame, state)` → 出来事の列。指の下の部品は `startKey` / `overKey`・鍵は `Ui.key`・素通しにしない板は `Ui.blockPointer`） |
 | ホイールの生 delta を目盛りにまとめる | InputMap（wheelSteps） |
 | 重なり判定・物理（2D） | Collision / Physics2D |
 | 2D の剛体を積む・転がす・押し合う（円・箱・凸多角形・摩擦・跳ね返り・眠り。JVM と wasm で同じ結果・巻き戻せる） | PhysicsWorld2d + RigidBody2d + Collider2d・App.addPhysics2d で回す（docs/physics.md） |
@@ -45,6 +46,7 @@
 
 ## モジュール 1 行紹介
 
+- **KeyRepeat** — 押し続けたキーの繰り返し（押した時に 1 回、少し待ってから一定の間隔）。向き（`Dir4`）を入れれば上下左右を 1 つで扱う。
 - **CharacterBody3d** — 3D の部屋を一人称で歩く体（Godot の CharacterBody3D・Unity の CharacterController）。足元の点と足の着き方だけを持ち、向き・足音はゲームが持つ。壁は向きのある箱。
 - **Scene3dCheck** — 3D の部屋の見た目（置いた物）と当たり（CollisionWorld3d）の食い違いと外への抜け穴を、ゲームのテストが 1 行で調べる。
 - **Physics2D** — 物理を「積分・検出・反射・分離」の 4 つの純関数に切り出して合成する。

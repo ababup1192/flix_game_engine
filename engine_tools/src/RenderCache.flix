@@ -94,8 +94,15 @@ pub mod RenderCache {
                           extraFonts: Map[String, SoftRaster.FontEntry],
                           extraImages: Map[String, SoftRaster.PassImage],
                           warnLog: SoftRaster.TexWarnLog, textures: SoftRaster.TextureCache): Unit \ IO =
+        writeFramePngAntialias(session, req, surfaces, extraFonts, Map.empty(), extraImages, warnLog, textures)
+
+    /// writeFramePng の、字の縁を本ごとに決める版。
+    pub def writeFramePngAntialias(session: Session, req: SoftRaster.RasterReq, surfaces: List[SoftRaster.SurfaceCmd],
+                          extraFonts: Map[String, SoftRaster.FontEntry], fontAntialias: SoftRaster.FontAntialias,
+                          extraImages: Map[String, SoftRaster.PassImage],
+                          warnLog: SoftRaster.TexWarnLog, textures: SoftRaster.TextureCache): Unit \ IO =
         writePng(session, DrawHash.PngEncoding.Filmstrip,
-                 { req = req, surfaces = surfaces, extraFonts = extraFonts, fontAntialias = Map.empty() }, extraImages, warnLog, textures)
+                 { req = req, surfaces = surfaces, extraFonts = extraFonts, fontAntialias = fontAntialias }, extraImages, warnLog, textures)
 
     /// SoftRaster.render* の書き方（フルカラー）で req#outPath へ書く。字の縁は本ごとの表（SoftRaster.FontAntialias）で決める。
     pub def writePlainPngAntialias(req: SoftRaster.RasterReq, surfaces: List[SoftRaster.SurfaceCmd],

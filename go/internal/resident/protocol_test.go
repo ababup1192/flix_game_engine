@@ -378,6 +378,13 @@ func TestJavaArgsUsesSerialGC(t *testing.T) {
 	}
 }
 
+func TestSpawnOptsPutsCallersFlagsLast(t *testing.T) {
+	got := spawnOpts(map[string]string{"FGE_SERIAL_GC_FLAGS": " -XX:MetaspaceSize=512m", "HEADLESS_JAVA_OPTS": "-XX:MetaspaceSize=64m"})
+	if got != "-XX:MetaspaceSize=512m -XX:MetaspaceSize=64m" {
+		t.Fatalf("人の旗が後ろに無い: %q", got)
+	}
+}
+
 func TestJavaArgsAllowsNativeAccess(t *testing.T) {
 	if got := strings.Join(JavaArgs("", 1, "build/headless/headless.jar"), " "); !strings.Contains(got, "--enable-native-access=ALL-UNNAMED") {
 		t.Fatalf("常駐の java に --enable-native-access が無い（HeadlessLoad の stb が警告を出す）: %s", got)

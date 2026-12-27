@@ -44,6 +44,8 @@
     "render_gl/src/Render3d/WebGpuRows.flix::isBound": "正当 B: drawRow はビルボードの行を drawer#billboard へ渡して isBound を呼ばない（届かない分岐）",
     "render_gl/src/Render3d/UniformLayout.flix::offsetOf": "正当 B: 引く鍵は表の enum の case で、表に無い鍵は表の書き漏らし（エンジンの誤り・TestUniformLayout が全部の欄を引く）",
     "engine/src/platform/Platform.flix::startTask": "正当 B: 前に預けた仕事を finishTask で受け取る前に次の startTask を呼ぶのは呼び出し規約違反（読み込みではない）",
-    "render_gl/src/LwjglLayer.flix::startTask": "正当 B: 前に預けた仕事を finishTask で受け取る前に次の startTask を呼ぶのは呼び出し規約違反（読み込みではない）"
+    "render_gl/src/LwjglLayer.flix::startTask": "正当 B: 前に預けた仕事を finishTask で受け取る前に次の startTask を呼ぶのは呼び出し規約違反（読み込みではない）",
+    "engine_world/src/Render/Internal/Modifiers.flix::dimmedBy": "正当 B: onLeaf が Clipped を剥がすので Clipped はここへ届かない到達不能な分岐",
+    "engine_world/src/Render/Internal/Modifiers.flix::styled": "正当 B: onLeaf が Clipped を剥がすので Clipped はここへ届かない到達不能な分岐"
   }
 }

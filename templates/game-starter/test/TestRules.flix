@@ -2,7 +2,7 @@
 // 期待値はリテラルでなく Doc の既定値や絵から導く。主人公の規則のテストは test/TestHero。
 mod TestRules {
 
-    use fge::{SortingLayer}
+    use fge::{App, GameEngine, Resources, SortingLayer}
 
     pub def res(): Res.Res = Res.defaults()
 
@@ -33,18 +33,20 @@ mod TestRules {
         Assert.assertEq(expected = true, World.isQuitting(World.answerQuit(true, World.askQuit(w0()))))
 
     @Test
-    def testClickInsideQuitWindowQuits(): Unit \ Assert =
-        // 確認の窓の真ん中を押すと Enter と同じ（はい）。
-        let asked = World.askQuit(w0());
-        Assert.assertEq(expected = true,
-            World.isQuitting(Controls.tapAt(res(), { x = World.width() / 2.0, y = World.height() / 2.0 }, asked)))
+    def testStartButtonLeavesTheTitle(): Unit \ Assert =
+        Assert.assertEq(expected = "Play", World.screenName(World.press(World.Press.Start, World.initial())))
 
     @Test
-    def testClickOutsideQuitWindowReturnsToPlay(): Unit \ Assert =
-        // 窓の外（奥の場面の上）を押すと Esc と同じ（いいえ）。奥の場面には届かない。
-        let asked = World.askQuit(w0());
-        Assert.assertEq(expected = (false, false),
-            (World.isAskingQuit(Controls.tapAt(res(), { x = 1.0, y = 1.0 }, asked)), World.isQuitting(Controls.tapAt(res(), { x = 1.0, y = 1.0 }, asked))))
+    def testQuitWindowStartsOnBack(): Unit \ Assert =
+        // 確認の窓が出た直後の Enter は、終わらずに遊びへ戻る（押し間違いで閉じない）。
+        let loaded = res();
+        let after = App.trace(Game.app(loaded), enter() :: Nil, Resources.of(loaded, World.askQuit(w0())));
+        Assert.assertEq(expected = Some((false, false)),
+            List.last(after) |> Option.map(s -> (World.isAskingQuit(s#after#world), World.isQuitting(s#after#world))))
+
+    def enter(): App.Frame =
+        let key = Set#{GameEngine.Key.Enter};
+        { justPressed = key, down = key, dt = 0.016 | App.emptyFrame() }
 
     @Test
     def testLayersAreStackedBackToFront(): Unit \ Assert =

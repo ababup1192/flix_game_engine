@@ -58,9 +58,9 @@ pub mod FontAtlasBake {
         // WhyNot: 前の .key を残したままアトラスを替えない — その間に起動したゲームが新しいアトラスを古いフォントの印で読む。
         discard new File("${path}.key").delete();
         writeReplacing(path, bytes);
-        let key = RenderFontCache.bakedKeyOf(fontBytes, entry#fontSize) + "\n";
+        let key = RenderFontCache.bakedKeyOf(fontBytes, entry) + "\n";
         writeReplacing("${path}.key", key.getBytes(StandardCharsets.UTF_8));
-        if (Option.isEmpty(RenderFontCache.decode(Files.readAllBytes(new File(path).toPath()), "font_${entry#name}")))
+        if (Option.isEmpty(RenderFontCache.decode(Files.readAllBytes(new File(path).toPath()), { textureName = "font_${entry#name}", effectRange = entry#effectRange })))
             bug!("${path}: 書いたアトラスを decode が読めない — encode と decode の形がずれている")
         else
             { name = entry#name, path = path, side = baked#side, glyphCount = Map.size(baked#atlas#glyphs) }

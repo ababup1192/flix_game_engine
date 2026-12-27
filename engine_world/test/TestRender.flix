@@ -289,7 +289,7 @@ mod TestRender {
         let gm = { xOff = 0.0, yOff = 0.0, glyphW = 6.0, glyphH = 8.0, advance = 10.0,
                    s0 = 0.0, t0 = 0.0, s1 = 1.0, t1 = 1.0 };
         { textureName = "test", fontSize = 1.0, textureSize = 1.0,
-          ascent = 1.0, descent = 0.0, lineGap = 0.0,
+          ascent = 1.0, descent = 0.0, lineGap = 0.0, effectRange = 0.0,
           glyphs = Map.insert(66, gm, Map.insert(65, gm, Map.empty())) }
 
     /// 小数4桁へ丸める（円周上の点の浮動小数比較用）。
@@ -658,6 +658,7 @@ mod TestRender {
     def colorsOf(item: Render.Item): List[Color] = match item {
         case Render.Item.Sprite(sp) => sp#tint :: Nil
         case Render.Item.Text(x)    => x#tint :: Nil
+        case Render.Item.Styled(x)  => LayerStyle.fillColorOf(match x#shape { case Render.StyledShape.TextShape(t) => t#tint }, x#style) :: Nil
         case Render.Item.Box(b)     => b#color :: styleColors(b#style)
         case Render.Item.Poly(po)   => po#color :: (po#grad |> Option.map(List.map(v -> v#color)) |> Option.getWithDefault(Nil))
         case Render.Item.Clipped(c) => colorsOf(c#inner)
@@ -669,6 +670,7 @@ mod TestRender {
     def alphaOf(item: Render.Item): Float64 = match item {
         case Render.Item.Sprite(sp) => sp#alpha
         case Render.Item.Text(x)    => x#alpha
+        case Render.Item.Styled(x)  => x#alpha
         case Render.Item.Box(b)     => b#alpha
         case Render.Item.Poly(po)   => po#alpha
         case Render.Item.Clipped(c) => alphaOf(c#inner)

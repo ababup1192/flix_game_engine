@@ -28,13 +28,15 @@ mod RenderGlyphGrow {
         bakeSize = Float64,
         side = Int32,
         texId = Int32,
+        padding = Int32,
         cx = Int32,
         cy = Int32,
         rowH = Int32,
         info = Option[STBTTFontinfo],
         // TTF の中身。**手放してはいけない** — 字形情報は中身への場所を覚えているだけなので、
         // これを捨てると片付けられたメモリを読みに行って落ちる。
-        source = Option[ByteBuffer]
+        source = Option[ByteBuffer],
+        cff = Bool   // source が CFF の書体か。info と一緒に用意する。
     }
 
     /// テクスチャ名 → 字を足せる状態。
@@ -50,21 +52,22 @@ mod RenderGlyphGrow {
     /// 詰め位置が付いてこないので、アトラスの中身から導く（最後の行の残りは使わないが、
     /// 空きは辺長ぶん潤沢にあるので惜しくない）。
     pub def register(table: Ref[Table, Global], atlas: FontAtlas,
-                     source: { path = String, texId = Int32 }): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
+                     source: { path = String, texId = Int32, effectRange = Option[Float64] }): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let side = Float64.tryToInt32(atlas#textureSize) |> Option.getWithDefault(0);
         let font = { path = source#path, bakeSize = atlas#fontSize, side = side,
-                     texId = source#texId, cx = 0, cy = freeRowTop(atlas, side),
-                     rowH = 0, info = None, source = None };
+                     texId = source#texId, padding = RenderFont.paddingFor(source#effectRange, atlas#fontSize), cx = 0, cy = freeRowTop(atlas, side),
+                     rowH = 0, info = None, source = None, cff = false };
         Ref.put(Map.insert(atlas#textureName, font, Ref.get(table)), table)
     }
 
     /// 既に置いてある字の下端。ここから下が空いている。
+    // WhyNot: 字が 1 つも無いアトラスでも上の 2 行に置かない — RenderFont.emptyShelf と同じ理由。
     def freeRowTop(atlas: FontAtlas, side: Int32): Int32 =
         atlas#glyphs |> Map.foldLeft((acc, gm) -> {
             let bottom = Float64.ceil(gm#t1 * Int32.toFloat64(side))
                 |> Float64.tryToInt32 |> Option.getWithDefault(0);
             Int32.max(acc, bottom + 1)
-        }, 0)
+        }, 2)
 
     /// cps のうちアトラスに無い字を作って足し、増えた分を載せたアトラスを返す。
     /// 足せなかった字（フォントが持っていない・アトラスが満杯）は黙って諦める —
@@ -135,7 +138,7 @@ mod RenderGlyphGrow {
                 discard buf.flip();
                 let info = STBTTFontinfo.malloc();
                 discard STBTruetype.stbtt_InitFont(info, buf);
-                { info = Some(info), source = Some(buf) | font }
+                { info = Some(info), source = Some(buf), cff = RenderGlyphSdf.isCff(buf) | font }
         }
 
     def growOne(writer: Writer, font: Font, cp: Int32): Option[(TextLayout.GlyphMetrics, Font)] \ IO =
@@ -147,17 +150,12 @@ mod RenderGlyphGrow {
                     STBTruetype.stbtt_ScaleForMappingEmToPixels(info, f32(font#bakeSize)));
                 let scale = f32(emScale * RenderFont.oversample());
                 let stack = MemoryStack.stackPush();
-                let wBuf = stack.mallocInt(1);
-                let hBuf = stack.mallocInt(1);
-                let xoffBuf = stack.mallocInt(1);
-                let yoffBuf = stack.mallocInt(1);
                 let advBuf = stack.mallocInt(1);
                 let lsbBuf = stack.mallocInt(1);
                 STBTruetype.stbtt_GetCodepointHMetrics(info, cp, advBuf, lsbBuf);
                 let advance = Int32.toFloat64(advBuf.get(0)) * emScale;
-                let sdf = STBTruetype.stbtt_GetCodepointSDF(info, scale, cp, RenderFont.padding(),
-                                                            RenderFont.onedge(), RenderFont.pixDist(),
-                                                            wBuf, hBuf, xoffBuf, yoffBuf);
+                let field = RenderGlyphSdf.ofCodepoint(info, font#cff, { scale = scale, codepoint = cp, padding = font#padding });
+                let sdf = field#pixels;
                 let out =
                     if (Objects.isNull(sdf)) {
                         // 形の無い字（半角・全角スペース）は送り幅だけ載せる。載せないと幅 0 の字として
@@ -165,22 +163,22 @@ mod RenderGlyphGrow {
                         if (STBTruetype.stbtt_FindGlyphIndex(info, cp) == 0) None
                         else Some((RenderFont.advanceOnlyGlyph(advance), font))
                     } else {
-                        let gw = wBuf.get(0);
-                        let gh = hBuf.get(0);
+                        let gw = field#w;
+                        let gh = field#h;
                         let side = font#side;
                         // 行に入らなければ下の行へ。どちらにも入らなければアトラス満杯。
                         let (px, py, rowH) =
                             if (font#cx + gw > side) (0, font#cy + font#rowH + 1, 0)
                             else (font#cx, font#cy, font#rowH);
                         if (px + gw > side or py + gh > side) {
-                            STBTruetype.stbtt_FreeSDF(sdf);
+                            (field#release)();
                             None
                         } else {
                             (writer#put)(px, py, gw, gh, sdf);
-                            STBTruetype.stbtt_FreeSDF(sdf);
+                            (field#release)();
                             let gm = RenderFont.glyphMetricsOf(
                                 { px = px, py = py, gw = gw, gh = gh },
-                                { xoff = xoffBuf.get(0), yoff = yoffBuf.get(0), advance = advance },
+                                { xoff = field#xoff, yoff = field#yoff, advance = advance },
                                 Int32.toFloat64(side));
                             Some((gm, { cx = px + gw + 1, cy = py,
                                         rowH = Int32.max(rowH, gh) | font }))

@@ -12,6 +12,7 @@ pub mod RenderPaint.GlPaint {
     import fge.gl.GlContext
     import fge.gl.GlConst
     use RenderFrame.Internal.GlRows
+    use RenderFrame.Internal.LayerTable
     use RenderFrame.Internal.RenderList
     use RenderPaint.Internal.DiagnosticsCollector
     use RenderPaint.Internal.TargetTable
@@ -144,6 +145,20 @@ pub mod RenderPaint.GlPaint {
           buffers = BuffersOf.BuffersOf(createBuffers(parts#quadVBO)), frameState = FrameStateOf.FrameStateOf(frameState) }
     }
 
+    def createLayerTexture(gl: GlContext, shader: Int32): Int32 \ IO =
+        let texture = gl.createTexture();
+        gl.activeTexture(GlConst.TEXTURE0 + GlRows.layerTextureUnit());
+        gl.bindTexture(GlConst.TEXTURE_2D, texture);
+        gl.texImageRgba32f(LayerTable.width(), LayerTable.height());
+        gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_MIN_FILTER, GlConst.NEAREST);
+        gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_MAG_FILTER, GlConst.NEAREST);
+        gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_WRAP_S, GlConst.CLAMP_TO_EDGE);
+        gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_WRAP_T, GlConst.CLAMP_TO_EDGE);
+        gl.activeTexture(GlConst.TEXTURE0);
+        gl.useProgram(shader);
+        gl.uniform1i(gl.getUniformLocation(shader, "layerTable"), GlRows.layerTextureUnit());
+        texture
+
     def createBatchParts(gl: GlContext, screenW: Float64, screenH: Float64): GlRows.BatchParts \ IO =
         let tileShader = RenderShader.createShaderProgram(gl,
             RenderShader.tileVertexShaderSource(),
@@ -185,7 +200,8 @@ pub mod RenderPaint.GlPaint {
         { tileShader = tileShader, instShader = instShader, polyBatchShader = polyBatchShader,
           tileUniforms = tileUniforms, instMultiplyBlend = instMultiplyBlend, polyBatchUniforms = polyBatchUniforms,
           vao = vao, quadVBO = quadVBO, polyBatchVao = polyBatchVao, polyBatchVbo = polyBatchVbo, instVao = instVao, instVbo = instVbo,
-          instBuf = instBuf, polyBuf = polyBuf, texPoly = texPoly }
+          instBuf = instBuf, polyBuf = polyBuf, texPoly = texPoly,
+          layers = { table = LayerTable.fresh(), texture = createLayerTexture(gl, instShader) } }
 
     def createShaders(gl: GlContext, screenW: Float64, screenH: Float64): ShaderFields \ IO = unsafe { Read[Global], Write[Global] } as IO {
         // 宣言シェーダー面（Platform.Draw2d.drawSurface）用: codegen が吐いた GLSL のコンパイル失敗時に
@@ -238,7 +254,7 @@ pub mod RenderPaint.GlPaint {
           designW = screenW, designH = screenH, fbW = 0, fbH = 0,
           sprites = Nil, tileMaps = Nil, polygons = Nil,
           staticRanges = Nil,
-          instBuf = parts#instBuf, polyBuf = parts#polyBuf,
+          instBuf = parts#instBuf, polyBuf = parts#polyBuf, layers = parts#layers,
           surfaces = Nil, multiMeshes = Nil, drawSurface = drawSurface,
           scenes = Scene3dRenderer.noScenes(),
           targetClear = None, targetNames = Set.empty(),
@@ -409,6 +425,7 @@ pub mod RenderPaint.GlPaint {
             staticRanges = frameArgsBase#staticRanges,
             instBuf = frameArgsBase#instBuf,
             polyBuf = frameArgsBase#polyBuf,
+            layers = frameArgsBase#layers,
             drawSurface = frameArgsBase#drawSurface,
             texWarnLog = frameArgsBase#texWarnLog,
             drawCounts = frameArgsBase#drawCounts };

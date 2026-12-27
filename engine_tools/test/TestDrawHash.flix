@@ -21,7 +21,7 @@ mod TestDrawHash {
 
     def atlas(advance: Float64): FontAtlas =
         { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0, ascent = 12.0, descent = 4.0,
-          lineGap = 0.0,
+          lineGap = 0.0, effectRange = 0.0,
           glyphs = Map#{ 65 => { xOff = 0.0, yOff = 0.0, glyphW = 8.0, glyphH = 12.0, advance = advance,
                                  s0 = 0.0, t0 = 0.0, s1 = 8.0, t1 = 12.0 } } }
 
@@ -627,4 +627,17 @@ mod TestDrawHash {
         let f = frame();
         let changed = { req = { fontAtlas = atlas(9.5) | f#req } | f };
         Assert.assertEq(expected = keyOf(inputs(), changed), cachedKeyOf(cache, changed))
+
+    // ── 字の層 ──
+
+    def styledFrame(width: Float64): DrawHash.Frame =
+        let f = frame();
+        let style = LayerStyle.outlined({ r = 0.0, g = 0.0, b = 0.0 }, width);
+        let glyphs = Text.toLayerDrawables({ style = style, alpha = 1.0, rotation = 0.0 }, Text.make("A", atlas(8.0), 16.0), { x = 0.0, y = 0.0 });
+        { req = { drawables = glyphs | f#req } | f }
+
+    @Test
+    def testLayerWidthChangesKey(): Unit \ Assert =
+        Assert.assertEq(expected = (true, true),
+            (keyOf(inputs(), styledFrame(2.0)) == keyOf(inputs(), styledFrame(2.0)), keyOf(inputs(), styledFrame(2.0)) != keyOf(inputs(), styledFrame(3.0))))
 }

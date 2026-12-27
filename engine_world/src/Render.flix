@@ -25,14 +25,21 @@ pub mod Render {
         /// ローカル座標（design px・原点 = クアッドの左上・回転前）— rotation・反転は
         /// クアッドと同じ変換が掛かるので、形は 1 回定義すれば回転は rotation に任せられる。
         /// squashY は回した後で中心を軸に画面の縦へ掛ける率（1.0 = つぶさない。squashedY で付ける）。
+        /// fit = Some(箱) は、絵（切り出しがあればその矩形）を縦横の比を保って箱に収める大きさで描く（fitted で付ける）。
+        /// その大きさに scale を掛ける。切り出しと同じく描けるのは drawWith だけで、draw と toDrawables は止まる。
+        /// drawWith で絵の寸法が引けなければ等倍。
         case Sprite({ texture = String, tint = Color, alpha = Float64,
                       scale = Vec2.Vec2, rotation = Float64, centered = Bool,
                       flipH = Bool, flipV = Bool, sourceRect = Option[Rect2.Rect2], zIndex = Int32,
-                      blend = DrawCmd.BlendMode, maskPolys = List[List[Vec2.Vec2]], squashY = Float64 })
+                      blend = DrawCmd.BlendMode, maskPolys = List[List[Vec2.Vec2]], squashY = Float64,
+                      fit = Option[Vec2.Vec2] })
         /// wrapWidth = Some(w) で、w (design px) を超える字を次の行へ折り返す。None は折らない。
         /// alpha は字の濃さ 0..1（fade / fadeAll が書く。1.0 = 不透明）。
         case Text({ text = String, fontAtlas = FontAtlas, fontSize = Float64, tint = Color,
                     alpha = Float64, rotation = Float64, zIndex = Int32, wrapWidth = Option[Float64] })
+        /// 形 1 つに層（影・光・縁・塗り）を重ねた物（styled で作る）。alpha は層ごとの濃さに掛ける全体の濃さ、
+        /// rotation は置き場所を軸にした傾き（層のずれは画面の向きのまま）。
+        case Styled({ style = LayerStyle.LayerStyle, alpha = Float64, shape = StyledShape, rotation = Float64, zIndex = Int32 })
         case Box({ size = Vec2.Vec2, color = Color, alpha = Float64, rotation = Float64,
                    style = Option[GameEngine.BoxStyle], zIndex = Int32, blend = DrawCmd.BlendMode })
         /// 単色の単純多角形（自己交差しなければ凹でもよい。塗りは描画側が耳切りで三角形化）。
@@ -74,6 +81,12 @@ pub mod Render {
         case MultiMesh2d(Render.Internal.MultiMeshItem.Group)
     }
 
+    /// 層を重ねる形（Item.Styled の中身）。欄は Item.Text の同じ名前の欄と同じ。
+    pub enum StyledShape {
+        case TextShape({ text = String, fontAtlas = FontAtlas, fontSize = Float64, tint = Color, wrapWidth = Option[Float64],
+                         pieces = List[{ text = String, x = Float64 }] })
+    }
+
     /// 置き場所つきの描画物。View はこの列を組み、draw が描画命令へ変換する。
     pub type alias PlacedItem = { at = Vec2.Vec2, item = Item }
 
@@ -81,12 +94,28 @@ pub mod Render {
 
     def white(): Color = {r = 1.0, g = 1.0, b = 1.0}
 
+    /// Sprite を box の中へ縦横の比を保って収める（置き場所は Sprite の centered のまま）。ほかの物は変えない。
+    /// masked の形は縮めないので、描く大きさ（箱の px）で書く。scaled は収めた大きさに後から掛かる。
+    /// 絵の寸法を引く drawWith でだけ描ける（draw と toDrawables は止まる）。
+    pub def fitted(box: Vec2.Vec2, item: Item): Item =
+        match item {
+            case Item.Sprite(r) => Item.Sprite({ fit = Some(box) | r })
+            case Item.Clipped(c) => clipped(c#rect, fitted(box, c#inner))
+            case Item.Text(_) => item
+            case Item.Styled(_) => item
+            case Item.Box(_) => item
+            case Item.Poly(_) => item
+            case Item.Shader(_) => item
+            case Item.Scene3d(_) => item
+            case Item.MultiMesh2d(_) => item
+        }
+
     /// 全テクスチャ・等倍・中心原点のスプライト（最頻ケース）。反転が要るときは spriteFlipped。
     pub def sprite(texture: String, zIndex: Int32): Item =
         Item.Sprite({ texture = texture, tint = white(), alpha = 1.0,
                             scale = {x = 1.0, y = 1.0}, rotation = 0.0, centered = true,
                             flipH = false, flipV = false, sourceRect = None, zIndex = zIndex,
-                            blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 })
+                            blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0, fit = None })
 
     /// 絵の一部 rect（テクスチャの px）を切り出した、等倍・左上原点のスプライト。表示の大きさは rect の大きさ。
     /// 倍率・反転・中心原点はパイプ修飾で後がけする。
@@ -94,7 +123,7 @@ pub mod Render {
         Item.Sprite({ texture = texture, tint = white(), alpha = 1.0,
                             scale = {x = 1.0, y = 1.0}, rotation = 0.0, centered = false,
                             flipH = false, flipV = false, sourceRect = Some(rect), zIndex = zIndex,
-                            blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 })
+                            blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0, fit = None })
 
     /// 反転付きスプライト。同型の Bool 2 つは取り違えやすいので名前で渡す。
     pub def spriteFlipped(texture: String, zIndex: Int32,
@@ -102,7 +131,7 @@ pub mod Render {
         Item.Sprite({ texture = texture, tint = white(), alpha = 1.0,
                             scale = {x = 1.0, y = 1.0}, rotation = 0.0, centered = true,
                             flipH = flip#flipH, flipV = flip#flipV, sourceRect = None, zIndex = zIndex,
-                            blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 })
+                            blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0, fit = None })
 
     pub def text(content: String, fontAtlas: FontAtlas, fontSize: Float64, zIndex: Int32): Item =
         Item.Text({ text = content, fontAtlas = fontAtlas, fontSize = fontSize, tint = white(),
@@ -235,6 +264,7 @@ pub mod Render {
             case Item.Clipped(c) => Item.Clipped({ inner = withParamsItem(params, c#inner) | c })
             case Item.Sprite(_)  => item
             case Item.Text(_)    => item
+            case Item.Styled(_) => item
             case Item.Box(_)     => item
             case Item.Poly(_)    => item
             case Item.Scene3d(_) => item
@@ -356,6 +386,7 @@ pub mod Render {
                 bug!("Render.atCenter: 群れの位置は at を原点にした値 — { at = center, item = … } と書く")
             case Item.Sprite(_)  => centered(center, size, item)
             case Item.Text(_)    => centered(center, size, item)
+            case Item.Styled(_) => centered(center, size, item)
             case Item.Box(_)     => centered(center, size, item)
             case Item.Shader(_)  => centered(center, size, item)
             case Item.Scene3d(_) => centered(center, size, item)
@@ -372,6 +403,7 @@ pub mod Render {
         match leaf {
             case Item.Sprite(_) => None
             case Item.Text(_) => None
+            case Item.Styled(_) => None
             case Item.Box(_) => None
             case Item.Poly(_) => None
             case Item.Clipped(_) => bug!("Render.asShader: 呼び手が unwrapClip で Clipped を剥がしてから渡す")
@@ -384,6 +416,7 @@ pub mod Render {
         match leaf {
             case Item.Sprite(_) => None
             case Item.Text(_) => None
+            case Item.Styled(_) => None
             case Item.Box(_) => None
             case Item.Poly(_) => None
             case Item.Clipped(_) => bug!("Render.asScene3d: 呼び手が unwrapClip で Clipped を剥がしてから渡す")
@@ -396,6 +429,7 @@ pub mod Render {
         match leaf {
             case Item.Sprite(_) => None
             case Item.Text(_) => None
+            case Item.Styled(_) => None
             case Item.Box(_) => None
             case Item.Poly(_) => None
             case Item.Clipped(_) => bug!("Render.asMultiMesh2d: 呼び手が unwrapClip で Clipped を剥がしてから渡す")
@@ -446,11 +480,37 @@ pub mod Render {
     pub def fade(alpha: Float64, item: Item): Item =
         Render.Internal.Modifiers.fade(alpha, item)
 
+    /// 文字に層（影・光・縁・塗り）を重ねる。2 回掛けると後の物に替わる。文字でない物は素通し。
+    /// 縁や影は、書体の `effectRange`（project.json の fonts）の幅まで出る。足りない時は描き手が 1 回知らせる。
+    /// 例: `Render.textTinted(…) |> Render.styled(LayerStyle.outlined(ink, 3.0))`。
+    pub def styled(style: LayerStyle.LayerStyle, item: Item): Item =
+        Render.Internal.Modifiers.styled(style, item)
+
+    /// styled の 1 行の字を、切れ端ごとの左からの位置へ置く（字間や数字の等幅）。層は切れ端をまたいで下から順に重なる。
+    /// 空の列は字をそのまま並べる。層を重ねていない物は素通し。
+    pub def spreadOver(pieces: List[{ text = String, x = Float64 }], item: Item): Item = match item {
+        case Item.Styled(s) =>
+            let StyledShape.TextShape(t) = s#shape;
+            Item.Styled({ shape = StyledShape.TextShape({ pieces = pieces | t }) | s })
+        case Item.Sprite(_) => item
+        case Item.Text(_) => item
+        case Item.Box(_) => item
+        case Item.Poly(_) => item
+        case Item.Clipped(_) => item
+        case Item.Shader(_) => item
+        case Item.Scene3d(_) => item
+        case Item.MultiMesh2d(_) => item
+    }
+
     /// 置き場所はそのままに、中身（Item）だけ入れ替える。`fade` や `rounded` のような
     /// 「Item を受けて Item を返す」修飾を、置き場所つきの物へ掛ける口。
     /// 修飾ごとに PlacedItem 版を増やさなくて済む。
     pub def overItem(f: Item -> Item \ ef, placed: PlacedItem): PlacedItem \ ef =
         { item = f(placed#item) | placed }
+
+    /// 列の全部の濃さに alpha を掛ける（置き換える `fade` と違い、入れ子は積になる）。1.0 は素通し、0.003 以下は何も出さない。
+    pub def fadeBy(alpha: Float64, items: List[PlacedItem]): List[PlacedItem] =
+        Render.Internal.Modifiers.fadeBy(alpha, items)
 
     /// 組み上がった列を丸ごと薄くする（`fade` の列版）。覆い・淡い層・消えていく残像に使う。
     pub def fadeAll(alpha: Float64, items: List[PlacedItem]): List[PlacedItem] =
@@ -469,6 +529,7 @@ pub mod Render {
         match item {
             case Item.Sprite(s)  => s#zIndex
             case Item.Text(x)    => x#zIndex
+            case Item.Styled(s)  => s#zIndex
             case Item.Box(b)     => b#zIndex
             case Item.Poly(p)    => p#zIndex
             case Item.Shader(s)  => s#zIndex
@@ -565,6 +626,7 @@ pub mod Render {
             case Item.Poly(pl) => Item.Poly({ texture = Option.map(t -> { alphaOnly = true | t }, pl#texture) | pl })
             case Item.Sprite(_)      => leaf
             case Item.Text(_)        => leaf
+            case Item.Styled(_) => leaf
             case Item.Box(_)         => leaf
             case Item.Shader(_)      => leaf
             case Item.Scene3d(_)     => leaf
@@ -578,6 +640,7 @@ pub mod Render {
             case Item.Poly(pl) => Item.Poly({ texture = Option.map(t -> { alphaMask = Some(mask) | t }, pl#texture) | pl })
             case Item.Sprite(_)      => leaf
             case Item.Text(_)        => leaf
+            case Item.Styled(_) => leaf
             case Item.Box(_)         => leaf
             case Item.Shader(_)      => leaf
             case Item.Scene3d(_)     => leaf
@@ -918,6 +981,7 @@ pub mod Render {
             case Item.MultiMesh2d(g) => Some(Render.Internal.MultiMeshItem.countOf(g))
             case Item.Sprite(_)      => None
             case Item.Text(_)        => None
+            case Item.Styled(_) => None
             case Item.Box(_)         => None
             case Item.Poly(_)        => None
             case Item.Shader(_)      => None
@@ -952,7 +1016,7 @@ pub mod Render {
             let DrawCmd.Drawable.Drawable(_tex, _px, _py, sx, sy, _rot,
                                           _cr, _cg, _cb, _a, _cen,
                                           _uox, _uoy, _usx, _usy, _z,
-                                          _style, _clip, _blend, mask, _sq) = d;
+                                          _style, _clip, _blend, mask, _sq, _ly) = d;
             let zoomed: Vec2.Vec2 = {x = sx * transform#scale#x, y = sy * transform#scale#y};
             if (List.isEmpty(mask))
                 DrawCmd.withScale(zoomed, d)
@@ -966,10 +1030,13 @@ pub mod Render {
     /// Clipped は中身を変換してから clip 矩形を刻む（入れ子は交差 — draw を通さない直呼びでも clip が効く）。
     pub def toDrawables(item: Item, pos: Vec2.Vec2): List[GameEngine.Drawable] =
         match item {
-            case Item.Sprite(s) =>
+            case Item.Sprite(s) if Option.isEmpty(s#fit) =>
                 Render.Internal.Extract.spriteDrawable(s#texture, s#tint, s#alpha, s#scale, s#rotation,
                                s#centered, s#flipH, s#flipV, s#sourceRect, s#zIndex, s#blend,
                                s#maskPolys, s#squashY, pos) :: Nil
+            case Item.Sprite(_) =>
+                bug!("Render: fit needs the texture size — draw with Render.drawWith(textureInfoOf), or don't use Render.fitted")
+            case Item.Styled(s) => Render.Internal.Extract.styledDrawables(s, pos)
             case Item.Text(t) =>
                 Render.Internal.Extract.textDrawables(t#text, t#fontAtlas, t#fontSize, t#tint, t#alpha, t#rotation, t#zIndex, t#wrapWidth, pos)
             case Item.Box(b) =>

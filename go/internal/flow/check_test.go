@@ -1,6 +1,7 @@
 package flow
 
 import (
+	"fmt"
 	"os"
 	"testing"
 )
@@ -151,5 +152,37 @@ func TestInWithSpeedPairsWithOut(t *testing.T) {
 func TestSceneNameMarksAreNotPairs(t *testing.T) {
 	if got := lonelyOf(t, "mark title\nwait 1\n"); len(got) != 0 {
 		t.Fatalf("want none, got %v", got)
+	}
+}
+
+// drag の端はキーを指せず、点・ui:名前・表の点だけを通す。
+func TestDragEndsArePoints(t *testing.T) {
+	c := &checker{vocab: Vocab{Points: []string{"home"}, Keys: []string{"Z"}}}
+	got := []bool{c.pointTarget("ui:slot") == "", c.pointTarget("home") == "", c.pointTarget("1,2") == "", c.pointTarget("Z") == ""}
+	if fmt.Sprint(got) != "[true true true false]" {
+		t.Fatalf("got %v", got)
+	}
+}
+
+// 表の点の名前は、役・キー・ui: の形・区切りの字とぶつかると止める。
+func TestPointNamesThatCannotBePointedAt(t *testing.T) {
+	v := Vocab{Roles: []string{"confirm"}, Keys: []string{"Z"}, Points: []string{"home", "confirm", "z", "ui:slot", "a,b", "a b"}}
+	got := []string{}
+	for _, point := range v.Points {
+		if pointNameProblem(v, point) != "" {
+			got = append(got, point)
+		}
+	}
+	if fmt.Sprintf("%q", got) != `["confirm" "z" "ui:slot" "a,b" "a b"]` {
+		t.Fatalf("got %q", got)
+	}
+}
+
+// drag の over と speed は一緒に書けない。
+func TestDragTakesOverOrSpeed(t *testing.T) {
+	c := &checker{vocab: Vocab{}}
+	_, why := c.line(0, []string{"drag", "1,1", "to", "2,2", "over", "1", "speed", "2"})
+	if why != "over と speed はどちらか一方" {
+		t.Fatalf("got %q", why)
 	}
 }

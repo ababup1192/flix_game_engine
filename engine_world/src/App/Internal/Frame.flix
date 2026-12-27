@@ -70,8 +70,11 @@ pub mod App.Internal.Frame {
     //   12 欄の SimFields と App.Frame の record の型の木が式ごとに Monomorph で作り直される。読むのも畳むのも下の小さな def に閉じる。
     pub def advance(app: App.App[w, ef], frame: App.Frame, state: App.StepState, world: w): (w, App.StepState) \ ef =
         let fixedStep = fixedStepOf(app);
-        let (subFrames, next) = subFramesOf(fixedStep, frame, state);
-        let ticked = App.tickClocks(app, dtOf(frame), world);
+        // 画面の UI は系より先に読む（押した結果を同じコマの系が見る）。固定刻みの回数に依らず実フレームに 1 回。
+        let (touched, session, unused) = uiStep(app, frame, state, world);
+        let (subFrames, stepped) = subFramesOf(fixedStep, unused, state);
+        let next = withUiSession(session, stepped);
+        let ticked = App.tickClocks(app, dtOf(frame), touched);
         let advanced = runSystems(systemsOf(app), subFrames, ticked);
         match fixedStep {
             case None => (advanced, next)
@@ -80,6 +83,59 @@ pub mod App.Internal.Frame {
                 let (physical, physicsCarry) = App.Internal.Physics.advance(app, fixedDt, physicsCarryOf(state), advanced);
                 (physical, withPhysicsCarry(physicsCarry, next))
         }
+
+    def uiStep(app: App.App[w, ef], frame: App.Frame, state: App.StepState, world: w):
+            (w, UiHost.UiSession, App.Frame) \ ef =
+        match uiTurn(app, frame, state, world) {
+            case None => (world, sessionOf(state), frame)
+            case Some((turn, filtered)) => ((turn#apply)(), turn#session, filtered)
+        }
+
+    def uiTurn(app: App.App[w, ef], frame: App.Frame, state: App.StepState, world: w): Option[(UiHost.Turn[w, ef], App.Frame)] \ ef =
+        let look = App.Internal.RecFields.lookOf(App.rec(app));
+        match look#ui {
+            case None => None
+            case Some(UiHost.Screen.Screen(screen)) =>
+                let turn = (screen#input)(UiHost.themeOf(look#uiTheme, screen, world), uiInputOf(frame), sessionOf(state), world);
+                Some((turn, consumed(turn#usedKeys, turn#isClickUsed, { uiUnderCursor = turn#under | frame })))
+        }
+
+    // WhyNot: uiTurn の中で record を組まない — w と ef に多相な def の中では record の型が特殊化ごとに作り直される。
+    def uiInputOf(frame: App.Frame): UiHost.Input =
+        { cursor = frame#cursor, down = frame#down, justPressed = frame#justPressed, mouseButtons = frame#mouseButtons,
+          mouseClickedButtons = frame#mouseClickedButtons, mouseClicked = frame#mouseClicked, mouseMoved = frame#mouseMoved,
+          viewport = frame#viewport, sizeClass = frame#sizeClass }
+
+    /// UI が使ったキーの押下とクリックを抜いた frame（押しっぱなしの down は残す）。
+    def consumed(keys: List[GameEngine.Key], isClickUsed: Bool, frame: App.Frame): App.Frame =
+        if (List.isEmpty(keys) and not isClickUsed) frame
+        else {
+            let pressed = List.foldLeft((acc, k) -> Set.remove(k, acc), frame#justPressed, keys);
+            if (not isClickUsed) { justPressed = pressed | frame }
+            else { justPressed = pressed, mouseClicked = false,
+                   mouseClickedButtons = frame#mouseClickedButtons
+                       |> Set.remove(GameEngine.MouseButton.Left) |> Set.remove(GameEngine.MouseButton.Right) | frame }
+        }
+
+    /// World を進める前に、UI が取る入力を抜いた frame（終了の判定はこれを読む）。
+    pub def uiFiltered(app: App.App[w, ef], frame: App.Frame, state: App.StepState, world: w): App.Frame \ ef =
+        match uiTurn(app, frame, state, world) {
+            case None => frame
+            case Some((_, filtered)) => filtered
+        }
+
+    /// withUi の画面の、鍵の部品の中心（画面が無ければ None・部品が無ければ Some(Err(いま並んでいる鍵))）。
+    pub def uiCenterOf(app: App.App[w, ef], design: Vec2.Vec2, key: Ui.Key, state: App.StepState, world: w): Option[Result[List[Ui.Key], Vec2.Vec2]] \ ef =
+        let look = App.Internal.RecFields.lookOf(App.rec(app));
+        match look#ui {
+            case None => None
+            case Some(UiHost.Screen.Screen(screen)) =>
+                Some((screen#centerOf)(UiHost.themeOf(look#uiTheme, screen, world), design, sessionOf(state), world, key))
+        }
+
+    def sessionOf(state: App.StepState): UiHost.UiSession = state#ui
+
+    def withUiSession(session: UiHost.UiSession, state: App.StepState): App.StepState = { ui = session | state }
 
     def fixedStepOf(app: App.App[w, ef]): Option[Float64] = App.Internal.RecFields.simOf(App.rec(app))#fixedStep
 
@@ -114,7 +170,39 @@ pub mod App.Internal.Frame {
                 let laterFrame = suppressEdges(firstFrame);
                 let subFrames = List.range(0, steps) |> List.map(i -> if (i == 0) firstFrame else laterFrame);
                 let pending = if (steps == 0) pendingOf(merged) else noPending();
-                (SubFrames.SubFrames(subFrames), { carry = nextCarry, pending = pending, real = real, physicsCarry = state#physicsCarry })
+                (SubFrames.SubFrames(subFrames), { carry = nextCarry, pending = pending, real = real, physicsCarry = state#physicsCarry, ui = state#ui })
         }
 
+    /// 左ボタンだけの集合（押していなければ空）。fromInput が mouseDown・mouseClicked から mouseButtons・mouseClickedButtons を組む。
+    def leftOnly(on: Bool): Set[GameEngine.MouseButton] =
+        if (on) Set#{GameEngine.MouseButton.Left} else Set.empty()
+
+    /// App.frameOf の中身（読み方はそちら）。
+    pub def fromInput(prev: {prev = Set[GameEngine.Key]},
+                    current: {current = Set[GameEngine.Key]}, dt: Float64,
+                    viewport: Vec2.Vec2,
+                    cursor: {prevCursor = Option[Vec2.Vec2], cursor = Vec2.Vec2},
+                    mouse: {prevDown = Bool, down = Bool, wheel = Float64}): App.Frame =
+        { down = current#current,
+          justPressed = Set.difference(current#current, prev#prev),
+          dt = dt,
+          viewport = viewport,
+          cursor = cursor#cursor,
+          mouseDown = mouse#down,
+          mouseClicked = mouse#down and not mouse#prevDown,
+          mouseButtons = leftOnly(mouse#down),
+          mouseClickedButtons = leftOnly(mouse#down and not mouse#prevDown),
+          mouseMoved = Option.exists(p -> p#x != cursor#cursor#x or p#y != cursor#cursor#y, cursor#prevCursor),
+          uiUnderCursor = Nil,
+          wheel = mouse#wheel,
+          realNow = Clock.zero(),
+          padTouched = false,
+          padKind = GamepadMap.PadKind.Unknown,
+          leftStick = Vec2.zero(),
+          rightStick = Vec2.zero(),
+          mouseDelta = cursorDelta(cursor#prevCursor, cursor#cursor),
+          windowFocused = true,
+          sizeClass = Display.SizeClass.Large,
+          wallTimeMillis = 0i64,
+          diagnostics = None }
 }

@@ -30,10 +30,10 @@ mod TestFontCache {
                                     s1 = a + 7.0, t1 = a + 8.0 }: TextLayout.GlyphMetrics);
         let glyphs = Map.empty() |> Map.insert(65, gm(1.0)) |> Map.insert(66, gm(20.0));
         { atlas = { textureName = "font_t", fontSize = 16.0, textureSize = 4.0,
-                    ascent = 12.0, descent = 3.0, lineGap = 1.5, glyphs = glyphs },
+                    ascent = 12.0, descent = 3.0, lineGap = 1.5, effectRange = 0.0, glyphs = glyphs },
           side = side, pixels = pixels }
 
-    def entry(): RenderAsset.FontEntry = { name = "t", path = "unused.ttf", fontSize = 16.0 }
+    def entry(): RenderAsset.FontEntry = { name = "t", path = "unused.ttf", fontSize = 16.0, effectRange = None, antialias = true }
 
     def keyFor(name: String): String \ IO = "test_${name}_${System.nanoTime()}"
 
@@ -115,14 +115,54 @@ mod TestFontCache {
     @Test
     def testCharsetChangeChangesKey(): Unit \ IO + Assert = unsafe { Read[Global], Write[Global] } as IO {
         let bytes: Array[Int8, Global] = Array#{1i8, 2i8, 3i8} @ Global;
-        let a = RenderFontCache.keyOf(bytes, 12.0, Some(Set#{0x3042, 0x3044}));
-        let b = RenderFontCache.keyOf(bytes, 12.0, Some(Set#{0x3042, 0x3046}));
-        let all = RenderFontCache.keyOf(bytes, 12.0, None);
+        let a = RenderFontCache.keyOf(bytes, sized(12.0), Some(Set#{0x3042, 0x3044}));
+        let b = RenderFontCache.keyOf(bytes, sized(12.0), Some(Set#{0x3042, 0x3046}));
+        let all = RenderFontCache.keyOf(bytes, sized(12.0), None);
         Assert.assertEq(expected = false, a == b);
         Assert.assertEq(expected = false, a == all);
         // 同じ一覧なら同じ印（毎回作り直しにならない）。
-        Assert.assertEq(expected = a, RenderFontCache.keyOf(bytes, 12.0, Some(Set#{0x3044, 0x3042})))
+        Assert.assertEq(expected = a, RenderFontCache.keyOf(bytes, sized(12.0), Some(Set#{0x3044, 0x3042})))
     }
+
+    def sized(fontSize: Float64): RenderAsset.FontEntry = { fontSize = fontSize | entry() }
+
+    def widened(range: Float64): RenderAsset.FontEntry = { effectRange = Some(range) | entry() }
+
+    /// effectRange を書かない書体の印は、フォント・大きさ・字の選び方・版だけから決まる（前から取ってある物を読み続ける）。
+    @Test
+    def testKeyWithoutEffectRangeKeepsItsShape(): Unit \ IO + Assert = unsafe { Read[Global], Write[Global] } as IO {
+        let bytes: Array[Int8, Global] = Array#{1i8, 2i8, 3i8} @ Global;
+        let parts = RenderFontCache.keyOf(bytes, entry(), None) |> String.split({regex = "_"});
+        Assert.assertEq(expected = List#{"16x0all", "3"}, List.drop(1, parts))
+    }
+
+    /// effectRange を書くと印が変わる（狭い幅で取ってある物を読まない）。
+    @Test
+    def testEffectRangeChangesKey(): Unit \ IO + Assert = unsafe { Read[Global], Write[Global] } as IO {
+        let bytes: Array[Int8, Global] = Array#{1i8, 2i8, 3i8} @ Global;
+        let keys = List#{entry(), widened(0.1), widened(0.12)} |> List.map(e -> RenderFontCache.bakedKeyOf(bytes, e));
+        Assert.assertEq(expected = 3, keys |> List.toSet |> Set.size)
+    }
+
+    /// 書かない書体の外側の幅は 5px のまま。
+    @Test
+    def testPaddingWithoutEffectRangeIsFive(): Unit \ Assert =
+        Assert.assertEq(expected = 5, RenderFont.paddingFor(None, 48.0))
+
+    /// 生成する大きさ 48 の書体で字の 1 割の幅を取ると、3 倍の絵で 15px（48 × 3 × 0.1 の切り上げ）。
+    @Test
+    def testPaddingFollowsEffectRange(): Unit \ Assert =
+        Assert.assertEq(expected = 15, RenderFont.paddingFor(Some(0.1), 48.0))
+
+    /// 既定より狭い幅を書いても、輪郭のなめらかさに要る 5px は減らさない。
+    @Test
+    def testPaddingNeverGoesBelowFive(): Unit \ Assert =
+        Assert.assertEq(expected = 5, RenderFont.paddingFor(Some(0.01), 48.0))
+
+    /// 実際に取れた幅は、頼んだ割合以上になる。
+    @Test
+    def testEffectRangeOfCoversRequest(): Unit \ Assert =
+        Assert.assertTrue(RenderFont.effectRangeOf(Some(0.12), 60.0) >= 0.12)
 
     /// 走査は、そのゲームが出しうる字を拾い、取り込んだライブラリやビルド成果物には入らない。
     /// 入ると、このゲームが出さない字まで用意して起動が遅くなる。
@@ -162,14 +202,14 @@ mod TestFontCache {
         let src = sample();
         RenderFontCache.store(key, src);
         let bytes = Files.readAllBytes(Paths.get("${RenderFontCache.dir()}/${key}.fontatlas"));
-        let sides = RenderFontCache.decode(bytes, "font_t") |> Option.map(b -> (b#side, b#atlas#textureName));
+        let sides = RenderFontCache.decode(bytes, { textureName = "font_t", effectRange = None }) |> Option.map(b -> (b#side, b#atlas#textureName));
         Assert.assertEq(expected = Some((src#side, "font_t")), sides)
 
     /// 途中で切れた byte 列は「無かったこと」にする（読み出しの途中で例外にしない）。
     @Test
     def testDecodeRejectsTruncatedBytes(): Unit \ IO + Assert = unsafe { Read[Global], Write[Global] } as IO {
         let bytes: Array[Int8, Global] = Array#{0x46i8, 0x47i8, 0x45i8} @ Global;
-        Assert.assertEq(expected = true, Option.isEmpty(RenderFontCache.decode(bytes, "font_t")))
+        Assert.assertEq(expected = true, Option.isEmpty(RenderFontCache.decode(bytes, { textureName = "font_t", effectRange = None })))
     }
 
     /// 取ってない印は素直に「無い」。
@@ -178,4 +218,18 @@ mod TestFontCache {
         useScratchDir();
         Assert.assertEq(expected = true,
                         Option.isEmpty(RenderFontCache.load(keyFor("nothing"), entry())))
+
+    /// ならさない書体の印（(1, 0) の画素）は、取っておいた物から読んだ後も、字を足せる辺へ写した後も残る。
+    @Test
+    def testHardFontMarkSurvivesLoading(): Unit \ IO + Assert =
+        useScratchDir();
+        let key = keyFor("mark");
+        RenderFontCache.store(key, sample());
+        let bytes = Files.readAllBytes(Paths.get("${RenderFontCache.dir()}/${key}.fontatlas"));
+        let hard = { antialias = false | entry() };
+        let markOf = baked -> baked |> Option.map(b -> Int8.toInt32(b#pixels.get(1)));
+        let cached = RenderFontCache.load(key, hard);
+        Assert.assertEq(expected = (Some(1), Some(1), Some(1), Some(7)),
+            (markOf(cached), markOf(cached |> Option.flatMap(RenderFont.growableCopy)),
+             markOf(RenderFontCache.decodeFor(bytes, hard)), markOf(RenderFontCache.decodeFor(bytes, entry()))))
 }

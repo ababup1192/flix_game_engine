@@ -111,7 +111,7 @@ pub mod Triangulate {
             case _ => Nil
         }
 
-    /// 符号付き面積（靴ひも公式）。正なら run が使う向き。
+    /// 符号付き面積（靴ひも公式）。正なら耳切りの前提の向き。
     pub def signedArea(points: List[Vec2.Vec2]): Float64 =
         match points {
             case p0 :: rest =>

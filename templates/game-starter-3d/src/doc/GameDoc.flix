@@ -4,9 +4,13 @@ mod GameDoc {
     // WhyNot: record のまま外へ出さない。型検査が record を展開しないため enum で包む。
     pub type alias Rec = {
         title = String,
-        hint = String,
-        controls = String,
-        quitPrompt = String
+        startLabel = String,
+        moveLabel = String,
+        jumpLabel = String,
+        lookLabel = String,
+        quitPrompt = String,
+        quitYes = String,
+        quitNo = String
     }
     pub enum Doc(Rec)
     pub def rec(d: Doc): Rec = match d { case Doc.Doc(r) => r }
@@ -18,14 +22,18 @@ mod GameDoc {
     pub def defaults(): Doc = Doc.Doc(defaultRec())
 
     def defaultRec(): Rec =
-        { title = "My Game", hint = "Press Enter or click", controls = "WASD move   Space jump   Mouse look   Esc quit",
-          quitPrompt = "Quit?  Enter: yes  /  Esc: no" }
+        { title = "My Game", startLabel = "Start", moveLabel = "Move", jumpLabel = "Jump", lookLabel = "Look",
+          quitPrompt = "Quit the game?", quitYes = "Quit", quitNo = "Back" }
 
     def spec(): DocSpec.Spec[Rec] =
         DocSpec.make("game", List#{
             DocField.text("title", r -> r#title, (v, r) -> { title = v | r }) |> DocField.label("表紙の題"),
-            DocField.text("hint", r -> r#hint, (v, r) -> { hint = v | r }) |> DocField.label("表紙の案内"),
-            DocField.text("controls", r -> r#controls, (v, r) -> { controls = v | r }) |> DocField.label("遊んでいる間の操作の案内"),
-            DocField.text("quitPrompt", r -> r#quitPrompt, (v, r) -> { quitPrompt = v | r }) |> DocField.label("終了の確認の文言")
+            DocField.text("startLabel", r -> r#startLabel, (v, r) -> { startLabel = v | r }) |> DocField.label("始めるボタン"),
+            DocField.text("moveLabel", r -> r#moveLabel, (v, r) -> { moveLabel = v | r }) |> DocField.label("操作の案内: 歩く"),
+            DocField.text("jumpLabel", r -> r#jumpLabel, (v, r) -> { jumpLabel = v | r }) |> DocField.label("操作の案内: 跳ぶ"),
+            DocField.text("lookLabel", r -> r#lookLabel, (v, r) -> { lookLabel = v | r }) |> DocField.label("操作の案内: 見回す"),
+            DocField.text("quitPrompt", r -> r#quitPrompt, (v, r) -> { quitPrompt = v | r }) |> DocField.label("終了の確認の文言"),
+            DocField.text("quitYes", r -> r#quitYes, (v, r) -> { quitYes = v | r }) |> DocField.label("終了するボタン"),
+            DocField.text("quitNo", r -> r#quitNo, (v, r) -> { quitNo = v | r }) |> DocField.label("遊びへ戻るボタン")
         })
 }

@@ -13,21 +13,28 @@ pub mod SoftRaster.Internal.Sprite {
     import java.awt.geom.{Line2D$Double => Line2D}
     import java.awt.geom.{Rectangle2D$Double => Rect2D}
     use SoftRaster.{FontTable, TexWarnLog, awtColor, f32, ri, warnMissingTexture}
+    use SoftRaster.Internal.GlyphLayer.drawLayeredGlyph
     use SoftRaster.Internal.Text.{drawGlyph, fontFor, withTextHints}
 
     /// 1 つの Drawable を描く。texture が空なら box、`font_` ならグリフを直接 drawString、
     /// それ以外はテクスチャ画像。
     pub def drawDrawable(g: Graphics2D, sf: Float64,
                      textures: Map[String, BufferedImage], fctx: FontTable, d: DrawCmd.DrawableSpec,
-                     warnLog: TexWarnLog): Unit \ IO =
+                     layer: DrawCmd.LayerRef, warnLog: TexWarnLog): Unit \ IO =
         withRotation(g, sf, d#rotation, d#squashY, quadCenter(textures, fctx, d), () ->
             if (String.isEmpty(d#texture))
                 withMask(g, sf, d#position, d#scale, d#mask, () -> drawBox(g, sf, d))
             else if (String.startsWith({prefix = "font_"}, d#texture))
                 // グリフは mask の対象外（文字の可読性が第一 — docs/backend-parity.md）。
-                match Map.get(d#texture, fctx#antialiasByTexture) {
-                    case None         => drawGlyph(g, sf, fontFor(fctx, d), d)
-                    case Some(smooth) => withTextHints(g, smooth, () -> drawGlyph(g, sf, fontFor(fctx, d), d))
+                {
+                    let draw = () -> match layer {
+                        case DrawCmd.LayerRef.GlyphLayer(frame, x, y) => drawLayeredGlyph(g, sf, fontFor(fctx, d), d, frame, { x = x, y = y })
+                        case DrawCmd.LayerRef.NoLayer                 => drawGlyph(g, sf, fontFor(fctx, d), d)
+                    };
+                    match Map.get(d#texture, fctx#antialiasByTexture) {
+                        case None         => draw()
+                        case Some(smooth) => withTextHints(g, smooth, draw)
+                    }
                 }
             else
                 match Map.get(d#texture, textures) {

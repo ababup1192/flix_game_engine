@@ -2,6 +2,7 @@
 // WhyNot: 欄を Rec に平らに並べない — Rec は App を受ける def のどれもが開くので、約 60 欄の型の木を特殊化ごとに作り直し、Monomorph が重くなる。役目ごとの束を enum で包むと Rec は 11 欄になる。
 // WhyNot: 関数の型のまま Rec に並べない — ViewCtx・Frame の欄が Rec の型の木に何度も展開され、Rec を通す def の型検査と Monomorph が重くなる。
 pub mod App.Internal.RecFields {
+    /// 選ばれている部品。index = 鍵が同じ部品を見分ける箱の番号・row = 一覧の行に乗っている時の (一覧の名前, 行の番号)。
     /// App.Rec の sim の欄: World を進める宣言（初期 World・系・読み直し・終了判定・固定刻み・物理・時計）。
     pub type alias SimFields[w: Type, ef: Eff] = {
         init = Vec2.Vec2 -> w \ ef,                                // design 解像度 → 出発点の World（launch が画面サイズを渡して呼ぶ）
@@ -59,6 +60,8 @@ pub mod App.Internal.RecFields {
         // カメラを掛けずに描く絵（スコア等の HUD）。合流時に z が HUD の範囲（ZBand.liftHud）へ
         // 持ち上がるので、world の z に関わらず必ず手前。zIndex が決めるのは HUD の中の前後だけ。
         hudView = Option[ViewFn[w, ef]],
+        // App.withUi の画面と、そのテーマ（無ければ開発用の見た目）。hudView の上に描く。
+        ui = Option[UiHost.Screen[w, ef]], uiTheme = Option[w -> UiTheme.Theme \ ef],
         // design の外（レターボックス・ピラーボックス）を塗る絵。design の大きさに描いた絵を、描き手が窓いっぱいに広げて余りへ塗る。
         letterboxView = Option[ViewFn[w, ef]],
         // 「1 度だけ GPU に生成して使い回す静的な絵」の層の宣言（無ければ None・層ごとの欄は StaticLayerSpec）。純粋関数に限るのは renderCommands の op を効果多相にしないため（静的な絵は World の
@@ -183,6 +186,8 @@ pub mod App.Internal.RecFields {
         fullscreen = Option[w -> Bool],
         // 毎フレームの「マウスを窓にキャプチャしたいか」の宣言（withMouseCapture）。None = App は触らない（F8 で放すだけ）。
         mouseCapture = Option[w -> Bool],
+        // 「指を引く操作をゲームが受けるか」の宣言（withTouchDrag）。
+        touchDrag = Option[w -> Bool],
         // 毎フレームの「画面の縮小サムネイルを PNG 保存したいか」の宣言（withThumbnailCapture）。
         thumbnailCapture = Option[w -> Option[App.ThumbnailRequest]]
     }

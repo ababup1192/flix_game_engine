@@ -32,7 +32,7 @@ mod V2Lamps {
     pub def nightShadowed(dx: Float64, mover: Float64, size: Vec2.Vec2): Scene3d.Scene3dCmd =
         let box = Scene3d.meshInstance(Mesh3d.fromPolygons(up(-1.0, 1.0, -1.0, 1.0, Color.rgb(0.8, 0.3, 0.2)) :: Nil), Mat4.translate(Vec3.v3(mover, 1.0, 4.0)));
         let base = night(dx, size);
-        { instances = box :: base#instances | base } |> Scene3d.withPointShadows({ maxShadowedLights = 4, mapSize = 256 | Scene3d.pointShadowMap() })
+        { instances = box :: base#instances | base } |> s -> { pointShadows = Some({ maxShadowedLights = 4, mapSize = 256 | Scene3d.pointShadowMap() }) | s }
 
     /// カメラを x へ dx だけずらした夜の町（大きさ size）。
     pub def night(dx: Float64, size: Vec2.Vec2): Scene3d.Scene3dCmd =

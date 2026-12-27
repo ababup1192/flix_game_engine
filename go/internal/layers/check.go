@@ -136,7 +136,8 @@ func Measure(root string, m *Manifest, ix *Index, files []File) (*State, error) 
 	un := map[string]bool{}
 	for _, d := range ix.Decls {
 		// `$` 付きは Flix が作る名前（instance の def など）で、索引を作るたびに番号が変わる。
-		if !d.Pub || d.Kind == "case-decl" || ix.RefCount[d.Sym] > 0 || strings.Contains(d.Sym, "$") {
+		// instance の def（inst）は、呼び手の参照が trait の sig の名前に付くので、def の側の数は 0 のままになる。
+		if !d.Pub || d.Inst || d.Kind == "case-decl" || ix.RefCount[d.Sym] > 0 || strings.Contains(d.Sym, "$") {
 			continue
 		}
 		if _, ok := node[d.File]; !ok {

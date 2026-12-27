@@ -56,7 +56,7 @@ pub mod PxSprite {
                       rotation = 0.0, centered = false,
                       flipH = flipX, flipV = false,
                       sourceRect = Some(rect), zIndex = z,
-                      blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 }) } :: Nil
+                      blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0, fit = None }) } :: Nil
             }
             case _ => Nil
         }

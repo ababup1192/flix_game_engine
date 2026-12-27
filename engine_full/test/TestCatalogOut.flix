@@ -12,7 +12,7 @@ mod TestCatalogOut {
     def design(): Vec2.Vec2 = { x = 100.0, y = 100.0 }
 
     def ctx(): App.ViewCtx =
-        App.viewCtxOf({ textureName = "font", fontSize = 16.0, textureSize = 256.0, ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() }, design())
+        App.viewCtxOf({ textureName = "font", fontSize = 16.0, textureSize = 256.0, effectRange = 0.0, ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() }, design())
 
     def box(x: Float64): Render.PlacedItem = { at = { x = x, y = 0.0 }, item = RawDraw.box({ x = 10.0, y = 10.0 }, Color.rgb(1.0, 1.0, 1.0), 0) }
 
@@ -50,6 +50,30 @@ mod TestCatalogOut {
     def testPartInALayerMovedByTheCameraIsMisplaced(): Unit \ {Assert, IO} =
         let moved = app(shot("main", Ok(3)) :: Nil) |> App.withCamera(_ -> { x = 500.0, y = 0.0 });
         Assert.assertEq(expected = Ok(("部品/Hp" :: Nil) :: Nil), measure(moved, "main" :: Nil) |> Result.map(List.map(m -> m#misplaced)))
+
+    def withPanel(name: Ui.Node[Unit] -> Ui.Node[Unit]): App.App[Int32, {}] =
+        app(shot("main", Ok(3)) :: Nil)
+            |> App.withUi({ view = _ -> name(Ui.panel(Ui.Surface.Window, Ui.spacer()) |> Ui.width(Ui.Size.Px(20.0)) |> Ui.height(Ui.Size.Px(10.0))), update = (_, w) -> w })
+
+    def measureUi(name: Ui.Node[Unit] -> Ui.Node[Unit]): Result[List[String], List[(List[String], Bool)]] \ IO =
+        let empty = GameCatalog.detail(GameCatalog.onScreen(), "");
+        let book = { title = "", overview = { pitch = "", camera = empty, pacing = empty, controls = empty, winCondition = empty, loseCondition = empty },
+            sections = GameCatalog.section((_: Part) -> empty) :: Nil, screens = { name = "main", howToOpen = "", shot = "main" } :: Nil, clips = Nil };
+        CatalogOut.measureShots(book, (_, _) -> NamedItems.unnamed("箱", box(3.0) :: box(50.0) :: Nil) :: Nil, withPanel(name), design(), ctx(), _ -> None)
+            |> Result.map(List.map(m -> (m#parts |> List.map(p -> p#id), m#outside > 0)))
+
+    @Test
+    def testDrawingDoesNotShowTheUiOfTheGame(): Unit \ Assert =
+        let shown = CatalogOut.drawingApp({ x = 20.0, y = 20.0 }, _ -> box(3.0) :: Nil, withPanel(identity));
+        Assert.assertEq(expected = 0, List.length(App.buildUiParts(shown, design(), ctx(), 0)#items))
+
+    @Test
+    def testUiPartWithANameIsMeasuredAndNotCountedAsOutside(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = Ok(("部品/Hp" :: Nil, false) :: Nil), measureUi(NamedItems.withUiName(Part.Hp)))
+
+    @Test
+    def testUiWithoutAnyNameIsOutside(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = Ok((Nil, true) :: Nil), measureUi(n -> n))
 
     /// root の子に、形のある node（shoe）と形の無い node（bone）がある。
     def model(): Model3d.Model3d =

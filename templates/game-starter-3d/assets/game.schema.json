@@ -1,25 +1,53 @@
 {
   "//": "生成物: game の欄の宣言（DocSpec.make）から DocSpec.writeSchemas が書く。手で直さない",
   "sections": {
-    "controls": {
-      "default": "WASD move   Space jump   Mouse look   Esc quit",
+    "jumpLabel": {
+      "default": "Jump",
       "kind": "field",
-      "label": "遊んでいる間の操作の案内",
+      "label": "操作の案内: 跳ぶ",
+      "order": 4,
+      "type": "text"
+    },
+    "lookLabel": {
+      "default": "Look",
+      "kind": "field",
+      "label": "操作の案内: 見回す",
+      "order": 5,
+      "type": "text"
+    },
+    "moveLabel": {
+      "default": "Move",
+      "kind": "field",
+      "label": "操作の案内: 歩く",
       "order": 3,
       "type": "text"
     },
-    "hint": {
-      "default": "Press Enter or click",
+    "quitNo": {
+      "default": "Back",
       "kind": "field",
-      "label": "表紙の案内",
-      "order": 2,
+      "label": "遊びへ戻るボタン",
+      "order": 8,
       "type": "text"
     },
     "quitPrompt": {
-      "default": "Quit?  Enter: yes  /  Esc: no",
+      "default": "Quit the game?",
       "kind": "field",
       "label": "終了の確認の文言",
-      "order": 4,
+      "order": 6,
+      "type": "text"
+    },
+    "quitYes": {
+      "default": "Quit",
+      "kind": "field",
+      "label": "終了するボタン",
+      "order": 7,
+      "type": "text"
+    },
+    "startLabel": {
+      "default": "Start",
+      "kind": "field",
+      "label": "始めるボタン",
+      "order": 2,
       "type": "text"
     },
     "title": {

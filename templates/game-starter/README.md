@@ -1,6 +1,6 @@
 # My Game
 
-flix_game_engine のスターター。表紙（Enter かタップで始まる）と、主人公（ドット絵）を矢印キーで動かせるだけの、
+flix_game_engine のスターター。表紙（Start を選ぶと始まる）と、主人公（ドット絵）を矢印キーで動かせるだけの、
 「ここから自分のゲームを育てる」ための骨組みが入っています。
 `make new-game` で生成された時点で check / test / render が全部通る状態です（このフォルダのままでも組めます）。
 
@@ -40,7 +40,7 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
    1. `src/Game.flix` … App の組み立て。実機の起動（`src/Main.flix`）・flow・テストが同じ `Game.app` を使う。
    2. `src/World.flix` … 遊びの状態そのものと、次の状態を作る規則（`step`。純粋）。画面は `Screen` の enum（`Title`・`Play`）。
    3. `src/Res.flix` … 描く元（Doc と、Doc から作る仕上げ済みのドット絵・アトラス）。Doc を足すときは World でなくここに欄と `with*` を足す。
-   4. `src/View.flix` … 場面と終了確認の窓、縁の枠を合成する。起動見本の描画は `src/StarterPreview.flix` にまとめてある。
+   4. `src/View.flix` … 場面と縁の枠を合成する。表紙と終了の確認は `src/MenuView.flix`、その色と字は `src/MenuTheme.flix`。起動見本の描画は `src/StarterPreview.flix` にまとめてある。
    5. `src/ZOrder.flix` … 画面全体の層の表。新しい層はここに case を足す。
    6. `src/Controls.flix` … キーの割り当てと Doc の読み込み・読み直し。Esc で終了の確認を出す（閉じるボタンは Main の `App.withCloseRequest`）。
    7. `src/dev/Starts.flix` … 始まりの登録簿。起動（`START=`）・flow の `start`・テストが名前で場面を組む。
@@ -67,7 +67,7 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 どれもゲームの骨組みの外側に付いているので、要らなければ消せます。
 
 - `e2e/walk.flow`・`e2e/title.flow`・`e2e/tape.flow` … 手順書の見本。`e2e/vocab.json` は `make flow-vocab` で作り直す。
-- `World.Quit`・`View.quitPrompt` … 終了の確認の窓。外すと Esc と閉じるボタンは即終了になる。
+- `World.Quit`・`MenuView.view` … 終了の確認の窓。外すと Esc と閉じるボタンは即終了になる。
 - `App.withDebug`・`App.withAnnotationContext`（`src/dev/DevHooks.flix` の `attachWindow`）・`App.onRenderRequest`（`src/Main.flix`）… 開発の道具の口。
 
 ## 起動見本を自分の場面に替える

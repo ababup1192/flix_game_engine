@@ -32,7 +32,7 @@ mod HudDraw {
         Render.at(Vec2.v2(x, y), Render.Item.Sprite({
             texture = atlasTexture(), tint = white(), alpha = 1.0, scale = Vec2.v2(k, k), rotation = 0.0, centered = false,
             flipH = false, flipV = false, sourceRect = Some({ position = Vec2.v2(col * atlasCell(), row * atlasCell()), size = Vec2.v2(atlasCell(), atlasCell()) }),
-            zIndex = z, blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 }))
+            zIndex = z, blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0, fit = None }))
 
     def rect(x: Float64, y: Float64, w: Float64, hgt: Float64, rgba: (Float64, Float64, Float64, Float64), z: Int32): Render.PlacedItem =
         let (r, g, b, a) = rgba;

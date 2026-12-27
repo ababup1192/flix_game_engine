@@ -1,4 +1,5 @@
 // Render.Internal.Modifiers — Render の 修飾（rounded・fade・tinted・outline など）と、*All 版・置き場の決め方（Render の中身・ゲームからは Render の pub 越しに呼ぶ。型と doc は Render に置く）。
+// lint-view: 対象外 — 描画物の色・濃さ・大きさを替える関数で、絵を並べる View ではない。
 pub mod Render.Internal.Modifiers {
 
     pub def rounded(radius: Float64, item: Render.Item): Render.Item =
@@ -7,6 +8,7 @@ pub mod Render.Internal.Modifiers {
                 Render.Item.Box({ style = Some(DrawCmd.withCornerRadius(radius, Render.styleOf(b#style))) | b })
             case Render.Item.Sprite(_) => leaf
             case Render.Item.Text(_) => leaf
+            case Render.Item.Styled(_) => leaf
             case Render.Item.Poly(_) => leaf
             case Render.Item.Shader(_) => leaf
             case Render.Item.Scene3d(_) => leaf
@@ -20,6 +22,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Box(b)    => Render.Item.Box({ alpha = alpha | b })
             case Render.Item.Poly(p)   => Render.Item.Poly({ alpha = alpha | p })
             case Render.Item.Text(t)   => Render.Item.Text({ alpha = alpha | t })
+            case Render.Item.Styled(s) => Render.Item.Styled({ alpha = alpha | s })
             case Render.Item.Shader(s) => Render.Item.Shader({ alpha = alpha | s })
             case Render.Item.MultiMesh2d(g) => Render.Item.MultiMesh2d({ alpha = alpha | g })
             case Render.Item.Scene3d(_) => leaf
@@ -29,6 +32,25 @@ pub mod Render.Internal.Modifiers {
     pub def fadeAll(alpha: Float64, items: List[Render.PlacedItem]): List[Render.PlacedItem] =
         items |> List.map(placed -> Render.overItem(fade(alpha), placed))
 
+    pub def fadeBy(alpha: Float64, items: List[Render.PlacedItem]): List[Render.PlacedItem] =
+        if (alpha >= 1.0) items
+        else if (alpha <= 0.003) Nil
+        else items |> List.map(placed -> Render.overItem(dimmedBy(alpha), placed))
+
+    def dimmedBy(k: Float64, item: Render.Item): Render.Item =
+        Render.onLeaf(leaf -> match leaf {
+            case Render.Item.Sprite(s) => Render.Item.Sprite({ alpha = s#alpha * k | s })
+            case Render.Item.Box(b)    => Render.Item.Box({ alpha = b#alpha * k | b })
+            case Render.Item.Poly(p)   => Render.Item.Poly({ alpha = p#alpha * k | p })
+            case Render.Item.Text(t)   => Render.Item.Text({ alpha = t#alpha * k | t })
+            case Render.Item.Styled(s) => Render.Item.Styled({ alpha = s#alpha * k | s })
+            case Render.Item.Shader(s) => Render.Item.Shader({ alpha = s#alpha * k | s })
+            case Render.Item.MultiMesh2d(g) => Render.Item.MultiMesh2d({ alpha = g#alpha * k | g })
+            // 3D の場面は濃さを持たない。
+            case Render.Item.Scene3d(_) => leaf
+            case Render.Item.Clipped(_) => bug!("Render.fadeBy: onLeaf が Clipped を剥がすのでここには届かない")
+        }, item)
+
     pub def blended(mode: DrawCmd.BlendMode, item: Render.Item): Render.Item =
         Render.onLeaf(leaf -> match leaf {
             case Render.Item.Sprite(s) => Render.Item.Sprite({ blend = mode | s })
@@ -37,6 +59,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Shader(s) => Render.Item.Shader({ blend = mode | s })
             case Render.Item.MultiMesh2d(g) => Render.Item.MultiMesh2d({ blend = mode | g })
             case Render.Item.Text(_) => leaf
+            case Render.Item.Styled(_) => leaf
             case Render.Item.Scene3d(_) => leaf
             case Render.Item.Clipped(_) => bug!("Render.blended: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
@@ -48,6 +71,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.MultiMesh2d(g) => Render.Item.MultiMesh2d(Render.Internal.MultiMeshItem.snapped(step, Vec2.zero(), Vec2.zero(), g))
             case Render.Item.Sprite(_) => leaf
             case Render.Item.Text(_) => leaf
+            case Render.Item.Styled(_) => leaf
             case Render.Item.Box(_) => leaf
             case Render.Item.Shader(_) => leaf
             case Render.Item.Scene3d(_) => leaf
@@ -73,6 +97,7 @@ pub mod Render.Internal.Modifiers {
                 (newAt, Render.Item.MultiMesh2d(Render.Internal.MultiMeshItem.snapped(step, at, newAt, g)))
             case Render.Item.Sprite(_) => (Render.snapVec(step, at), snapped(step, item))
             case Render.Item.Text(_) => (Render.snapVec(step, at), snapped(step, item))
+            case Render.Item.Styled(_) => (Render.snapVec(step, at), snapped(step, item))
             case Render.Item.Box(_) => (Render.snapVec(step, at), snapped(step, item))
             case Render.Item.Poly(_) => (Render.snapVec(step, at), snapped(step, item))
             case Render.Item.Shader(_) => (Render.snapVec(step, at), snapped(step, item))
@@ -86,6 +111,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Poly(_) => leaf
             case Render.Item.MultiMesh2d(g) => Render.Item.MultiMesh2d({ tint = Some(color) | g })
             case Render.Item.Text(_) => leaf
+            case Render.Item.Styled(_) => leaf
             case Render.Item.Box(_) => leaf
             case Render.Item.Shader(_) => leaf
             case Render.Item.Scene3d(_) => leaf
@@ -99,6 +125,7 @@ pub mod Render.Internal.Modifiers {
         Render.onLeaf(leaf -> match leaf {
             case Render.Item.Sprite(s) => Render.Item.Sprite({ maskPolys = polys | s })
             case Render.Item.Text(_) => leaf
+            case Render.Item.Styled(_) => leaf
             case Render.Item.Box(_) => leaf
             case Render.Item.Poly(_) => leaf
             case Render.Item.Shader(_) => leaf
@@ -111,6 +138,7 @@ pub mod Render.Internal.Modifiers {
         Render.onLeaf(leaf -> match leaf {
             case Render.Item.Sprite(s) => Render.Item.Sprite({ squashY = k | s })
             case Render.Item.Text(_) => leaf
+            case Render.Item.Styled(_) => leaf
             case Render.Item.Box(_) => leaf
             case Render.Item.Poly(_) => leaf
             case Render.Item.Shader(_) => leaf
@@ -129,6 +157,7 @@ pub mod Render.Internal.Modifiers {
                                  blend = b#blend, grad = None, triangles = None, texture = None })
             case Render.Item.Sprite(_) => leaf
             case Render.Item.Text(_) => leaf
+            case Render.Item.Styled(_) => leaf
             case Render.Item.Poly(_) => leaf
             case Render.Item.Shader(_) => leaf
             case Render.Item.Scene3d(_) => leaf
@@ -156,6 +185,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Sprite(s) => Render.Item.Sprite({ rotation = s#rotation + t | s })
             case Render.Item.Box(b)    => Render.Item.Box({ rotation = b#rotation + t | b })
             case Render.Item.Text(x)   => Render.Item.Text({ rotation = x#rotation + t | x })
+            case Render.Item.Styled(s) => Render.Item.Styled({ rotation = s#rotation + t | s })
             case Render.Item.Poly(p)   => Render.Item.Poly({ vertices = Render.rotated(t, p#vertices) | p })
             case Render.Item.MultiMesh2d(g) => Render.Item.MultiMesh2d({ rotation = g#rotation + t | g })
             case Render.Item.Shader(_) => leaf
@@ -176,6 +206,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Scene3d(_) => placed
             case Render.Item.Sprite(_) => { at = Render.rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
             case Render.Item.Text(_) => { at = Render.rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
+            case Render.Item.Styled(_) => { at = Render.rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
             case Render.Item.Box(_) => { at = Render.rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
             case Render.Item.Poly(_) => { at = Render.rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
             case Render.Item.MultiMesh2d(_) => { at = Render.rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
@@ -189,6 +220,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Box(b) => Vec2.add(placed#at, Vec2.div(b#size, 2.0))
             case Render.Item.Sprite(_) => placed#at
             case Render.Item.Text(_) => placed#at
+            case Render.Item.Styled(_) => placed#at
             case Render.Item.Poly(_) => placed#at
             case Render.Item.Shader(_) => placed#at
             case Render.Item.Scene3d(_) => placed#at
@@ -202,6 +234,7 @@ pub mod Render.Internal.Modifiers {
                 Render.Item.Box({ style = Some(DrawCmd.withBorder(color, width, 1.0, Render.styleOf(b#style))) | b })
             case Render.Item.Sprite(_) => leaf
             case Render.Item.Text(_) => leaf
+            case Render.Item.Styled(_) => leaf
             case Render.Item.Poly(_) => leaf
             case Render.Item.Shader(_) => leaf
             case Render.Item.Scene3d(_) => leaf
@@ -216,6 +249,7 @@ pub mod Render.Internal.Modifiers {
                                                            Render.styleOf(b#style))) | b })
             case Render.Item.Sprite(_) => leaf
             case Render.Item.Text(_) => leaf
+            case Render.Item.Styled(_) => leaf
             case Render.Item.Poly(_) => leaf
             case Render.Item.Shader(_) => leaf
             case Render.Item.Scene3d(_) => leaf
@@ -232,6 +266,7 @@ pub mod Render.Internal.Modifiers {
                                                            Render.styleOf(b#style))) | b })
             case Render.Item.Sprite(_) => leaf
             case Render.Item.Text(_) => leaf
+            case Render.Item.Styled(_) => leaf
             case Render.Item.Poly(_) => leaf
             case Render.Item.Shader(_) => leaf
             case Render.Item.Scene3d(_) => leaf
@@ -246,6 +281,7 @@ pub mod Render.Internal.Modifiers {
                                                             Render.styleOf(b#style))) | b })
             case Render.Item.Sprite(_) => leaf
             case Render.Item.Text(_) => leaf
+            case Render.Item.Styled(_) => leaf
             case Render.Item.Poly(_) => leaf
             case Render.Item.Shader(_) => leaf
             case Render.Item.Scene3d(_) => leaf
@@ -265,6 +301,12 @@ pub mod Render.Internal.Modifiers {
                                   poly |> List.map(v -> Vec2.mul(v, factor))) | s })
             case Render.Item.Text(t)   => Render.Item.Text({ fontSize = t#fontSize * factor,
                                                wrapWidth = Option.map(w -> w * factor, t#wrapWidth) | t })
+            case Render.Item.Styled(s) =>
+                let Render.StyledShape.TextShape(t) = s#shape;
+                Render.Item.Styled({ style = LayerStyle.scaledFor(factor, s#style),
+                                     shape = Render.StyledShape.TextShape({ fontSize = t#fontSize * factor,
+                                         wrapWidth = Option.map(w -> w * factor, t#wrapWidth),
+                                         pieces = List.map(p -> { x = p#x * factor | p }, t#pieces) | t }) | s })
             case Render.Item.Box(b)    =>
                 let style1 = b#style |> Option.map(s -> DrawCmd.scalePx(factor, s));
                 Render.Item.Box({ size = { x = b#size#x * factor, y = b#size#y * factor }, style = style1 | b })
@@ -279,5 +321,22 @@ pub mod Render.Internal.Modifiers {
             // 群れごと at を軸に広がる（間隔も）。1 匹ずつ大きくするのは MultiMesh2d.withScales。
             case Render.Item.MultiMesh2d(g) => Render.Item.MultiMesh2d({ scale = g#scale * factor | g })
             case Render.Item.Clipped(_) => bug!("Render.scaled: onLeaf が Clipped を剥がすのでここには届かない")
+        }, item)
+
+    // WhyNot: 字でない物に掛けた時に止めない・知らせない — ほかの修飾（rounded・outline など）と同じく、効かない種類は素通しにそろえる。
+    pub def styled(style: LayerStyle.LayerStyle, item: Render.Item): Render.Item =
+        Render.onLeaf(leaf -> match leaf {
+            case Render.Item.Text(t) =>
+                Render.Item.Styled({ style = style, alpha = t#alpha, rotation = t#rotation, zIndex = t#zIndex,
+                                     shape = Render.StyledShape.TextShape({ text = t#text, fontAtlas = t#fontAtlas, fontSize = t#fontSize,
+                                                                            tint = t#tint, wrapWidth = t#wrapWidth, pieces = Nil }) })
+            case Render.Item.Styled(s) => Render.Item.Styled({ style = style | s })
+            case Render.Item.Sprite(_) => leaf
+            case Render.Item.Box(_) => leaf
+            case Render.Item.Poly(_) => leaf
+            case Render.Item.Shader(_) => leaf
+            case Render.Item.Scene3d(_) => leaf
+            case Render.Item.MultiMesh2d(_) => leaf
+            case Render.Item.Clipped(_) => bug!("Render.styled: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 }

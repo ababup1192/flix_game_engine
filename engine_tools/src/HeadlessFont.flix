@@ -78,6 +78,7 @@ pub mod HeadlessFont {
           ascent = Int32.toFloat64(ascent),
           descent = Int32.toFloat64(descent),
           lineGap = Int32.toFloat64(leading),
+          effectRange = 0.0,
           glyphs = baked#glyphs }
 
     /// フォントが実際にグリフを持つ BMP のコードポイントをすべて列挙する（U+0020..U+FFFF を走査）。

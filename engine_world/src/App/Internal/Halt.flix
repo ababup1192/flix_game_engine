@@ -30,10 +30,10 @@ pub mod App.Internal.Halt {
         // WhyNot: 3D の主役を毎コマの木（frame）から引かない — 入るコマではまだ組んでいない。止めた World の絵で足りる。
         let enterCamera = () -> {
             let flat = gameCameraOf(r, design, displayed);
-            match App.Internal.RecFields.lookOf(r)#view {
-                case Some(v) =>
+            match App.Internal.Paint.viewOf(r) {
+                case Some(toItems) =>
                     let atlas = Platform.GpuResources.getFontAtlas("default");
-                    let items = App.Internal.Paint.sceneItems(gameApp, design, display, atlas, warnOnce, frame#diagnostics, displayed, App.Internal.RecFields.viewFnOf(v));
+                    let items = App.Internal.Paint.sceneItems(gameApp, design, display, atlas, warnOnce, frame#diagnostics, stepState#ui, displayed, toItems);
                     App.Internal.FreeCamera3d.enter(design, App.Internal.FreeCamera3d.scenesOf(Render.passPlan(Nil), items), flat)
                 case None => Annotate.FreeCamera.Flat(flat)
             }
@@ -66,7 +66,7 @@ pub mod App.Internal.Halt {
             case _                  => Annotate.noContext()
         };
         let dump = { text = dumpText, context = context };
-        match Option.map(App.Internal.RecFields.viewFnOf, App.Internal.RecFields.lookOf(r)#view) {
+        match App.Internal.Paint.viewOf(r) {
             case Some(toItems) =>
                 // 注釈に残す物（等倍の描画命令・当たり）は、矩形が確定したフレームだけ組む。
                 // 絵は displayed（スクラブで表示中の瞬間）から導く — 注釈の hits も同じ items を使う。
@@ -81,17 +81,18 @@ pub mod App.Internal.Halt {
                 // （saveAnnotation は直前に塗ったコマを撮る）。当たりは同じ瞬間の絵から等倍で数える。
                 let (saved, afterShot) = match emitted {
                     case Some(rect) =>
-                        let shotPainted = paint(App.Internal.Paint.plainLook(Nil), painted);
+                        let shotPainted = paint({ ui = stepState#ui | App.Internal.Paint.plainLook(Nil) }, painted);
                         let atlas = Platform.GpuResources.getFontAtlas("default");
                         let items = List.append(App.Internal.Paint.tilePausedItems(app, design, displayed),
-                                    List.append(App.Internal.Paint.sceneItems(app, design, display, atlas, warnOnce, frame#diagnostics, displayed, toItems),
+                                    List.append(App.Internal.Paint.sceneItems(app, design, display, atlas, warnOnce, frame#diagnostics, stepState#ui, displayed, toItems),
                                                 App.Internal.Paint.staticPausedItems(app, design, displayed)));
                         let hitList = Annotate.hits(name -> Platform.GpuResources.getTextureInfo(name), rect, items);
                         (saveAnnotation(buildAnnotationRequest(design, rect, shownFrame, dump, hitList)), shotPainted)
                     case None => (None, painted)
                 };
                 let shown = toastAfter(emitted, saved, next);
-                (shown, saved, paint(pausedLook(design, input#cursor, historyLen, shown), afterShot), nextRewind)
+                let look = { ui = stepState#ui | pausedLook(design, input#cursor, historyLen, shown) };
+                (shown, saved, paint(look, afterShot), nextRewind)
             case None => (next, None, painted, nextRewind)
         }
 
@@ -158,7 +159,7 @@ pub mod App.Internal.Halt {
               case None        => Nil
           },
           fixed = List.append(toast, List.append(scrub, Annotate.heavyBandItems(design, anno#scrub, historyLen, anno#heavy))), fixedAlpha = 0.0, physicsAlpha = 0.0,
-          camera3d = App.Internal.FreeCamera3d.poseOf(anno#freeCamera) }
+          camera3d = App.Internal.FreeCamera3d.poseOf(anno#freeCamera), ui = UiHost.freshSession() }
 
     /// 確定した矩形の注釈一式（JSON・README の要約）を、開発の道具の saveAnnotation へ渡す依頼に組む。
     /// ファイルへの書き出しとスクリーンショット撮影・シャッター音は道具（デスクトップは Platform.Annotation の handler）が引き受ける。

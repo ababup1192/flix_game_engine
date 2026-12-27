@@ -16,6 +16,11 @@ pub mod NamedItems {
     pub def named(k: k, items: List[Render.PlacedItem]): Group with GameCatalog.Entry[k] =
         GroupData.GroupData({ owner = Owner.Named(() -> GameCatalog.idOf(k)), items = items })
 
+    /// App.withUi の画面の部品に、一覧の名前を付ける。枠は並べた結果から測るので、named の列には入れない。
+    // WhyNot: Ui.key(Name("…")) に字で書かせない — case の名前を変えた時に、一覧とつながらなくなっても型で止まらない。
+    pub def withUiName(k: k, node: Ui.Node[msg]): Ui.Node[msg] with GameCatalog.Entry[k] =
+        Ui.key(Ui.Key.Name(GameCatalog.idOf(k)), node)
+
     /// 画面を暗くする幕のように、名前で呼ぶ事の無い物。what は何かの 1 語（"画面を暗くする幕"）で、一覧に数と一緒に出る。
     pub def unnamed(what: String, items: List[Render.PlacedItem]): Group = GroupData.GroupData({ owner = Owner.Unnamed(what), items = items })
 
@@ -75,6 +80,7 @@ pub mod NamedItems {
         case Render.Item.Poly(x)        => x#alpha
         case Render.Item.Shader(x)      => x#alpha
         case Render.Item.MultiMesh2d(x) => x#alpha
+        case Render.Item.Styled(x)      => x#alpha
         case Render.Item.Clipped(x)     => alphaOf(x#inner)
         case Render.Item.Scene3d(_)     => 1.0
     }

@@ -654,6 +654,19 @@ if [ "$java_major" -ge 24 ] 2>/dev/null; then
     java_gl_flags="$java_gl_flags --sun-misc-unsafe-memory-access=allow"
 fi
 
+# 窓なし（SerialGC）の JVM が Full GC を始める 2 つの閾値を上げる。値はここ 1 か所で、常駐（go/internal/resident）へは環境で渡す。
+# WhyNot: 窓ありと flix の本体に付けない — G1 は同じ理由では Full GC にならない。
+# WhyNot: 人が JAVA_TOOL_OPTIONS・JDK_JAVA_OPTIONS で決めた方は付けない — コマンドラインの旗が JAVA_TOOL_OPTIONS に勝ってしまう。
+# HEADLESS_JAVA_OPTS は後ろに付くので、そのまま人の値が勝つ。
+serial_gc_flags=""
+for flag in MetaspaceSize=512m ReservedCodeCacheSize=512m; do
+    case " ${JAVA_TOOL_OPTIONS:-} ${JDK_JAVA_OPTIONS:-} " in
+        *"${flag%%=*}"*) ;;
+        *) serial_gc_flags="$serial_gc_flags -XX:$flag" ;;
+    esac
+done
+export FGE_SERIAL_GC_FLAGS="$serial_gc_flags"
+
 # jar を作り直した回は、語彙を書き出す入口（名前が .vocab で終わる物。flow の E2e.vocab など）を全部流す。
 # Go の検査（bin/fge flow check など）は JVM なしで語彙の JSON を読むので、src の表を直した後に古い語彙で止めないため。
 if [ "${built_ok:-0}" = 1 ]; then
@@ -693,7 +706,7 @@ else
     # WhyNot: 窓なしに G1（JVM の既定）を使わない — 描き出しとテープの比べを並べると、1 本ずつがゴミで物理メモリの半分まで
     # 膨らみ足し算で溢れる（render-all 4 本で 28.7 → 3.1 GB・時間は +1〜2 %。plans/engine-native-image.md の 2.3）。
     # 窓ありは付けない: 1 コマの p99 が少し伸びる（遊ぶ手触りに出る）。
-    java_flags="$java_gl_flags -Xss32m -XX:MaxRAMPercentage=50 -XX:+UseSerialGC -Djava.awt.headless=true $java_enc_flags"
+    java_flags="$java_gl_flags -Xss32m -XX:MaxRAMPercentage=50 -XX:+UseSerialGC -Djava.awt.headless=true $serial_gc_flags $java_enc_flags"
 fi
 # 窓なしの JVM の起動を AOT キャッシュ（JDK 25 の JEP 483/514）で縮める。plans/headless-aot.md。
 # 1 回目: 普段の実行に -Xlog:class+load を付け、読んだクラスの名前を $out/aot/<鍵>.<pid>.log に残す。

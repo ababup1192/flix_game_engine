@@ -387,6 +387,8 @@
   `pub def makeStyle(spec: BoxStyleSpec): BoxStyle`
 - 毎フレーム大量に通る変換用の入口。Color は値のまま受けて中で r, g, b に展開する。
   `pub def styleFromParts(cornerRadius: Float64, borderWidth: Float64, borderColor: Color, borderAlpha: Float64, stripeColor: Color, stripeAlpha: Float64, stripeWidth: Float64, stripePeriod: Float64, stripeDir: Int32, checkerColor: Color, checkerAlpha: Float64, checkerCell: Float64): BoxStyle`
+- 字の層 1 枚ぶん（LayerStyle を掛けた字が、字の数 × 層の数だけ通る入口）。
+  `pub def glyphLayer(texture: String, position: Vec2.Vec2, scale: Vec2.Vec2, rotation: Float64, color: Color, alpha: Float64, gm: TextLayout.GlyphMetrics, zIndex: Int32, blend: BlendMode, layer: LayerRef): Drawable`
 - 全フィールドを名前付きレコードへ展開する（部分更新と、めったに呼ばれない経路の
   `pub def styleToSpec(st: BoxStyle): BoxStyleSpec`
 - 何も飾らない素の BoxStyle（枠・縞・市松すべて無効）。色系は塗りと同じ base を入れておく。
@@ -407,8 +409,14 @@
   `pub def scalePx(factor: Float64, st: BoxStyle): BoxStyle`
 - clip 矩形（design px・スクリーン空間）を出力ピクセルの整数矩形 (x0, y0, x1, y1) へ写す
   `pub def clipPixels(scale: {scaleX = Float64, scaleY = Float64}, clip: Rect2.Rect2): (Int32, Int32, Int32, Int32)`
+- 重ね方（LayerStyle）の 1 層を描く四角が持つ値。NoLayer = ふつうに描く。
+  `pub enum LayerRef { case NoLayer case GlyphLayer(GlyphFrame, Float64, Float64) }`
+- 1 行の字が共有する値。長さと位置はどれも GlyphLayer の x・y と同じ座標の px。
+  `pub type alias GlyphFrame = { row = Vector[Float64], pxPerUv = Float64, range = Float64, line = Rect2.Rect2, glyphTop = Float64, glyphBottom = Float64, block = Rect2.Rect2, cut = Vec2.Vec2 }`
+- 層の値を数の並びへ開く（比べる・ハッシュを取る用）。NoLayer は空。
+  `pub def layerNumbers(layer: LayerRef): List[Float64]`
 - スプライト 1 つ分の描画命令（zIndex 順にソートして描画される）。
-  `pub enum Drawable { case Drawable( String, Float64, Float64, Float64, Float64, Float64, Float64, Float64, Float64, Float64, Bool, Float64, Float64, Float64, Float64, Int32, Option[BoxStyle], Option[Rect2.Rect2], BlendMode, List[List[Vec2.Vec2]], Float64 ) }`
+  `pub enum Drawable { case Drawable( String, Float64, Float64, Float64, Float64, Float64, Float64, Float64, Float64, Float64, Bool, Float64, Float64, Float64, Float64, Int32, Option[BoxStyle], Option[Rect2.Rect2], BlendMode, List[List[Vec2.Vec2]], Float64, LayerRef ) }`
 - `pub def eq(a: Drawable, b: Drawable): Bool`
 - `pub def toString(d: Drawable): String`
 - Drawable の全フィールドを名前で持つレコード（`make` の入力・`toSpec` の出力）。
@@ -443,6 +451,8 @@
   `pub def withScaleAndMask(scale: Vec2.Vec2, mask: List[List[Vec2.Vec2]], d: Drawable): Drawable`
 - position と rotation を一緒に差し替える（グリフを文字列の置き場所のまわりに回す用）。
   `pub def withPositionAndRotation(position: Vec2.Vec2, rotation: Float64, d: Drawable): Drawable`
+- 重ね方の層の値を取り出す。
+  `pub def layerOf(d: Drawable): LayerRef`
 - squashY（回した後の縦のつぶし率）を差し替える。
   `pub def withSquashY(squashY: Float64, d: Drawable): Drawable`
 - uvOffset と uvScale を一緒に差し替える（レンダーターゲットの上下反転用）。
@@ -516,6 +526,51 @@
 
 ## EngineSentinel.Marker — `engine/src/core/EngineSentinel/Marker.flix`
 - `pub enum Marker { case M }`
+
+## FontMetrics — `engine/src/core/FontMetrics.flix`
+- 字の種類の高さの区分。Cap は大文字・Digit は数字・Cjk は漢字。
+  `pub enum SpanKind with Eq { case Cap, case Digit, case Cjk }`
+- `pub type alias FontMetrics = FontMetricsValue`
+- 全ての字が 1 em の仮の表（フォントを読まないテストと、読めなかった時の代わり）。
+  `pub def fixedEm(): FontMetrics`
+- TTF / OTF の head・hhea・hmtx・cmap（format 4 と 12）を読む。字の四角は loca と glyf があるフォントだけ読む。
+  `pub def parse(bytes: Vector[Int8]): Result[String, FontMetrics]`
+- .fontmetrics の形へ書く。続いた符号位置で送りが同じ所を（前との空き・字の数・送り）の 1 組にまとめる。
+  `pub def encode(m: FontMetrics): Vector[Int8]`
+- encode の逆。
+  `pub def decode(bytes: Vector[Int8]): Result[String, FontMetrics]`
+- TTF / OTF を読む（デスクトップと画面なし）。
+  `pub def load(path: String): Result[String, FontMetrics] \ Fs.FileRead`
+- 書き出した .fontmetrics を読む（TTF を持たないブラウザ版）。
+  `pub def loadBaked(path: String): Result[String, FontMetrics] \ Fs.FileRead`
+- text を size で 1 行に描く時の幅。字が無い所は 1 em。
+  `pub def widthOf(text: String, size: Float64, m: FontMetrics): Float64`
+- text の start から end の手前までの幅（切り出さずに測る）。
+  `pub def widthOfRange(text: String, start: Int32, end: Int32, size: Float64, m: FontMetrics): Float64`
+- 数字（0〜9）を一番広い数字の幅で数える widthOf。
+  `pub def tabularWidthOf(text: String, size: Float64, m: FontMetrics): Float64`
+- tabularWidthOf と同じ数え方の widthOfRange。
+  `pub def tabularWidthOfRange(text: String, start: Int32, end: Int32, size: Float64, m: FontMetrics): Float64`
+- tabularWidthOf と同じ数え方で、1 字ずつの置く位置を返す。x は行の左端から字を描き始める所
+  `pub def tabularPlacementsOf(text: String, size: Float64, m: FontMetrics): List[{ text = String, x = Float64, advance = Float64 }]`
+- その字の絵が在るか（無い字も幅は 1 em 取る）。
+  `pub def hasGlyph(codePoint: Int32, m: FontMetrics): Bool`
+- size の時の上下の高さ。descent は下向きが負（TTF の hhea のまま）で、行の高さは ascent - descent + lineGap。
+  `pub def verticalOf(size: Float64, m: FontMetrics): { ascent = Float64, descent = Float64, lineGap = Float64 }`
+- 字ごとの四角を持っているか（持たないフォントは inkRectOf と spanOf が行の箱で答える）。
+  `pub def hasGlyphBoxes(m: FontMetrics): Bool`
+- fixedEm の仮の表か（上下の高さが実物の書体の物でない）。
+  `pub def isFixedEm(m: FontMetrics): Bool`
+- text を size で 1 行に描いた時に絵がある四角。原点は行の左端と基準の線で、y は下向き（基準の線より上は負）。
+  `pub def inkRectOf(text: String, size: Float64, m: FontMetrics): Option[Rect2.Rect2]`
+- tabularPlacementsOf の置き方（数字は一番広い数字の幅の中央）で描いた時の inkRectOf。
+  `pub def tabularInkRectOf(text: String, size: Float64, m: FontMetrics): Option[Rect2.Rect2]`
+- 等幅の数字の枠で、どの数字でも絵が入らない左右の空き。数が変わっても動かない端を作るのに使う。
+  `pub def digitMarginsOf(size: Float64, m: FontMetrics): { left = Float64, right = Float64 }`
+- 種類ごとの見える上端と下端（基準の線からの px・下向きが正）。見本の字が無い漢字と数字は Cap で、
+  `pub def spanOf(kind: SpanKind, size: Float64, m: FontMetrics): { top = Float64, bottom = Float64 }`
+- 表の中身の指紋（フォントが替わったかを比べる）。
+  `pub def fingerprintOf(m: FontMetrics): Int64`
 
 ## FrameDiagnostics — `engine/src/core/FrameDiagnostics.flix`
 - 1 コマの診断。時間はナノ秒。
@@ -591,7 +646,7 @@
 - テクスチャアセットのマニフェストエントリ
   `pub type alias TextureEntry = { name = String, path = String, hasAlpha = Bool }`
 - フォントアセットのマニフェストエントリ
-  `pub type alias FontEntry = { name = String, path = String, fontSize = Float64 }`
+  `pub type alias FontEntry = { name = String, path = String, fontSize = Float64, effectRange = Option[Float64], antialias = Bool }`
 - サウンドアセットのマニフェストエントリ
   `pub type alias AudioEntry = { name = String, path = String, looping = Bool }`
 - サウンドの論理名 → OpenAL ソース ID
@@ -836,6 +891,59 @@
   `pub def stringOr(key: String, fallback: String, obj: Map[String, Json]): String`
 - object から `key` を Bool として読む。無い・真偽値でなければ `fallback`。
   `pub def boolOr(key: String, fallback: Bool, obj: Map[String, Json]): Bool`
+
+## LayerStyle — `engine/src/render2d/LayerStyle.flix`
+- 色と濃さ。
+  `pub type alias Rgba = { color = Color, alpha = Float64 }`
+- 色の段。stops は (0..1 の位置, 色) を小さい順に 2〜6 個（7 個目からは使わない）。
+  `pub type alias Ramp = { stops = List[(Float64, Rgba)], direction = Direction, basis = Basis }`
+- 色の段が進む向き。Angle は回転数（1 周 = 1.0・0 = 左から右・0.25 = 上から下）。
+  `pub enum Direction with Eq, ToString { case Vertical case Horizontal case Angle(Float64) }`
+- 色の段の 0 と 1 をどこに置くか。
+  `pub enum Basis { case Line case GlyphHeight case Bounds case Fixed(Rect2.Rect2) }`
+- 塗り方。Inherit = 掛ける相手が元から持つ色。
+  `pub enum Paint { case Inherit case Solid(Rgba) case Gradient(Ramp) }`
+- 層 1 つ。Shadow・OuterGlow・Outline は形の外側に出る。Outline の width は、前の縁からでなく形の端から測る。
+  `pub enum Layer { case Shadow({ offset = Vec2.Vec2, blur = Float64, spread = Float64, paint = Rgba }) case OuterGlow({ size = Float64, paint = Rgba, blend = DrawCmd.BlendMode }) case Outline({ width = Float64, paint = Paint }) case Fill(Paint) }`
+- 描く 1 回ぶん。offset は回した後の画面の向きのずれ。
+  `pub type alias Pass = { row = Vector[Float64], offset = Vec2.Vec2, ink = Ink, blend = DrawCmd.BlendMode }`
+- 1 回ぶんの色の出どころ。Ramp = 色は row の段が持つ。
+  `pub enum Ink { case Base case Flat(Rgba) case Ramp }`
+- 層の並び（構築子は of・outlined・shadowed だけ）。
+  `pub type alias LayerStyle = StyleData`
+- 層を下から順に並べて作る。外側の層（影・光・縁）は Fill より前に書く。
+  `pub def of(layers: List[Layer]): LayerStyle`
+- 元の色の塗りに、縁を 1 本。
+  `pub def outlined(line: Color, width: Float64): LayerStyle`
+- 元の色の塗りに、下へ落ちる影と、形を囲む薄い暗がり。絵や明るい地の上でも字が読めるようにする既定。
+  `pub def shadowed(): LayerStyle`
+- 太さ・ぼかし・ずらしを ratio 倍する（字の大きさと一緒に伸ばす時）。
+  `pub def scaledFor(ratio: Float64, s: LayerStyle): LayerStyle`
+- 形の外へ出る幅（一番外の層・ずらした分を含む）。
+  `pub def outsetOf(s: LayerStyle): Float64`
+- 枠に触れてはいけない物が形の外へ出る、辺ごとの幅: 縁と光は全部・影はずらしと広げた分まで（ぼかしの裾は数えない）。
+  `pub def outsetsOf(s: LayerStyle): { left = Float64, top = Float64, right = Float64, bottom = Float64 }`
+- 塗りの代表の色（読みやすさの検査が見る）。base は掛ける相手の元の色。色の段は平均。
+  `pub def fillColorOf(base: Color, s: LayerStyle): Color`
+- 全部の層の色を f で写す（濃さ・太さはそのまま）。Inherit は掛ける相手の色なので触らない。
+  `pub def mapColors(f: Color -> Color, s: LayerStyle): LayerStyle`
+- 塗りを paint に替える（影・光・縁はそのまま）。Fill が何枚あっても 1 枚になる。Fill の無い形（中抜き）は変えない。
+  `pub def withFill(paint: Paint, s: LayerStyle): LayerStyle`
+- 最初の Fill の手前（影・光・縁）と、そこから上に分ける。何行かの字で、縁を全部の行に敷いてから塗る時に使う。
+  `pub def splitAtFill(s: LayerStyle): { outer = LayerStyle, fill = LayerStyle }`
+- 描く順の 1 回ぶんの列（engine の描き手だけが読む）。
+  `pub def passesOf(s: LayerStyle): List[Pass]`
+- row の長さ 1.0 が何 px か（engine の描き手だけが読む）。
+  `pub def scaleOf(s: LayerStyle): Float64`
+- `pub def kindFill(): Float64`
+- `pub def kindOuter(): Float64`
+- 色の段の数の上限。
+  `pub def maxStops(): Int32`
+- 1 行の texel の数の上限（描き手の表の幅）。
+  `pub def rowTexels(): Int32`
+- 使わなかった物の印（足し合わせる）。色の段が多すぎる・外側の層が Fill の後にある。
+  `pub def droppedStops(): Int32`
+- `pub def outerAfterFill(): Int32`
 
 ## LightModel3d — `engine/src/scene3d/LightModel3d.flix`
 - スカラーの値の式。
@@ -1528,7 +1636,7 @@
 
 ## ProjectLoader — `engine/src/core/ProjectLoader.flix`
 - project.json から組み立てた、engine 起動に渡すための設定。
-  `pub type alias ProjectConfig = { rootDir = String, glyphs = String, designWidth = Int32, designHeight = Int32, windowWidth = Int32, windowHeight = Int32, title = String, textureManifest = List[{name = String, path = String, hasAlpha = Bool}], fontManifest = List[{name = String, path = String, fontSize = Float64}], soundManifest = List[{name = String, path = String, looping = Bool}], clearColor = Color, maxDeltaTime = Float64, scene3dTextureBudgetMB = Int32, scene3dTextureBudgetCount = Int32 }`
+  `pub type alias ProjectConfig = { rootDir = String, glyphs = String, designWidth = Int32, designHeight = Int32, windowWidth = Int32, windowHeight = Int32, title = String, textureManifest = List[{name = String, path = String, hasAlpha = Bool}], fontManifest = List[{name = String, path = String, fontSize = Float64, effectRange = Option[Float64], antialias = Bool}], soundManifest = List[{name = String, path = String, looping = Bool}], clearColor = Color, maxDeltaTime = Float64, scene3dTextureBudgetMB = Int32, scene3dTextureBudgetCount = Int32 }`
 - 読み込み結果。シーンは別途 `findSceneFiles` で列挙する。
   `pub type alias Project = { rootDir = String, config = ProjectConfig, portraitDesign = Option[PortraitDesign], landscapeDesign = Option[LandscapeDesign], gltf = Gltf.LoadOptions }`
 - `pub type alias PortraitDesign = { width = Int32, minHeight = Int32, maxHeight = Int32 }`
@@ -3064,6 +3172,10 @@
   `pub def verticalOffsetFor(alignment: VerticalAlignment, totalHeight: Float64): Float64`
 - テキストから Drawable のリストを生成する。
   `pub def toDrawables(label: Text, globalPos: Vec2.Vec2): List[GameEngine.Drawable]`
+- style の層を下から順に、文字列全体で 1 層ずつ並べた Drawable の列。
+  `pub def toLayerDrawables(o: { style = LayerStyle.LayerStyle, alpha = Float64, rotation = Float64 }, label: Text, globalPos: Vec2.Vec2): List[GameEngine.Drawable]`
+- 1 行を切れ端に分けて、行の左端からの位置へ置く版。層は切れ端をまたいで下から順に重なる。
+  `pub def toSpreadLayerDrawables(o: { style = LayerStyle.LayerStyle, alpha = Float64, rotation = Float64 }, pieces: List[(Text, Float64)], globalPos: Vec2.Vec2): List[GameEngine.Drawable]`
 
 ## TextLayout — `engine/src/core/TextLayout.flix`
 - 文字を 0 以上の Unicode 番号に直す。
@@ -3267,7 +3379,7 @@
   `pub def fitsIndices(order: Vector[Int32], n: Int32): Bool`
 - indices の列を頂点へ戻す（O(n)）。列が頂点の数に合わなければ triangles で割り直す（fail-open）。
   `pub def fromIndices(order: Vector[Int32], points: List[Vec2.Vec2]): List[(Vec2.Vec2, Vec2.Vec2, Vec2.Vec2)]`
-- 符号付き面積（靴ひも公式）。正なら run が使う向き。
+- 符号付き面積（靴ひも公式）。正なら耳切りの前提の向き。
   `pub def signedArea(points: List[Vec2.Vec2]): Float64`
 
 ## Vec2 — `engine/src/core/Vec2.flix`

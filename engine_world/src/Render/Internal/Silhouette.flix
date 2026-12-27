@@ -6,6 +6,10 @@ pub mod Render.Internal.Silhouette {
         match item {
             case Render.Item.Sprite(s)  => ifNormal(s#blend, Render.Item.Sprite({ tint = black() | s }))
             case Render.Item.Text(x)    => Some(Render.Item.Text({ tint = black() | x }))
+            case Render.Item.Styled(s)  =>
+                let Render.StyledShape.TextShape(t) = s#shape;
+                Some(Render.Item.Styled({ style = LayerStyle.mapColors(_ -> black(), s#style),
+                                          shape = Render.StyledShape.TextShape({ tint = black() | t }) | s }))
             case Render.Item.Box(b)     => ifNormal(b#blend, Render.Item.Box({ color = black(), style = Option.map(DrawCmd.mapColors(_ -> black()), b#style) | b }))
             case Render.Item.Poly(p)    => ifNormal(p#blend, Render.Item.Poly({ color = black(), grad = Option.map(List.map(blackVertex), p#grad) | p }))
             case Render.Item.Shader(_)  => None

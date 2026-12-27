@@ -167,6 +167,16 @@ case Foe.Kind.Slug => GameCatalog.detail(GameCatalog.onScreen(), "のろのろ�
   測った場所に描かれていない部品は知らせに出る。
 - メニューの項目のように別の enum に持つ名前も、同じ列に混ぜられる。
 
+`App.withUi` の画面の部品は、列に入れずに `NamedItems.withUiName` で名前を付ける。枠は並べた結果から測る。
+
+```flix
+    def view(w: World): Ui.Node[Msg] =
+        Ui.panel(Ui.Surface.Window, Ui.text(Ui.Role.Body, "HP ${w#hp}")) |> NamedItems.withUiName(Hud.Part.Hp)
+```
+
+- その画面の UI に名前が 1 つも無いと、UI の描画物は全部「名前つきの列に入っていない」と数える。
+- `Ui.button` と `Ui.list` の外側の部品にも付けられる。同じ画面で同じ名前は 1 回だけ使う。
+
 ## 3. 素材に名前を付ける
 
 盤に置く口が enum だけを受け取るようにして、node の名前は 1 つの関数に集める。

@@ -75,6 +75,8 @@ start title                    幕の頭（始まりの登録簿の名前と key
 tap confirm                    1 フレーム押して離す（役の名前・キー Z,Enter・点 120,80 = クリック）
 hold right 0.5                 押しっぱなし（長さは秒か 30f。書かなければ release まで）
 release right
+drag ui:card1 to ui:trash      押す → まっすぐ動かす → 離す（既定 0.3 秒。over <長さ> か speed <px/秒>）
+move 200,100 over 1            マウスだけを動かす（押しっぱなしの物はそのまま。既定 0.3 秒。mouse=right は動かす間だけ押す）
 wait 0.8                       何も触らない（押しっぱなしの物はそのまま）
 until choice max 10            問いが立つまで待つ。max は必須・当たったら失敗
 expect lines>=4                ここで立っていなければ失敗（フレームは使わない）
@@ -86,7 +88,7 @@ walk house_door max 20         一人称の体を場所へ歩かせる（表の 
 face tv                        向きだけ場所へ合わせる（歩かない）
 ```
 
-手の語は閉じた一覧（`start tap hold release wait until expect drive mark run saveload walk face` と設定の `fps ready`、記録が書く `reload request close rewind`）。`saveload` は「セーブの読み直しの門」の節、`walk`・`face` は下の「歩き試し」。
+手の語は閉じた一覧（`start tap hold release drag move wait until expect drive mark run saveload walk face` と設定の `fps ready`、記録が書く `reload request close rewind`）。`saveload` は「セーブの読み直しの門」の節、`walk`・`face` は下の「歩き試し」。
 問いは `名前`（真偽）・`!問い`・`問い&問い`・`名前=文字`・`名前<数`（`< <= = >= > !=`）・`fp=指紋`・`near=場所`（walker を宣言したゲームだけ）。
 
 **ゲームが出す表（`App.withFlow`）:**
@@ -101,6 +103,19 @@ face tv                        向きだけ場所へ合わせる（歩かない�
 | `options` | `List[(名前, 値の候補)]` | ヘッダの設定（動画の見た目など。値は実行器の外のゲームが読む） |
 | `saveRoundTrip` | `Option[{ save, load, unsaved }]`（既定は None） | `saveload` の行でセーブ → 読み直す（下の「セーブの読み直しの門」） |
 | `walker` | `Option[Flow.Walker[w]]`（既定は None） | `walk`・`face` の行と問い `near`（下の「歩き試し」） |
+| `points` | `List[(名前, w -> Option[Vec2.Vec2])]`（既定は Nil） | `tap`・`hold`・`release`・`drag`・`move` が名前で指す画面の点（design 座標。3D の場所は投影して返す。None = 今は無い） |
+
+**指せる点（tap・hold・release・drag・move）:**
+
+- `120,80`（design 座標）・`ui:名前`（`Ui.key` の `Key.Name` の部品の中心）・`ui:名前/番号`（`Ui.list` の行）・表の `points` の名前。
+  部品と点は流すコマで引き、画面に無ければその行で止まる。`drag` の行き先は押した後に引く（持ち上げた時にだけ出る部品へも運べる）。
+  表の点の名前を役と同じにすると `flow check` が止める。
+- 押すボタンは、`ui:名前`・表の点・`drag` の行は `mouse=` に書いた物だけ（書かなければ左）。`tap 120,80 mouse=right` は左右の両方。
+- `drag` の既定の 0.3 秒は**払い**になることがある（高さ 720 で 280px なら約 930px/秒で、`Pointer` の払いの速さ 576px/秒を超える）。
+  払いにしたくないときは `over` を長くする。
+- 部品と表の点の `release` が直前の `hold` の対象と違うと、離した上で知らせ（`note …`）を出す。
+- `drag` の `over` と `speed` はどちらか一方。
+- `drag` は返事の番号を確かめない（置けない所へ落とすのを試せる）。曲がった道と 2 本指は書けない。遊んだ記録は `drag`・`move` を書かない。
 
 **決めたこと:**
 - 自動の待ち（`ready` を宣言したゲーム）があるので、手順に「押せるまで待つ行」を書かない。スパイクで home_to_board の 11 行が 5 行になった。

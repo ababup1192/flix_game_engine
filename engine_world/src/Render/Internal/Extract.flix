@@ -33,14 +33,30 @@ pub mod Render.Internal.Extract {
         region rc {
             let ds: MutList[GameEngine.Drawable, rc] = MutList.empty(rc);
             let ps: MutList[GameEngine.PolygonRenderCmd, rc] = MutList.empty(rc);
-            List.forEach(placed -> if (pushPlainAtlas(infos, ds, placed)) () else pushPlaced(toDs, ds, ps, placed), items);
+            // 寸法を引く絵が無い画面は、Sprite 1 個ごとの切り出しと fit の見分けを 2 度払わない。
+            if (Map.isEmpty(infos))
+                List.forEach(placed -> if (pushPlainOrMesh(ds, placed)) () else pushPlaced(toDs, ds, ps, placed), items)
+            else
+                List.forEach(placed -> if (pushPlainAtlas(infos, ds, placed)) () else pushPlaced(toDs, ds, ps, placed), items);
             (MutList.toList(ds), MutList.toList(ps))
+        }
+
+    /// pushPlain に、clip の無い切り出し無しの群れを足した物（drawIntoAtlas で寸法を引く絵が無い時）。
+    // WhyNot: 群れを pushPlain に足さない — pushPlain は draw も使い、切り出しつきの群れは止まる必要がある。
+    //   pushPlaced へ落とすと 1 匹ごとの List が出来る。
+    def pushPlainOrMesh(ds: MutList[GameEngine.Drawable, rc], placed: Render.PlacedItem): Bool \ Read[rc] + Write[rc] =
+        match placed#item {
+            case Render.Item.MultiMesh2d(g) =>
+                pushMultiMesh(None, ds, placed#at, g);
+                true
+            // catch-all-ok: 群れ以外は pushPlain が受ける。
+            case _ => pushPlain(ds, placed)
         }
 
     /// items の中の、clip の無い region つき Sprite の絵の名前の集まり。
     def regionTextureNames(items: List[Render.PlacedItem]): Set[String] =
         items |> List.foldLeft((acc, placed) -> match placed#item {
-            case Render.Item.Sprite(s) if Option.nonEmpty(s#sourceRect) =>
+            case Render.Item.Sprite(s) if Option.nonEmpty(s#sourceRect) or Option.nonEmpty(s#fit) =>
                 if (Set.memberOf(s#texture, acc)) acc else Set.insert(s#texture, acc)
             case Render.Item.MultiMesh2d(g) if Option.nonEmpty(MultiMesh2d.fieldsOf(g#mesh)#sourceRect) =>
                 let name = Render.Internal.MultiMeshItem.textureOf(g);
@@ -48,6 +64,7 @@ pub mod Render.Internal.Extract {
             case Render.Item.Sprite(_)      => acc
             case Render.Item.MultiMesh2d(_) => acc
             case Render.Item.Text(_)        => acc
+            case Render.Item.Styled(_) => acc
             case Render.Item.Box(_)         => acc
             case Render.Item.Poly(_)        => acc
             case Render.Item.Shader(_)      => acc
@@ -55,15 +72,30 @@ pub mod Render.Internal.Extract {
             case Render.Item.Clipped(_)     => acc
         }, Set.empty())
 
+    /// items から群れと Sprite を外した列と、外した群れの数・Sprite の数。
+    pub def withoutGroupsAndSprites(items: List[Render.PlacedItem]): (List[Render.PlacedItem], Int32, Int32) =
+        let (ungrouped, groups) = Render.Internal.MultiMeshItem.withoutGroups(items);
+        let (kept, sprites) = withoutSprites(ungrouped);
+        (kept, groups, sprites)
+
+    /// items から Sprite（Clipped の中も）を外した列と、外した数。多角形しか焼けない静的層へ渡す前に使う。
+    pub def withoutSprites(items: List[Render.PlacedItem]): (List[Render.PlacedItem], Int32) =
+        let kept = items |> List.filter(placed -> match Render.leafOf(placed#item) {
+            case Render.Item.Sprite(_) => false
+            // catch-all-ok: 外すのは Sprite だけで、ほかは後の描く道が受ける。
+            case _ => true
+        });
+        (kept, List.length(items) - List.length(kept))
+
     /// pushPlain に、clip の無い region つき Sprite（寸法は infos から引く）を足した物。
     // WhyNot: pushPlain に infos を足して 1 つにしない — draw（寸法を引かない道）の 1 個ごとに使わない表の引数を運ぶ。
     @DontInline
     def pushPlainAtlas(infos: Map[String, Option[GameEngine.TextureInfo]], ds: MutList[GameEngine.Drawable, rc],
                        placed: Render.PlacedItem): Bool \ Read[rc] + Write[rc] =
         match placed#item {
-            case Render.Item.Sprite(s) if Option.nonEmpty(s#sourceRect) =>
+            case Render.Item.Sprite(s) if Option.nonEmpty(s#sourceRect) or Option.nonEmpty(s#fit) =>
                 let info = Map.get(s#texture, infos) |> Option.flatten;
-                MutList.push(regionSpriteDrawable(s#texture, s#tint, s#alpha, s#scale, s#rotation, s#centered, s#flipH, s#flipV,
+                MutList.push(regionSpriteDrawable(s#texture, s#tint, s#alpha, fittedScale(s#scale, s#fit, s#sourceRect, info), s#rotation, s#centered, s#flipH, s#flipV,
                                                   s#sourceRect, s#zIndex, s#blend, s#maskPolys, s#squashY, info, placed#at), ds);
                 true
             case Render.Item.MultiMesh2d(g) =>
@@ -82,7 +114,7 @@ pub mod Render.Internal.Extract {
     @DontInline
     def pushPlain(ds: MutList[GameEngine.Drawable, rc], placed: Render.PlacedItem): Bool \ Read[rc] + Write[rc] =
         match placed#item {
-            case Render.Item.Sprite(s) if Option.isEmpty(s#sourceRect) =>
+            case Render.Item.Sprite(s) if Option.isEmpty(s#sourceRect) and Option.isEmpty(s#fit) =>
                 MutList.push(spriteDrawable(s#texture, s#tint, s#alpha, s#scale, s#rotation, s#centered, s#flipH, s#flipV,
                                             None, s#zIndex, s#blend, s#maskPolys, s#squashY, placed#at), ds);
                 true
@@ -158,6 +190,20 @@ pub mod Render.Internal.Extract {
             case _                      => ({x = 0.0, y = 0.0}, {x = 1.0, y = 1.0})
         }
 
+    /// 箱 fit に収める倍率を掛けた scale。箱の指定か絵の寸法が無ければ scale のまま。
+    pub def fittedScale(scale: Vec2.Vec2, fit: Option[Vec2.Vec2], sourceRect: Option[Rect2.Rect2],
+                        info: Option[GameEngine.TextureInfo]): Vec2.Vec2 =
+        match (fit, info) {
+            case (Some(box), Some(ti)) =>
+                let size = match sourceRect {
+                    case Some(r) => r#size
+                    case None => { x = ti#width, y = ti#height }
+                };
+                if (size#x <= 0.0 or size#y <= 0.0) scale
+                else Vec2.mul(scale, Float64.min(box#x / size#x, box#y / size#y))
+            case _ => scale
+        }
+
     /// 切り出した矩形 region を scale 倍で見せるための、描き手へ渡す scale（= scale × region / 絵の寸法）。
     /// region か絵の寸法が無ければ scale のまま（regionUv の UV も絵の全体になる）。
     // WhyNot: scale × uvScale と書かない — 掛ける順で末尾の桁が変わり、整数倍の縁が 1 画素ずれうる。
@@ -178,10 +224,12 @@ pub mod Render.Internal.Extract {
                          item: Render.Item, pos: Vec2.Vec2): List[GameEngine.Drawable] \ ef =
         match item {
             // WhyNot: region の無い絵も regionUv に通して済ませない — 寸法を引く textureInfoOf（effect）を 1 個ごとに払う。
-            case Render.Item.Sprite(s) if Option.isEmpty(s#sourceRect) => Render.toDrawables(item, pos)
+            case Render.Item.Sprite(s) if Option.isEmpty(s#sourceRect) and Option.isEmpty(s#fit) => Render.toDrawables(item, pos)
             case Render.Item.Sprite(s) =>
-                regionSpriteDrawable(s#texture, s#tint, s#alpha, s#scale, s#rotation, s#centered, s#flipH, s#flipV,
-                                     s#sourceRect, s#zIndex, s#blend, s#maskPolys, s#squashY, textureInfoOf(s#texture), pos) :: Nil
+                let info = textureInfoOf(s#texture);
+                regionSpriteDrawable(s#texture, s#tint, s#alpha, fittedScale(s#scale, s#fit, s#sourceRect, info), s#rotation,
+                                     s#centered, s#flipH, s#flipV, s#sourceRect, s#zIndex, s#blend, s#maskPolys, s#squashY,
+                                     info, pos) :: Nil
             // テクスチャ 1 枚を読むだけの面は、代表色の中間の灰より元の絵の方が近い（GL も ShaderEval も使わない命令だけの経路）。
             // 色の計算（灰色化・明るさ）は落とす — 場を画素ごとに評価するのは GL か ShaderEval の仕事。
             case Render.Item.Shader(s) => match textureReadOf(s#spec, s#t) {
@@ -448,6 +496,20 @@ pub mod Render.Internal.Extract {
         if (rotation == 0.0) faded
         else faded |> List.map(turnGlyph(rotation, fontAtlas#textureSize, pos))
 
+    /// 層を重ねた形 1 つの描画命令。
+    pub def styledDrawables(s: { style = LayerStyle.LayerStyle, alpha = Float64, shape = Render.StyledShape, rotation = Float64, zIndex = Int32 },
+                            pos: Vec2.Vec2): List[GameEngine.Drawable] = match s#shape {
+        case Render.StyledShape.TextShape(t) =>
+            let layers = { style = s#style, alpha = s#alpha, rotation = radiansOf(s#rotation) };
+            let labelOf = text -> Text.make(text, t#fontAtlas, t#fontSize)
+                |> Text.setWrapWidth(t#wrapWidth)
+                |> Text.mapVisual(v -> v |> Visual.setColor(t#tint) |> Visual.setZIndex(s#zIndex));
+            match t#pieces {
+                case Nil => Text.toLayerDrawables(layers, labelOf(t#text), pos)
+                case pieces => Text.toSpreadLayerDrawables(layers, List.map(p -> (labelOf(p#text), p#x), pieces), pos)
+            }
+    }
+
     /// 文字 1 つぶんの四角を、文字列の置き場所 pivot のまわりに回して置き直す。
     /// 描画側は四角を自分の中心で回すので、中心を公転させたうえで同じ角度を持たせると
     /// 文字列全体が 1 枚の板のように回る。グリフの四角の大きさは
@@ -457,7 +519,7 @@ pub mod Render.Internal.Extract {
         let DrawCmd.Drawable.Drawable(_tex, px, py, sx, sy, _rot,
                                       _cr, _cg, _cb, _a, _cen,
                                       _uox, _uoy, _usx, _usy, _z,
-                                      _style, _clip, _blend, _mask, _sq) = d;
+                                      _style, _clip, _blend, _mask, _sq, _ly) = d;
         let size = { x = sx * textureSize, y = sy * textureSize };
         let half = Vec2.div(size, 2.0);
         let moved = Render.rotAbout(t, pivot, Vec2.add({x = px, y = py}, half));
