@@ -32,6 +32,7 @@
 
 作業に関係するスキルだけ `.claude/skills/<名前>/SKILL.md` から読む。
 
+- **画面を書く前に本文と題名の書体を選ぶ**: `bin/fge font search`→`preview`→`add`（`guide 書体`）。
 - **言葉は業界の語**（カタカナか英語）で、説明は平易に。造語・比喩・このリポだけの意味を作らない。
   名前は業界の語 → 他のエンジン（迷ったら Bevy）の順に探す。動詞は `load`/`fetch` 外から取る（失敗しうる）・
   `build`/`compute` 計算して作る・`with` 新しい値を返す・`to` 作り直す / `as` 見方だけ変える（`is`/`get` は lint が見る）。
@@ -40,8 +41,8 @@
 - **データは Doc・振る舞いはコード**。調整する数値・rows・色・**プレイヤーの目に入る文言**は Doc（コードには既定値だけ）。
   描き方・演出の形・ルールはコード。ロジックを JSON に書き始めたら設計の匂い。
 - ルール、操作の受付時間、衝突、データとの接続は `/quality-assurance` を参照。変更単位で `bin/fge check` と関連テストを実行する。
-- 絵を描くときは `.claude/rules/drawing.md` と該当するスキル（`/pixel-art`、`/smooth-render`、`/scene3d-look`）を使う。見た目を変えたら `bin/fge render --all` で確認する。
-- ゲーム固有の方針は `AGENTS.local.md` に書く。共通部は同期で更新される。
+- 絵を描くときは `.claude/rules/drawing.md` と該当スキル（`/pixel-art`、`/smooth-render`、`/scene3d-look`）を使い、見た目を変えたら `bin/fge render --all` で確認。
+- ゲーム固有の方針は `AGENTS.local.md` に書く。共通部は同期で更新。
 
 ## ライブエディタ連携（起動・AIメモ・flow）
 
@@ -65,8 +66,8 @@
 | 画面（表紙・遊ぶ・クリア）を足す・その画面だけの値を持つ | World の `screen` の enum に case と payload（手本 game-starter） |
 | Doc・アトラス・シェーダーを World に平らに持たず外に出す | App の w を `Resources.With[res, w]`・`Resources.system` / `view` / `read`・読み直しは `Resources.reloadRow`（game-starter は `Res.docRows` の行から作る） |
 | Doc が壊れたら既定値で続けて知らせる | `DocJson.loadOr` + `Log.fellBackThen` / `warnThen` |
-| 直した後に絵を確かめる（見る 1 枚） | `bin/fge render <場面>`（`make render SHOT="a b"`・GPU が既定で `debug/<場面>.png`・CPU に固定は `FGE_GPU=off`）。動きはその場面の動画かテープ → 仕上げ `bin/fge reference check` |
-| 直す前と後で絵が変わったかを確かめる（PNG を何度も読まない） | 先に `bin/fge digest <前.png> <後.png>`（フォルダどうしも可）で差の画素数を出し、差が無い・狙い通りの所だけなら目で見ない。目で見るのは 1 場面につき直す前と後の 1 回ずつで、同じ PNG を読み直さない（読んだ絵は以後の返答ごとに読み直され、トークンを食う） |
+| 直した後に絵を確かめる（見る 1 枚） | `bin/fge render <場面>`（`make render SHOT="a b"`・GPU が既定で `debug/<場面>.png`・CPU に固定は `FGE_GPU=off`）。動きは動画かテープ → 仕上げ `bin/fge reference check` |
+| 直す前後で絵が変わったか確かめる（PNG を何度も読まない） | 先に `bin/fge digest <前.png> <後.png>`（フォルダどうしも可）で差の画素数を出し、差が無い・狙い通りなら見ない。見るのは 1 場面で前後 1 回ずつ・読み直さない（読んだ絵は毎返答トークンを食う） |
 | 退行を止める比べる全場面（人は見ない） | `make render-all`（GPU が既定・`build/shots/`・登録した時と同じ機械で比べる）→ `reference-check` / `reference-update`（engine の `docs/headless-render-recipe.md`） |
 | 描き出した絵がリファレンスと違った（画素の差が出た）時のコミット | 狙っていない差なら入れずに止めて報告。意図した差は `bin/fge reference update` で直した `reference/SHA256SUMS.txt` を同じコミットに（無いと pre-commit が止める） |
 | 起動して確かめるだけ（数十秒で自分で止め、ウィンドウを残さない） | `bin/fge run --seconds 40`（プロセスの組ごと止め、時間で止めた時は成功で返る） |

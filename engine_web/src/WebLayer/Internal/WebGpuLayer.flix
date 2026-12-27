@@ -95,7 +95,7 @@ pub mod WebLayer.Internal.WebGpuLayer {
             Ref.put(Some(paint), made);
             println("Loading textures...");
             loadTextures(gpu, paint, config#textureManifest, (done, total) -> progress("loading images...", done, total));
-            let fonts = loadFonts(paint, config#fontManifest, progress);
+            let fonts = loadFonts(paint, gpu.limits().maxTextureDimension2D(), config#fontManifest, progress);
             let errors = webGpu.errorCount();
             if (failMode == "prepare") Err("準備で落ちた（頁の旗 webgpufail:prepare で起こした）")
             else if (errors > 0) Err("準備で WebGPU の誤りが ${Int32.toString(errors)} 個（${webGpu.lastError()}）")
@@ -136,7 +136,7 @@ pub mod WebLayer.Internal.WebGpuLayer {
         let paint = screen#paint;
         screen#gpu.onDeviceLost();
         println("[backend] webgpu: ${screen#gpu.adapterInfo()}");
-        let onPoll = () -> { registerArrivedTextures(screen#gpu, paint, state); registerArrivedFont(entry -> uploadAtlas(paint, entry) |> Option.map(fst), fonts, state); playArrivedSounds(state) };
+        let onPoll = () -> { registerArrivedTextures(screen#gpu, paint, state); registerArrivedFont(entry -> uploadAtlas(paint, screen#gpu.limits().maxTextureDimension2D(), entry) |> Option.map(fst), fonts, state); playArrivedSounds(state) };
         let result =
             handleLoadProgress(state, () ->
             handleAudio(state, () ->
@@ -187,7 +187,7 @@ pub mod WebLayer.Internal.WebGpuLayer {
         }
 
     /// 書き出しが事前生成したアトラスを読んで R8 で上げる。読めないフォントは 1 行言って飛ばす（組み込みフォントで代わりに出す）。
-    def loadFonts(paint: WebGpuPaint.Paint, manifest: List[RenderAsset.FontEntry], progress: (String, Int32, Int32) -> Unit \ IO): RenderPaint.Fonts \ IO =
+    def loadFonts(paint: WebGpuPaint.Paint, sideLimit: Int32, manifest: List[RenderAsset.FontEntry], progress: (String, Int32, Int32) -> Unit \ IO): RenderPaint.Fonts \ IO =
         let total = List.length(manifest);
         let pending = WebAssets.pendingFontsOf(manifest);
         let (atlases, infos) = List.zipWithIndex(manifest) |> List.foldLeft((acc, indexed) -> {
@@ -195,7 +195,7 @@ pub mod WebLayer.Internal.WebGpuLayer {
             let (atlasesSoFar, infosSoFar) = acc;
             progress("loading font ${entry#name}...", index, total);
             if (List.exists(p -> p#name == entry#name, pending)) acc
-            else uploadAtlas(paint, entry)
+            else uploadAtlas(paint, sideLimit, entry)
                 |> Option.map(loaded -> { let (atlas, info) = loaded; (Map.insert(entry#name, atlas, atlasesSoFar), Map.insert(atlas#textureName, info, infosSoFar)) })
                 |> Option.getWithDefault(acc)
         }, (Map#{BootFont.name() => BootFont.atlas()}, Map.empty()));
@@ -205,7 +205,7 @@ pub mod WebLayer.Internal.WebGpuLayer {
           missing = unsafe Write[Global] as IO { Ref.fresh(Global, Set.empty()) } }
 
     /// 素材の表のアトラスを読んで R8 で上げる。束に無いか壊れていれば 1 行言って None（組み込みフォントか仮の当てで出す）。
-    def uploadAtlas(paint: WebGpuPaint.Paint, entry: RenderAsset.FontEntry): Option[(FontAtlas, RenderAsset.TextureInfo)] \ IO =
+    def uploadAtlas(paint: WebGpuPaint.Paint, sideLimit: Int32, entry: RenderAsset.FontEntry): Option[(FontAtlas, RenderAsset.TextureInfo)] \ IO =
         let path = WebAssets.atlasPathOf(entry);
         let bytes = AssetTable.bytes(path);
         let baked = if (Objects.isNull(bytes)) None else RenderFontCache.decodeFor(bytes, entry);
@@ -214,7 +214,10 @@ pub mod WebLayer.Internal.WebGpuLayer {
                 println("  Font '${entry#name}' read from ${path} (${font#side}x${font#side})");
                 let info = WebGpuPaint.uploadR8(paint, font#side, font#side, font#pixels);
                 WebGpuPaint.putTexture(font#atlas#textureName, info, paint);
-                Some((font#atlas, info))
+                match RenderFontCache.oversizeWarning(entry#name, font#side, sideLimit) {
+                    case Some(line) => Log.warnThen(line, Some((font#atlas, info)))
+                    case None       => Some((font#atlas, info))
+                }
             case None =>
                 Log.warnThen("font: '${entry#name}' のアトラス ${path} が束に無いか壊れている — 組み込みフォントで出す（bin/fge export-web で書き出し直す）", None)
         }

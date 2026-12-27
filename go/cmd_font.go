@@ -249,8 +249,10 @@ func fontAdd(out, errOut *strings.Builder, env fontcatalog.Env, args []string) i
 	for _, r := range rep.Rows {
 		fmt.Fprintf(out, "project.json fonts: %s\n", r)
 	}
-	if rep.ThemeLine != "" {
-		fmt.Fprintf(out, "%s を書き替えました: %s\n", fontcatalog.ThemePath, rep.ThemeLine)
+	for _, line := range []string{rep.ThemeLine, rep.DisplayLine} {
+		if line != "" {
+			fmt.Fprintf(out, "%s を書き替えました: %s\n", rep.ThemePath, line)
+		}
 	}
 	if a.provisional {
 		fmt.Fprintln(out, "仮の書体です。export-web・dist は通りません。")

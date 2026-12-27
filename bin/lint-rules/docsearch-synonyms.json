@@ -2,6 +2,8 @@
   "note": "bin/fge guide が短い問いに足す一般の言い換え（辞書・業界語）だけ。問いの答えから作らない。1 つの語（大小を問わず）は 1 つの組にだけ置く（go/internal/doclookup の LoadRules が止める）。組の中の語はどれで引いても組の全部を足す。",
   "groups": [
     ["にじむ", "ぼやける", "くっきり", "アンチエイリアス", "antialias"],
+    ["太字", "bold"],
+    ["行間", "lineHeight"],
     ["引数", "args", "argument", "arguments", "argv", "コマンドライン", "commandline", "flag"],
     ["起動", "launch", "start", "run", "実行", "起こす", "立ち上げ"],
     ["環境変数", "env", "environment", "getenv", "environ"],

@@ -232,4 +232,11 @@ mod TestFontCache {
         Assert.assertEq(expected = (Some(1), Some(1), Some(1), Some(7)),
             (markOf(cached), markOf(cached |> Option.flatMap(RenderFont.growableCopy)),
              markOf(RenderFontCache.decodeFor(bytes, hard)), markOf(RenderFontCache.decodeFor(bytes, entry()))))
+
+    // 上限を下げた端末（4096）に 4128 のアトラス
+    @Test
+    def testOversizeWarningNamesFontSideAndLimit(): Unit \ Assert =
+        Assert.assertEq(
+            expected = Some("font: 'klee' のアトラスは 4128px 四方が要りますが、この端末の上限は 4096px です — 字が出ません。project.json の fontSize を下げて書き出し直してください"),
+            RenderFontCache.oversizeWarning("klee", 4128, 4096))
 }
