@@ -10,6 +10,8 @@
 - 使用スコープ　core, 3d
 - [サンプル](example.flix) · [テスト](test/)
 
+[例](example.flix)は箱をドラッグして引く 3Dの画面です。engine 0.152.0 以降（`Ui` が必要）で、`App.loadAndLaunch(() -> PhysicsGrab3dExample.app())` で開けます。
+
 ## API
 
 1. 押した瞬間に、選択した剛体の ID と `PhysicsGrab3d.localPoint(point, body)` の戻り値を記録します。point はヒット位置の世界座標、body は `PhysicsWorld3d.bodyOf` で取得した状態です。重心を掴むならローカル座標は `Vec3.zero()` です。

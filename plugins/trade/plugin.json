@@ -4,6 +4,6 @@
   "code": "copy",
   "uses": ["core"],
   "requires": [],
-  "engine": "",
+  "engine": "0.152.0",
   "usage": "Plugin.Trade.buy(price, market) または Plugin.Trade.sell(price, market) の戻り値を保存する"
 }

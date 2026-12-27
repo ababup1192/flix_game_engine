@@ -46,6 +46,6 @@
     {"name":"save-slots","when":"複数のセーブ枠を選ぶ画面が必要"}
   ],
   "stat-growth": [
-    {"name":"presentation-kit","when":"経験値ゲージを動かし成長結果の確認を待つ"}
+    {"name":"presentation-kit","when":"経験値の数を増やして見せ、成長結果の確認を待つ"}
   ]
 }

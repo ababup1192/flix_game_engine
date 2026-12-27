@@ -35,6 +35,7 @@ profile-mesh	断面の太さを変えた回転体
 scene-focus	入力先の優先順位と時計を管理
 spline-sweep	曲線に沿ってケーブルを作る
 stat-growth	成長する能力を個別判定
+toast-queue	拾った物の知らせを積んで自動で消す
 turn-gauge	行動ゲージから次の手番を決定
 utility-ai	候補を重み付きで評価
 vitals	被弾後の無敵と体力
