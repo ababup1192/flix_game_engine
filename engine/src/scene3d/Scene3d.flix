@@ -699,13 +699,15 @@ pub mod Scene3d {
     /// groups = 動かない物の集まり（staticGroup。中の物は instances と同じに描かれる。読むのは instancesOf）・multiMeshes = 同じ形をたくさん（MultiMesh3d.build。既定 Nil）・
     /// unitsPerMeter = 1 m が場面の長さのいくつか（Legacy の光では描き方は変えず、m で受ける値（PostStack の奥行きのぼかし）と Physical の光の逆二乗が読む）・
     /// pointShadows = 点光源の影（None なら影なし）・lightUnits = 光の量の読み方（既定 Legacy）・
-    /// psx = PS1 風の描き方（既定 psxOff = 全部切る）・screenInputs = 画面の上の技（SSAO）の入力（PostStack が入れる。ゲームは書かない・既定 None）。
+    /// psx = PS1 風の描き方（既定 psxOff = 全部切る）・screenInputs = 画面の上の技（SSAO）の入力（PostStack が入れる。ゲームは書かない・既定 None）・
+    /// shaderParams = 場面の材質の全部で共通の値（withShaderParams。既定は空）。
     pub type alias Scene3dCmd = { size = Vec2.Vec2, camera = Camera3d.Camera3d, instances = List[Instance3d], groups = List[StaticGroup], multiMeshes = List[MultiMesh3d.MultiMesh3d], billboards = List[Billboard3d],
                                   pointLights = List[PointLight], spotLights = List[SpotLight], directionalLight = Option[DirectionalLight], environment = Environment3d,
                                   resolution = Resolution, output = Output, zIndex = Int32, time = Float64,
                                   textures = List[Texture3d.Texture3d], sky = Option[Sky3d], environmentMap = Option[EnvironmentMap], unitsPerMeter = Float64,
                                   pointShadows = Option[PointShadowMap], lightUnits = LightUnits, psx = PsxLook, screenInputs = Option[ScreenInputs],
-                                  bakedShadows = Option[BakedShadows], maxPointLights = Option[Int32], rayVolumes = List[RayVolume], volumeDivisor = Int32 }
+                                  bakedShadows = Option[BakedShadows], maxPointLights = Option[Int32], rayVolumes = List[RayVolume], volumeDivisor = Int32,
+                                  shaderParams = Map[String, Float64] }
 
     // WhyNot: 開いたレコードにしない — 奥行きの Pass の名前と range は PostStack が場面の camera から 1 回だけ決める値で、ゲームが欄を 1 つだけ書き替えると 3 つの描き手が別の奥行きを読む。
     enum ScreenInputsData { case ScreenInputsData(ScreenInputsFields, Bool) }
@@ -739,7 +741,14 @@ pub mod Scene3d {
         { size = size, camera = camera, instances = Nil, groups = Nil, multiMeshes = Nil, billboards = Nil, pointLights = Nil, spotLights = Nil, directionalLight = None,
           environment = { ambient = Color.rgb(1.0, 1.0, 1.0), hemisphere = 0.0, toonSteps = 0, fog = None, background = None },
           resolution = Resolution.Native, output = Output.Color, zIndex = 0, time = 0.0, textures = Nil, sky = None, environmentMap = None,
-          unitsPerMeter = 1.0, pointShadows = None, lightUnits = LightUnits.Legacy, psx = psxOff(), screenInputs = None, bakedShadows = None, maxPointLights = None, rayVolumes = Nil, volumeDivisor = 1 }
+          unitsPerMeter = 1.0, pointShadows = None, lightUnits = LightUnits.Legacy, psx = psxOff(), screenInputs = None, bakedShadows = None, maxPointLights = None, rayVolumes = Nil, volumeDivisor = 1,
+          shaderParams = Map.empty() }
+
+    /// 場面の材質の全部で共通の値（目の位置・灯り・時刻）を足す。材質の Field.Param は、材質の値（withParams）→ 場面の値 → 0 の順に引く。
+    /// 前に足した値は残し、同じ名前は後の値にする。材質の値は場面の値で変わらない（2 つの場面で同じ材質を違う値で描ける）。
+    // WhyNot: 共通の値を物ごとの withParams で渡さない — 材質が毎コマ別の値になり、Map を作り直す手間と中身の比べが物の数だけ増え、staticGroup も毎コマ作り直しになる。
+    pub def withShaderParams(params: Map[String, Float64], scene: Scene3dCmd): Scene3dCmd =
+        { shaderParams = Map.union(params, scene#shaderParams) | scene }
 
     // ── 動かない物の集まり ──
 

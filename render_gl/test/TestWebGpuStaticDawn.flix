@@ -127,6 +127,54 @@ mod Render3d.WebGpuRenderer.TestWebGpuStaticDawn {
         Assert.assertEq(expected = ((1, 0) :: (1, 0) :: (1, 0) :: (1, 0) :: Nil, 1, 0), (List.map(match (c, r, _) -> (c, r), seen), recorded, errors))
     })
 
+    /// 赤が場面の共通の値 "k" で決まる四角の集まり。
+    def sharedTown(): Scene3d.StaticGroup =
+        let k = ShaderDoc.Field.Param({ name = "k" });
+        let zero = ShaderDoc.Field.Const(0.0);
+        let m = Scene3d.material({ name = "shared", cycleRate = 0.0, bindings = Nil,
+                                   out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Rgb({ r = k, g = zero, b = zero }), alpha = ShaderDoc.Field.Const(1.0) }) });
+        Scene3d.staticGroup("shared", ("a", quadAt(1.0) |> Scene3d.withMaterial(m)) :: ("b", quadAt(2.0) |> Scene3d.withMaterial(m)) :: Nil)
+
+    def sharedAt(g: Scene3d.StaticGroup, k: Float64): Scene3d.RenderCmd =
+        let cmd = sceneWith(g);
+        { scene = Scene3d.withShaderParams(Map#{ "k" => k }, cmd#scene) | cmd }
+
+    /// 場面の共通の値を毎コマ替えても、持ち越しは 1 つのまま・手放す物も出ず、bundle は最初に 1 回積むだけ。
+    @Test
+    def testShaderParamsEveryFrameKeepCarriedAndBundle(): Unit \ {Assert, IO} = withDawn(gpu -> {
+        let g = sharedTown();
+        let (seen, (recorded, _, errors)) = framesOf(gpu, 4000000, List.range(0, 4) |> List.map(i -> sharedAt(g, 0.25 * Int32.toFloat64(i)) :: Nil));
+        Assert.assertEq(expected = ((1, 0) :: (1, 0) :: (1, 0) :: (1, 0) :: Nil, 1, 0), (List.map(match (c, r, _) -> (c, r), seen), recorded, errors))
+    })
+
+    /// 同じ集まりを 1 コマに共通の値の違う 2 つの場面で描くと、値の buffer ごとに bundle を 1 回積み、続くコマはそれを使い回す。
+    @Test
+    def testTwoScenesWithDifferentShaderParamsKeepTwoBundles(): Unit \ {Assert, IO} = withDawn(gpu -> {
+        let g = sharedTown();
+        let frame = (i: Int32) -> sharedAt(g, 0.1 * Int32.toFloat64(i)) :: sharedAt(g, 1.0) :: Nil;
+        let (seen, (recorded, _, errors)) = framesOf(gpu, 4000000, List.map(frame, List.range(0, 4)));
+        Assert.assertEq(expected = (1 :: 1 :: 1 :: 1 :: Nil, 2, 0), (cachedOf(seen), recorded, errors))
+    })
+
+    /// 1 コマの 3 つの場面の値が A → B → A と戻っても、最初のコマに場面ごとに 1 回積んだ bundle を続くコマで使い回す。
+    @Test
+    def testAlternatingShaderParamsKeepTheirBundles(): Unit \ {Assert, IO} = withDawn(gpu -> {
+        let g = sharedTown();
+        let frame = sharedAt(g, 0.5) :: sharedAt(g, 1.0) :: sharedAt(g, 0.5) :: Nil;
+        let (seen, (recorded, _, errors)) = framesOf(gpu, 4000000, frame :: frame :: frame :: Nil);
+        Assert.assertEq(expected = (1 :: 1 :: 1 :: Nil, 3, 0), (cachedOf(seen), recorded, errors))
+    })
+
+    /// 2 つ目の値の buffer は、長く読まなければ bundle と一緒に手放し、また要る時に 1 回だけ作り直す（device の誤りは出ない）。
+    @Test
+    def testUnusedShaderParamValuesAreReleasedAndMadeAgain(): Unit \ {Assert, IO} = withDawn(gpu -> {
+        let g = sharedTown();
+        let both = sharedAt(g, 0.5) :: sharedAt(g, 1.0) :: Nil;
+        let alone = List.repeat(135, sharedAt(g, 0.5) :: Nil);
+        let (_, (recorded, _, errors)) = framesOf(gpu, 4000000, both :: List.append(alone, both :: both :: Nil));
+        Assert.assertEq(expected = (3, 0), (recorded, errors))
+    })
+
     /// 形の置き場が上限を超えて形を捨てたコマの後は、持ち越しを全部作り直す（行の形の番号が別の形を指しうる）。
     /// 2・3 コマ目は集まりを描かずに別の四角だけを描き、3 コマ目を締める時に 1 コマ目の集まりの形が捨てられる（今と前のコマで使った形は捨てない）。
     /// 4 コマ目は作り直すので集まりの形を作り直す（作り直さなければ捨てた形の番号を描き、形を作らない）。集まりの形は 3 枚をつないだ 1 つ。

@@ -81,8 +81,8 @@ mod Render3d.MaterialValues {
 
     def roundUp(n: Int32, step: Int32): Int32 = ((n + step - 1) / step) * step
 
-    /// 材質の batch d（並びの元 layout）の値を values の at から、絵の組を reads の readAt から書く。time = 場面の時刻（uTime）。
-    pub def put(naming: Naming, layout: Layout, d: MaterialBatch[MeshBatch], time: Float64, values: Array[Float32, Global], at: Int32,
+    /// 材質の batch d（並びの元 layout）の値を values の at から、絵の組を reads の readAt から書く。time = 場面の時刻（uTime）・shared = 場面の共通の値。
+    pub def put(naming: Naming, layout: Layout, d: MaterialBatch[MeshBatch], time: Float64, shared: Map[String, Float64], values: Array[Float32, Global], at: Int32,
                 reads: Array[Int32, Global], readAt: Int32): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let m = Render3d.Batch.materialOfMaterialBatch(d);
         let kind = Render3d.Batch.kindOfMaterialBatch(d);
@@ -97,7 +97,7 @@ mod Render3d.MaterialValues {
             Array.put(Int32.toFloat32(Scene3d.Backend.materialMipLevelsOf(m, levels)), sg + 1 + k, values)
         });
         layout#paramNames |> List.forEachWithIndex((i, name) ->
-            Array.put(RenderUtil.f32(Map.getWithDefault(name, 0.0, m#params)), sg + 1 + readCount + i, values));
+            Array.put(RenderUtil.f32(Scene3d.Backend.paramOf(name, m, shared)), sg + 1 + readCount + i, values));
         Array.put(RenderUtil.f32(Scene3d.Backend.cutoutUniformOf(m)), at, values);
         Array.put(RenderUtil.f32(m#heightDepth), at + 7, values);
         if (Render3d.ProgramKey.bumpFieldOfKind(kind)) m#bumpField |> Option.forEach(bf -> Array.put(RenderUtil.f32(bf#strength), at + 6, values)) else ();

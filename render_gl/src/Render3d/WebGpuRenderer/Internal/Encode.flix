@@ -252,13 +252,14 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         (if (Render3d.GpuSpans.skipsColorDraws()) Nil else drawn) |> List.forEach(c ->
             let rows = c#rows#list;
             let (first, end) = carriedSpanOf(part, rows);
+            let (values, valuesKey) = WebGpuStatic.currentValuesOf(c);
             let selection = if (not allowRanges or variant#psx or List.isEmpty(c#rows#ranges)) Nil else {
                 let candidates = c#rows#ranges |> List.filterMap(match (i, item) -> if (first <= i and i < end) Some(item) else None);
                 Render3d.StaticRanges.selectionOf(staged#frustum, candidates)
             };
-            WebGpuStatic.runBundle(statics, gpu, Array.get(0, gen), c, bundleKey, sceneGroup, epoch, bundleTarget, selection, (commands, groups) -> {
+            WebGpuStatic.runBundle(statics, gpu, Array.get(0, gen), c, bundleKey + valuesKey, sceneGroup, epoch, bundleTarget, selection, (commands, groups) -> {
                 commands.setVertexBuffer(1, c#instances, 0i64, c#instances.size());
-                let mp = materialPassOf(r, target, staged, { base = 0, values = c#values, programs = c#programs, groups = groups, cacheable = false, copy = copy });
+                let mp = materialPassOf(r, target, staged, { base = 0, values = values, programs = c#programs, groups = groups, cacheable = false, copy = copy });
                 let draw = (row: Int32) -> {
                     let at = Render3d.SceneList.firstInstanceAt(rows, row);
                     if (Render3d.SceneList.countAt(rows, row) != 1) false

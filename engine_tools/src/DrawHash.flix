@@ -220,7 +220,7 @@ pub mod DrawHash {
         case { size = size, camera = camera, instances = _, groups = _, multiMeshes = multiMeshes, billboards = billboards, rayVolumes = rayVolumes, volumeDivisor = volumeDivisor,
                pointLights = pointLights, spotLights = spotLights, directionalLight = _, environment = environment,
                resolution = resolution, output = output, zIndex = zIndex, time = time, textures = textures, sky = sky, environmentMap = environmentMap, unitsPerMeter = unitsPerMeter,
-               pointShadows = pointShadows, lightUnits = lightUnits, psx = psx, screenInputs = screenInputs, bakedShadows = bakedShadows, maxPointLights = _ } =>
+               pointShadows = pointShadows, lightUnits = lightUnits, psx = psx, screenInputs = screenInputs, bakedShadows = bakedShadows, maxPointLights = _, shaderParams = shaderParams } =>
             out.writeDouble(time);
             putVec2(out, size);
             putCamera(out, camera);
@@ -258,6 +258,11 @@ pub mod DrawHash {
             if (limit < Scene3d.maxPointLights()) { out.writeByte(0x57); out.writeInt(limit) } else ();
             if (lightUnits == Scene3d.LightUnits.Physical) { out.writeByte(0x55); putF(out, unitsPerMeter) } else ();
             if (Scene3d.Psx.isOn(psx)) putPsx(out, psx) else ();
+            if (Map.isEmpty(shaderParams)) () else {
+                out.writeByte(0x59);
+                putSize(out, Map.size(shaderParams));
+                Map.forEach((name, v) -> { putStr(out, name); putF(out, v) }, shaderParams)
+            };
             screenInputs |> Option.forEach(i -> putScreenInputs(out, Scene3d.screenInputsFieldsOf(i)));
             bakedShadows |> Option.forEach(b -> { out.writeByte(0x56); putStr(out, Scene3d.Internal.Baked.uidOf(b)) });
             if (List.isEmpty(rayVolumes)) () else {

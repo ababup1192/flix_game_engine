@@ -542,7 +542,7 @@ pub mod PostStack.Internal.Passes {
         let (at, cmd) = s;
         let base = Scene3d.scene(cmd#camera, cmd#size);
         Render.scene3d(at, { instances = cmd#instances, groups = cmd#groups, multiMeshes = cmd#multiMeshes, billboards = cmd#billboards, textures = cmd#textures,
-                             time = cmd#time, resolution = cmd#resolution, zIndex = cmd#zIndex, unitsPerMeter = cmd#unitsPerMeter,
+                             time = cmd#time, shaderParams = cmd#shaderParams, resolution = cmd#resolution, zIndex = cmd#zIndex, unitsPerMeter = cmd#unitsPerMeter,
                              psx = if (withPsx) cmd#psx else base#psx,
                              output = Scene3d.Output.Depth({ near = near, range = range }) | base })
 

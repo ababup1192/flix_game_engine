@@ -98,7 +98,7 @@ mod Render3d {
     pub type alias ProgramUniforms = { program = Int32, locs = UniformLocations }
 
     /// 1 つの場面の目と光と影（置いた物を描くプログラムへ渡す物）。variant = 場面のシェーダーの変種（shaderVariantOf）。
-    pub type alias CameraData = { view = Array[Float32, Global], proj = Array[Float32, Global], lights = LightData, shadows = SceneShadows, variant = ShaderVariant }
+    pub type alias CameraData = { view = Array[Float32, Global], proj = Array[Float32, Global], lights = LightData, shadows = SceneShadows, variant = ShaderVariant, shaderParams = Map[String, Float64] }
 
     /// 骨つきの版のプログラム。
     pub type alias SkinnedPrograms = { lit = ProgramUniforms, depth = ProgramUniforms }

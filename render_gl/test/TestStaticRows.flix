@@ -3,7 +3,7 @@ mod Render3d.TestStaticRows {
     use Render3d.FakeGl.{camera, cmdOf, freshRecorded, freshState, paint, plainTriangle, poseAt, recordingGl, sceneOf, skinnedAt, stderrOf, timesCalled}
     use Render3d.SceneList.{countAt, flagSameBinding, hasFlag, rowCountOf, valuesAt}
     use Render3d.ScenePlan.{freshPlanner}
-    use Render3d.StaticRows.{BuildSteps, CarriedRows, build, buildingCountOf, carriedKeyOf, ensure, freshCache, isCarriedItem, perFrameOf, setTime, setTint, sizeOf, startBuild, stepBuild, sweep}
+    use Render3d.StaticRows.{BuildSteps, CarriedRows, build, buildingCountOf, carriedKeyOf, ensure, freshCache, isCarriedItem, perFrameOf, setShaderParams, setTime, setTint, sizeOf, startBuild, stepBuild, sweep}
 
     import fge.gl.GlContext
     import java.lang.System
@@ -850,6 +850,46 @@ mod Render3d.TestStaticRows {
         let changed = setTime(rows, 2.5);
         let again = setTime(rows, 2.5);
         Assert.assertEq(expected = (true, false, 2.5f32), (changed, again, Array.get(at, rows#list#values)))
+    }
+
+    /// 値が Param "k"（材質に無い）と "own"（材質にある）で決まる物の集まり。
+    def sharedTown(): Scene3d.StaticGroup =
+        let p = (name: String) -> ShaderDoc.Field.Param({ name = name });
+        let m = Scene3d.material({ name = "shared", cycleRate = 0.0, bindings = Nil,
+                                   out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Rgb({ r = p("k"), g = p("own"), b = p("k") }), alpha = ShaderDoc.Field.Const(1.0) }) })
+            |> Scene3d.withParams(Map#{ "own" => 0.25 });
+        let at = (x: Float64) -> Scene3d.meshInstance(plainTriangle(), Mat4.translate(Vec3.v3(x, 0.0, 0.0))) |> Scene3d.withMaterial(m);
+        Scene3d.staticGroup("shared", ("a", at(0.0)) :: ("b", at(1.0)) :: Nil)
+
+    /// 行の材質が読む共通の値が変わった時だけ真（読まない名前と、材質の値にある名前では変わらない）。
+    @Test
+    def testSetShaderParamsWritesOnlyValuesTheRowsRead(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
+        let rows = built(sharedTown());
+        let set = (values: Map[String, Float64]) -> setShaderParams(rows, values);
+        let answers = set(Map#{ "other" => 9.0 }) :: set(Map#{ "own" => 9.0 }) :: set(Map#{ "k" => 0.5 }) :: set(Map#{ "k" => 0.5, "other" => 1.0 }) :: set(Map.empty()) :: Nil;
+        Assert.assertEq(expected = false :: false :: true :: false :: true :: Nil, answers)
+    }
+
+    /// 共通の値は、材質に無い名前の位置だけに入る。
+    @Test
+    def testSetShaderParamsKeepsMaterialValues(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
+        let rows = built(sharedTown());
+        discard setShaderParams(rows, Map#{ "k" => 0.5, "own" => 0.75 });
+        let count = (v: Float32) -> Array.count(x -> x == v, rows#list#values);
+        Assert.assertEq(expected = (1, 0), (count(0.5f32), count(0.75f32)))
+    }
+
+    /// 何コマかに分けて作った行は、作り始めた時の共通の値を持ち、作っている間に場面の値が替わっていれば書き直す。
+    @Test
+    def testSteppedRowsPickUpParamsChangedWhileBuilding(): Unit \ {Assert, IO} = unsafe { Read[Global], Write[Global] } as IO {
+        let answer = (requests: Vector[Render3d.ScenePlan.MaterialRequest]) -> Vector.map(_ -> 3, requests);
+        let planner = freshPlanner(Render3d.DrawMode.Instanced);
+        let steps = { tables = freshTables(), resolve = answer, prepareMesh = _ -> (), prepareMaterial = _ -> (), place = (rows: CarriedRows) -> rows,
+                      uploadCount = _ -> 0, uploadAt = (_, _) -> (), retire = _ -> () };
+        let atStart = Map#{ "k" => 0.5 };
+        let b = startBuild(planner, false, sceneOf(Nil) |> Scene3d.withShaderParams(atStart), sharedTown());
+        let rows = stepUntilBuilt(planner, steps, b, 0);
+        Assert.assertEq(expected = (false, true), (setShaderParams(rows, atStart), setShaderParams(rows, Map#{ "k" => 0.75 })))
     }
 
     /// 色の列の rgb（1 体ごとの値の中の tint）。k 番目の色の pass の物。

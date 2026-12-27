@@ -694,8 +694,6 @@
     "testdata/refactor-smoke/src/Shot.flix::camera3d-literal": "refactor usages がパッケージの中で Camera3d を全部の欄を字で書いた組み立てを数えるかを見る見本",
     "go/cmd_testselect_replay.go::go-exec-shell": "engine の開発だけで使う答え合わせ（make worktree-seed と門の make を流す）。ゲームには配らない",
     "go/internal/gates/check.go::go-exec-shell": "engine の開発だけで使う gates --check（engine の Makefile の門と表の食い違いを make -p で読む）",
-    "go/internal/migrate/shoot.go::go-exec-shell": "migrate の撮り物は Windows の最初の版の外（plans/windows.md 5 節の #14）",
-    "go/internal/migrate/shootworker.go::go-exec-shell": "migrate の撮り物は Windows の最初の版の外（plans/windows.md 5 節の #14）",
     "go/internal/headlessrun/lock_test.go::go-exec-shell": "bin/headless-run（bash）そのものを確かめるテスト",
     "go/internal/status/engine_test.go::go-exec-shell": "Makefile の版の行を make に読ませて答え合わせするテスト",
     "go/internal/precommit/precommit.go::go-exec-shell": "project.json に precommit の無いゲームと engine の作業場の Makefile のターゲット（precommit-local・check-docs-sync）。make が無ければ 1 行出して止める",

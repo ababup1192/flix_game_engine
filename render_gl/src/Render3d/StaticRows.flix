@@ -16,6 +16,7 @@ mod Render3d.StaticRows {
     use Render3d.InstanceValues.{PackMode, floatsPerInstance, numberSpan, tintOffset}
     use Render3d.MaterialValues
     use Render3d.MeshTable
+    use Render3d.SceneParams
     use Render3d.Batch.{MaterialBatch, SpanBatch}
     use Render3d.ScenePlan.{CarriedGrouping, MaterialRequest, Planner, carriedResultOf, groupCarried, materialsInOrder, splitGroups, startCarried, stepCarried, warnOnce}
     use Render3d.SceneList.{SceneList, Tables, buildSceneList, buildShadowList, contextOf, flagSameBinding, hasFlag, headAt, rowCountOf, setValuesAt, valuesAt}
@@ -123,9 +124,10 @@ mod Render3d.StaticRows {
     /// combinedAway = つないで描く物の数に出ない物の数（つないだ物の数 − つないだ形の数。描いた物の数へ足す）・meshSlots = 行の形の控え（毎コマ使った物にする）・perFrame = 集まりの持ち越さない物（半透明と骨つき。毎コマ場面の計画へ通す）。
     /// litAt = 色の pass の物の instances の中の番号（影の地図の行の物は含めない）・baseTint = その物の集まりの tint を掛ける前の tint（sRGB の rgb を 3 つずつ）・
     /// tint = instances の色の列に今書いてある集まりの tint（sRGB の rgb・要素 3 つ）。
+    /// sceneParams = 場面の共通の値を書き直す位置（Render3d.SceneParams）。
     pub type alias CarriedRows = {
         ranges = List[(Int32, Render3d.StaticRanges.Row)], bounds = Option[Mesh3d.Bounds], list = SceneList, shadowList = SceneList, instances = ByteBuffer, instanceCount = Int32, requests = Vector[MaterialRequest],
-        timeAt = Vector[Int32], time = Array[Float64, Global], placed = Int32, combinedAway = Int32, meshSlots = Vector[MeshTable.Slot], perFrame = List[Scene3d.Instance3d],
+        timeAt = Vector[Int32], time = Array[Float64, Global], sceneParams = SceneParams.Values, placed = Int32, combinedAway = Int32, meshSlots = Vector[MeshTable.Slot], perFrame = List[Scene3d.Instance3d],
         litAt = Array[Int32, Global], baseTint = Array[Float64, Global], tint = Array[Float64, Global]
     }
 
@@ -184,8 +186,9 @@ mod Render3d.StaticRows {
                 if (Render3d.SceneList.countAt(list, i) != 1) None
                 else Array.get(Render3d.SceneList.firstInstanceAt(list, i), byFirst) |> Option.map(r -> (i, r)))
         };
-        let rows = { ranges = ranges, bounds = if (Render3d.SceneList.hasCopyRows(list)) None else counts#bounds, list = list, shadowList = shadowList, instances = raw, instanceCount = Array.get(0, next), requests = requests, timeAt = shareSameValues(list),
-                     time = Array#{scene#time} @ Global, placed = counts#placed, combinedAway = counts#placed - counts#drawn, meshSlots = slotsOf(tables, list, shadowList), perFrame = perFrame,
+        let timeAt = shareSameValues(list);
+        let rows = { ranges = ranges, bounds = if (Render3d.SceneList.hasCopyRows(list)) None else counts#bounds, list = list, shadowList = shadowList, instances = raw, instanceCount = Array.get(0, next), requests = requests, timeAt = timeAt,
+                     time = Array#{scene#time} @ Global, sceneParams = SceneParams.valuesOf(tables#layouts, list, timeAt, scene#shaderParams), placed = counts#placed, combinedAway = counts#placed - counts#drawn, meshSlots = slotsOf(tables, list, shadowList), perFrame = perFrame,
                      litAt = litAt, baseTint = baseTint, tint = Array#{1.0, 1.0, 1.0} @ Global };
         discard setTint(rows, tint);
         rows
@@ -327,6 +330,9 @@ mod Render3d.StaticRows {
         };
         ()
     }
+
+    /// 行の values の場面の共通の値を params にする（行の材質が読む値が前と同じなら何もせず偽・書き直したら真）。
+    pub def setShaderParams(c: CarriedRows, params: Map[String, Float64]): Bool \ IO = SceneParams.setParams(c#sceneParams, c#list, params)
 
     /// 行の頭の物の形の控え（list の後に shadowList）。
     def slotsOf(tables: Tables, list: SceneList, shadowList: SceneList): Vector[MeshTable.Slot] \ IO =

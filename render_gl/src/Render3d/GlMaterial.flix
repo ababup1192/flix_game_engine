@@ -59,8 +59,8 @@ mod Render3d.GlMaterial {
     }
 
     /// 材質 m（頭の物 head）の cutout・params・絵・法線マップ・lightmap を、今付いている entry のプログラムへ入れ、貼った unit を bound に控える。
-    /// 絵は場面の控え held から引く（無ければ引いて置く）。
-    pub def bindMaterial(gl: GlContext, state: State, gen: Int64, source: TextureSource, held: HeldTextures, bound: Array[Int32, Global], entry: MaterialEntry,
+    /// 絵は場面の控え held から引く（無ければ引いて置く）。shared = 場面の共通の値（Scene3dCmd#shaderParams）。
+    pub def bindMaterial(gl: GlContext, state: State, gen: Int64, shared: Map[String, Float64], source: TextureSource, held: HeldTextures, bound: Array[Int32, Global], entry: MaterialEntry,
                          m: Scene3d.MaterialFields, head: MeshDraw): Unit \ IO = unsafe { Read[Global], Write[Global] } as IO {
         let locs = entry#uniforms#locs;
         put1f(gl, locs, R3dUniform.Cutout, RenderUtil.f32(Scene3d.Backend.cutoutUniformOf(m)));
@@ -70,7 +70,7 @@ mod Render3d.GlMaterial {
         // WhyNot: ShaderDoc.materialParamNames で並べない — あちらは上限を超えた tex を 0 にする前の Spec から名前を拾い、
         //   compile3d が uParamN に割り当てた並び（0 にした後）と食い違う余地がある。uniform を宣言した側の並びで引く。
         entry#paramNames |> List.forEachWithIndex((i, name) ->
-            put1f(gl, locs, R3dUniform.Param(i), RenderUtil.f32(Map.getWithDefault(name, 0.0, m#params))));
+            put1f(gl, locs, R3dUniform.Param(i), RenderUtil.f32(Scene3d.Backend.paramOf(name, m, shared))));
         let units = bindMaterialTextures(gl, state, gen, source, held, entry, m);
         bindNormalMap(gl, state, gen, source, held, entry, m);
         m#bumpField |> Option.forEach(bf -> put1f(gl, locs, R3dUniform.BumpStrength, RenderUtil.f32(bf#strength)));

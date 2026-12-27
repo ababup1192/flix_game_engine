@@ -228,7 +228,7 @@ mod Render3d.GlRows {
             if (hasFlag(list, row, flagSameBinding())) ()
             else {
                 useMaterial(gl, state, frame#camera, frame#pass, frame#bound, frame#ready, entry);
-                bindMaterial(gl, state, gen, frame#source, frame#held, frame#bound, entry, m, headAt(list, row))
+                bindMaterial(gl, state, gen, frame#camera#shaderParams, frame#source, frame#held, frame#bound, entry, m, headAt(list, row))
             };
             drawWithLook(gl, look, () -> drawRowRange(gl, state, entry#uniforms#locs, frame, row))
         })

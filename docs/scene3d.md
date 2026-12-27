@@ -377,7 +377,7 @@ glb の読み込みは材質の `emissiveFactor`・`KHR_materials_emissive_stren
   `gltf:vc:ec(r,g,b)`）。emissive の無い材質は今までどおり `scene3d:textured:<絵の読み方>`
 - emission を差し替えた材質（点滅の mask を掛けるなど）は、名前を替えなくてよい。GL は材質のプログラムを spec と emission の中身の鍵
   （`ShaderGen.hashMaterial`・読む絵の名前は入れない）で引くので、名前が同じで木だけ違う材質が並んでも組み直さない。名前は知らせの文面と GL のプログラムの名前に
-  出るだけ（替えるなら `Scene3d.withSpecName`）。毎コマ変わる数は木の `Const` に入れず、ShaderDoc の `param` + `Scene3d.withParams` で渡す（木の数が変わると組み直す）
+  出るだけ（替えるなら `Scene3d.withSpecName`）。毎コマ変わる数は木の `Const` に入れず、ShaderDoc の `param` + `Scene3d.withShaderParams`（全部の材質で共通）か `Scene3d.withParams`（その材質だけ）で渡す（木の数が変わると組み直す）
 - 材質の情報（alphaMode・alphaCutoff・doubleSided・絵の名前・emissive の値）は `part#gltfMaterial`。alphaMode と doubleSided は材質に当たる
   （下の「半透明と両面」）。Blender の書き出しは全部の材質を `doubleSided: true` にするので、片面で描きたい物（壁越しに部屋の中を覗かせる壁など）はゲームが材質の名前で選んで `withDoubleSided(false, ..)` に替える
 - emissiveTexture を指しているのに読めない時（texCoord ≠ 0・画像が読めない・形に TEXCOORD_0 が無い）は光らせず、材質ごとに 1 行知らせる
@@ -480,6 +480,24 @@ Scene3d.materialFieldsOf(m)#occlusion  // Option[{ texture, strength }]
 
 `#occlusion` は設定した値を返す。実際に AO を描く条件は `Scene3d.Backend.hasMaterialOcclusion(fields)` で確認する。
 標準の PBR 材質に `Scene3d.withParams` で独自の値を渡しても、金属度、粗さ、AO の強さは保持される。
+
+### 材質の全部で共通の値（`Scene3d.withShaderParams`）
+
+目の位置・灯り・時刻のように、どの材質でも同じ値は場面に 1 回だけ書く。材質は読み込みで作った物をそのまま置く。
+
+```flix
+{ groups = ground :: Nil, instances = actors | Scene3d.scene(camera, size) }
+    |> Scene3d.withShaderParams(Map#{ "eye_x" => eye#x, "eye_y" => eye#y, "eye_z" => eye#z })
+```
+
+- **引く順**: 材質の `Field.Param` は、材質の値（`withParams`）→ 場面の値 → 0。読み込みで材質に入れた名前は場面から変えられない（変えたい名前は材質に入れない）。
+  2D の `Render.withShaderParams` は後から渡した値が前の値を替えるので、順番が違う。
+- **使い分け**: 全部の材質で同じ → `withShaderParams`・その材質だけ → `withParams`・1 体ごと → `withTint`。
+- **速さ**: 値を毎コマ替えても、材質・バッチ・`staticGroup` は作り直さない。物ごとに同じ値を `withParams` で入れると、物の数だけ `Map` を作り直し、`staticGroup` も毎コマ作り直しになる。
+- **足し方**: `withShaderParams` は前の値に足す（プラグインとゲームの両方が呼べる。同じ名前は後の値）。
+- **名前**: プラグインが場面へ入れる名前には、頭にプラグインの語を付ける（`Water3d.Planar` の `wport…` のように）。「渡さなければ 0」に頼る材質の名前と重なると、その材質にも効く。
+- **場面ごとに別**: 同じ `staticGroup` を 1 コマに 2 つの場面で描いても、それぞれの値で描く。
+- **カメラを替えて描く所**: 自由カメラ・水の鏡（`Water3d.Planar`）・`SceneCapture3d` は場面のカメラだけを替える。`eye_x` のようにゲームが入れた目の位置は元のカメラのまま。
 
 - **既定は読まない**: `"occlusion"` を書かなければ AO の絵は decode もせず、材質・プログラム・絵は今までと 1 字も同じ。`pbr` と一緒に書く
 - **掛かる所**: 環境の光（ambient・hemisphere・景色の拡散の光・lightmap にベイクした光）と映り込み（空・環境マップ）に `1 + strength × (R − 1)` を掛ける（glTF の勧め）。
@@ -652,7 +670,7 @@ scene |> addStreet
 
 同じ中身を作り直し続けている時も 1 回だけ知らせる（数は F3 の `3D uploads` の行と hitch の表の `remade materials`・`remade groups`、`scene3dCounts#remadeMaterials`・`remadeGroups`）:
 `@static-group-rebuild-hint`（staticGroup の items は同じまま、`withoutItems` の組が替わって作り直すのが 300 コマの内に 30 回 → 外す組は替わった時だけ新しい値を作る・毎コマ出入りする物は集まりに入れず instances に置く）・
-`@material-rebuild-hint`（前に組んだ材質と同じ木を、新しく作った木で 30 コマ続けて受けた → 材質は読み込みで 1 回作って Resources に持つ・毎コマ変える数は `withParams`・1 体ごとの色と透けは `withTint`・`withDitherOpacity`）。
+`@material-rebuild-hint`（前に組んだ材質と同じ木を、新しく作った木で 30 コマ続けて受けた → 材質は読み込みで 1 回作って Resources に持つ・毎コマ変える数は `withShaderParams`（共通）か `withParams`（その材質だけ）・1 体ごとの色と透けは `withTint`・`withDitherOpacity`）。
 items の値そのものを毎コマ作り直している時は、集まりの名前ごとの `@staticGroup:<名前>` が知らせる。
 
 ### 同じ形の動く物をたくさん（MultiMesh3d）

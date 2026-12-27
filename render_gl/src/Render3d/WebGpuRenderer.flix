@@ -773,7 +773,7 @@ pub mod Render3d.WebGpuRenderer {
             WebGpuMaterials.uploadTextures(materials, source, registeredOf(r, host), gen, list)
         });
         rows#shadows |> List.forEach(p -> uploadRows(meshes, allocator, gen, p#list));
-        rows#carried |> List.forEach(WebGpuStatic.stage(gpu, materials, source, registeredOf(r, host), gen, scene#time));
+        rows#carried |> List.forEach(WebGpuStatic.stage(gpu, materials, source, registeredOf(r, host), gen, scene#time, scene#shaderParams));
         WebGpuMaterials.advanceGrids(materials, host, gen, scene)
     }
 

@@ -46,6 +46,12 @@ pub mod Scene3d.Backend {
     /// 材質 m が読む絵の (名前, 補間) の組（ShaderDoc.materialTexReads と同じ並び・上限で切る前）。材質の値ごとに 1 回だけ数える。
     pub def materialTexReadsOf(m: MaterialFields): List[(String, ShaderDoc.FilterMode)] = force m#texReads
 
+    /// 材質 m の Field.Param の名前 name に渡す値。材質の値 → 場面の値 shared（Scene3dCmd#shaderParams）→ 0 の順（3 つの描き手が同じ物を呼ぶ）。
+    pub def paramOf(name: String, m: MaterialFields, shared: Map[String, Float64]): Float64 = match Map.get(name, m#params) {
+        case Some(v) => v
+        case None    => Map.getWithDefault(name, 0.0, shared)
+    }
+
     /// 描き手が uCutout に入れる値: cutout なら境の α・cutout でなければ 0（GL・WebGPU・CPU の描き手が同じ値を使う）。
     pub def cutoutUniformOf(m: MaterialFields): Float64 = if (m#cutout) m#cutoutThreshold else 0.0
 

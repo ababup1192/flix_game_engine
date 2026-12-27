@@ -108,7 +108,7 @@ mod Render3d.ScenePlan {
         Array.put(streak, 1, r);
         if (streak >= Render3d.rebuildStreakLimit())
             warnOnce(planner, "@material-rebuild-hint", "scene3d: 前に組んだ材質と同じ木（ShaderDoc の spec・emission）を、新しく作った木で ${streak} コマ続けて受けている — "
-                + "材質は読み込みの時に 1 回作って Resources に持ち、毎コマ同じ値を渡す。毎コマ変える数は ShaderDoc の param にして Scene3d.withParams で、"
+                + "材質は読み込みの時に 1 回作って Resources に持ち、毎コマ同じ値を渡す。毎コマ変える数は ShaderDoc の param にして、全部の材質で同じなら場面の Scene3d.withShaderParams・その材質だけなら Scene3d.withParams で、"
                 + "1 体ごとの色と透け具合は Scene3d.withTint・Scene3d.withDitherOpacity で渡す（木を作り直すと毎コマ木のハッシュと木の比べを払う）")
         else ()
     }
