@@ -31,6 +31,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/agenteval"
 	"github.com/ababup1192/flix_game_engine/go/internal/cmdhint"
 	"github.com/ababup1192/flix_game_engine/go/internal/fgehome"
+	"github.com/ababup1192/flix_game_engine/go/internal/fontgate"
 	"github.com/ababup1192/flix_game_engine/go/internal/fpkgstore"
 	"github.com/ababup1192/flix_game_engine/go/internal/mvncache"
 	"github.com/ababup1192/flix_game_engine/go/internal/posts"
@@ -428,6 +429,10 @@ func sectionDashboard(c *ctx, out *[]string) {
 }
 
 func sectionStyle(c *ctx, out *[]string) {
+	// WhyNot: 節を足さない — 規約（status.json）に新しい節の名前を書くと、組み直す前の bin/fge-go が「知らない節」で落ちる。
+	if r := fontgate.Check(c.root); r.State == fontgate.Provisional {
+		*out = append(*out, "[書体] "+fontgate.ProvisionalLabel+"（配布物は作れない） → 人に聞いてから bin/fge font add")
+	}
 	// engine リポ自身にはルート AGENTS.local.md が無く、素朴に検査すると毎回誤発火する。
 	if c.isDir("templates") {
 		return

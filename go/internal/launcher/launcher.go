@@ -20,6 +20,7 @@ import (
 
 	"github.com/ababup1192/flix_game_engine/go/internal/checkfp"
 	"github.com/ababup1192/flix_game_engine/go/internal/explainerror"
+	"github.com/ababup1192/flix_game_engine/go/internal/fontgate"
 	"github.com/ababup1192/flix_game_engine/go/internal/plugins"
 	"github.com/ababup1192/flix_game_engine/go/internal/proctree"
 	"github.com/ababup1192/flix_game_engine/go/internal/shellrun"
@@ -150,6 +151,9 @@ func (l *Launcher) HeadlessCommand(entry string) (*exec.Cmd, error) {
 // Play はゲームをウィンドウありで起こす（make run・debug と同じ: 描き出しの jar から main を流し、jar を作れない時は flix run で続ける）。
 // shot が空でなければ、その場面の World から F8 で止めた状態で開く。
 func (l *Launcher) Play(shot string, debug bool, vars map[string]string) int {
+	if code := l.fontGate(l.Stderr); code != 0 {
+		return code
+	}
 	if code := l.RunPrebuild(); code != 0 {
 		return code
 	}
@@ -186,6 +190,9 @@ func (l *Launcher) shaderVariantsPath() (string, bool) {
 //
 // WhyNot: GPU が使えない時に CPU で描かない — 絵が別物になり、それを見て直すと本番と合わない。CPU が要る時は人が FGE_GPU=off と書く。
 func (l *Launcher) Render(shots []string, vars map[string]string) int {
+	if code := l.fontGate(l.Stderr); code != 0 {
+		return code
+	}
 	if code := l.RunPrebuild(); code != 0 {
 		return code
 	}
@@ -216,6 +223,9 @@ func viewVars(shots []string) map[string]string {
 // WhyNot: 描く前に build/shots/ を空にするのは、途中で落ちた回の絵が前の回の絵と混ざって比べられないように。
 // gallery/ を空にしないのは、人が置いた絵が混ざりうるから。
 func (l *Launcher) RenderAll(vars map[string]string) int {
+	if code := l.fontGate(l.Stderr); code != 0 {
+		return code
+	}
 	if code := l.RunPrebuild(); code != 0 {
 		return code
 	}
@@ -329,6 +339,27 @@ func (l *Launcher) ListTasks(w io.Writer) {
 // 流すのは素の bin/flix check（1 回きりの JVM）。vars の QUIET=0 で全文を出す（外の環境変数でも同じ）。
 // 入力（checkfp.Sig）が前の check と同じなら流さず前の結果を返す（FRESH=1 で流し直す）。
 func (l *Launcher) Check(vars map[string]string) int {
+	code := l.typeCheck(vars)
+	if gate := l.fontGate(l.Stdout); code == 0 {
+		return gate
+	}
+	return code
+}
+
+// fontGate は書体が未選択なら字を出して 1 を返す。知らせは出すだけで止めない。
+func (l *Launcher) fontGate(w io.Writer) int {
+	r := fontgate.Check(l.Root)
+	for _, n := range r.Notices {
+		fmt.Fprintf(w, "[font] %s\n", n)
+	}
+	if !r.Blocks(false) {
+		return 0
+	}
+	fmt.Fprintf(w, "[font] %s\n", r.Message(false))
+	return 1
+}
+
+func (l *Launcher) typeCheck(vars map[string]string) int {
 	if e := plugins.VerifySelection(l.Root, l.Engine, ""); e != nil {
 		fmt.Fprintln(l.Stderr, e)
 		return 1
