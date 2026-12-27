@@ -17,7 +17,7 @@ World・Doc・入力の型を変更したら関連テストも更新し、`bin/f
 
 ## 絵の道
 
-- 起動見本は `View.layers` の `StarterPreview.scene(ctx, res, w)` を作品の描画関数に替えて `src/StarterPreview.flix` を削除する。移動範囲は `World.place` で決める。
+- 起動見本は `View.sceneParts` の中身を作品の部品の列（`(NamedItems.named(名前), 描く物)`）に替えて `src/StarterPreview.flix` を削除する。消えた部品は `ScreenPart` と `ScreenCatalog` からも消す。移動範囲は `World.place` で決める。
 - `sprite.json` の `legend` はテーマ色と直接指定を混ぜられる（例 `{"a":"accent","b":"#244080"}`）。
 
 - 出来た画面は `bin/fge render <場面名>` の PNG を Read で見る。画面を操作する道具（computer-use）は読み込まない。
@@ -29,6 +29,12 @@ World・Doc・入力の型を変更したら関連テストも更新し、`bin/f
 ## このゲームの画風
 
 - 起動見本の色、絵、配置は作品の仕様に含めない。最初に主役のシルエット、材質、光源、奥行き、操作への反応を決めてここへ記録する。主役と背景を描き込み、説明はアイコンとゲージで減らす。待機と主要操作には別々の動きを作る。
+
+## このゲームのカタログ
+
+- 入口は `src/dev/catalog/CatalogBook.flix`（全体の説明・セクション・画面）。部品の名前は `src/ScreenPart.flix`（題と案内・主人公・終了の確認）、ルールは `RuleCatalog.flix`、動く説明は `CatalogClips.flix`。敵・武器・道具を足したら、その enum に `GameCatalog.Entry` を付けて `sections` に足す。
+- 描く物は `View.sceneParts` に足す（画面とカタログの両方に出る）。`View.layers` に層を足した時だけ `View.groups` にも足す。
+- 説明の「スターターの見本」は仮の文。このゲームの説明に書き直す（残っているとコミットが止まる）。
 
 ## このゲームの BGM
 

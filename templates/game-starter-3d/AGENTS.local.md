@@ -41,6 +41,12 @@ World・Doc・入力の型を変更したら関連テストも更新し、`bin/f
 
 - **仮置き**（昼の低ポリ・色は LookDoc）。絵を描く前に自分のゲームの画風へ書き換える（`/style-interview`）。書き換えるまでの縛りは雛形の物: 形はコードの多角形 `Shapes`・ベタ 1 色の面を作らない。
 
+## このゲームのカタログ
+
+- 入口は `src/dev/catalog/CatalogBook.flix`（全体の説明・セクション・画面）。部品の名前は `src/ScreenPart.flix`（題と案内・操作の案内・終了の確認）、ルールは `RuleCatalog.flix`、動く説明は `CatalogClips.flix`。敵・武器・道具を足したら、その enum に `GameCatalog.Entry` を付けて `sections` に足す。
+- HUD に描く物は `View.hudParts` に足す（画面とカタログの両方に出る）。`View.hudLayers` に層を足した時だけ `View.groups` にも足す。3D の世界の中の物は、敵や道具の enum で名前を付ける。
+- 説明の「スターターの見本」は仮の文。このゲームの説明に書き直す（残っているとコミットが止まる）。
+
 ## このゲームの BGM
 
 - スターターに曲は入っていない。場面ごとの曲のイメージ（場所・気分・速さ・楽器・動機）を決めてここへ記録し、このゲームのために作る。手順は `bin/fge guide BGM`。

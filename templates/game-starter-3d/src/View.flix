@@ -3,7 +3,7 @@
 // WhyNot: 押せる物の当たりの表を別に書かない。描く compose と押した物を選ぶ SortingLayer.pickFrom（Controls）が同じ木（hudLayers）を読む。
 mod View {
 
-    use fge::{App, Color, RawDraw, Render, Sway, SortingLayer, TextDraw, Vec2, Vec3, ZStack}
+    use fge::{App, Color, NamedItems, RawDraw, Render, Sway, SortingLayer, TextDraw, Vec2, Vec3, ZStack}
     use ZOrder.Layer
 
     // WhyNot: 部品から World を読まない（lint/rules.flix の view-no-world）。読むのはこの In だけ。
@@ -24,7 +24,14 @@ mod View {
         SortingLayer.compose(ctx, hudLayers(ctx, inputOf(res, w)))
 
     pub def hudLayers(ctx: App.ViewCtx, w: In): List[(Layer, ZStack.Tree[Layer, World.Press])] =
-        (Layer.Hud, ZStack.leaf(List.append(title(ctx, w), controls(ctx, w)))) :: (Layer.Prompt, quitPrompt(ctx, w)) :: Nil
+        (Layer.Hud, ZStack.leaf(NamedItems.itemsOf(hudParts(ctx, w)))) :: (Layer.Prompt, quitPrompt(ctx, w)) :: Nil
+
+    /// HUD に名前を付けた列（カタログの枠を測る）。HUD に描く物を足したら、hudParts かここに足す。
+    pub def groups(ctx: App.ViewCtx, w: In): List[NamedItems.Group] =
+        hudParts(ctx, w) ::: NamedItems.named(ScreenPart.Kind.QuitPrompt, SortingLayer.compose(ctx, (Layer.Prompt, quitPrompt(ctx, w)) :: Nil)) :: Nil
+
+    def hudParts(ctx: App.ViewCtx, w: In): List[NamedItems.Group] =
+        NamedItems.named(ScreenPart.Kind.Title, title(ctx, w)) :: NamedItems.named(ScreenPart.Kind.Controls, controls(ctx, w)) :: Nil
 
     def panelFill(): Color = Color.rgb(0.08, 0.17, 0.15)
 

@@ -16,6 +16,30 @@ find は、語の全部に当たる物が無い時、名前だけか説明だけ
 
 ページでは、画面の絵の上の枠を押すと部品の名前が出る。「名前を写す」で、AI への頼み事にそのまま貼れる。
 
+## 新しいゲームでは必須
+
+この決まりのある版（0.152.0 以降）で作ったゲームは、カタログが無いと止まる。前の版で作ったゲームは、エンジンを上げても止まらない。
+印は、ゲームを作った時に `.plugin-baseline.json` に入る。作ってから `src`・`assets`・project.json・flix.toml のどれかを変えるまでは止まらない（`src/dev/catalog/` だけの直しは数えない）。
+
+| 止まる所 | 見る物 |
+|---|---|
+| コミット（JVM も GPU も使わない） | project.json の `tasks.catalog` と入口の関数・名前の enum が 1 つ以上ある・「スターターの見本」の説明が残っていない |
+| `bin/fge lint` と `bin/fge catalog check` | 上に加えて、5 章の「止める物」の全部と、次の載せ忘れ |
+
+載せ忘れとして止める物:
+
+- view が描くのに、名前つきの列に入っていない描画物。背景なども `unnamed("地面", …)` に入れる。
+  `App.withStaticLayer` の描画物は数えないので、列にも入れない（入れると、ほかの漏れがその数だけ隠れる）。3D の世界の中の物は数えない。
+- どの画面にも、どの項目の絵にも使っていない場面。
+- 測った場所に描かれていない部品（名前つきの列が、今描いている物と違う）。カメラで動く層の物は `unnamed` にする。
+- どの項目にも出てこない Doc の値。数・真偽・選択肢は 1 つずつ、敵や武器の表（`"kind": "catalog"` と、行に `name`・`id`・`key` の欄がある list）は**行ごと**、
+  ほかの list と map は 1 か所でよい。行は `docFact(Doc, "enemies.0.hp")`・`docFact(Doc, "enemies.slime.hp")` のように指す（表を丸ごと指しても、行を載せた事にはならない）。
+  まとまり（record）を丸ごと指せば、中の欄は全部載った事になる。
+  見るのは project.json の `editor.resources` のうち `role` が `material` でない物。字・色・キーの割り当てと、project.json・場面・場所の一覧は見ない。
+
+`FGE_GPU=off` の所では絵を作れないので、`bin/fge lint` はコミットと同じ物だけを見る。
+スターターを直した時は `bin/fge catalog check --required` で、新しいゲームと同じ強さで見られる。
+
 Doc の schema の `"kind": "catalog"`（同じ種類の行を並べた JSON）とは別の物。
 
 ## 1. 名前を付ける
@@ -155,7 +179,7 @@ case を足すと、`label` と `detail` に書くまでコンパイルが通ら
 
 ## 4. 書き出しの入口を置く
 
-`<ゲーム>/src/dev/CatalogBook.flix`:
+`<ゲーム>/src/dev/catalog/CatalogBook.flix`:
 
 ```flix
 mod CatalogBook {
@@ -179,7 +203,7 @@ mod CatalogBook {
             screens = List#{ { name = "戦闘画面", howToOpen = "階に入ると出る", shot = "main" } },
             // 「絵と動く説明」の節の high-ground と dash。
             clips = Clips.all(res)
-        }, (ctx, w) -> View.layers(ctx, w), Game.app(res) |> DevHooks.attach)
+        }, (ctx, w) -> View.layers(ctx, w), Game.app(res))
 }
 ```
 
@@ -197,7 +221,7 @@ mod CatalogBook {
 止める: `all` の抜け・`label` の `case _`・空の名前や分類や説明・名前を付けたのに `sections` に無い enum・
 無い Doc の欄・範囲の外の値・無い関数・無い node や字・**無い絵・今のソースより古い絵・ほとんど 1 色の絵・動かない動く説明・6 MB を超える動く説明・同じセクションの別の項目と同じ絵・
 どの画面にも出ていない `onScreen`・見出しの無い 2 枚目**・相手の無いつながり・画面に出ているのに一覧に無い部品・
-同じ ID で違う名前・何かを書いていない `unnamed`・組めない場面・一覧が `src`・`assets`・Doc より古い。
+同じ ID で違う名前・何かを書いていない `unnamed`・組めない場面・一覧が `src`・`assets`・Doc より古い（最後に全部を描いた時と中身が同じファイルと、音の素材は数えない）。
 
 知らせるだけ: どの画面の絵にも出ていない部品・`unnamed` にした物と数・測った場所に描かれていない部品・view が描くのに名前つきの列に入っていない数・
 画面の外の枠・どの項目にも出てこない場面や Doc の欄や node・項目が 1 つだけの分類・

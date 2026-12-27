@@ -16,10 +16,11 @@ const planFile = "plugin-plan.json"
 const nextStep = "bin/fge plugin list brief → bin/fge plugin plan <ID> 名前=役割 ... （使わない場合 none=理由）"
 
 type baseline struct {
-	VisualInitial string `json:",omitempty"`
-	BgmInitial    string `json:",omitempty"`
-	Initial       []string
-	Source        string
+	VisualInitial  string `json:",omitempty"`
+	BgmInitial     string `json:",omitempty"`
+	CatalogInitial string `json:",omitempty"`
+	Initial        []string
+	Source         string
 }
 type decision struct {
 	Catalog string
@@ -92,8 +93,12 @@ func sourceID(game string) (string, error) {
 }
 
 // StartSelection records only the template or an existing game's initial state.
-func StartSelection(game string) error { return StartTemplate(game, "", "") }
-func StartTemplate(game, visualInitial, bgmInitial string) error {
+func StartSelection(game string) error { return StartTemplate(game, Initials{}) }
+
+// Initials は作った時のゲームの指紋。空の欄は、その決まりを求めない。
+type Initials struct{ Visual, Bgm, Catalog string }
+
+func StartTemplate(game string, at Initials) error {
 	path := filepath.Join(game, baselineFile)
 	if _, e := os.Lstat(path); e == nil {
 		return nil
@@ -108,7 +113,7 @@ func StartTemplate(game, visualInitial, bgmInitial string) error {
 	if e != nil {
 		return e
 	}
-	return writeJSON(path, baseline{Initial: initial, Source: src, VisualInitial: visualInitial, BgmInitial: bgmInitial})
+	return writeJSON(path, baseline{Initial: initial, Source: src, VisualInitial: at.Visual, BgmInitial: at.Bgm, CatalogInitial: at.Catalog})
 }
 func (p decision) allowed(ds []Decl) (map[string]bool, error) {
 	allow := map[string]bool{}
@@ -258,6 +263,12 @@ func VisualInitial(game string) (string, error) {
 func BgmInitial(game string) (string, error) {
 	b, err := readBaseline(game)
 	return b.BgmInitial, err
+}
+
+// CatalogInitial は作った時のゲームの指紋。空なら、カタログを求める前の版で作ったゲーム。
+func CatalogInitial(game string) (string, error) {
+	b, err := readBaseline(game)
+	return b.CatalogInitial, err
 }
 
 func readBaseline(game string) (baseline, error) {

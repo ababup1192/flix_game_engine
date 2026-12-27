@@ -394,7 +394,7 @@ func Create(r Request, d Deps) error {
 	if r.Template == DefaultTemplate {
 		visualInitial = stamp
 	}
-	if e := plugins.StartTemplate(r.Game, visualInitial, stamp); e != nil {
+	if e := plugins.StartTemplate(r.Game, plugins.Initials{Visual: visualInitial, Bgm: stamp, Catalog: stamp}); e != nil {
 		return e
 	}
 	line, err := SyncFgeGo(r.Engine, r.Game, r.GOOS, r.GOARCH)

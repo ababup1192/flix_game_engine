@@ -2,7 +2,7 @@
 ///
 /// 層と、呼んでよい向き（矢印の向きだけ。逆は止める）:
 ///
-///     App の境目（Main・Game・src/dev/ の E2e・Starts・DevHooks と src/dev/render/）── どれを呼んでもよい
+///     App の境目（Main・Game・src/dev/ の E2e・Starts・DevHooks と src/dev/render/・src/dev/catalog/）── どれを呼んでもよい
 ///        ↓
 ///     入力の境目（Controls）── キーと押し所から規則を呼ぶ。押し所を選ぶのに View の木も読む
 ///        ↓
@@ -38,6 +38,7 @@ mod GameLint {
                 |> allowIn(Fn.SceneRender_all, "Makefile の口（make render-all）が名前で呼ぶ入口")
                 |> allowIn(Fn.SceneRender_one, "Makefile の口（make render）が名前で呼ぶ入口")
                 |> allowIn(Fn.DocSchemas_write, "project.json の tasks（bin/fge task doc-schema）が名前で呼ぶ入口")
+                |> allowIn(Fn.CatalogBook_write, "project.json の tasks（bin/fge catalog build）が名前で呼ぶ入口")
                 |> allowIn(Fn.E2e_play, "Makefile の口（make flow）が名前で呼ぶ入口")
                 |> allowIn(Fn.E2e_vocab, "Makefile の口（make flow-vocab）と bin/headless-run が名前で呼ぶ入口")
                 |> allowIn(Fn.FlowVideo_play, "Makefile の口（make tape）が bin/headless-run で名前で呼ぶ入口"),
@@ -63,7 +64,7 @@ mod GameLint {
     /// 入力の境目のファイル。
     def inputFiles(): Set[String] = Set#{"src/Controls.flix"}
 
-    /// App の境目のファイル（src/dev/render/ の下はいつも App の境目）。
+    /// App の境目のファイル（src/dev/render/ と src/dev/catalog/ の下はいつも App の境目）。
     def appFiles(): Set[String] = Set#{"src/Main.flix", "src/Game.flix", "src/dev/E2e.flix", "src/dev/Starts.flix", "src/dev/DevHooks.flix"}
 
     // ── 層 ──
@@ -76,7 +77,7 @@ mod GameLint {
     def isInputBoundary(file: String): Bool = Set.memberOf(file, inputFiles())
 
     def isAppBoundary(file: String): Bool =
-        Set.memberOf(file, appFiles()) or String.startsWith(prefix = "src/dev/render/", file)
+        Set.memberOf(file, appFiles()) or String.startsWith(prefix = "src/dev/render/", file) or String.startsWith(prefix = "src/dev/catalog/", file)
 
     def isRuleSide(file: String): Bool =
         String.startsWith(prefix = "src/", file) and not isViewFile(file) and not isInputBoundary(file) and not isAppBoundary(file)

@@ -1855,6 +1855,8 @@ check-new-2d check-new-3d: new-game-prepare
 	@case "$(GAME)" in "$(CURDIR)/build/new-game-check"|"$(CURDIR)/build/new-game-check-3d") rm -rf "$(GAME)";; *) exit 2;; esac
 	@$(RUN_NEW_GAME)
 	@cd "$(GAME)" && bin/fge refactor show Game.app >/dev/null
+	@if [ "$(FGE_GPU)" = off ]; then echo "[new-game-check] FGE_GPU=off なので、カタログの絵は確かめていない"; \
+	else cd "$(GAME)" && bin/fge catalog build && bin/fge catalog check --required; fi
 
 # bin/fge gates --check が Makefile の値を受け取る口（1 行 1 つ）。
 .PHONY: gates-facts

@@ -30,5 +30,5 @@ bin/fge px check --gate debug/tide/tide.colorgate.json debug/tide/tide.sprite.js
 描画を差し替えられる新しい game-starter の検証用コピーでのみ試す。編集前にゲームの AGENTS.md に従ってプラグインを選定する。この例は標準描画だけで動く。
 
 1. `debug/tide/tide.sprite.json` を `assets/tide.sprite.json` にコピーし、`Res.spritePath` の戻り値をそのパスにする。
-2. `.claude/skills/pixel-art/tide/Tide.flix.txt` を `<ゲーム>/src/Tide.flix` にコピーし、`<ゲーム>/src/View.flix` の layers 関数で `StarterPreview.scene` を `Tide.scene` に変更する。使わなくなった `<ゲーム>/src/StarterPreview.flix` は外せる。
+2. `.claude/skills/pixel-art/tide/Tide.flix.txt` を `<ゲーム>/src/Tide.flix` にコピーし、`<ゲーム>/src/View.flix` の `sceneParts` の中身を `(NamedItems.unnamed("桟橋の夜"), Tide.scene(ctx, res, w)) :: Nil` に変更する。使わなくなった `<ゲーム>/src/StarterPreview.flix` は消し、`<ゲーム>/src/ScreenPart.flix` と `<ゲーム>/src/dev/catalog/ScreenCatalog.flix` の `Hero`・`Title` も消す。
 3. `bin/fge render main` で静止画を確認し、ゲームを起動して動きを見る。演出専用なので入力で主人公は移動しない。

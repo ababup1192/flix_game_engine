@@ -127,6 +127,7 @@ func (n *node) show() string {
 type resource struct {
 	Pattern string `json:"pattern"`
 	Schema  string `json:"schema"`
+	Role    string `json:"role"`
 }
 
 // Docs はゲームの Doc と schema を引く口。

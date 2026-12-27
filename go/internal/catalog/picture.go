@@ -349,7 +349,7 @@ func (b *Book) isOldPicture(p Picture, latest time.Time) bool {
 		return false // 無い絵は別に止める
 	}
 	if p.source != "" {
-		if flow, err := os.Stat(filepath.Join(b.root, filepath.FromSlash(p.source))); err == nil && flow.ModTime().After(latest) {
+		if flow, err := os.Stat(filepath.Join(b.root, filepath.FromSlash(p.source))); err == nil && flow.ModTime().After(latest) && !readInputs(b.root).isSame(b.root, p.source) {
 			latest = flow.ModTime()
 		}
 	}

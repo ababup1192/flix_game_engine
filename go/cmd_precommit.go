@@ -91,6 +91,9 @@ func cmdPrecommit(out, errOut *strings.Builder, rest []string, asJSON bool) int 
 		if e == nil && required {
 			e = bgm.Gate(problems)
 		}
+		if e == nil {
+			e = catalog.Gate(abs)
+		}
 		if e != nil {
 			return orAbort(errOut, 0, e)
 		}

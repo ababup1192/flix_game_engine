@@ -178,6 +178,11 @@ type Book struct {
 	problems []Problem             // 引けなかった場所
 	notes    []string              // 止めない知らせ
 	stale    string                // JSON が古ければその理由
+
+	used        map[string]bool // 項目に出てくる欄（schema の道 + "\n" + 欄）
+	misplaced   []string        // 測った場所に描かれていない部品
+	outside     []string        // view が描くのに名前つきの列に無い物の、画面ごとの数
+	unusedShots []string        // どの画面にも使われていない場面
 }
 
 // Load は root の一覧を読み、値の場所を引く。JSON が無ければ err。
@@ -205,7 +210,8 @@ func Load(root string, src *Source) (*Book, error) {
 	if book.stale, err = staleReason(root, docs); err != nil {
 		return nil, err
 	}
-	used := map[string]bool{} // schema の道 + "\n" + 欄
+	used := map[string]bool{}
+	book.used = used
 	book.Overview = book.items("全体", raw.Overview, nil, src, docs, used)
 	for i, it := range book.Overview {
 		book.Overview[i].Where = src.overviewPlace(it.ID)
@@ -444,6 +450,7 @@ func (b *Book) connect(raw rawBook, design [2]float64, src *Source) {
 			unnamed = append(unnamed, fmt.Sprintf("%s（%s %d）", sc.Name, u.What, u.Count))
 		}
 		for _, id := range rs.Misplaced {
+			b.misplaced = append(b.misplaced, sc.Name+"の "+id)
 			b.note("%s の %s は、測った場所に描かれていない（withView のカメラで動く層に置いたか、描く列に入っていない。枠がずれる）", sc.ID, id)
 		}
 		if rs.Outside > 0 {
@@ -475,7 +482,7 @@ func (b *Book) connect(raw rawBook, design [2]float64, src *Source) {
 	if len(unnamed) > 0 {
 		b.note("unnamed にした描画物の数: %s", headOf(unnamed))
 	}
-	if len(outside) > 0 {
+	if b.outside = outside; len(outside) > 0 {
 		b.note("view が描くのに、名前つきの列に入っていない描画物の数: %s", headOf(outside))
 	}
 	add := func(list *[]Ref, r Ref) {
@@ -713,7 +720,7 @@ func (b *Book) addScreens(raw rawBook, src *Source) {
 			rest = append(rest, n)
 		}
 	}
-	if len(rest) > 0 {
+	if b.unusedShots = rest; len(rest) > 0 {
 		b.note("どの画面にも使われていない場面: %s", strings.Join(rest, " "))
 	}
 }
@@ -805,32 +812,38 @@ func staleReason(root string, docs *Docs) (string, error) {
 	return "", nil
 }
 
-// newest は dirs の下と、登録した Doc・schema・project.json のうち一番新しい物。
+// newest は dirs の下と、登録した Doc・schema・project.json のうち一番新しい物。最後に全部を描いた時と中身の同じ物は数えない。
 func newest(root string, dirs []string, docs *Docs) (rel string, when time.Time, err error) {
-	see := func(p string, info fs.FileInfo) {
-		if info.ModTime().After(when) {
-			if r, err := filepath.Rel(root, p); err == nil {
-				rel, when = filepath.ToSlash(r), info.ModTime()
-			}
+	drawn := readInputs(root)
+	err = eachInput(root, dirs, docs, func(r string, at time.Time) {
+		if at.After(when) && !drawn.isSame(root, r) {
+			rel, when = r, at
+		}
+	})
+	return rel, when, err
+}
+
+// eachInput は dirs の下と、登録した Doc・schema・project.json を see へ渡す（音の素材は除く）。
+func eachInput(root string, dirs []string, docs *Docs, see func(rel string, at time.Time)) error {
+	add := func(p string, info fs.FileInfo) {
+		if r, err := filepath.Rel(root, p); err == nil && !info.IsDir() && !isSound(p) {
+			see(filepath.ToSlash(r), info.ModTime())
 		}
 	}
-	stat := func(r string) {
-		p := filepath.Join(root, filepath.FromSlash(r))
-		if info, err := os.Stat(p); err == nil && !info.IsDir() {
-			see(p, info)
+	stat := func(p string) {
+		if info, err := os.Stat(p); err == nil {
+			add(p, info)
 		}
 	}
-	stat("project.json")
+	stat(filepath.Join(root, "project.json"))
 	for _, r := range docs.resources {
-		stat(r.Schema)
+		stat(filepath.Join(root, filepath.FromSlash(r.Schema)))
 		hits, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(path.Clean(r.Pattern))))
 		if err != nil {
-			return "", when, fmt.Errorf("project.json の pattern %q を読めない: %w", r.Pattern, err)
+			return fmt.Errorf("project.json の pattern %q を読めない: %w", r.Pattern, err)
 		}
 		for _, p := range hits {
-			if info, err := os.Stat(p); err == nil && !info.IsDir() {
-				see(p, info)
-			}
+			stat(p)
 		}
 	}
 	for _, d := range dirs {
@@ -845,12 +858,12 @@ func newest(root string, dirs []string, docs *Docs) (rel string, when time.Time,
 			if err != nil {
 				return err
 			}
-			see(p, info)
+			add(p, info)
 			return nil
 		})
 		if err != nil {
-			return "", when, err
+			return err
 		}
 	}
-	return rel, when, nil
+	return nil
 }

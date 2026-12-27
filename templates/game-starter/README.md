@@ -72,8 +72,9 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 
 ## 起動見本を自分の場面に替える
 
-`src/View.flix` の `View.layers` で `StarterPreview.scene(ctx, res, w)` を作品の描画関数に差し替え、
-`src/StarterPreview.flix` を削除します。戻り値は `ZStack.Tree[Layer, World.Press]` です。
+`src/View.flix` の `View.sceneParts` の中身を作品の部品の列に差し替え、`src/StarterPreview.flix` を削除します。
+部品 1 つは `(NamedItems.named(ScreenPart.Kind.Hero), 描く物)` の組で、描く物は `ZStack.Tree[Layer, World.Press]` です。名前で呼ばない背景は `NamedItems.unnamed("海")` にします。
+消えた部品は、`src/ScreenPart.flix` と `src/dev/catalog/ScreenCatalog.flix` からも消します。
 描画とタップ判定はこの場面を共有します。`View.inputOf` が必要な状態だけを `SceneInput.In` にまとめます。移動範囲は `World.place` で決まり、絵の寸法や倍率を変えても変わりません。
 
 ## 絵の開発ループ
