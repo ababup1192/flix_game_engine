@@ -137,10 +137,12 @@ fi
 # 再帰するため。既定は OS で違い、Linux は macOS より小さいので、手元で通るソースが
 # CI でだけ StackOverflowError になる。-Xss は仮想アドレスを予約するだけで、
 # 実メモリは使った分しか要らない。
-# ヒープの上限は物理メモリの 50%（GC は JVM の既定 = G1）。flix run はコンパイラとゲームが 1 つの JVM を
+# ヒープの上限は、run が物理メモリの 50%・ウィンドウを開かない check と build 類と test がそれと 6 GB の小さい方
+# （fge_headless_ram_percent。GC は JVM の既定 = G1）。flix run はコンパイラとゲームが 1 つの JVM を
 # 分け合い、上限が足りないと Flix の最適化 (Inliner) が OutOfMemoryError になる。既定の 25% は
 # 16GB の機械で 4GB で、大きなゲームでは足りないことがある（2026-10-14・Studio の server の
-# EngineTasks.memoryArgs と .app の engine/flix と同じ値）。絶対値 (-Xmx) にしないのは、ゲームが育つと山も育つため。
+# EngineTasks.memoryArgs と .app の engine/flix と同じ値）。
+# WhyNot: run も 6 GB に絞らない — 遊ぶ時の設定を変えない。
 # FGE_MAX_RAM_PERCENT で替える（並列の make test が並べる数で割った値を渡す）。
 # Flix は Maven の取り物を <今の所>/lib/cache に決め打ちで置き、無ければ作って取りに行く。起こす前に共有の置き場への
 # symlink にする（symlink なら test 1 回で抜ける。移し方は bin/mvn-cache-share.sh）。
@@ -175,6 +177,20 @@ ENC_FLAGS="-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8"
 #   パスの書き換えを確かめていない。
 # WhyNot: CI（環境変数 CI）では作らない — 毎回まっさらなので、作る 10 秒を払うだけで使う回が来ない（置き場を持ち越すなら使う）。
 AOT_ARGS=()
+# この機械だけの作り置きの置き場（$1 = 種類）。
+fge_flix_cache_dir() {
+    case "$(uname -s)" in
+        Darwin) printf '%s\n' "$HOME/Library/Caches/flix_game_engine/$1" ;;
+        *) printf '%s\n' "${XDG_CACHE_HOME:-$HOME/.cache}/flix_game_engine/$1" ;;
+    esac
+}
+# 作り置きの鍵: flix.jar のパス・大きさ・更新時刻と java の版（と $1）。
+fge_flix_cache_key() {
+    local stamp
+    # 大きさと更新時刻は GNU の stat を先に試す（BSD の stat -f は GNU では別の意味になる。bin/headless-run の mtime_of と同じ）。
+    stamp=$(stat -c '%s %Y' "$FLIX_JAR" 2>/dev/null || stat -f '%z %m' "$FLIX_JAR" 2>/dev/null) || return 1
+    printf '%s\n%s\n%s\n' "$FLIX_JAR" "$stamp" "$JAVA_VERSION_OUT${1:-}" | cksum | awk '{print $1}'
+}
 fge_flix_aot() {
     case "${FGE_FLIX_AOT:-}" in 0|off) return 0 ;; esac
     [ "$JAVA_MAJOR" -ge 25 ] 2>/dev/null || return 0
@@ -185,17 +201,11 @@ fge_flix_aot() {
     esac
     local dir
     if [ -n "${FGE_FLIX_AOT_DIR:-}" ]; then dir=$FGE_FLIX_AOT_DIR
-    else
-        case "$(uname -s)" in
-            Darwin) dir="$HOME/Library/Caches/flix_game_engine/flix-aot" ;;
-            *) dir="${XDG_CACHE_HOME:-$HOME/.cache}/flix_game_engine/flix-aot" ;;
-        esac
+    else dir=$(fge_flix_cache_dir flix-aot)
     fi
     mkdir -p "$dir" 2>/dev/null || return 0
-    # 大きさと更新時刻は GNU の stat を先に試す（BSD の stat -f は GNU では別の意味になる。bin/headless-run の mtime_of と同じ）。
-    local stamp key aot
-    stamp=$(stat -c '%s %Y' "$FLIX_JAR" 2>/dev/null || stat -f '%z %m' "$FLIX_JAR" 2>/dev/null) || return 0
-    key=$(printf '%s\n%s\n%s\n' "$FLIX_JAR" "$stamp" "$JAVA_VERSION_OUT" | cksum | awk '{print $1}')
+    local key aot
+    key=$(fge_flix_cache_key) || return 0
     aot="$dir/flix-$key.aot"
     if [ ! -f "$aot" ]; then
         case "${1:-}" in check|build|build-pkg|build-jar|build-fatjar) ;; *) return 0 ;; esac
@@ -249,6 +259,58 @@ fge_flix_aot_train() {
     rm -rf "$work" "$tmp" "$tmp.config" "$lock"
     trap - INT TERM HUP
 }
+
+# test をいくつか同時に流す（FGE_TEST_JOBS=<数>）。flix.jar の中の TestRunner を bin/flix-test-runner の物に差し替える。
+# jar はこの機械で 1 回だけ作る（1 秒ほど）。作れない時は、知らせて 1 件ずつ流す。
+# WhyNot: 作った jar を配らない — flix.jar の中の型に合わせて作るので、flix の版が替わると合わなくなる。
+TEST_RUNNER=""
+fge_test_runner() {
+    case "${FGE_TEST_JOBS:-1}" in
+        ''|1) return 0 ;;
+        *[!0-9]*|0) echo "[flix] FGE_TEST_JOBS は 1 以上の数にする: ${FGE_TEST_JOBS}" >&2; exit 2 ;;
+    esac
+    local why="" src="$SCRIPT_DIR/flix-test-runner" dir="" key="" runner=""
+    case "$(uname -s)" in
+        MINGW*|MSYS*|CYGWIN*) why="Windows では未対応" ;;
+        *)
+            dir=$(fge_flix_cache_dir test-runner)
+            key=$(fge_flix_cache_key "$(cat "$src"/*.java | cksum)") || why="flix.jar の大きさと時刻を読めない"
+            runner="$dir/runner-$key.jar" ;;
+    esac
+    if [ -z "$why" ] && [ ! -f "$runner" ]; then why=$(fge_test_runner_build "$src" "$dir" "$runner"); fi
+    if [ -n "$why" ]; then echo "[flix] テストを 1 件ずつ流す（${why}）" >&2; return 0; fi
+    TEST_RUNNER=$runner
+}
+# $2 に $3 の jar を作る。作れない理由を標準出力へ書く。
+fge_test_runner_build() {
+    local work
+    mkdir -p "$2" 2>/dev/null && work=$(mktemp -d "$2/build.XXXXXX") || { echo "$2 に書けない"; return 0; }
+    if ! "$JAVA_CMD" --list-modules 2>/dev/null | grep -q '^jdk\.compiler'; then echo "java が JDK でなく JRE: $JAVA_CMD"
+    elif "$JAVA_CMD" -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -cp "$FLIX_JAR" -d "$work/classes" "$1"/*.java >"$work/log" 2>&1 \
+        && "$JAVA_CMD" -m jdk.jartool/sun.tools.jar.Main cf "$work/runner.jar" -C "$work/classes" . >>"$work/log" 2>&1; then
+        # 同じ物を 2 本が同時に作っても、後から置いた方で置き換わるだけ。
+        mv -f "$work/runner.jar" "$3"
+        # shellcheck disable=SC2012
+        ls -t "$2"/runner-*.jar 2>/dev/null | tail -n +4 | while IFS= read -r old; do rm -f "$old"; done
+    else echo "TestRunner をコンパイルできない: $(grep -v '^Picked up' "$work/log" | head -1)"
+    fi
+    rm -rf "$work"
+    find "$2" -maxdepth 1 -name 'build.*' -mmin +60 -exec rm -rf {} + 2>/dev/null
+    return 0
+}
+[ "${1:-}" != test ] || fge_test_runner
 fge_flix_aot "${1:-}"
 
-exec "$JAVA_CMD" -Xss32m -XX:MaxRAMPercentage="${FGE_MAX_RAM_PERCENT:-50}" $ENC_FLAGS $FLAGS ${AOT_ARGS[@]+"${AOT_ARGS[@]}"} -jar "$FLIX_JAR" "$@"
+RAM_PERCENT="${FGE_MAX_RAM_PERCENT:-50}"
+OOM_ARGS=()
+case "${1:-}" in
+    check|build|build-pkg|build-jar|build-fatjar|test)
+        RAM_PERCENT="$(fge_headless_ram_percent)"
+        # WhyNot: OutOfMemoryError を投げさせたままにしない — Flix の par の中で起きると、結果を待つ側が終わらない（終了コード 3 で終わらせる）。
+        OOM_ARGS=(-XX:+ExitOnOutOfMemoryError "-XX:OnOutOfMemoryError=echo '[flix] メモリの上限（物理メモリの ${RAM_PERCENT}%）に届いた。次: FGE_MAX_RAM_PERCENT をこれより大きくして流し直す（例: 50）' >&2") ;;
+esac
+JAVA_ARGS=(-Xss32m -XX:MaxRAMPercentage="$RAM_PERCENT" ${OOM_ARGS[@]+"${OOM_ARGS[@]}"})
+if [ -n "$TEST_RUNNER" ]; then
+    exec "$JAVA_CMD" "${JAVA_ARGS[@]}" $ENC_FLAGS $FLAGS ${AOT_ARGS[@]+"${AOT_ARGS[@]}"} -Dfge.test.jobs="$FGE_TEST_JOBS" -cp "$FLIX_JAR:$TEST_RUNNER" ParallelTestMain "$@"
+fi
+exec "$JAVA_CMD" "${JAVA_ARGS[@]}" $ENC_FLAGS $FLAGS ${AOT_ARGS[@]+"${AOT_ARGS[@]}"} -jar "$FLIX_JAR" "$@"

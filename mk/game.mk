@@ -124,7 +124,7 @@ check: ## [QUIET=0] | 型検査だけ（一番速い確認）
 # （test のコンパイルエラーは check と同じ形の要約）。全文は .test-logs/test.log。
 # make status が「最後にいつ・緑か赤か」をこの記録から読む。
 #
-test: ## | テストを headless で流す（記録は .test-logs/）
+test: ## [FGE_TEST_JOBS=<数>] | テストを headless で流す（既定は 4 件ずつ同時・1 で 1 件ずつ。記録は .test-logs/）
 	@$(FGE_RUN) test
 
 build: ### | パッケージをビルドする

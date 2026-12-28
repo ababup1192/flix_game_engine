@@ -142,7 +142,7 @@ func autoJobs() int {
 }
 
 // shootJavaOpts は HEADLESS_JAVA_OPTS に 1 本のヒープの蓋を足した物（自分で -Xmx か MaxRAMPercentage を渡せばそれが勝つ）。
-// WhyNot: headless-run の既定（MaxRAMPercentage=50）のまま並べない — どの JVM も実メモリの半分までゴミで膨らみ、本数分足すと溢れる。
+// WhyNot: headless-run の既定（6 GB まで）のまま並べない — どの JVM も上限の近くまでゴミで膨らみ、本数分足すと溢れる。
 func shootJavaOpts(opts string) string {
 	if strings.Contains(opts, "MaxRAMPercentage") || strings.Contains(opts, "-Xmx") {
 		return opts

@@ -185,6 +185,8 @@ bin/fge digest debug/my_scene.png                         # 目視の前に数�
 | `make render SHOT=<場面>`（`SHOT="a b c"` で 1 回の JVM に並べる）・`bin/fge render <場面>…` | **GPU が既定**（実機と同じ App の view を WebGPU → GL で塗る。GPU が使えなければ止まる） | `debug/<場面>.png`・`.json` | 人と AI が見る |
 | `make render-all`・`bin/fge render --all` | **GPU が既定**（`ShotOut.writeAll`。GPU が使えなければ 1 行知らせて CPU・`FGE_GPU=off` で CPU）。自前の SceneRender で SoftRaster を呼ぶゲームは CPU | `build/shots/<場面>.png`・`.json`（CPU で描いた時は `.items.tsv`・`.static.tsv` も） | `reference-check`・`reference-update`・`render-budget`・pre-commit の基準とのずれ・`make compare`・`make diff`。人は見ない |
 
+- 場面は 2 つずつ組んで塗り、World を手放してから次へ進む。場面を組む途中で例外が出たら、CPU で描き直さず場面の名前を出して止まる
+  （それまでに塗った PNG は残り、`rendered:` の行と `.json` は出ない）。
 - `FGE_GPU`: `bin/fge render` と `make render` は無ければ `on`（GPU だけ・使えなければ止める）・`off` = いつも CPU。入口を `headless-run` で直に起こした時だけ、無し = GPU を試し、駄目なら CPU。
   retro3d の corridor で GPU 2.95 秒・CPU 19.9 秒だった。
 - リファレンス（`reference/SHA256SUMS.txt`）は SHA で比べるので、**登録した時と同じ描き手・同じ機械で描いた時だけ一致する**。

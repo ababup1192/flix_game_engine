@@ -6,6 +6,7 @@ keywords: drag, ドラッグ, 払う, ui:名前, セーブ, ロード, 続きか
 | やりたいこと | 使う道具 |
 |---|---|
 | テストで系に渡す 1 コマ（キー・dt・カーソル）を組む | `{ down = Set#{Key.Space}, justPressed = Set#{Key.Space}, dt = 0.016 \| App.emptyFrame() }`（全部の欄を書かない・差から作るなら `App.frameOf`） |
+| テストを速く流す・並べたせいで落ちたか確かめる | `bin/fge test` は 4 件ずつ同時に流す。同じファイルへ書くテストは名前を分ける。「1 件だけの流し直しで通った」と出た・終わらない時は `FGE_TEST_JOBS=1 bin/fge test` |
 | どう遊んでも崩れない決まりを確かめる（性質テスト） | `PropertyTest.forAll` |
 | テストで実機と同じ 1 コマを進める（時計・固定刻み・系・音） | `App.traceFrame`（`App.freshStepState()` から持ち回す）か列ごと `App.trace`（`App.Internal.*` は書かない・lint-forbid の app-internal） |
 | `.flow` の動詞と書き方（`start tap hold release drag move wait until expect drive mark run saveload walk face`・設定 `fps ready`）を引く | `bin/fge flow --help`（各動詞 1 行・問いの書き方まで）。`bin/fge flow run <flow>` は語彙が古ければ自分で書き直し、書き間違いの FAIL だけで止まる |

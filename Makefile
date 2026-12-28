@@ -23,7 +23,7 @@ FLIX_TEST := $(CURDIR)/bin/flix
 
 # 全パッケージ共通のバージョン (lockstep)。sync 先ディレクトリ名や release の
 # asset 名に使う。make bump FROM=x TO=y で各 flix.toml と一緒に上げる。
-VERSION := 0.153.0
+VERSION := 0.154.0
 
 # engine は契約層 (依存ゼロ)。render_gl / engine_world / engine_tools はその上に載る層。
 ENGINE_DIR       := engine
@@ -174,7 +174,7 @@ TEST_UNKNOWN_PKGS := $(strip $(foreach p,$(TEST_PKGS),$(if $(call TEST_PKG_DIR,$
 # スクリプトに埋めると「command line cannot be assembled」で 1 本も走らない)。
 # 「1 本も走っていないのに green」の偽陽性は実行数ガードで落とす。
 # WhyNot: 逐次も xargs -P 1 にしない — xargs は子が非 0 で返しても次へ進み、最初の赤で止まらない。
-# 並列ではヒープの上限を 100/JOBS %（10〜50）に下げて bin/flix へ渡す。上限 50% のままだと JVM が 8 本とも GC を遅らせて膨らみ、
+# 並列ではヒープの上限を 100/JOBS %（10 以上・1 本の既定の上限まで）に下げて bin/flix へ渡す。上限 50% のままだと JVM が 8 本とも GC を遅らせて膨らみ、
 # JOBS=8 で java の山が 43〜46GB、12% で 29〜30GB・実時間は 104 → 102 秒（64GB の機械・交互に 2 回ずつ・2026-12-02）。
 .PHONY: test
 test: sync-layers ## [ALL=1] [JOBS=<数>] | engine と 3 層のテスト（ALL=1 でテンプレートとテストを持つ bench も・既定は 8 本並べる・JOBS=1 で逐次。並列のログは .test-logs/）
@@ -191,7 +191,8 @@ test: sync-layers ## [ALL=1] [JOBS=<数>] | engine と 3 層のテスト（ALL=1
 		exit 0; \
 	fi; \
 	mkdir -p .test-logs; \
-	pct=$$((100 / $(TEST_JOBS))); [ "$$pct" -lt 10 ] && pct=10; [ "$$pct" -gt 50 ] && pct=50; \
+	pct=$$((100 / $(TEST_JOBS))); [ "$$pct" -lt 10 ] && pct=10; cap=$$(. ./bin/java-resolve.sh; fge_headless_ram_percent); \
+	pct=$$(awk -v p="$$pct" -v c="$$cap" 'BEGIN { print (p < c) ? p : c }'); \
 	export FGE_MAX_RAM_PERCENT="$${FGE_MAX_RAM_PERCENT:-$$pct}"; \
 	$(if $(TEST_PKGS),for dir in $(TEST_RUN_DIRS); do n=$$(printf "%s" "$$dir" | tr / _ | tr -d .); rm -f ".test-logs/$$n.log" ".test-logs/$$n.fail"; done; ,rm -f .test-logs/*.log .test-logs/*.fail;) \
 	printf '%s\n' $(TEST_RUN_DIRS) | xargs -P $(TEST_JOBS) -n 1 sh -c ' \
@@ -1838,9 +1839,9 @@ NEW_GAME_CHECK_DIR := $(CURDIR)/build/new-game-check
 NEW_GAME_CHECK_3D_DIR := $(CURDIR)/build/new-game-check-3d
 .PHONY: new-game-check
 new-game-check: ### | game-starter と game-starter-3d を build/new-game-check{,-3d} へ産んで産声の確認を通す（engine 側か game-starter を直した時・bin/fge test-select が選ぶ）
-	@jobs=2; ram=$${FGE_MAX_RAM_PERCENT:-50}; \
+	@jobs=2; ram=$${FGE_MAX_RAM_PERCENT:-50}; cap=$$(. ./bin/java-resolve.sh; fge_headless_ram_percent); \
 	if [ "$(GATE_JOBS)" = 1 ] || [ "$(JOBS)" = 1 ]; then jobs=1; fi; \
-	FGE_MAX_RAM_PERCENT=$$(awk -v ram="$$ram" -v jobs="$$jobs" 'BEGIN { print ram/jobs }') $(MAKE) --no-print-directory -j$$jobs check-new-2d check-new-3d
+	FGE_MAX_RAM_PERCENT=$$(awk -v ram="$$ram" -v jobs="$$jobs" -v cap="$$cap" 'BEGIN { p = ram/jobs; print (p < cap) ? p : cap }') $(MAKE) --no-print-directory -j$$jobs check-new-2d check-new-3d
 
 # 2 本が同じ bin/fge-go を組み直さないように、両方の準備を make で共有する。
 .PHONY: check-new-2d check-new-3d

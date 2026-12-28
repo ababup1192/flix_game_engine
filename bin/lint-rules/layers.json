@@ -996,6 +996,7 @@
   "GameCatalog.model": "engine_world/src/GameCatalog.flix。ゲームのカタログ（<ゲーム>/src/dev/catalog/CatalogBook.flix）が項目の絵を作る公開の口。docs/game-catalog.md が案内する。engine の中に呼び手は無い",
   "GameCatalog.modelParts": "engine_world/src/GameCatalog.flix。ゲームのカタログ（<ゲーム>/src/dev/catalog/CatalogBook.flix）が項目の絵を作る公開の口。docs/game-catalog.md が案内する。engine の中に呼び手は無い",
   "GameCatalog.shotPart": "engine_world/src/GameCatalog.flix。ゲームのカタログ（<ゲーム>/src/dev/catalog/CatalogBook.flix）が項目の絵を作る公開の口。docs/game-catalog.md が案内する。engine の中に呼び手は無い",
+  "GpuShot.renderShots": "engine_full/src/full/GpuShot.flix の既存の Desktop 向け API。ゲームの描き出しの入口（oneJob）から呼ぶ。",
   "GpuShot.shotOf": "engine_full/src/full/GpuShot.flix の既存の Desktop 向け API。ゲームまたは生成したコードから呼ぶ。",
   "HitDoc": "当たりの Doc の読み込みの公開 API（engine_world/src/HitDoc.flix）。docs/error-handling.md が案内する口で、engine の中に呼び手が無くても、ゲームが使う道具として残す",
   "LodGroup": "区画 LOD の公開 API（pub 10・engine/src/scene3d/LodGroup.flix）。engine の中に呼び手が無く、ゲームの外から使う前提。段 7a の (c2) で残す（7b で消さない・7d で bench へ移さない）",

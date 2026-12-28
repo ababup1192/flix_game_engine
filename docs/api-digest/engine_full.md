@@ -1,4 +1,4 @@
-<!-- engine v0.153.0 / 生成: 2026-12-27 -->
+<!-- engine v0.154.0 / 生成: 2026-12-28 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_full
@@ -66,6 +66,10 @@
   `pub def renderShots(mode: Mode, scale: Int32, app: App.App[w, ef], shots: List[(w, String)]): Option[List[String]] \ (ef - GpuOffscreen.HandledEffects) + IO`
 - renderShots と同じだが、project.json の design でなく size の大きさで塗る（素材の見本のような小さい絵）。
   `pub def renderShotsWith(size: { width = Int32, height = Int32 }, mode: Mode, scale: Int32, app: App.App[w, ef], shots: List[(w, String)]): Option[List[String]] \ (ef - GpuOffscreen.HandledEffects) + IO`
+- 描き出す 1 場面。path = 書く先の PNG・record = 塗り終えた後に呼ぶ側へ返す物（World は返さない）。
+  `pub type alias Shot[w, r] = { world = w, path = String, record = r }`
+- renderShots と同じ塗り方で、場面を組ごとに作って塗る。groups は 1 組の場面を作る関数の列で、前の組を塗り終えてから次を呼ぶ。
+  `pub def renderShotGroups(mode: Mode, scale: Int32, app: App.App[w, ef], groups: List[Unit -> Result[e, List[Shot[w, r]]] \ IO]): Option[Result[e, List[(String, r)]]] \ (ef - GpuOffscreen.HandledEffects) + IO`
 - 続けて塗る World の列と、塗った絵の受け取り手（何枚目か, 絵）。
   `pub type alias Job[w] = { app = App.App[w, {}], worlds = List[w], write = (Int32, BufferedImage) -> Unit \ IO }`
 - renderShots と同じ塗り方で、view の違う App や動きのコマの列を、1 つの session で続けて塗る。戻り値は塗った枚数。

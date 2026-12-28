@@ -271,6 +271,72 @@ func TestTestPrintsTheSummaryOnRed(t *testing.T) {
 	}
 }
 
+// 赤の要約の後に、同時に流した時の知らせを続ける。
+func TestTestRedKeepsRunnerNotes(t *testing.T) {
+	l, _, out := newTestLauncher(t, "")
+	setFlixOutput(t, l, "echo red\necho '[flix-test] note'\nexit 1\n")
+	fakeExplainTest(l, "[test] NG 1 件\n")
+	l.Test(nil)
+	if got := out.String(); got != "[test] NG 1 件\n[flix-test] note\n" {
+		t.Errorf("out %q", got)
+	}
+}
+
+// 既定の上限でメモリ不足になったら広げて流し直す。人が決めた上限では流し直さない。
+func TestTestWidensTheHeapOnce(t *testing.T) {
+	t.Setenv("FGE_MAX_RAM_PERCENT", "")
+	script := "[ \"$FGE_MAX_RAM_PERCENT $FGE_TEST_JOBS\" = '50 1' ] && { echo passed; exit 0; }\necho '[flix] メモリの上限（物理メモリの 12.50%）に届いた。'\nexit 3\n"
+	for _, c := range []struct {
+		vars map[string]string
+		want int
+	}{
+		{nil, 0},
+		{map[string]string{"FGE_MAX_RAM_PERCENT": "10"}, 1},
+	} {
+		l, _, _ := newTestLauncher(t, "")
+		setFlixOutput(t, l, script)
+		if got := l.Test(c.vars); got != c.want {
+			t.Errorf("%v: code %d（狙い %d）", c.vars, got, c.want)
+		}
+	}
+}
+
+// check も既定の上限でメモリ不足になったら広げて流し直す。人が決めた上限での赤は記録せず、次は流し直す。
+func TestCheckWidensTheHeapAndForgetsOutOfMemory(t *testing.T) {
+	t.Setenv("FGE_MAX_RAM_PERCENT", "")
+	script := "[ \"$FGE_MAX_RAM_PERCENT\" = 50 ] && exit 0\necho '[flix] メモリの上限（物理メモリの 12.50%）に届いた。'\nexit 3\n"
+	l, _, _ := newTestLauncher(t, "")
+	setFlixOutput(t, l, script)
+	t.Setenv("FGE_MAX_RAM_PERCENT", "10")
+	if got := l.Check(nil); got != 3 {
+		t.Errorf("上限 10: code %d（狙い 3）", got)
+	}
+	t.Setenv("FGE_MAX_RAM_PERCENT", "")
+	if got := l.Check(nil); got != 0 {
+		t.Errorf("上限なし: code %d（狙い 0）", got)
+	}
+}
+
+// 同時に流す数は既定で 4。人が決めた数が勝ち、シェーダーの記録を集める回は 1 件ずつ。
+func TestTestJobs(t *testing.T) {
+	t.Setenv("FGE_TEST_JOBS", "")
+	for _, c := range []struct {
+		vars map[string]string
+		want string
+	}{
+		{nil, "jobs=4"},
+		{map[string]string{"FGE_TEST_JOBS": "2"}, "jobs=2"},
+		{map[string]string{"FLIX_GE_SHADER_VARIANTS": "x.json"}, "jobs="},
+	} {
+		l, _, out := newTestLauncher(t, "")
+		setFlixOutput(t, l, "echo jobs=$FGE_TEST_JOBS\n")
+		l.Test(c.vars)
+		if got := strings.TrimSpace(out.String()); got != c.want {
+			t.Errorf("%v: %q（狙い %q）", c.vars, got, c.want)
+		}
+	}
+}
+
 // 子が空を返した時は末尾 40 行へ戻る。
 func TestTestFallsBackToTail40WhenTheSummaryIsEmpty(t *testing.T) {
 	l, _, out := newTestLauncher(t, "")

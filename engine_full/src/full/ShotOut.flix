@@ -35,18 +35,7 @@ pub mod ShotOut {
                 Nil
             case Ok(loaded) =>
                 let spec = { scale = CaptureSize.scale(Flow.Cli.getEnvOr(env, "FGE_CAPTURE_SCALE", ""), loaded#designW, loaded#designH, defaults#scale) | defaults };
-                discard (new File(outDir)).mkdirs();
-                let shots = worldsOf(loaded, _ -> true);
-                let painted = GpuShot.renderShots(mode, spec#scale, loaded#app,
-                    shots |> List.map(nw -> { let (name, w) = nw; (w, "${outDir}/${name}.png") }));
-                match painted {
-                    case Some(paths) =>
-                        shots |> List.forEach(nw -> { let (name, w) = nw; writeRecord(loaded, outDir, name, w) });
-                        paths |> List.forEach(path -> println("rendered: ${path}"));
-                        paths
-                    case None =>
-                        shotsWith(spec, loaded, outDir, _ -> true)
-                }
+                render(mode, spec, loaded, outDir, App.shotNames(loaded#app))
         }
 
     /// SHOT で指した場面だけを debug/ へ書く入口（スナップショットを汚さない）。終了コードで終わる。
@@ -78,29 +67,42 @@ pub mod ShotOut {
                     1
                 } else {
                     let picked = List.toSet(wanted);
-                    discard (new File("debug")).mkdirs();
-                    let shots = worldsOf(loaded, n -> Set.memberOf(n, picked));
-                    let painted = GpuShot.renderShots(mode, spec#scale, loaded#app,
-                        shots |> List.map(nw -> { let (name, w) = nw; (w, "debug/${name}.png") }));
-                    match painted {
-                        case Some(paths) =>
-                            shots |> List.forEach(nw -> { let (name, w) = nw; writeRecord(loaded, "debug", name, w) });
-                            paths |> List.forEach(path -> println("rendered: ${path}"))
-                        case None => discard shotsWith(spec, loaded, "debug", n -> Set.memberOf(n, picked))
-                    };
+                    discard render(mode, spec, loaded, "debug", names |> List.filter(n -> Set.memberOf(n, picked)));
                     0
                 }
         }
 
-    def shotsWith(spec: Spec[w], loaded: Loaded[w], outDir: String, keep: String -> Bool): List[String] \ IO =
+    /// names の場面を outDir へ書き、書いた PNG のパスを返す。GPU で塗れなければ CPU で描き直す。
+    /// 場面を組む途中の例外は、描き直さずに場面の名前を付けて投げる。
+    def render(mode: GpuShot.Mode, spec: Spec[w], loaded: Loaded[w], outDir: String, names: List[String]): List[String] \ IO =
         discard (new File(outDir)).mkdirs();
-        let atlas = HeadlessFont.buildUiAtlas(loaded#ttf, loaded#ttf);
-        worldsOf(loaded, keep) |> List.map(nw -> {
-            let (name, w) = nw;
-            let path = shoot(spec, loaded, atlas, outDir, name, w);
-            writeRecord(loaded, outDir, name, w);
-            path
-        })
+        let groups = ShotOut.Internal.groupsOf(names);
+        let painted = GpuShot.renderShotGroups(mode, spec#scale, loaded#app,
+            groups |> List.map(group -> () -> worldsOf(loaded, group)
+                |> Result.map(List.map(shot -> { world = shot#world, path = "${outDir}/${shot#name}.png", record = { name = shot#name, fingerprint = shot#fingerprint } }))));
+        match painted {
+            case Some(Ok(done))     =>
+                done |> List.forEach(match (path, record) -> {
+                    App.Headless.writeShotRecord(outDir, record#name, record#fingerprint);
+                    println("rendered: ${path}")
+                });
+                List.map(fst, done)
+            case Some(Err(failure)) => ShotOut.Internal.raise(failure)
+            case None               =>
+                let atlas = HeadlessFont.buildUiAtlas(loaded#ttf, loaded#ttf);
+                groups |> List.flatMap(group -> softShots(spec, loaded, atlas, outDir, group))
+        }
+
+    /// 1 組の場面を CPU で塗って書く。
+    def softShots(spec: Spec[w], loaded: Loaded[w], atlas: FontAtlas, outDir: String, group: List[String]): List[String] \ IO =
+        match worldsOf(loaded, group) {
+            case Err(failure) => ShotOut.Internal.raise(failure)
+            case Ok(shots)    => shots |> List.map(shot -> {
+                let path = shoot(spec, loaded, atlas, outDir, shot#name, shot#world);
+                App.Headless.writeShotRecord(outDir, shot#name, shot#fingerprint);
+                path
+            })
+        }
 
     /// 1 場面を PNG に書き、書いたパスを返す。実機の毎コマと同じ App.buildFrame（view・視差・HUD・後がけ）に、
     /// 実機が別に敷く静的な層を足して塗る。
@@ -140,18 +142,19 @@ pub mod ShotOut {
     pub def viewOf(app: App.App[w, {}]): (App.ViewCtx, w) -> List[Render.PlacedItem] =
         App.Internal.Paint.viewOf(App.rec(app)) |> Option.getWithDefault((_, _) -> Nil)
 
-    /// keep が真の場面を、App の withShots から作った World と組にして返す。組めない場面は理由を 1 行言って飛ばす。
-    def worldsOf(loaded: Loaded[w], keep: String -> Bool): List[(String, w)] \ IO =
-        App.shotNames(loaded#app) |> List.filter(keep) |> List.filterMap(name ->
-            match (run { App.buildStart(loaded#app, designOf(loaded), App.shotStartName(name), Map.empty()) } with Fs.FileRead.runWithIO) {
-                case Ok(w)    => Some((name, w))
-                case Err(why) => println("[render] 場面 ${name} を組めない: ${why}"); None
-            })
+    /// 組んだ 1 場面。fingerprint = ゲームの withFingerprint が返した字（build/shots/<場面>.json に書く。無ければ None）。
+    type alias BuiltShot[w] = { name = String, world = w, fingerprint = Option[String] }
 
-    /// build/shots/<場面>.json（指紋つき）。
-    def writeRecord(loaded: Loaded[w], outDir: String, name: String, world: w): Unit \ IO =
-        let fingerprint = App.Internal.RecFields.toolsOf(App.rec(loaded#app))#fingerprint |> Option.map(f -> f(world));
-        App.Headless.writeShotRecord(outDir, name, fingerprint)
+    /// 名前の場面を App の withShots から同時に作る。組めない場面は理由を 1 行言って飛ばす。
+    // WhyNot: 指紋を塗った後に作らない — そこで例外が起きると「GPU で塗れない」と取り違え、CPU で全部をやり直す。
+    def worldsOf(loaded: Loaded[w], names: List[String]): Result[ShotOut.Internal.Failure, List[BuiltShot[w]]] \ IO =
+        let fingerprintOf = App.Internal.RecFields.toolsOf(App.rec(loaded#app))#fingerprint;
+        let build = name -> (run { App.buildStart(loaded#app, designOf(loaded), App.shotStartName(name), Map.empty()) } with Fs.FileRead.runWithIO)
+            |> Result.map(w -> { name = name, world = w, fingerprint = fingerprintOf |> Option.map(f -> f(w)) });
+        ShotOut.Internal.buildTogether(build, names) |> Result.map(List.filterMap(match (name, built) -> match built {
+            case Ok(shot) => Some(shot)
+            case Err(why) => println("[render] 場面 ${name} を組めない: ${why}"); None
+        }))
 
     def designOf(loaded: Loaded[w]): Vec2.Vec2 =
         { x = Int32.toFloat64(loaded#designW), y = Int32.toFloat64(loaded#designH) }

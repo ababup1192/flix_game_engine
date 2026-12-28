@@ -3,6 +3,7 @@
 #   fge_resolve_java <engine のルート>   FGE_JAVA（java のパス）と FGE_JAVA_VERSION_OUT（java -version の出力）を決める
 #   fge_devbox_bins <engine のルート>    devbox の profile の bin を、使う順に 1 行ずつ出す
 #   fge_is_bundle <engine のルート>      配った engine（go/ が無い）か
+#   fge_headless_ram_percent             ウィンドウを開かない JVM のヒープの上限（MaxRAMPercentage の値）を出す
 #
 # 順は JAVA → PATH の java → engine の .devbox の jdk → main の checkout の .devbox の jdk。どれも java -version が通る物だけ。
 # 配った engine（go/ が無く mk/jdk.mk がある）では JAVA → ${FGE_HOME:-~/.flix_ge}/jdk/<配り元>-<版>/bin/java だけ。
@@ -79,4 +80,34 @@ fge_resolve_java() {
 $(fge_devbox_bins "$1")
 FGE_BINS
     return 1
+}
+
+# fge_headless_ram_percent は、ウィンドウを開かない JVM（check・build・test・描き出し・動画・カタログ）の MaxRAMPercentage の値を出す。
+# 物理メモリの 50% と 6 GB の小さい方。FGE_MAX_RAM_PERCENT があればその値。
+# WhyNot: 50% だけにしない — JVM は上限の近くまでゴミを溜めるので、48 GB の機械では 1 本で 24 GB まで膨らむ。6 GB でも時間は変わらなかった。
+# WhyNot: -Xmx で渡さない — -Xmx は MaxRAMPercentage に必ず勝つので、HEADLESS_JAVA_OPTS に MaxRAMPercentage を書いている人の値が効かなくなる。
+# WhyNot: Linux で /proc/meminfo だけを見ない — コンテナでは機械全体の値が見えるが、JVM はコンテナの上限を物理メモリとして割合を掛ける。
+# 6144 は go/internal/javacmd の HeadlessHeapCapMB と同じ値。片方を直したらもう片方も直す。
+fge_headless_ram_percent() {
+    if [ -n "${FGE_MAX_RAM_PERCENT:-}" ]; then
+        printf '%s\n' "$FGE_MAX_RAM_PERCENT"
+        return 0
+    fi
+    _fge_mem=""
+    case "$(uname -s)" in
+        Darwin) _fge_mem=$(/usr/sbin/sysctl -n hw.memsize 2>/dev/null) || _fge_mem="" ;;
+        *)
+            _fge_mem=$(awk '/^MemTotal:/ { printf "%.0f", $2 * 1024 }' /proc/meminfo 2>/dev/null) || _fge_mem=""
+            for _fge_cg in /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory/memory.limit_in_bytes; do
+                _fge_lim=$(cat "$_fge_cg" 2>/dev/null) || continue
+                _fge_mem=$(LC_ALL=C awk -v m="$_fge_mem" -v l="$_fge_lim" \
+                    'BEGIN { if (l ~ /^[0-9]+$/ && (m == "" || l + 0 < m + 0)) m = l; print m }')
+            done
+            ;;
+    esac
+    LC_ALL=C awk -v m="$_fge_mem" 'BEGIN {
+        p = 50
+        if (m + 0 > 0) { c = 6144 * 1048576 * 100 / m; if (c < p) p = c }
+        printf "%.4f\n", p
+    }'
 }

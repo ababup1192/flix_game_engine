@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+
+	"github.com/ababup1192/flix_game_engine/go/internal/javacmd"
 )
 
 // SystemLoad は 1 分のロードアベレージ。読めない機械（Windows）では false。
@@ -72,8 +74,9 @@ func SystemMem() (uint64, bool) {
 // teavmDefaultMB は TeaVM の JVM の既定の上限（go/exportweb_build.go の teavmHeap の 6g）。これより大きい値は足さない。
 const teavmDefaultMB = 6 * 1024
 
-// ParallelEnv は n 本を同時に流す組の子へ足す環境変数。bin/flix の JVM は物理メモリの 50% まで育つので、
-// 本数で割った割合へ絞る（FGE_MAX_RAM_PERCENT）。TeaVM は 1 組に 1 本（writes の teavm）なので、同じ割合の MB を上限にする。
+// ParallelEnv は n 本を同時に流す組の子へ足す環境変数。JVM の上限を
+// 物理メモリの 50% を本数で割った割合と、1 本の既定の上限（javacmd.HeadlessHeapCapMB）の小さい方にする（FGE_MAX_RAM_PERCENT）。
+// TeaVM は 1 組に 1 本（writes の teavm）なので、同じ割合の MB を上限にする。
 // WhyNot: 人が自分で置いた値は上書きしない — 小さく絞って流している時に広げない。
 func ParallelEnv(n int, env []string, mem func() (uint64, bool)) []string {
 	if n <= 1 {
@@ -92,18 +95,18 @@ func ParallelEnv(n int, env []string, mem func() (uint64, bool)) []string {
 		pct = 10
 	}
 	var add []string
-	if !has("FGE_MAX_RAM_PERCENT") {
-		add = append(add, fmt.Sprintf("FGE_MAX_RAM_PERCENT=%d", pct))
+	total, known := uint64(0), false
+	if mem != nil {
+		total, known = mem()
 	}
-	if !has("FLIX_GE_TEAVM_XMX") && mem != nil {
-		if total, ok := mem(); ok {
-			mb := int(total / (1024 * 1024) * uint64(pct) / 100)
-			if mb < 1024 {
-				mb = 1024
-			}
-			if mb < teavmDefaultMB {
-				add = append(add, fmt.Sprintf("FLIX_GE_TEAVM_XMX=%dm", mb))
-			}
+	share := int(total / (1024 * 1024) * uint64(pct) / 100)
+	if !has("FGE_MAX_RAM_PERCENT") {
+		ram := min(float64(pct), javacmd.HeadlessCapPercent(int64(total)))
+		add = append(add, "FGE_MAX_RAM_PERCENT="+strconv.FormatFloat(ram, 'f', -1, 64))
+	}
+	if !has("FLIX_GE_TEAVM_XMX") && known {
+		if mb := max(share, 1024); mb < teavmDefaultMB {
+			add = append(add, fmt.Sprintf("FLIX_GE_TEAVM_XMX=%dm", mb))
 		}
 	}
 	return add
