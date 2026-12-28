@@ -383,27 +383,23 @@ func (l *Launcher) typeCheck(vars map[string]string) int {
 		fmt.Fprintln(l.Stderr, err)
 		return 2
 	}
-	log, err := os.Create(logPath)
-	if err != nil {
-		fmt.Fprintln(l.Stderr, err)
+	code, started := l.runCheck(logPath, nil)
+	if started && lookup(nil, "FGE_MAX_RAM_PERCENT") == "" && hitHeapLimit(code, logPath) {
+		fmt.Fprintln(l.Stdout, "[check] "+widenNotice)
+		code, started = l.runCheck(logPath, map[string]string{"FGE_MAX_RAM_PERCENT": widePercent})
+	}
+	if !started {
 		return 2
 	}
-	cmd, err := shellrun.Command(l.script("flix"), "check")
-	if err != nil {
-		log.Close()
-		fmt.Fprintln(l.Stderr, err)
-		return 2
-	}
-	cmd.Dir = l.Root
-	cmd.Stdout, cmd.Stderr = log, log
-	code := runCode(cmd)
-	log.Close()
 	if code != 0 {
 		keepFailedCheckLog(logPath)
 	}
 	// 要約は QUIET の別なく作って記録へ書く（次の QUIET な呼びが使い回せるように）。
 	summary := l.explainTo(code, logPath)
-	l.writeCheckRecord(fp, sig, code, summary)
+	// WhyNot: メモリ不足は記録しない — 入力の fingerprint に上限の値が無いので、上限を上げて打ち直しても前の赤を返してしまう。
+	if !hitHeapLimit(code, logPath) {
+		l.writeCheckRecord(fp, sig, code, summary)
+	}
 	if !quiet {
 		b, _ := os.ReadFile(logPath)
 		l.Stdout.Write(b)
@@ -412,6 +408,29 @@ func (l *Launcher) typeCheck(vars map[string]string) int {
 	fmt.Fprint(l.Stdout, summary)
 	return code
 }
+
+// runCheck は flix check を 1 回流してログへ書く。起こせなければ started が false。
+func (l *Launcher) runCheck(logPath string, env map[string]string) (code int, started bool) {
+	cmd, err := shellrun.Command(l.script("flix"), "check")
+	if err != nil {
+		fmt.Fprintln(l.Stderr, err)
+		return 0, false
+	}
+	log, err := os.Create(logPath)
+	if err != nil {
+		fmt.Fprintln(l.Stderr, err)
+		return 0, false
+	}
+	defer log.Close()
+	cmd.Dir = l.Root
+	cmd.Env = withEnv(os.Environ(), env)
+	cmd.Stdout, cmd.Stderr = log, log
+	return runCode(cmd), true
+}
+
+// testJobs はゲームのテストを同時に流す数の既定。
+// WhyNot: もっと増やさない — 8 では 6 GB の上限を超えて落ちるゲームがあり、4 からの縮みも小さい。
+const testJobs = "4"
 
 // Test はテストを headless で流す（make test）。出力は .test-logs/test.log に落とし、緑なら色を消した末尾 5 行・赤なら
 // 落ちた test の要約（名前・場所・期待と実際。読めなければ末尾 40 行）と .test-logs/test.fail（make status が読む）。
@@ -423,6 +442,60 @@ func (l *Launcher) Test(vars map[string]string) int {
 	}
 	failMark := filepath.Join(logs, "test.fail")
 	_ = os.Remove(failMark)
+	logPath := filepath.Join(logs, "test.log")
+	code, started := l.runTests(logPath, vars)
+	if !started {
+		return 2
+	}
+	b, _ := os.ReadFile(logPath)
+	if lookup(vars, "FGE_MAX_RAM_PERCENT") == "" && hitHeapLimit(code, logPath) {
+		fmt.Fprintln(l.Stdout, "[test] "+widenNotice)
+		wide := map[string]string{"FGE_MAX_RAM_PERCENT": widePercent}
+		// WhyNot: 同時に流す数を保たない — 物理メモリが 12 GB より小さい機械では既定の上限がもう 50% で、数を減らさないと同じ所で落ちる。
+		if lookup(vars, "FGE_TEST_JOBS") == "" {
+			wide["FGE_TEST_JOBS"] = "1"
+		}
+		if code, started = l.runTests(logPath, merge(vars, wide)); !started {
+			return 2
+		}
+		b, _ = os.ReadFile(logPath)
+	}
+	if code == 0 {
+		l.Stdout.Write(l.withoutAnsi(tailLines(b, 5)))
+		return 0
+	}
+	_ = os.WriteFile(failMark, nil, 0o644)
+	if summary := l.explainTestTo(code, logPath); summary != "" {
+		fmt.Fprint(l.Stdout, summary, runnerNotes(b))
+		return 1
+	}
+	l.Stdout.Write(tailLines(b, 40))
+	return 1
+}
+
+// bin/flix の JVM がメモリ不足で終わった時の終了コード（-XX:+ExitOnOutOfMemoryError）と、その時にログへ書く知らせの頭。
+const (
+	oomExitCode = 3
+	oomNotice   = "[flix] メモリの上限"
+)
+
+// メモリの既定の上限に届いた時に、流し直しで使う上限（物理メモリの何 %）と、その知らせ。
+const (
+	widePercent = "50"
+	widenNotice = "メモリの既定の上限に届いたので、物理メモリの 50% まで広げて流し直します（次から初めに付ける: FGE_MAX_RAM_PERCENT=50）"
+)
+
+// hitHeapLimit は、logPath へ書いた bin/flix の JVM がメモリの上限に届いて終わったか。
+func hitHeapLimit(code int, logPath string) bool {
+	if code != oomExitCode {
+		return false
+	}
+	b, _ := os.ReadFile(logPath)
+	return bytes.Contains(b, []byte(oomNotice))
+}
+
+// runTests は flix test を 1 回流してログへ書く。起こせなければ started が false。
+func (l *Launcher) runTests(logPath string, vars map[string]string) (code int, started bool) {
 	flix := l.script("flix")
 	var cmd *exec.Cmd
 	var err error
@@ -433,31 +506,35 @@ func (l *Launcher) Test(vars map[string]string) int {
 	}
 	if err != nil {
 		fmt.Fprintln(l.Stderr, err)
-		return 2
+		return 0, false
 	}
-	logPath := filepath.Join(logs, "test.log")
 	log, err := os.Create(logPath)
 	if err != nil {
 		fmt.Fprintln(l.Stderr, err)
-		return 2
+		return 0, false
 	}
 	cmd.Dir = l.Root
-	cmd.Env = withEnv(os.Environ(), merge(HeadlessVars(), vars))
+	env := merge(HeadlessVars(), vars)
+	// WhyNot: シェーダーの記録を集める回は同時に流さない — どのテストも 1 つの記録へ書き足す。
+	if lookup(vars, "FGE_TEST_JOBS") == "" && lookup(vars, "FLIX_GE_SHADER_VARIANTS") == "" {
+		env["FGE_TEST_JOBS"] = testJobs
+	}
+	cmd.Env = withEnv(os.Environ(), env)
 	cmd.Stdout, cmd.Stderr = log, log
-	code := shellrun.Run(cmd, "flix test")
+	code = shellrun.Run(cmd, "flix test")
 	log.Close()
-	b, _ := os.ReadFile(logPath)
-	if code == 0 {
-		l.Stdout.Write(l.withoutAnsi(tailLines(b, 5)))
-		return 0
+	return code, true
+}
+
+// runnerNotes は、テストを同時に流す TestRunner（bin/flix-test-runner）が最後に書いた知らせと、メモリの上限に届いた知らせの行。
+func runnerNotes(log []byte) string {
+	var notes strings.Builder
+	for line := range strings.Lines(string(log)) {
+		if strings.HasPrefix(line, "[flix-test] ") || strings.HasPrefix(line, oomNotice) {
+			notes.WriteString(line)
+		}
 	}
-	_ = os.WriteFile(failMark, nil, 0o644)
-	if summary := l.explainTestTo(code, logPath); summary != "" {
-		fmt.Fprint(l.Stdout, summary)
-		return 1
-	}
-	l.Stdout.Write(tailLines(b, 40))
-	return 1
+	return notes.String()
 }
 
 // withoutAnsi は色の制御文字を消す（`grep Passed: 47` が当たるように）。規約が読めない時は何もしない。

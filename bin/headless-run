@@ -53,6 +53,7 @@
 #           JAVA = jar を流す java（-version が通らなければ PATH の java・エンジンの devbox の java の順。bin/java-resolve.sh）。
 #           HEADLESS_JAVA_OPTS = java へ足す旗（既定の旗の後ろに付くので上書きできる。例: -Xss64m）。
 #           jar から流す時だけ効く（flix run へ回った時は bin/flix の旗のまま）。
+#           FGE_MAX_RAM_PERCENT = 窓なしの java のヒープの上限（物理メモリの何 %）。既定は 50% と 6 GB の小さい方。
 #           HEADLESS_LOCK_WAIT_SECONDS = jar を作る鍵を待つ上限の秒（既定 900。テストが短くする）。
 #           FGE_HEADLESS_NARROW = 入口のモジュールだけの jar（build/headless/narrow-<モジュール>/）で流すモジュール
 #           （空白で並べる。既定 SceneRender。0 か off で全部入りの jar だけを使う）。
@@ -291,6 +292,8 @@ newer_than() {
 # 前に作れなかった時から、入力が何も変わっていないか（.failed.manifest には作れなかった時の指紋が入っている）。
 failed_before() {
     [ -f "$out/.failed" ] || return 1
+    # WhyNot: メモリ不足の失敗は、上限を渡された時まで使い回さない — 知らせのとおりに FGE_MAX_RAM_PERCENT を上げても、入力が同じなので作り直さなくなる。
+    if [ -n "${FGE_MAX_RAM_PERCENT:-}" ] && build_hit_heap_limit; then return 1; fi
     # ゲームが同じでも生成する入口を直した場合は再試行する。
     [ -f "$proj/src/$main.flix" ] && [ "$(build_dispatcher)" = "$(cat "$proj/src/$main.flix")" ] || return 1
     now=$(manifest_now)
@@ -350,6 +353,15 @@ link_lib_junction() {
     [ -L "$link" ]
 }
 
+# jar を作るコンパイルを 1 回流す。出力は build.log にも残す（作れなかった理由を、次からの回の知らせでも見せるため）。
+# pipefail（頭の set）なので、作るのに失敗すれば tee が成功しても列全体が失敗になる。
+compile_jar() {
+    (cd "$proj" && "$flix" build-fatjar --entrypoint "$main.dispatch") 2>&1 | tee "$out/build.log" >&2
+}
+
+# 最後のコンパイルがメモリの上限で止まったか（bin/flix の OnOutOfMemoryError の知らせ）。
+build_hit_heap_limit() { grep -q '^\[flix\] メモリの上限' "$out/build.log" 2>/dev/null; }
+
 # 作れたら 0。jar.manifest には、作り終えた後に jar を作った写し（$proj: 写した src・flix.toml・lib）から取った指紋を書く
 # — 作っている間に flix が lib へ依存を落とす（版を上げた直後の 1 回目）ので、作り始めの指紋だと次の回にまた作り直す。
 # 写しの src は作り始めに写した物なので、作っている最中にゲームの src を保存すれば次の回に「jar と違う」と気づける。
@@ -376,10 +388,13 @@ build_jar() {
     fi
     build_dispatcher > "$proj/src/$main.flix"
     echo "[headless-run] jar を作る（src か lib が変わった）" >&2
-    # 作った時の出力は build.log にも残す（作れなかった理由を、次からの回の知らせでも見せるため）。
-    # pipefail（頭の set）なので、作るのに失敗すれば tee が成功しても列全体が失敗になる。
-    if ! (cd "$proj" && "$flix" build-fatjar --entrypoint "$main.dispatch") 2>&1 | tee "$out/build.log" >&2; then
-        return 1
+    if ! compile_jar; then
+        [ -z "${FGE_MAX_RAM_PERCENT:-}" ] && build_hit_heap_limit || return 1
+        echo "[headless-run] メモリの既定の上限に届いたので、物理メモリの 50% まで広げて作り直す" >&2
+        FGE_MAX_RAM_PERCENT=50; export FGE_MAX_RAM_PERCENT
+        compiled=0; compile_jar && compiled=1
+        unset FGE_MAX_RAM_PERCENT
+        [ "$compiled" = 1 ] || return 1
     fi
     built=$(ls "$proj"/artifact/*.jar 2>/dev/null | head -1)
     [ -n "$built" ] || return 1
@@ -631,7 +646,7 @@ if is_stale; then
     fi
 fi
 
-# java の旗は bin/flix と同じ（深い再帰のための -Xss32m・ヒープは物理メモリの 50%）。描き出しは窓を開かないので headless。
+# java の旗は bin/flix と同じ（深い再帰のための -Xss32m・ヒープの上限はウィンドウありが物理メモリの 50%・窓なしは fge_headless_ram_percent）。描き出しは窓を開かないので headless。
 . "$engine/bin/java-resolve.sh"
 java_cmd="${JAVA:-java}"
 java_version_out=""
@@ -674,7 +689,7 @@ if [ "${built_ok:-0}" = 1 ]; then
     # pipefail と set -e で何も言わずに抜ける。
     printf '%s\n' "$entries" | { grep -E '\.vocab$' || true; } | while IFS= read -r vocab; do
         [ "$vocab" = "$entry" ] && continue
-        FGE_ENTRY="$vocab" "$java_cmd" $java_gl_flags -Xss32m -Djava.awt.headless=true $java_enc_flags -jar "$(jar_target)" >&2 || true
+        FGE_ENTRY="$vocab" "$java_cmd" $java_gl_flags -Xss32m -XX:MaxRAMPercentage="$(fge_headless_ram_percent)" -Djava.awt.headless=true $java_enc_flags -jar "$(jar_target)" >&2 || true
     done
     if [ "${narrow_vocab_note:-0}" = 1 ]; then
         echo "[headless-run] 描き出しだけの jar を作った（語彙 e2e/vocab.json は書き直していない。flow の語を足したなら make flow-vocab）" >&2
@@ -706,7 +721,8 @@ else
     # WhyNot: 窓なしに G1（JVM の既定）を使わない — 描き出しとテープの比べを並べると、1 本ずつがゴミで物理メモリの半分まで
     # 膨らみ足し算で溢れる（render-all 4 本で 28.7 → 3.1 GB・時間は +1〜2 %。plans/engine-native-image.md の 2.3）。
     # 窓ありは付けない: 1 コマの p99 が少し伸びる（遊ぶ手触りに出る）。
-    java_flags="$java_gl_flags -Xss32m -XX:MaxRAMPercentage=50 -XX:+UseSerialGC -Djava.awt.headless=true $serial_gc_flags $java_enc_flags"
+    ram_percent=$(fge_headless_ram_percent)
+    java_flags="$java_gl_flags -Xss32m -XX:MaxRAMPercentage=$ram_percent -XX:+UseSerialGC -Djava.awt.headless=true $serial_gc_flags $java_enc_flags"
 fi
 # 窓なしの JVM の起動を AOT キャッシュ（JDK 25 の JEP 483/514）で縮める。plans/headless-aot.md。
 # 1 回目: 普段の実行に -Xlog:class+load を付け、読んだクラスの名前を $out/aot/<鍵>.<pid>.log に残す。
@@ -824,6 +840,15 @@ if aot_enabled; then
         aot_note "$aot_dir に書けない"
     fi
 fi
+oom_args=()
+if [ "$gl" = 0 ]; then
+    case " ${HEADLESS_JAVA_OPTS:-}" in
+        *" -Xmx"*|*MaxRAMPercentage*) oom_note="HEADLESS_JAVA_OPTS のメモリの上限に届いた。次: その値を上げて流し直す" ;;
+        *) oom_note="メモリの上限（物理メモリの ${ram_percent}%）に届いた。次: FGE_MAX_RAM_PERCENT をこれより大きくして流し直す（例: 50）" ;;
+    esac
+    # WhyNot: OutOfMemoryError を投げさせたままにしない — Flix の par の中で起きると終わらず、GPU の描き出しでは遅い CPU の描き直しに落ちる。
+    oom_args=(-XX:+ExitOnOutOfMemoryError "-XX:OnOutOfMemoryError=echo '[headless-run] $oom_note' >&2")
+fi
 # HEADLESS_JAVA_OPTS は空白で分けて既定の後ろに足す（同じ旗は後ろが勝つ）。
 # shellcheck disable=SC2086
-FGE_ENTRY="$entry" exec "$java_cmd" $java_flags ${HEADLESS_JAVA_OPTS:-} ${aot_args[@]+"${aot_args[@]}"} -jar "$(jar_target)"
+FGE_ENTRY="$entry" exec "$java_cmd" $java_flags ${oom_args[@]+"${oom_args[@]}"} ${HEADLESS_JAVA_OPTS:-} ${aot_args[@]+"${aot_args[@]}"} -jar "$(jar_target)"

@@ -115,6 +115,31 @@ pub mod GpuShot {
             Option[List[String]] \ (ef - GpuOffscreen.HandledEffects) + IO =
         renderAll(() -> openSessionWith(config -> { designWidth = size#width, designHeight = size#height | config }, scale), mode, session -> paintAll(session, app, shots))
 
+    /// 描き出す 1 場面。path = 書く先の PNG・record = 塗り終えた後に呼ぶ側へ返す物（World は返さない）。
+    pub type alias Shot[w, r] = { world = w, path = String, record = r }
+
+    /// renderShots と同じ塗り方で、場面を組ごとに作って塗る。groups は 1 組の場面を作る関数の列で、前の組を塗り終えてから次を呼ぶ。
+    /// 戻り値は書いたパスと record の列。組を作れなければ、そこで止めて理由を Some(Err(..)) で返す。None は renderShots と同じ。
+    // WhyNot: 作れない理由を例外で投げさせない — renderAll が「GPU で塗れない」と取り違え、呼ぶ側が CPU で全部をやり直す。
+    pub def renderShotGroups(mode: Mode, scale: Int32, app: App.App[w, ef], groups: List[Unit -> Result[e, List[Shot[w, r]]] \ IO]):
+            Option[Result[e, List[(String, r)]]] \ (ef - GpuOffscreen.HandledEffects) + IO =
+        renderAllOrStop(() -> openSession(scale), mode, session ->
+            groups |> List.foldLeft((acc, build) -> match acc {
+                case Err(_)     => acc
+                case Ok(before) => paintGroup(session, app, before, build)
+            }, Ok((freshPaintCache(), Nil))) |> Result.map(painted -> List.reverse(snd(painted))))
+
+    def paintGroup(session: GpuOffscreen.Session, app: App.App[w, ef], before: (PaintCache, List[(String, r)]),
+                   build: Unit -> Result[e, List[Shot[w, r]]] \ IO): Result[e, (PaintCache, List[(String, r)])] \ (ef - GpuOffscreen.HandledEffects) + IO =
+        match build() {
+            case Err(why)  => Err(why)
+            case Ok(shots) => Ok(shots |> List.foldLeft((acc, shot) -> {
+                let (cache, done) = acc;
+                let (next, path) = paintShot(session, app, cache, (shot#world, shot#path));
+                (next, (path, shot#record) :: done)
+            }, before))
+        }
+
     /// 続けて塗る World の列と、塗った絵の受け取り手（何枚目か, 絵）。
     pub type alias Job[w] = { app = App.App[w, {}], worlds = List[w], write = (Int32, BufferedImage) -> Unit \ IO }
 
@@ -132,6 +157,11 @@ pub mod GpuShot {
         }, 0))
 
     def renderAll(open: Unit -> Result[String, GpuOffscreen.Session] \ IO, mode: Mode, paint: GpuOffscreen.Session -> a \ ef): Option[a] \ ef + IO =
+        let painted: Option[Result[Unit, a]] = renderAllOrStop(open, mode, session -> Ok(paint(session)));
+        painted |> Option.flatMap(Result.toOption)
+
+    /// renderAll と同じだが、paint が Err を返したら WebGPU の誤りがあっても Some(Err(..)) で返す（SoftRaster で描き直しても同じ理由で止まる）。
+    def renderAllOrStop(open: Unit -> Result[String, GpuOffscreen.Session] \ IO, mode: Mode, paint: GpuOffscreen.Session -> Result[e, a] \ ef): Option[Result[e, a]] \ ef + IO =
         if (mode == Mode.Off) None
         else match open() {
             case Err(why) => unavailable(mode, why)
@@ -146,6 +176,7 @@ pub mod GpuShot {
                 GpuOffscreen.close(session);
                 match painted {
                     case Err(why)                => unavailable(mode, why)
+                    case Ok(Err(stopped))        => Some(Err(stopped))
                     case Ok(_) if errors > 0     => unavailable(mode, "WebGPU の誤りが ${Int32.toString(errors)} 件（最後: ${last}）")
                     case Ok(written)             => Some(written)
                 }
@@ -155,11 +186,17 @@ pub mod GpuShot {
             List[String] \ (ef - GpuOffscreen.HandledEffects) + IO =
         let (_, written) = shots |> List.foldLeft((acc, shot) -> {
             let (cache, paths) = acc;
-            let (world, path) = shot;
-            let next = paintWorld(session, app, world, cache);
-            (next, writeFastPng(GpuOffscreen.readImage(session), path) :: paths)
+            let (next, path) = paintShot(session, app, cache, shot);
+            (next, path :: paths)
         }, (freshPaintCache(), Nil));
         List.reverse(written)
+
+    /// 1 場面を塗って PNG に書き、書いたパスを返す。
+    def paintShot(session: GpuOffscreen.Session, app: App.App[w, ef], cache: PaintCache, shot: (w, String)):
+            (PaintCache, String) \ (ef - GpuOffscreen.HandledEffects) + IO =
+        let (world, path) = shot;
+        let next = paintWorld(session, app, world, cache);
+        (next, writeFastPng(GpuOffscreen.readImage(session), path))
 
     def unavailable(mode: Mode, why: String): Option[a] \ IO =
         if (mode == Mode.On) bug!("FGE_GPU=on だが GPU で塗れない: ${why}")

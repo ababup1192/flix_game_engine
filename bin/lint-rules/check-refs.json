@@ -4,6 +4,7 @@
     "Makefile",
     "flix.toml",
     "bin/flix",
+    "bin/flix-test-runner/*.java",
     "bin/reference-update.sh",
     "bin/reference-check.sh",
     "mk/game.mk",

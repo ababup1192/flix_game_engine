@@ -149,6 +149,12 @@ func CountDaemons(m MaxDaemons) int {
 
 // MachineMemoryMB はこの機械の物理メモリ (MB)。分からなければ ok=false。
 func MachineMemoryMB() (int64, bool) {
+	n, ok := MachineMemoryBytes()
+	return n / (1024 * 1024), ok
+}
+
+// MachineMemoryBytes はこの機械の物理メモリ (バイト)。分からなければ ok=false。
+func MachineMemoryBytes() (int64, bool) {
 	switch runtime.GOOS {
 	case "darwin":
 		out, err := exec.Command("/usr/sbin/sysctl", "-n", "hw.memsize").Output()
@@ -159,7 +165,7 @@ func MachineMemoryMB() (int64, bool) {
 		if err != nil {
 			return 0, false
 		}
-		return n / (1024 * 1024), true
+		return n, true
 	case "linux":
 		raw, err := os.ReadFile("/proc/meminfo")
 		if err != nil {
@@ -177,7 +183,7 @@ func MachineMemoryMB() (int64, bool) {
 			if err != nil {
 				return 0, false
 			}
-			return kb / 1024, true
+			return kb * 1024, true
 		}
 	}
 	return 0, false

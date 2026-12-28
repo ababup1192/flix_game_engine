@@ -45,6 +45,12 @@
       "why": "bin/flix と bin/headless-run が java と devbox を決める時に読む"
     },
     {
+      "src": "bin/flix-test-runner",
+      "dest": "bin/flix-test-runner",
+      "skipOnWindows": true,
+      "why": "bin/flix がテストを同時に流す時（FGE_TEST_JOBS）に、この機械で 1 回だけコンパイルして使う"
+    },
+    {
       "src": "bin/mvn-cache-share.sh",
       "dest": "bin/mvn-cache-share.sh",
       "exec": true,

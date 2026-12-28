@@ -106,10 +106,7 @@ func buildServerJar(ctx context.Context, dir, engine, java, compiler string) (st
 		return "", err
 	}
 	defer cleanup()
-	ram := os.Getenv("FGE_MAX_RAM_PERCENT")
-	if ram == "" {
-		ram = "50"
-	}
+	ram := javacmd.HeadlessRAMPercent()
 	cmd := exec.CommandContext(ctx, java, "-Xss32m", "-XX:MaxRAMPercentage="+ram, "-XX:TieredStopAtLevel=1", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-jar", compiler, "build-jar")
 	cmd.Dir = stage
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr

@@ -24,6 +24,13 @@ engine のリポでだけ打てる口の説明。入口は [docs/engine-dev.md](
 外れ（選ばなかった門で赤）に気づいたら、そのコミットを `make test-select-replay COMMITS=<sha>` で流して台に足し、gates.json の表を直す（plans/test-selection.md の 12 節）。
 テストの口は `make test`（`ALL=1` でテンプレートとテストを持つ bench（bench/hd2d_town）も・`JOBS=<数>` で並べる数を替える・既定 8・逐次は `JOBS=1`）。絞る旗は `make gl-capture-check SCENES=<テンプレートか場面>`・`make go-test PKG=<名前>`。go のテストの全部を cache なしで 1 回流すのは `make go-test-full`（リリースの門。作業中の go-test は tape を cache に任せる）。
 
+ウィンドウを開かない java（check・build・test・描き出し・動画・カタログ）のメモリの上限は、物理メモリの 50% と 6 GB の小さい方（`bin/java-resolve.sh` の `fge_headless_ram_percent`）。足りないと終了コード 3 で止まるので、`FGE_MAX_RAM_PERCENT=50` を付けて流し直す（ゲームの `bin/fge check`・`bin/fge test` と jar 作りは自動で 1 回だけ広げて流し直し、描き出しと動画は止まる）。遊ぶ時（`run`・`--window`）と、jar を作れずに `flix run` で描く時は物理メモリの 50% のまま。`headless-run` の終了コード 3 は「jar を作れない」でも出る。bash を使わない Windows の口（`mk/game.mk` の `FLIX`）には掛からず、JVM の既定（25%）のまま。
+
+ゲームの `bin/fge test`（`make test`）は、テストを 4 件ずつ同時に流す（`bin/flix-test-runner`。`FGE_TEST_JOBS=<数>` で替える・`1` で 1 件ずつ）。
+ヒープの上限が小さい機械では、1.5 GB につき 1 件まで減らす。並びと表示は 1 件ずつの時と同じ。赤になったテストは、ほかが終わってから 1 件だけで流し直す。
+そこで通れば合格にして「1 件だけの流し直しで通った」と名前を出すので、同じファイルや大域の値を取り合っていないかを見る。テストが互いを待って終わらない時は `FGE_TEST_JOBS=1` で確かめる。
+engine のパッケージ（`make test`）とリリースの門は `bin/flix test` を直に流し、1 件ずつのまま。Windows も 1 件ずつ。
+
 ## 測る道具・個別の門
 
 ベンチのブラウザ版をスマホの代わりに CPU を絞って測るのは `make bench-web BENCH=<名前> ARGS='…' CPU=4`（`bin/fge web-bench --cpu <倍>`・出す JSON の `cpuThrottle` に倍率が入る）。

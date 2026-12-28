@@ -84,8 +84,8 @@ func TestParallelEnvDividesRam(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 	big := func() (uint64, bool) { return 64 << 30, true }
-	if got := strings.Join(ParallelEnv(3, nil, big), " "); got != "FGE_MAX_RAM_PERCENT=16" {
-		t.Errorf("大きい機械は TeaVM の既定のまま: %q", got)
+	if got := strings.Join(ParallelEnv(3, nil, big), " "); got != "FGE_MAX_RAM_PERCENT=9.375" {
+		t.Errorf("大きい機械は 1 本の既定の上限まで: %q", got)
 	}
 	if got := ParallelEnv(2, []string{"FGE_MAX_RAM_PERCENT=5", "FLIX_GE_TEAVM_XMX=1g"}, mem); len(got) != 0 {
 		t.Errorf("人の値を上書きした: %v", got)
