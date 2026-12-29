@@ -79,6 +79,13 @@ mod TestPostStackReuse {
             Option.isEmpty(shaderParamsOfPass(b#plan, "ps_bounce")))
 
     @Test
+    def testFogKeepsCurrentRangeWhenTheLensChanges(): Unit \ Assert =
+        let s = base() |> PostStack.withHeightFog(Some({ density = 0.05 | PostStack.heightFog() }));
+        let a = reuse(None, s, PostStack.noParams(), worldOf(100.0));
+        let b = reuse(Some(a#skeleton), s, PostStack.noParams(), worldOf(60.0));
+        Assert.assertEq(expected = textOfReused(reuse(None, s, PostStack.noParams(), worldOf(60.0))), textOfReused(b))
+
+    @Test
     def testMovingGradeCrossesNeutralAndRetainsProgram(): Unit \ Assert =
         let w = worldOf(100.0);
         let s = PostStack.withColorGrade(Some(grade()), base());

@@ -88,6 +88,24 @@ mod TestPostStackFog {
         };
         Assert.assertEq(expected = specAt(Vec3.v3(0.0, 2.0, 10.0)), specAt(Vec3.v3(3.0, 5.0, -4.0)))
 
+    /// 画角と far を替えた時の霧の面（spec の字・Param）。
+    def fogWithLens(fovY: Float64, far: Float64): Option[(String, Map[String, Float64])] =
+        let item = Render.scene3d(Vec2.zero(), Scene3d.scene({ fovY = fovY, far = far | camera() }, size()));
+        fogItem(item :: Nil, neutral() |> PostStack.withHeightFog(Some(fog())))
+            |> Option.flatMap(i -> match i#item {
+                case Render.Item.Shader(sh) => Some(("${ShaderJson.toJson(sh#spec)}", sh#params))
+                case _                      => None
+            })
+
+    @Test
+    def testChangingTheLensKeepsTheSameSpec(): Unit \ Assert =
+        Assert.assertEq(expected = fogWithLens(0.8, 100.0) |> Option.map(fst), fogWithLens(0.5, 60.0) |> Option.map(fst))
+
+    @Test
+    def testChangingTheLensMovesTheFogRange(): Unit \ Assert =
+        let rangeAt = (fovY, far) -> fogWithLens(fovY, far) |> Option.flatMap(p -> Map.get("ps_fogRange", snd(p)));
+        Assert.assertNeq(unexpected = rangeAt(0.8, 100.0), rangeAt(0.8, 60.0))
+
     // ── CPU で描いた霧 ──
 
     def fogItem(world: List[Render.PlacedItem], s: PostStack.Stack): Option[Render.PlacedItem] =
