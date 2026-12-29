@@ -23,7 +23,7 @@ pub mod PostStack.Internal.Fog {
     def noisePhaseNames(): List[String] = List.range(0, 4) |> List.map(i -> "ps_fnph${i}")
 
     // 同じ Stack・画面サイズの間も、奥行きの出所と灯りの数は変わりうる。
-    pub type alias Cached = { key = (String, String, Float64, Int32), spec = ShaderDoc.Spec, scatter = Option[ShaderDoc.Spec] }
+    pub type alias Cached = { key = (String, String, Int32), spec = ShaderDoc.Spec, scatter = Option[ShaderDoc.Spec] }
 
     /// 霧の面 1 枚（Param つき）。source = 場面の Pass・depth = 目からの距離を range で割った奥行きの絵（camera の far か、SSAO の奥行きの Pass の遠い隅までの距離）・
     /// toLin = 画面の値を線形へ戻してから混ぜるか。
@@ -32,16 +32,16 @@ pub mod PostStack.Internal.Fog {
         let (_, cmd) = scene;
         let lights = glowLightsOf(fog, cmd);
         let count = List.length(lights);
-        let key = (source, depth, range, count);
+        let key = (source, depth, count);
         let cached = match previous {
             case Some(c) if c#key == key => c
             case _ =>
                 let split = Option.nonEmpty(grid) and size#x >= 1280.0 and size#y >= 720.0;
-                let scatter = if (split) Some(specOf(fog, grid, shafts, true, false, range, source, depth, toLin, count)) else None;
+                let scatter = if (split) Some(specOf(fog, grid, shafts, true, false, source, depth, toLin, count)) else None;
                 { key = key, scatter = scatter,
-                  spec = specOf(fog, grid, shafts, false, split, range, source, depth, toLin, count) }
+                  spec = specOf(fog, grid, shafts, false, split, source, depth, toLin, count) }
         };
-        let params = paramsOf(fog, shafts, size, time, scene, lights);
+        let params = paramsOf(fog, shafts, size, time, scene, range, lights);
         let item = spec -> Render.withShaderParams(params, Render.shaderFill(spec, { position = Vec2.zero(), size = size }, 0.0, 0));
         (item(cached#spec), Option.map(item, cached#scatter), cached)
 
@@ -96,12 +96,12 @@ pub mod PostStack.Internal.Fog {
         { dx = delta#x, dy = delta#y, dz = delta#z, dist2 = Vec3.dot(delta,delta), range = range,
           r = amp * srgbToLinear(l#color#r), g = amp * srgbToLinear(l#color#g), b = amp * srgbToLinear(l#color#b) }
 
-    def paramsOf(fog: HeightFog, shafts: Bool, size: Vec2.Vec2, time: Float64, scene: (Vec2.Vec2, Scene3d.Scene3dCmd), lights: List[Scene3d.PointLight]): Map[String, Float64] =
+    def paramsOf(fog: HeightFog, shafts: Bool, size: Vec2.Vec2, time: Float64, scene: (Vec2.Vec2, Scene3d.Scene3dCmd), range: Float64, lights: List[Scene3d.PointLight]): Map[String, Float64] =
         let (at, cmd) = scene;
         let eye = cmd#camera#eye;
         let (r0, ru, rv) = rayBasis(size, scene);
         let base = Map#{
-            "ps_fogEye" => densityAt(fog, eye#y), "ps_fogFalloff" => fog#heightFalloff, "ps_fogStart" => fog#startDistance,
+            "ps_fogEye" => densityAt(fog, eye#y), "ps_fogFalloff" => fog#heightFalloff, "ps_fogStart" => fog#startDistance, "ps_fogRange" => range,
             "ps_fogMax" => Float64.max(0.0, Float64.min(1.0, fog#maxOpacity)),
             "ps_fogR" => srgbToLinear(fog#color#r), "ps_fogG" => srgbToLinear(fog#color#g), "ps_fogB" => srgbToLinear(fog#color#b),
             "ps_fr0x" => r0#x, "ps_fr0y" => r0#y, "ps_fr0z" => r0#z, "ps_frux" => ru#x, "ps_fruy" => ru#y, "ps_fruz" => ru#z,
@@ -194,7 +194,7 @@ pub mod PostStack.Internal.Fog {
 
     // 半解像度の画素中心で積分した光を、元の奥行きと近い標本から復元する。
     // 深度差が大きい細い前景には背後の光を加えない。
-    def gather(depth: String, far: Float64): List[(String, Field)] =
+    def gather(depth: String): List[(String, Field)] =
         let axis = (name, a) -> {
             let n = Field.TexSize({name=scatterName(), axis=a});
             let x = sub(mul(Field.Uv({axis=a}), n), k(0.5));
@@ -210,7 +210,7 @@ pub mod PostStack.Internal.Fog {
             let iy = i / 2;
             let weight = (j, f) -> if (j == 0) sub(k(1.0),f) else f;
             let d = Field.At({u=ref("ps_gu${ix}"), v=ref("ps_gv${iy}"), of=Field.Tex({name=depth,chan=TexChan.R})});
-            let delta = div(sub(mul(d,k(far)),ref("ps_ft")),add(k(0.12),mul(k(0.04),ref("ps_ft"))));
+            let delta = div(sub(mul(d,p("ps_fogRange")),ref("ps_ft")),add(k(0.12),mul(k(0.04),ref("ps_ft"))));
             let w = mul(weight(ix,ref("ps_guf")),weight(iy,ref("ps_gvf")));
             ("ps_gw${i}",div(w,add(k(1.0),mul(delta,delta))))
         });
@@ -226,7 +226,7 @@ pub mod PostStack.Internal.Fog {
         },k(0.0));
         div(sum,ref("ps_gsum"))
 
-    def specOf(fog: HeightFog, grid: Option[PostStack.LightGrid], shafts: Bool, scatter: Bool, resolve: Bool, far: Float64, source: String, depth: String, toLin: Bool, glowCount: Int32): ShaderDoc.Spec =
+    def specOf(fog: HeightFog, grid: Option[PostStack.LightGrid], shafts: Bool, scatter: Bool, resolve: Bool, source: String, depth: String, toLin: Bool, glowCount: Int32): ShaderDoc.Spec =
         let noiseBindings = match fog#noise {
             case Some(n) =>
                 let px = add(p("ps_fex"), mul(ref("ps_fdx"), ref("ps_ft")));
@@ -339,7 +339,7 @@ pub mod PostStack.Internal.Fog {
             else Field.Blend({ a = k(1.0), b = p("ps_fogSky"), by = Field.Bin({ op = BinOp.Step, a = k(0.99999), b = Field.Tex({ name = depth, chan = TexChan.R }) }) });
         let opacity = mul(mul(sub(k(1.0), expNeg(ref("ps_ftau"))), p("ps_fogMax")), insideScene());
         let bindings = List.flatten(
-            (("ps_ft", mul(Field.Tex({ name = depth, chan = TexChan.R }), k(far)))
+            (("ps_ft", mul(Field.Tex({ name = depth, chan = TexChan.R }), p("ps_fogRange")))
                 :: ("ps_frx", axisRay("x")) :: ("ps_fry", axisRay("y")) :: ("ps_frz", axisRay("z"))
                 :: ("ps_fl", Field.Un({ op = UnOp.Sqrt, of = add(add(mul(ref("ps_frx"), ref("ps_frx")), mul(ref("ps_fry"), ref("ps_fry"))), mul(ref("ps_frz"), ref("ps_frz"))) }))
                 :: ("ps_fdx", div(ref("ps_frx"), ref("ps_fl"))) :: ("ps_fdy", div(ref("ps_fry"), ref("ps_fl"))) :: ("ps_fdz", div(ref("ps_frz"), ref("ps_fl")))
@@ -352,7 +352,7 @@ pub mod PostStack.Internal.Fog {
                 :: ("ps_ftau", minF(k(10000.0), mul(mul(mul(mul(p("ps_fogEye"), ref("ps_fstart")), integral), ref("ps_fs")), maxF(k(0.0), ref("ps_fn")))))
                 :: ("ps_fo", if (isSkyNeutral(fog)) opacity else mul(opacity, skyWeight)) :: Nil)
             :: (if (scatter) Nil else sunBindings)
-            :: (if (resolve) gather(depth,far) else airBindings)
+            :: (if (resolve) gather(depth) else airBindings)
             :: (if (resolve) Nil else glowBindings)
             :: Nil);
         { name = if (scatter) scatterName() else "ps_fog", cycleRate = 0.0, bindings = bindings,

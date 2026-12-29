@@ -341,7 +341,6 @@ pub mod VideoOut {
     // WhyNot: 倍速の区間の音を速めない — 聞き取れず、音程を保って縮める処理（atempo）は要らない。時間だけ縮めて無音にする。
     def writeAudio(path: String, fps: Float64, app: App.App[w, ef], heard: List[(Flow.Played[w], Bool, Int32)]): Unit \ ef + IO =
         let entries = soundEntries();
-        let sounds = entries |> List.foldLeft((acc, e) -> Map.insert(e#name, AudioMixdown.loadWavStereo(sampleRate(), e#path), acc), Map.empty());
         let loops = entries |> List.filter(e -> e#looping) |> List.foldLeft((acc, e) ->
             match AudioMixdown.loadLoopStart(sampleRate(), e#path) {
                 case Some(at) => Map.insert(e#name, at, acc)
@@ -353,9 +352,17 @@ pub mod VideoOut {
             if (audible) { plays = played#step#sounds, sustained = played#step#sustained, mixer = mixerAt(played#step#after) }
             else { plays = Nil, sustained = Nil, mixer = mixerAt(played#step#after) }
         });
+        // WhyNot: 登録した音を全部読まない — 長い曲の WAV は 1 本の読み直しが重く、鳴らない音の分だけ書き出しが遅くなる。
+        let heardNames = soundNamesOf(frames);
+        let sounds = entries |> List.filter(e -> List.memberOf(e#name, heardNames))
+            |> List.foldLeft((acc, e) -> Map.insert(e#name, AudioMixdown.loadWavStereo(sampleRate(), e#path), acc), Map.empty());
         let mixed = AudioMixdown.mixdownStereo(sampleRate(), fps, sounds, loops, frames);
         let seams = Flow.Cut.boundariesOf(heard) |> List.map(i -> roundInt(Int32.toFloat64(i) * Int32.toFloat64(sampleRate()) / fps));
         writeSamples(path, fadedAt(seams, mixed))
+
+    /// コマの並びのどこかで鳴る音の名前（一発の音と鳴り続ける音）。
+    def soundNamesOf(frames: List[AudioMixdown.MixFrame]): List[String] =
+        frames |> List.flatMap(f -> List.append(f#plays, f#sustained |> List.map(h -> h#name))) |> List.distinct
 
     /// つなぎ目（標本の位置）の前後を短く 0 へ絞る。つなぎ目が無ければそのまま。
     def fadedAt(seams: List[Int32], mixed: AudioMixdown.Stereo): AudioMixdown.Stereo =
