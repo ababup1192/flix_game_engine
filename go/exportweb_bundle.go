@@ -240,6 +240,17 @@ func placeFontAtlases(p exportWebPaths, o exportWebOptions, names []string) ([]s
 			return nil, 1, err
 		}
 		files = append(files, rel)
+		metrics := strings.TrimSuffix(rel, ".fontatlas") + ".fontmetrics"
+		metricsSrc := filepath.Join(dir, name+".fontmetrics")
+		// WhyNot: 無くても止めない — engine が古いゲームは書かない。Ui は全部の字を同じ幅で数えて並べる。
+		if !fileExists(metricsSrc) {
+			ewLogf("知らせ: %s が無い — 画面の UI は半角の字も全角の幅で数える（中央や右に寄せた字がずれる）", metricsSrc)
+			continue
+		}
+		if err := copyFile(metricsSrc, exportAssetPath(p.Out, metrics)); err != nil {
+			return nil, 1, err
+		}
+		files = append(files, metrics)
 	}
 	return files, 0, nil
 }

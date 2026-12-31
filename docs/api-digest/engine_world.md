@@ -1,4 +1,4 @@
-<!-- engine v0.154.0 / 生成: 2026-12-28 -->
+<!-- engine v0.154.1 / 生成: 2026-12-31 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -3928,7 +3928,7 @@
   `pub type alias Input = { cursor = Vec2.Vec2, down = Set[GameEngine.Key], justPressed = Set[GameEngine.Key], mouseButtons = Set[GameEngine.MouseButton], mouseClickedButtons = Set[GameEngine.MouseButton], mouseClicked = Bool, mouseMoved = Bool, viewport = Vec2.Vec2, sizeClass = Display.SizeClass }`
 - UI を描く時に読む欄。
   `pub type alias Ctx = { atlas = FontAtlas, fontOf = String -> FontAtlas, visible = Rect2.Rect2, display = Display.Display, warnOnce = WarnSink.WarnSink }`
-- `pub type alias Fns[w: Type, ef: Eff] = { input = (UiTheme.Theme, Input, UiSession, w) -> Turn[w, ef] \ ef, draw = (UiTheme.Theme, Ctx, UiSession, w) -> List[Render.PlacedItem] \ ef, atlasNames = UiTheme.Theme -> List[String], record = (Vec2.Vec2, Display.SizeClass, List[(UiTheme.Theme, UiSession, w, Bool)]) -> Unit \ ef + IO, development = UiTheme.Theme, centerOf = (UiTheme.Theme, Vec2.Vec2, UiSession, w, Ui.Key) -> Result[List[Ui.Key], Vec2.Vec2] \ ef, rectsOf = (UiTheme.Theme, Ctx, UiSession, w) -> List[(Ui.Key, Rect2.Rect2)] \ ef }`
+- `pub type alias Fns[w: Type, ef: Eff] = { prepare = Unit -> Unit \ Fs.FileRead + IO, input = (UiTheme.Theme, Input, UiSession, w) -> Turn[w, ef] \ ef, draw = (UiTheme.Theme, Ctx, UiSession, w) -> List[Render.PlacedItem] \ ef, atlasNames = UiTheme.Theme -> List[String], record = (Vec2.Vec2, Display.SizeClass, List[(UiTheme.Theme, UiSession, w, Bool)]) -> Unit \ ef + IO, development = UiTheme.Theme, centerOf = (UiTheme.Theme, Vec2.Vec2, UiSession, w, Ui.Key) -> Result[List[Ui.Key], Vec2.Vec2] \ ef, rectsOf = (UiTheme.Theme, Ctx, UiSession, w) -> List[(Ui.Key, Rect2.Rect2)] \ ef }`
 - 1 コマの入力の答え。under = cursor の下の鍵・usedKeys と isClickUsed = UI が取った入力・apply = 押された msg を update へ通す。
   `pub type alias Turn[w: Type, ef: Eff] = { session = UiSession, under = List[Ui.Key], usedKeys = List[GameEngine.Key], isClickUsed = Bool, apply = Unit -> w \ ef }`
 - `pub enum Screen[w: Type, ef: Eff](Fns[w, ef])`

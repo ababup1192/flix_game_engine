@@ -17,6 +17,13 @@ pub mod App.Internal.Paint {
                 Log.fellBackLine("font", "ctx#fontOf(\"${name}\")", "既定の書体", "App.withFonts に宣言が無い"), dflt)
         }
 
+    /// withUi の画面が字の幅を測る表を、書き出し（ブラウザ版）から読んでおく。
+    pub def prepareUi(app: App[w, ef]): Unit \ Fs.FileRead + IO =
+        match App.Internal.RecFields.lookOf(App.rec(app))#ui {
+            case None => ()
+            case Some(UiHost.Screen.Screen(fns)) => (fns#prepare)()
+        }
+
     /// fontNamesOf と同じ。withUi の画面が無い App では空。
     pub def uiFontNamesOf(app: App[w, ef], world: w): List[String] \ ef =
         if (Option.isEmpty(App.Internal.RecFields.lookOf(App.rec(app))#ui)) Nil else fontNamesOf(app, world)

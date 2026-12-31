@@ -40,6 +40,31 @@ mod TestUiFonts {
         let disk = ("a.ttf", Vector#{1i8, 2i8, 3i8}) :: ("font-atlas/t.fontmetrics", FontMetrics.encode(FontMetrics.fixedEm())) :: Nil;
         Assert.assertEq(expected = None, widthOfA(loaded(disk, "a.ttf")))
 
+    /// 書き出し（TTF 無し・project.json と font-atlas/pixel.fontmetrics だけ）の上で用意した画面の、root の部品 "t" の中心の x。
+    def centerAfterPrepare(metrics: Vector[Int8], root: Ui.Node[Unit]): Option[Float64] \ IO =
+        let json = "{ \"title\": \"t\", \"designWidth\": 16, \"designHeight\": 16, \"windowWidth\": 16, \"windowHeight\": 16,"
+            + " \"clearColor\": { \"r\": 0.0, \"g\": 0.0, \"b\": 0.0 }, \"maxDeltaTime\": 0.05, \"textures\": [], \"sounds\": [],"
+            + " \"fonts\": [ { \"name\": \"pixel\", \"path\": \"assets/f.ttf\", \"fontSize\": 10.0 } ] }";
+        let missing = p -> IoError.IoError(IoError.ErrorKind.NotFound, p);
+        let UiHost.Screen.Screen(fns) = UiHost.make((_: Unit) -> root, (_: Unit, w: Unit) -> w);
+        run { (fns#prepare)() } with handler Fs.FileRead {
+            def read(p, k) = k(if (String.endsWith({suffix = "project.json"}, p)) Ok(json) else Err(missing(p)))
+            def readLines(p, k) = k(Err(missing(p)))
+            def readBytes(p, k) = k(if (p == "font-atlas/pixel.fontmetrics") Ok(metrics) else Err(missing(p)))
+        };
+        (fns#centerOf)(fns#development, { x = 400.0, y = 200.0 }, UiHost.freshSession(), (), Ui.Key.Name("t")) |> Result.toOption |> Option.map(at -> at#x)
+
+    def lineOf(text: String): Ui.Node[Unit] =
+        Ui.column((Ui.oneLine(Ui.Role.Body, text) |> Ui.key(Ui.Key.Name("t")) |> Ui.alignSelf(Ui.Align.Start)) :: Nil)
+
+    /// ブラウザ版は書き出した表で測る: 半角 2 字と全角 1 字が同じ幅。テーマを指定しない見た目は fonts[] に無い名前を使う。
+    @Test
+    def testExportedMetricsReachTheScreen(): Unit \ {Assert, IO} =
+        let metrics = FontMetrics.parse(bytesOf(pixel())) |> Result.map(FontMetrics.encode) |> Result.getWithDefault(Vector.empty());
+        let isSame = centerAfterPrepare(metrics, lineOf("漢"))
+            |> Option.flatMap(wide -> centerAfterPrepare(metrics, lineOf("AA")) |> Option.map(narrow -> wide == narrow));
+        Assert.assertEq(expected = Some(true), isSame)
+
     /// 切り出さずに測った幅は、切り出して測った幅と同じ（サロゲートの 2 つ組は 1 字）。
     @Test
     def testRangeWidthMatchesSliceWidth(): Unit \ Assert =

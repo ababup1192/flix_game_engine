@@ -128,6 +128,16 @@ mod TestFontAtlasBake {
     def testShelfPlaceBelowBottomIsNone(): Unit \ Assert =
         Assert.assertTrue(Option.isEmpty(RenderFont.shelfPlace(20, { cx = 0, cy = 15, rowH = 0 }, 4, 6)))
 
+    /// アトラスの隣の .fontmetrics は、TTF から直に読んだ字の幅と同じ（半角は全角の半分）。
+    @Test
+    def testBakedMetricsKeepTheWidthsOfTheTtf(): Unit \ IO + Assert =
+        let root = makeProject("metrics");
+        discard FontAtlasBake.bakeProject(root, FontAtlasBake.Glyphs.Only(wanted()), "${root}/out");
+        let widths = (run { FontMetrics.loadBaked("${root}/out/default.fontmetrics") } with Fs.FileRead.runWithIO)
+            |> Result.map(face -> (FontMetrics.widthOf("A", 10.0, face), FontMetrics.widthOf("漢", 10.0, face)));
+        deleteTree(new File(root));
+        Assert.assertEq(expected = Some((5.0, 10.0)), Result.toOption(widths))
+
     /// フォントが持たない字（絵文字）はアトラスに入らない。入らなかった字を数えるのは呼び手の門の仕事。
     @Test
     def testGlyphTheFontLacksIsLeftOut(): Unit \ IO + Assert =

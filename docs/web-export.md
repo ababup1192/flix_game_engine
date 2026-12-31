@@ -89,6 +89,7 @@ Flix はゲームの .flix の位置（`bug!`・match の網羅漏れ・`???` �
 ## フォントアトラスを前もって作る（`bin/fge font-bake`）
 
 `bin/fge font-bake <ゲーム> <出力>` は、yarn・Doc の値・src の文字列リテラルの字を集め、デスクトップと同じアトラスを `<出力>/<fonts[].name>.fontatlas` と `fonts.json` に書く。
+隣の `<名前>.fontmetrics` は字の幅の表で、書き出しにも入る。TTF を持たないブラウザで `App.withUi` の画面が字の幅を測るのに使う（無いと半角も全角の幅で数え、中央に寄せた字がずれる。その時は console に警告が出る）。
 どのフォントにも無い字は字と出所（ファイル:行）を出して 1 で止まる（ブラウザで字が出ないのを書き出しの前に止める）。
 生成するだけなら Flix から `FontAtlasBake.bakeProject`。字を手で数えて無い字を探さない。
 

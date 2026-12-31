@@ -19,6 +19,7 @@ const fontBakeUsage = `使い方: fge font-bake <ゲームのフォルダ> <出�
   ゲームが出しうる字（assets の *.yarn・Doc の文字列の値・*.txt / *.csv と、src の .flix の文字列リテラル）を集め、
   project.json の fonts を 1 本ずつ、デスクトップの起動時と同じ距離場のアトラスに生成して書く:
     <出力>/<fonts[].name>.fontatlas   RenderFontCache の形（デスクトップのキャッシュと同じ形・RenderFontCache.decode で読む）
+    <出力>/<fonts[].name>.fontmetrics 字の幅の表（ブラウザの Ui が字を並べるのに読む）
     <出力>/fonts.json                 { "fonts": [{ name, file, textureName, side, glyphs, bytes }], "charset": 字の数 }
   生成したどのアトラスにも無い字が 1 つでもあれば、字と出所（ファイル:行）を出して 1 で終わる（--no-gate で知らせるだけ）。
   ただし開発の道具の所（src/render・src/sim と --dev-dir・.flix の doc = "..." の行）にしか無い字は、漏れても知らせるだけ。
