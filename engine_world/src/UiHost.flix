@@ -42,6 +42,8 @@ mod UiHost {
     }
 
     pub type alias Fns[w: Type, ef: Eff] = {
+        // 最初のコマの前に 1 回呼ぶ。書き出した字の幅の表があれば（ブラウザ版）控える。
+        prepare = Unit -> Unit \ Fs.FileRead + IO,
         input = (UiTheme.Theme, Input, UiSession, w) -> Turn[w, ef] \ ef,
         draw = (UiTheme.Theme, Ctx, UiSession, w) -> List[Render.PlacedItem] \ ef,
         atlasNames = UiTheme.Theme -> List[String],
@@ -68,7 +70,20 @@ mod UiHost {
     type alias Memo[msg] = {
         cache = Option[Reuse.Cached], fonts = Option[(List[String], Loaded)], motion = Option[Motion.State[msg]],
         // 番号 recordedFrom から順の、控えた動き。
-        recorded = Vector[Motion.Plan[msg]], recordedFrom = Int32
+        recorded = Vector[Motion.Plan[msg]], recordedFrom = Int32,
+        exported = Export
+    }
+
+    /// 書き出しに入っていた project.json と、fonts[] の順の（道, 字の幅の表）。
+    type alias Exported = { json = String, metrics = List[(String, Vector[Int8])] }
+
+    /// 起動の時に Fs.FileRead で見えた、書き出しの字の幅の表。
+    enum Export {
+        // project.json が見えない（engine の試験）か、prepare をまだ呼んでいない
+        case Unseen
+        // project.json はあるが表が揃わない（デスクトップと、表を入れ忘れた書き出し）
+        case NoMetrics(String)
+        case Ready(Exported)
     }
 
     /// aliases = テーマの名前と違う名前の atlas で描く物（開発用の見た目で fonts[] に無い名前）。
@@ -88,6 +103,10 @@ mod UiHost {
     pub def make(view: w -> Ui.Node[msg] \ ef, update: (msg, w) -> w \ ef): Screen[w, ef] =
         let memo = unsafe IO { freshMemo() };
         Screen.Screen({
+            prepare = () -> {
+                let exported = loadExported();
+                writeMemo(memo, { exported = exported | readMemo(memo) })
+            },
             development = UiTheme.development(),
             input = (theme, frame, session, w) -> {
                 let quiet = { sounds = Nil | session };
@@ -209,7 +228,7 @@ mod UiHost {
     // WhyNot: 控えを World か StepState へ置かない — 並びと書体は World から毎回作り直せる物で、記録・巻き戻し・セーブに混ぜない。
     // WhyNot: 選びをここへ置かない — 描く側が、描く World と組でない最後の選びを読む。
     def freshMemo(): Ref[Memo[msg], Global] \ IO = unsafe { Read[Global], Write[Global] } as IO {
-        Ref.fresh(Global, { cache = None, fonts = None, motion = None, recorded = Vector.empty(), recordedFrom = 0 })
+        Ref.fresh(Global, { cache = None, fonts = None, motion = None, recorded = Vector.empty(), recordedFrom = 0, exported = Export.Unseen })
     }
 
     def readMemo(memo: Ref[Memo[msg], Global]): Memo[msg] \ IO = unsafe { Read[Global] } as IO { Ref.get(memo) }
@@ -250,41 +269,80 @@ mod UiHost {
         match m#fonts {
             case Some((had, loaded)) if had == names => loaded
             case _ =>
-                let loaded = loadFonts(theme, names);
+                let loaded = match m#exported {
+                    case Export.Ready(exported) => withExported(exported, () -> loadFonts(theme, names))
+                    case Export.NoMetrics(why) => loadFromDisk(theme, names, why)
+                    case Export.Unseen => run { loadFonts(theme, names) } with Fs.FileRead.runWithIO
+                };
                 writeMemo(memo, { fonts = Some((names, loaded)) | m });
                 loaded
         }
 
-    def isThere(path: String): Bool \ Fs.FileRead = match Fs.FileRead.readBytes(path) {
+    /// 書き出しの表が揃わない時（why）に、TTF から測る。
+    /// ディスクに project.json が無いのに起動の時は見えたならブラウザ版で、TTF も無いので知らせて仮の表にする。
+    def loadFromDisk(theme: UiTheme.Theme, names: List[String], why: String): Loaded \ IO = run {
+        if (isThere("project.json")) loadFonts(theme, names)
+        else Log.fellBackThen("ui", "画面の字の幅", "1 em の仮の字幅", "${why}（bin/fge export-web で書き出し直す）", standIn(names))
+    } with Fs.FileRead.runWithIO
+
+    /// project.json と、fonts[] の全部の font-atlas/<名前>.fontmetrics を読む。
+    // WhyNot: テーマの使う名前だけに絞らない — 遊んでいる途中でテーマが替わる時は、もう Fs.FileRead を通れない。
+    def loadExported(): Export \ Fs.FileRead = match (Fs.FileRead.read("project.json"), ProjectLoader.loadProject(".")) {
+        case (Ok(json), Ok(loaded)) =>
+            let files = loaded#config#fontManifest
+                |> List.map(f -> "font-atlas/${f#name}.fontmetrics")
+                |> Result.traverse(path -> Fs.FileRead.readBytes(path) |> Result.map(bytes -> (path, bytes)) |> Result.mapErr(_ -> path));
+            match files {
+                case Ok(read) => Export.Ready({ json = json, metrics = read })
+                case Err(path) => Export.NoMetrics("${path} が無い")
+            }
+        case _ => Export.Unseen
+    }
+
+    def withExported(exported: Exported, f: Unit -> a \ ef): a \ ef - Fs.FileRead =
+        let missing = path -> IoError.IoError(IoError.ErrorKind.NotFound, path);
+        let text = path -> if (String.endsWith({suffix = "project.json"}, path)) Ok(exported#json) else Err(missing(path));
+        run f() with handler Fs.FileRead {
+            def read(path, k)      = k(text(path))
+            def readLines(path, k) = k(Result.map(TextSplit.lines, text(path)))
+            def readBytes(path, k) =
+                // 開発用の見た目は fonts[] に無い名前で頼む。その名前の表は無いので先頭の書体の表を返す（loadFonts の aliases と同じ書体）。
+                let found = match List.find(row -> fst(row) == path, exported#metrics) {
+                    case None => List.head(exported#metrics)
+                    case row => row
+                };
+                k(if (String.endsWith({suffix = ".fontmetrics"}, path)) Option.map(snd, found) |> Option.toOk(missing(path)) else Err(missing(path)))
+        }
+
+    def isThere(path: String): Bool \ Fs.FileRead = match Fs.FileRead.read(path) {
         case Err(IoError.IoError(IoError.ErrorKind.NotFound, _)) => false
         case _ => true
     }
 
+    def standIn(names: List[String]): Loaded = { fonts = UiFonts.fixedEm(names), aliases = Map.empty() }
+
     /// project.json の fonts[] から作る。project.json が読めない所（engine の試験）は 1 em の仮の表。
     /// テーマの使う名前が fonts[] に無ければ起動を止める。テーマを指定しない開発用の見た目は先頭の書体を使う。
-    def loadFonts(theme: UiTheme.Theme, names: List[String]): Loaded \ IO =
-        let standIn = { fonts = UiFonts.fixedEm(names), aliases = Map.empty() };
-        run {
-            if (not isThere("project.json")) standIn
-            else match ProjectLoader.loadProject(".") {
-                case Err(why) => Log.fellBackThen("ui", "project.json の fonts", "1 em の仮の字幅", why, standIn)
-                case Ok(loaded) => match loaded#config#fontManifest {
-                    case Nil => standIn
-                    case first :: rest =>
-                        let manifest = first :: rest;
-                        let isDevelopment = Look.partsOf(theme)#isDevelopment;
-                        let isListed = name -> List.exists(f -> f#name == name, manifest);
-                        let paths = List.filterMap(name -> match List.find(f -> f#name == name, manifest) {
-                            case Some(f) => Some((name, f#path))
-                            case None => if (isDevelopment) Some((name, first#path)) else None
-                        }, names);
-                        let aliases =
-                            if (isDevelopment) names |> List.filter(n -> not isListed(n)) |> List.foldLeft((acc, n) -> Map.insert(n, first#name, acc), Map.empty())
-                            else Map.empty();
-                        { fonts = UiFonts.loadOrBug(theme :: Nil, paths), aliases = aliases }
-                }
+    def loadFonts(theme: UiTheme.Theme, names: List[String]): Loaded \ Fs.FileRead + IO =
+        if (not isThere("project.json")) standIn(names)
+        else match ProjectLoader.loadProject(".") {
+            case Err(why) => Log.fellBackThen("ui", "project.json の fonts", "1 em の仮の字幅", why, standIn(names))
+            case Ok(loaded) => match loaded#config#fontManifest {
+                case Nil => standIn(names)
+                case first :: rest =>
+                    let manifest = first :: rest;
+                    let isDevelopment = Look.partsOf(theme)#isDevelopment;
+                    let isListed = name -> List.exists(f -> f#name == name, manifest);
+                    let paths = List.filterMap(name -> match List.find(f -> f#name == name, manifest) {
+                        case Some(f) => Some((name, f#path))
+                        case None => if (isDevelopment) Some((name, first#path)) else None
+                    }, names);
+                    let aliases =
+                        if (isDevelopment) names |> List.filter(n -> not isListed(n)) |> List.foldLeft((acc, n) -> Map.insert(n, first#name, acc), Map.empty())
+                        else Map.empty();
+                    { fonts = UiFonts.loadOrBug(theme :: Nil, paths), aliases = aliases }
             }
-        } with Fs.FileRead.runWithIO
+        }
 
     def justPressed(key: GameEngine.Key, frame: Input): Bool = Set.memberOf(key, frame#justPressed)
 

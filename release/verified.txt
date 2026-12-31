@@ -1,6 +1,6 @@
-version 0.154.0
-sha 206fb24f9357ac621a0efb623afdfc4c0978ac31
+version 0.154.1
+sha dec47b5525ccc5dd49fb87168219ed2855cdd090
 gates release-guard sync test-release go-test-full physics2d-same smoke-devtools gl-parity new-game-check webgpu-v1-check-web
-used test-release go-test-full physics2d-same smoke-devtools gl-parity new-game-check webgpu-v1-check-web
-ran release-guard sync
-at 2026-12-28T07:20:29Z
+used test-release go-test-full physics2d-same smoke-devtools gl-parity
+ran release-guard sync new-game-check webgpu-v1-check-web
+at 2026-12-31T07:34:02Z

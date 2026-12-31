@@ -4,6 +4,7 @@
 //
 // 距離場はデスクトップと同じ RenderFont.bakeFontCpuSized・書くのは同じ RenderFontCache.encode。辺だけは
 // AtlasSizing.Tight（用意した字が収まる最小）で、字ごとの距離場の画素はデスクトップのアトラスと同じになる。
+// 隣の <名前>.fontmetrics は、TTF を持たないブラウザで App.withUi の画面の字の幅を測る表。
 // WhyNot: デスクトップと同じ 4096 の辺にしない — ブラウザは実行中に字を足さないので空きは配る量が増えるだけ。
 // デスクトップは読む時に字を足せる辺へ写す（RenderFont.growableCopy）。
 pub mod FontAtlasBake {
@@ -26,7 +27,7 @@ pub mod FontAtlasBake {
         case Only(Set[Int32])
     }
 
-    /// project.json の fonts を全部生成し、`<outDir>/<fonts[].name>.fontatlas` へ書く。並びは project.json の順。
+    /// project.json の fonts を全部生成し、`<outDir>/<fonts[].name>.fontatlas` と `.fontmetrics` へ書く。並びは project.json の順。
     /// project.json が読めない時と、書けない時だけ Err。
     pub def bakeProject(rootDir: String, glyphs: Glyphs, outDir: String): Result[String, List[Written]] \ IO =
         let loaded = run { ProjectLoader.loadProject(rootDir) } with Fs.FileRead.runWithIO;
@@ -60,10 +61,21 @@ pub mod FontAtlasBake {
         writeReplacing(path, bytes);
         let key = RenderFontCache.bakedKeyOf(fontBytes, entry) + "\n";
         writeReplacing("${path}.key", key.getBytes(StandardCharsets.UTF_8));
+        writeMetrics(entry, fontBytes, outDir);
         if (Option.isEmpty(RenderFontCache.decode(Files.readAllBytes(new File(path).toPath()), { textureName = "font_${entry#name}", effectRange = entry#effectRange })))
             bug!("${path}: 書いたアトラスを decode が読めない — encode と decode の形がずれている")
         else
             { name = entry#name, path = path, side = baked#side, glyphCount = Map.size(baked#atlas#glyphs) }
+
+    // WhyNot: 読めないフォントで止めない — stb は読めて FontMetrics だけが読めない形でも、Ui を使わないゲームは困らない。
+    def writeMetrics(entry: RenderAsset.FontEntry, fontBytes: Array[Int8, Global], outDir: String): Unit \ IO =
+        let path = "${outDir}/${entry#name}.fontmetrics";
+        match FontMetrics.parse(unsafe Read[Global] as IO { Array.toVector(fontBytes) }) {
+            case Ok(face) => writeReplacing(path, unsafe Write[Global] as IO { Vector.toArray(Global, FontMetrics.encode(face)) })
+            case Err(why) =>
+                discard new File(path).delete();
+                println("font-bake: ${entry#name} の字の幅の表を書けない: ${why}")
+        }
 
     /// 別名で書き終えてから名前を付け替える（起動中のゲームが書きかけを読まない）。
     def writeReplacing(path: String, bytes: Array[Int8, Global]): Unit \ IO =

@@ -69,6 +69,7 @@ pub mod App.Internal.Runner {
                    downloads: Option[LoadProgress.AssetDownloads], report: (Int32, Int32) -> Unit \ efR,
                    tools: App.Internal.DevTools.State): (App.Internal.DevTools.State, w) \ (ef + efTools + efR + Platform.Services + Fs.FileRead + Fs.FileWrite + IO) =
         let flags = flagsOf(app, App.Internal.DevTools.skipClosePrompt(tools));
+        App.Internal.Paint.prepareUi(app);
         let preloaded = App.Internal.Paint.preloadBoot(App.Internal.Paint.bootPlanOf(app, design, Platform.Window.getDisplay(), world0), report);
         let assets = if (flags#pipelined) None else Option.map(assetWatchOf, downloads);
         // 窓の宣言（withFullscreen）は最初のコマを描く前に当てる（起動した拍からその窓で見せる）。
