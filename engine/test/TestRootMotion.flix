@@ -11,7 +11,7 @@ mod TestRootMotion {
 
     def orStop(r: Result[String, a]): a = match r {
         case Ok(v)  => v
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     /// 右へ曲がりながら進む 1 秒の道

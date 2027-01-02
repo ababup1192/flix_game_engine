@@ -671,7 +671,7 @@ mod Scenes {
                      color = c8(255, 255, 255) };
         match Mesh3d.fromTexturedPolygons(quad :: Nil) {
             case Ok(mesh) => mesh
-            case Err(e)   => bug!(e)
+            case Err(e)   => bug(e)
         }
 
     // ── 頂点の色をベイクした絵つきの板（glTF の COLOR_0 → Mesh3d の頂点の色。材質は絵 × 頂点の色）。B 段階 ──
@@ -685,7 +685,7 @@ mod Scenes {
             |> Result.flatMap(Mesh3d.withUvs(Vector#{ 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0 }));
         match built {
             case Ok(mesh) => mesh
-            case Err(e)   => bug!(e)
+            case Err(e)   => bug(e)
         }
 
     def vertexColorTexture3d(): Scene =
@@ -894,7 +894,7 @@ mod Scenes {
         match Mesh3d.fromArrays({ positions = positions, normals = normals, colors = colors, indices = indices,
                                   skin = Some({ joints = joints, weights = weights }) }) {
             case Ok(mesh) => mesh
-            case Err(e)   => bug!(e)
+            case Err(e)   => bug(e)
         }
 
     /// 根（板の下の端）と、その 3 上のジョイント（板の真ん中）。逆バインド行列はレストポーズから求めさせる。
@@ -906,7 +906,7 @@ mod Scenes {
                                             { translation = Vec3.v3(0.0, 3.0, 0.0), rotation = still, scale = one } },
                             inverseBinds = None, rootTransform = Mat4.identity() }) {
             case Ok(skin) => skin
-            case Err(e)   => bug!(e)
+            case Err(e)   => bug(e)
         }
 
     /// 上のジョイントだけを z 軸まわりに angle（ラジアン）回した Pose（bend の途中）。
@@ -951,7 +951,7 @@ mod Scenes {
         let pixels = Vector.range(0, 64) |> Vector.map(k -> argbOf(texel(Int32.remainder(k, 8), k / 8)));
         match Texture3d.fromArgb(8, 8, pixels) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     /// 1 辺 2 の箱（6 面とも外から見て時計回り）。
@@ -997,7 +997,7 @@ mod Scenes {
         };
         match Texture3d.fromArgb(32, 32, Vector.range(0, 1024) |> Vector.map(texel)) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     def bumpMaterial(texture: Texture3d.Texture3d): Scene3d.Material3d =
@@ -1023,7 +1023,7 @@ mod Scenes {
         let uvs = skinRows() |> List.flatMap(y -> { let v = (3.0 - y) / 6.0 * 2.5; 0.0 :: v :: 1.0 :: v :: Nil }) |> List.toVector;
         match Mesh3d.withUvs(uvs, skinPlate()) {
             case Ok(mesh) => mesh
-            case Err(e)   => bug!(e)
+            case Err(e)   => bug(e)
         }
 
     def skinNormal(): Scene =
@@ -1056,7 +1056,7 @@ mod Scenes {
         let pixels = Vector.range(0, 1024) |> Vector.map(k -> if (Int32.remainder(Int32.remainder(k, 32) + k / 32, 2) == 0) light else dark);
         match Texture3d.fromArgb(32, 32, pixels) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     /// 目の少し下（y = −1.5）を奥へ伸びる床（x −8..8・z 1.5..60）。uvRepeat = Some(n) なら uv を x 方向に n・z 方向に n × 4 まで振る。
@@ -1068,7 +1068,7 @@ mod Scenes {
                 let uvs = { x = 0.0, y = n * 4.0 } :: { x = 0.0, y = 0.0 } :: { x = n, y = 0.0 } :: { x = n, y = n * 4.0 } :: Nil;
                 match Mesh3d.fromTexturedPolygons({ points = points, uvs = uvs, color = c8(255, 255, 255) } :: Nil) {
                     case Ok(mesh) => mesh
-                    case Err(e)   => bug!(e)
+                    case Err(e)   => bug(e)
                 }
         }
 
@@ -1161,7 +1161,7 @@ mod Scenes {
         let loaded = unsafe IO { run Fs.FileRead.readBytes(path) |> Result.mapErr(e -> "${path}: 読めない（${e}）") |> Result.flatMap(Gltf.decodeWith(HeadlessLoad.stbDecoder(), Gltf.defaultLoadOptions(), None)) with Fs.FileRead.runWithIO };
         match loaded {
             case Ok(m)  => m
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     /// texturedModel の、metallic・roughness も読む（pbr = true）版。
@@ -1169,7 +1169,7 @@ mod Scenes {
         let loaded = unsafe IO { run Fs.FileRead.readBytes(path) |> Result.mapErr(e -> "${path}: 読めない（${e}）") |> Result.flatMap(Gltf.decodeWith(HeadlessLoad.stbDecoder(), { pbr = true | Gltf.defaultLoadOptions() }, None)) with Fs.FileRead.runWithIO };
         match loaded {
             case Ok(m)  => m
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     /// model の parts を world で置き、材質のある part に材質を付ける。
@@ -1398,7 +1398,7 @@ mod Scenes {
         };
         match Texture3d.fromArgb(32, 32, Vector.range(0, 1024) |> Vector.map(texel)) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     /// mesh の 1 本目の uv に k を掛けた値を、2 本目の uv として付けた形。
@@ -1406,7 +1406,7 @@ mod Scenes {
         let uvs = Mesh3d.uvs(mesh) |> Option.getWithDefault(Vector.empty()) |> Vector.map(x -> x * k);
         match Mesh3d.withUvs2(uvs, mesh) {
             case Ok(m)  => m
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     def lightmapBaked3d(): Scene =
@@ -1436,7 +1436,7 @@ mod Scenes {
         let rgba = Vector.range(0, 32 * 16) |> Vector.flatMap(k -> texel(Int32.remainder(k, 32), k / 32));
         match Texture3d.fromRgba16Float(32, 16, rgba) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     // half の lightmap と atlas の矩形（Lightmap の uvRect）: 同じ形の板 2 枚が 1 枚の half の lightmap の左と右の半分を読む（左は暖色の縦縞・右は寒色の横縞）。
@@ -1650,7 +1650,7 @@ mod Scenes {
         let pixels = Vector.range(0, 1024) |> Vector.map(k -> if (Int32.remainder(Int32.remainder(k, 32) + k / 32, 2) == 0) white else black);
         match Texture3d.fromArgb(32, 32, pixels) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     // ── scene 45: 白黒の市松の床を遠くまで（色の絵の mip の段を線形で平均する）。B 段階 ──
@@ -1802,7 +1802,7 @@ mod Scenes {
         let white = vertices |> List.flatMap(_ -> 1.0 :: 1.0 :: 1.0 :: Nil) |> List.toVector;
         match Mesh3d.fromArrays({ positions = coords, normals = coords, colors = white, indices = List.toVector(triangles), skin = None }) {
             case Ok(mesh) => mesh
-            case Err(e)   => bug!(e)
+            case Err(e)   => bug(e)
         }
 
     /// 色 c の材質（Solid）。
@@ -1903,7 +1903,7 @@ mod Scenes {
         let pixels = Vector.range(0, 128 * 64) |> Vector.map(k -> argbOf(texel(Int32.remainder(k, 128), k / 128)));
         match Texture3d.fromArgb(128, 64, pixels) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     // 箱なし: 球の列（metallic 0・0.5・1 × roughness 0.3・0.5・0.75・1）が周りの景色を映す。roughness が大きいほど景色がぼける（段を roughness で選ぶ）。
@@ -1940,7 +1940,7 @@ mod Scenes {
         let pixels = Vector.range(0, 128 * 64) |> Vector.map(k -> texel(Int32.remainder(k, 128), k / 128));
         match Texture3d.fromArgb(128, 64, pixels) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     // 景色の拡散の光（withSkyContribution 1・hemisphere 0）: 白い球の上は空の青・下は地面の橙を拾い、東（右）の半分が明るい。床は上向きで青い。
@@ -1965,7 +1965,7 @@ mod Scenes {
         let rgba = Vector.range(0, 64 * 32) |> Vector.flatMap(k -> texel(Int32.remainder(k, 64), k / 64));
         match Texture3d.fromRgba16Float(64, 32, rgba) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     // HDR の環境マップ（Texture3d.fromRgba16Float → GL・WebGPU は RGBA16F・CPU は half の段）: 鏡の球（左）は太陽を 1 を超える明るさのまま映し、
@@ -2338,7 +2338,7 @@ mod Scenes {
                                                           uvs = { x = 0.0, y = 0.0 } :: { x = 0.0, y = 1.0 } :: { x = 1.0, y = 1.0 } :: { x = 1.0, y = 0.0 } :: Nil,
                                                           color = c8(255, 255, 255) } :: Nil) {
             case Ok(mesh) => mesh
-            case Err(e)   => bug!(e)
+            case Err(e)   => bug(e)
         };
         let settings = { normalTexture = Texture3d.name(tex), refraction = look#refraction, foamWidth = look#foamWidth | Water3d.defaults() };
         let water = Scene3d.meshInstance(surface, Mat4.identity()) |> Scene3d.withMaterial(Water3d.material(settings) |> Scene3d.withDoubleSided(true));
@@ -2372,7 +2372,7 @@ mod Scenes {
                                                           uvs = { x = 0.0, y = 0.0 } :: { x = 0.0, y = 8.0 } :: { x = 8.0, y = 8.0 } :: { x = 8.0, y = 0.0 } :: Nil,
                                                           color = c8(255, 255, 255) } :: Nil) {
             case Ok(mesh) => mesh
-            case Err(e)   => bug!(e)
+            case Err(e)   => bug(e)
         };
         let settings = { normalTexture = Texture3d.name(tex), shallowColor = { r = 0.10, g = 0.32, b = 0.38 }, deepColor = { r = 0.02, g = 0.08, b = 0.16 },
                          roughness = 0.07, foamWidth = 0.0 | Water3d.defaults() };
@@ -2407,7 +2407,7 @@ mod Scenes {
         };
         match Mesh3d.fromTexturedPolygons(List.range(0, n) |> List.flatMap(i -> List.range(0, n) |> List.map(j -> quad(i, j)))) {
             case Ok(mesh) => mesh
-            case Err(e)   => bug!(e)
+            case Err(e)   => bug(e)
         }
 
     /// Gerstner 波の海（Scene3d.withWaves）を夕焼けの空の太陽の下で。time = 場面の時刻・chop = とがり。
@@ -2475,7 +2475,7 @@ mod Scenes {
         let argb = Int32.bitwiseOr(Int32.bitwiseOr(Int32.leftShift(255, 24), Int32.leftShift(k8(c#r), 16)), Int32.bitwiseOr(Int32.leftShift(k8(c#g), 8), k8(c#b)));
         match Texture3d.fromArgb(2, 2, Vector#{ argb, argb, argb, argb }) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     def hashCollide3d(): Scene =

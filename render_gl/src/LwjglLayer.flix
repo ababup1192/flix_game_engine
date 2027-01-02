@@ -285,7 +285,7 @@ pub mod LwjglLayer {
             case Ok(proj)  =>
                 let env = ProcessEnv.snapshot();
                 withLwjgl(LwjglEnv.withWindowSize(Map.get("FLIX_GE_WINDOW_SIZE", env), bootConfigOf(proj, LwjglEnv.fromMap(env)#portraitView)), f)
-            case Err(msg) => bug!("Failed to load project.json: ${msg}")
+            case Err(msg) => bug("Failed to load project.json: ${msg}")
         }
 
     // WhyNot: 縦の起動で録った flow を止めない — 録る・流すの入口（App.loadProjectDesign）は横の design で再生するので食い違うが、
@@ -323,7 +323,7 @@ pub mod LwjglLayer {
         let result = LwjglLayer.Internal.WindowControl.withCleanup(() -> {
             if (not GLFW.glfwInit()) {
                 println("GLFW init failed");
-                bug!("GLFW failed")
+                bug("GLFW failed")
             } else ();
             let env = LwjglEnv.load();
             match env#backend {
@@ -603,13 +603,13 @@ pub mod LwjglLayer {
             let held = unsafe { Read[Global], Write[Global] } as IO { Ref.fresh(Global, None) };
             let result = try {
                 run f() with handler Platform.Tasks {
-                    def startTask(task, k) = if (unsafe { Read[Global], Write[Global] } as IO { Option.nonEmpty(Ref.get(held)) }) bug!("Platform.Tasks: 前に預けた仕事を finishTask で受け取る前に、次を預けた") else {
+                    def startTask(task, k) = if (unsafe { Read[Global], Write[Global] } as IO { Option.nonEmpty(Ref.get(held)) }) bug("Platform.Tasks: 前に預けた仕事を finishTask で受け取る前に、次を預けた") else {
                         unsafe { Read[Global], Write[Global] } as IO { Ref.put(Some(pool.submit(new Callable[JObject] { def call(_this: Callable[JObject]): JObject \ IO = task() })), held) };
                         k(())
                     }
                     def finishTask(k) = match unsafe { Read[Global], Write[Global] } as IO { Ref.get(held) } {
                         case Some(future) => { unsafe { Read[Global], Write[Global] } as IO { Ref.put(None, held) }; k(valueOrThrow(future)) }
-                        case None         => bug!("Platform.Tasks: finishTask の前に startTask で預けていない")
+                        case None         => bug("Platform.Tasks: finishTask の前に startTask で預けていない")
                     }
                 }
             } catch {
@@ -945,17 +945,17 @@ pub mod LwjglLayer {
         let alDevice = ALC10.nalcOpenDevice(MemoryUtil.NULL);
         if (alDevice == 0i64) {
             println("Failed to open OpenAL device");
-            bug!("Failed to open OpenAL device")
+            bug("Failed to open OpenAL device")
         } else ();
         let alcCaps = ALC.createCapabilities(alDevice);
         let alContext = ALC10.nalcCreateContext(alDevice, MemoryUtil.NULL);
         if (alContext == 0i64) {
             println("Failed to create OpenAL context");
-            bug!("Failed to create OpenAL context")
+            bug("Failed to create OpenAL context")
         } else ();
         if (not ALC10.alcMakeContextCurrent(alContext)) {
             println("Failed to make OpenAL context current");
-            bug!("Failed to make OpenAL context current")
+            bug("Failed to make OpenAL context current")
         } else ();
         discard AL.createCapabilities(alcCaps);
         if (muted) AL10.alListenerf(AL10.AL_GAIN, 0.0f32) else ();

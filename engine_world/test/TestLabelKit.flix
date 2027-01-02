@@ -9,7 +9,7 @@ mod TestLabelKit {
     pub def fonts(): UiFonts.Fonts \ IO =
         match (run { UiFonts.load(("t", path()) :: Nil) } with Fs.FileRead.runWithIO) {
             case Ok(f) => f
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     /// 数字の幅が字ごとに違う書体。
@@ -18,19 +18,19 @@ mod TestLabelKit {
     pub def unevenFonts(): UiFonts.Fonts \ IO =
         match (run { UiFonts.load(("t", unevenPath()) :: Nil) } with Fs.FileRead.runWithIO) {
             case Ok(f) => f
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     pub def unevenMetrics(): FontMetrics.FontMetrics \ IO =
         match (run { FontMetrics.load(unevenPath()) } with Fs.FileRead.runWithIO) {
             case Ok(m) => m
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     pub def metrics(): FontMetrics.FontMetrics \ IO =
         match (run { FontMetrics.load(path()) } with Fs.FileRead.runWithIO) {
             case Ok(m) => m
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     /// 本文 20 px。damage は 3px の縁を持つ。

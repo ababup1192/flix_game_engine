@@ -232,7 +232,7 @@ mod Render3d.TestShaderLibrary {
 
     def uvTriangle(): Mesh3d.Mesh3d = match Mesh3d.withUvs(Vector#{ 0.0, 0.0, 1.0, 0.0, 0.0, 1.0 }, plainTriangle()) |> Result.flatMap(Mesh3d.withUvs2(Vector#{ 0.0, 0.0, 1.0, 0.0, 0.0, 1.0 })) {
         case Ok(m)  => m
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     def uvAt(m: Scene3d.Material3d): Scene3d.Instance3d = Scene3d.meshInstance(uvTriangle(), Mat4.identity()) |> Scene3d.withMaterial(m)

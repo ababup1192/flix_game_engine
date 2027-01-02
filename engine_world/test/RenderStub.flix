@@ -60,8 +60,8 @@ mod RenderStub {
             def preload3d(_cmd, k) = k(progress)
             def preload3dWithin(cmd, budgetMs, k) = { Ref.put(RenderOp.PreloadWithin(cmd#key, budgetMs) :: Ref.get(log), log); k(progress) }
         } with handler Platform.GpuResources {
-            def initTileBuffer(_instances, _k) = bug!("unused")
-            def updateTileBuffer(_vaoId, _instances, _k) = bug!("unused")
+            def initTileBuffer(_instances, _k) = bug("unused")
+            def updateTileBuffer(_vaoId, _instances, _k) = bug("unused")
             def ensureTexture(_name, _key, _w, _h, _argb, k) = k(())
             def dropTexture(_name, k) = k(())
             def ensureGlyphs(_textureName, _codepoints, k) = k(())
@@ -121,8 +121,8 @@ mod RenderStub {
             def preload3d(cmd, k) = { note(RenderOp.Preload(cmd#key, List.map(nameOf, (cmd#groups)()), List.length((cmd#scenes)()))); k(preload) }
             def preload3dWithin(cmd, budgetMs, k) = { note(RenderOp.PreloadWithin(cmd#key, budgetMs)); k(preload) }
         } with handler Platform.GpuResources {
-            def initTileBuffer(_instances, _k) = bug!("unused")
-            def updateTileBuffer(_vaoId, _instances, _k) = bug!("unused")
+            def initTileBuffer(_instances, _k) = bug("unused")
+            def updateTileBuffer(_vaoId, _instances, _k) = bug("unused")
             def ensureTexture(name, key, _w, _h, _argb, k) = { note(RenderOp.Ensure(name, key)); k(()) }
             def dropTexture(name, k) = { note(RenderOp.Drop(name)); k(()) }
             def ensureGlyphs(_textureName, _codepoints, k) = k(())

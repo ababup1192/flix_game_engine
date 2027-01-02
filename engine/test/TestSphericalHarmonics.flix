@@ -7,7 +7,7 @@ mod TestSphericalHarmonics {
         let pixels = Vector.range(0, w * h) |> Vector.map(k -> if (k / w < h / 2) grey(top) else grey(bottom));
         match Texture3d.fromArgb(w, h, pixels) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     def redOf(sh: SphericalHarmonics.SphericalHarmonics, n: Vec3.Vec3): Float64 =
@@ -16,7 +16,7 @@ mod TestSphericalHarmonics {
 
     def shOf(t: Texture3d.Texture3d): SphericalHarmonics.SphericalHarmonics = match SphericalHarmonics.fromEquirectangular(t) {
         case Some(sh) => sh
-        case None     => bug!("求められない")
+        case None     => bug("求められない")
     }
 
     /// 明るさ 1 の一様な白の景色は、どの向きの面にも 1 の拡散の光を当てる（ambient 1.0 と同じ明るさ）。

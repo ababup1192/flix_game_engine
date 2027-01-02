@@ -53,7 +53,7 @@ pub mod Decal3d {
     def texturedMeshOrBug(polygon: { points = List[Vec3.Vec3], uvs = List[Vec2.Vec2], color = Color }): Mesh3d.Mesh3d =
         match Mesh3d.fromTexturedPolygons(polygon :: Nil) {
             case Ok(m)  => m
-            case Err(e) => bug!("Decal3d.contactShadow: ${e}")
+            case Err(e) => bug("Decal3d.contactShadow: ${e}")
         }
 
     /// デカールの列を的（targets）に貼った板の置いた物の列（高い・毎コマ呼ばない）。

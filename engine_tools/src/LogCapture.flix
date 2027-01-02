@@ -22,7 +22,7 @@ pub mod LogCapture {
         let lines = TextSplit.lines(buffer.toString("UTF-8")) |> List.filter(line -> not String.isEmpty(line));
         match Ref.get(result) {
             case Some(value) => (value, lines)
-            case None        => bug!("LogCapture.capture: f の値を受け取る前に Ref を読んだ")
+            case None        => bug("LogCapture.capture: f の値を受け取る前に Ref を読んだ")
         }
     }
 }

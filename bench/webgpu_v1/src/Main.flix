@@ -209,17 +209,17 @@ mod V1Main {
     pub def go(): Unit \ IO =
         let config = match (run { ProjectLoader.loadProject(".") } with Fs.FileRead.runWithIO) {
             case Ok(loaded) => loaded#config
-            case Err(why)   => bug!("project.json を読めない: ${why}")
+            case Err(why)   => bug("project.json を読めない: ${why}")
         };
         let glShots = match shootGl(config) {
             case Ok(shots) => shots
-            case Err(why)  => bug!("GL を開けない: ${why}")
+            case Err(why)  => bug("GL を開けない: ${why}")
         };
         let gl = List.map(fst, glShots);
         let gpuOutcome = run { shootWebGpu(config) } with WebGpuDevice.runDawn;
         let (gpuShots, errors, lastError, adapter) = match gpuOutcome {
             case Ok(r)    => r
-            case Err(why) => bug!("WebGPU を開けない: ${why}")
+            case Err(why) => bug("WebGPU を開けない: ${why}")
         };
         println("[webgpu-v1] adapter: ${adapter}");
         let limits = tolerances();

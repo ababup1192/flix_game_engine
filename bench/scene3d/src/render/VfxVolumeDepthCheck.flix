@@ -11,7 +11,7 @@ mod VfxVolumeDepthCheck {
             + "{\"id\":\"fog\",\"kind\":\"volume\",\"life\":1,\"size\":[2,2,2],\"radius\":1,"
             + "\"density\":4,\"baseColor\":\"#231020\",\"slices\":16,\"resolution\":18}]}]}";
         match Vfx3dDoc.parse(json) {
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
             case Ok(spec) => Vfx3d.prepare(spec, { id = "test", position = Vec3.zero(), rotation = Vec3.zero(), seed = 7 }, Nil)
         }
 

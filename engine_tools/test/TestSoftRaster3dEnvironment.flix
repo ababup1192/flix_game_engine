@@ -17,7 +17,7 @@ mod TestSoftRaster3dEnvironment {
     def solidPanorama(r: Int32, g: Int32, b: Int32): Texture3d.Texture3d =
         match Texture3d.fromArgb(4, 2, Vector.repeat(8, argbOf(r, g, b))) {
             case Ok(t)  => t
-            case Err(_) => bug!("TestSoftRaster3dEnvironment: 絵が作れない")
+            case Err(_) => bug("TestSoftRaster3dEnvironment: 絵が作れない")
         }
 
     def solid(c: Color): Scene3d.Material3d =

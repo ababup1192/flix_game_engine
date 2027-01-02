@@ -230,7 +230,7 @@ mod TestPhysicsWorld3d {
     def bodyOf(id: Int32, w: PhysicsWorld3d.PhysicsWorld3d): PhysicsWorld3d.BodyState =
         match Vector.find(b -> b#id == id, PhysicsWorld3d.bodies(w)) {
             case Some(b) => b
-            case None => bug!("body ${id} not found")
+            case None => bug("body ${id} not found")
         }
 
     def yOf(id: Int32, w: PhysicsWorld3d.PhysicsWorld3d): Float64 = bodyOf(id, w)#position#y
@@ -664,7 +664,7 @@ mod TestPhysicsWorld3d {
         let b = w |> PhysicsWorld3d.insertJoint(2, spring) |> PhysicsWorld3d.insertJoint(1, rod) |> PhysicsWorld3d.insertJoint(3, rope) |> advance(20);
         let restored = match PhysicsWorld3d.fromBytes(PhysicsWorld3d.toBytes(a)) {
             case Ok(world) => world
-            case Err(msg) => bug!(msg)
+            case Err(msg) => bug(msg)
         };
         let hash = world -> PhysicsWorld3d.stateHash(advance(60, world));
         let expectedHash = hash(a);

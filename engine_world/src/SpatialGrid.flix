@@ -19,7 +19,7 @@ pub mod SpatialGrid {
     /// 物が広く散らばると升の数が物の数に見合う所まで一辺が広がる。ふつうは引く半径の 2 倍くらいを渡す。
     /// `xs` と `ys` の長さが違うのは呼ぶ側の誤り（`bug!`）。
     pub def build(minCellSize: Float64, xs: Vector[Float64], ys: Vector[Float64]): SpatialGrid =
-        if (Vector.length(xs) != Vector.length(ys)) bug!("SpatialGrid.build: xs と ys の長さが違う")
+        if (Vector.length(xs) != Vector.length(ys)) bug("SpatialGrid.build: xs と ys の長さが違う")
         else assemble(minCellSize, xs, ys)
 
     /// 物の列から作る。番号は `items` の並びの位置。`posOf` は 1 つにつき 1 回だけ呼ぶ。

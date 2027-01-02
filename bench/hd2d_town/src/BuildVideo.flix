@@ -375,7 +375,7 @@ mod BuildVideo {
     pub def leaderRows(): Unit \ IO =
         let look = run { TownLook.loadOr(Video.lookPath()) } with Fs.FileRead.runWithIO;
         match setup(look, identity) {
-            case Err(why) => bug!("[hd2d_town] 町を組めない: ${why}")
+            case Err(why) => bug("[hd2d_town] 町を組めない: ${why}")
             case Ok(st)   => List.range(0, st#track#frames) |> List.forEach(f -> println("row ${Int32.toString(f + 1)} ${Float64.toString(leaderRowAt(st, f))}"))
         }
 
@@ -384,7 +384,7 @@ mod BuildVideo {
         let look = run { TownLook.loadOr(Video.lookPath()) } with Fs.FileRead.runWithIO;
         let outDir = { let v = System.getenv("FRAMES_DIR"); if (Objects.isNull(v) or v == "") "debug/build_frames" else v };
         match setup(look, identity) {
-            case Err(why) => bug!("[hd2d_town] 町を組めない: ${why}")
+            case Err(why) => bug("[hd2d_town] 町を組めない: ${why}")
             case Ok(st)   =>
                 let tr = st#track;
                 let scale = envInt("SCALE", 4);

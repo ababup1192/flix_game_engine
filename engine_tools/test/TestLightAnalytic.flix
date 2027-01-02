@@ -147,7 +147,7 @@ mod SoftRaster3d.TestLightAnalytic {
         let pixels = Vector.range(0, 32 * 16) |> Vector.map(k -> if (k / 32 < 8) argb(90, 140, 230) else argb(150, 90, 40));
         match Texture3d.fromArgb(32, 16, pixels) |> Result.toOption |> Option.flatMap(SphericalHarmonics.fromEquirectangular) {
             case Some(sh) => sh
-            case None     => bug!("求められない")
+            case None     => bug("求められない")
         }
 
     /// 割合 1・ambient 0 の光の式の値（CPU の木）は、どの向きでも SphericalHarmonics.irradianceAt と 1e−6 以内で同じ。

@@ -21,7 +21,7 @@ mod TestDeterminism {
     def recordInto(path: String, frames: List[App.Frame]): Unit \ IO =
         let rec = match Flow.Record.open(path) {
             case Some(opened) => opened
-            case None         => bug!("記録を開けない")
+            case None         => bug("記録を開けない")
         };
         frames |> List.forEach(frame -> Flow.Record.frame(rec, frame, None));
         Flow.Record.close(rec)
@@ -57,7 +57,7 @@ mod TestDeterminism {
         let path = "build/flow-test/finish.flow";
         let rec = match Flow.Record.open(path) {
             case Some(opened) => opened
-            case None         => bug!("記録を開けない")
+            case None         => bug("記録を開けない")
         };
         let last = framesSeen() |> List.foldLeft((seen, frame) -> {
             Flow.Record.frame(rec, frame, None);
@@ -73,7 +73,7 @@ mod TestDeterminism {
         let path = "build/flow-test/finish-differs.flow";
         let rec = match Flow.Record.open(path) {
             case Some(opened) => opened
-            case None         => bug!("記録を開けない")
+            case None         => bug("記録を開けない")
         };
         Flow.Record.frame(rec, frameWith(true, GamepadMap.PadKind.Unknown, false), None);
         Flow.Record.finish(rec, None, (false, GamepadMap.PadKind.Unknown) :: Nil);
@@ -163,7 +163,7 @@ mod TestDeterminism {
         let path = "build/flow-test/script-drive.flow";
         writeScript(path, "ready off\nwait 1f\ntap Z\nwait 1f wheel=2\n");
         match App.Internal.InputScript.load(path) {
-            case Err(why) => bug!(why)
+            case Err(why) => bug(why)
             case Ok(player) =>
                 let seen = outside(() -> App.Internal.InputScript.drive(player, () ->
                     List.range(0, 4) |> List.map(_ -> {
@@ -183,7 +183,7 @@ mod TestDeterminism {
         let path = "build/flow-test/script-sticks.flow";
         writeScript(path, "ready off\nwait 1f lstick=0.5,-0.25 rstick=0.0,1.0\nwait 1f\n");
         match App.Internal.InputScript.load(path) {
-            case Err(why) => bug!(why)
+            case Err(why) => bug(why)
             case Ok(player) =>
                 let seen = outside(() -> App.Internal.InputScript.drive(player, () ->
                     List.range(0, 2) |> List.map(_ -> {

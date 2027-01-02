@@ -45,6 +45,6 @@ mod RenderGlTestCorpus {
         lock.unlock();
         match built {
             case Ok(entry) => entry
-            case Err(why)  => bug!("RenderGlTestCorpus.memo ${key}: ${why}")
+            case Err(why)  => bug("RenderGlTestCorpus.memo ${key}: ${why}")
         }
 }

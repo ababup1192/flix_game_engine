@@ -10,7 +10,7 @@ mod TestFontMetrics {
     def readFont(path: String): FontMetrics.FontMetrics \ IO =
         match (run { FontMetrics.load(path) } with Fs.FileRead.runWithIO) {
             case Ok(m) => m
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     def be16(v: Int32): List[Int32] = Int32.modulo(v, 65536) / 256 :: Int32.modulo(v, 256) :: Nil
@@ -55,7 +55,7 @@ mod TestFontMetrics {
 
     def parsed(bytes: Vector[Int8]): FontMetrics.FontMetrics = match FontMetrics.parse(bytes) {
         case Ok(m) => m
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     def tiny(): FontMetrics.FontMetrics = parsed(tinyFont(12, groups()))
@@ -63,7 +63,7 @@ mod TestFontMetrics {
     /// encode した物を decode して、もう 1 度 encode する。
     def roundTrip(m: FontMetrics.FontMetrics): Vector[Int8] = match FontMetrics.decode(FontMetrics.encode(m)) {
         case Ok(back) => FontMetrics.encode(back)
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     @Test

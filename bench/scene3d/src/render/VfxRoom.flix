@@ -110,7 +110,7 @@ mod VfxRoom {
             uvs=uv(0.0,0.0) :: uv(1.0,0.0) :: uv(1.0,1.0) :: uv(0.0,1.0) :: Nil};
         match Mesh3d.fromTexturedPolygons(polygon :: Nil) {
             case Ok(mesh) => mesh
-            case Err(why) => bug!(why)
+            case Err(why) => bug(why)
         }
 
     def cloudLayer(mesh: Mesh3d.Mesh3d, t: Float64, smoke: Bool, i: Int32): Scene3d.Instance3d =

@@ -115,7 +115,7 @@ pub mod Sprite {
         let Sprite.Sprite(r) = sprite;
         let texInfo = match Platform.GpuResources.getTextureInfo(r#texture) {
             case Some(info) => info
-            case None       => bug!("Sprite.toDrawable: texture '${r#texture}' not registered")
+            case None       => bug("Sprite.toDrawable: texture '${r#texture}' not registered")
         };
         let texSize: Vec2.Vec2 = {x = texInfo#width, y = texInfo#height};
         let uv = Sprite.computeUv(sprite, texSize);

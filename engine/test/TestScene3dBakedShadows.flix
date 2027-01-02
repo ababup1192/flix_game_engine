@@ -34,7 +34,7 @@ mod TestScene3dBakedShadows {
 
     def orBug(r: Result[String, a]): a = match r {
         case Ok(x)  => x
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     /// 置いた物 i の控え（並べ方は texel 0.5・余白 1・絵の幅 64・塊の左上 (x, 0)）。
@@ -76,7 +76,7 @@ mod TestScene3dBakedShadows {
         Scene3d.Internal.Baked.warningsOf(b, frameOf(b, scene), scene) |> List.map(fst)
 
     def slotOfLamp(b: Scene3d.BakedShadows, scene: Scene3d.Scene3dCmd): Scene3d.Internal.Baked.Slot =
-        let atlas = match Scene3d.PointShadows.atlasOf(Scene3d.Backend.pickLights(scene)) { case Some(a) => a case None => bug!("atlas が無い") };
+        let atlas = match Scene3d.PointShadows.atlasOf(Scene3d.Backend.pickLights(scene)) { case Some(a) => a case None => bug("atlas が無い") };
         Vector.get(0, Scene3d.Internal.Baked.slotsOf(b, frameOf(b, scene), atlas#lights))
 
     // ── 合う物だけに付ける ──
@@ -106,7 +106,7 @@ mod TestScene3dBakedShadows {
         let found = scene#instances |> List.map(Scene3d.instanceFieldsOf) |> List.find(f -> f#name == name);
         match found {
             case Some(f) => unchecked_cast(f#mesh as Object)
-            case None    => bug!("${name} が無い")
+            case None    => bug("${name} が無い")
         }
 
     /// 同じ形を分け合う名前違いの物は、名前ごとの形を控え、2 コマ目も 1 コマ目と同じ参照の形を返す。

@@ -50,6 +50,6 @@ pub mod ShaderDoc.Internal {
     /// 戻り値 result をそのまま返す形にするのは、値を使わない呼び方だと Flix が純粋な式ごと消して止まらないため。
     pub def requireNoRectSize(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade], result: a): a =
         if (materialUsesRectSize(spec, emission, metallicRoughness))
-            bug!("ShaderDoc.Field.RectSize は 3D の材質では読めない（rect が無い）— 面（Item.Shader）の spec にだけ置く")
+            bug("ShaderDoc.Field.RectSize は 3D の材質では読めない（rect が無い）— 面（Item.Shader）の spec にだけ置く")
         else result
 }

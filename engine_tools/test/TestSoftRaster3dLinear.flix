@@ -9,7 +9,7 @@ mod TestSoftRaster3dLinear {
 
     def okOf(r: Result[String, a]): a = match r {
         case Ok(v)  => v
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     def camera(): Camera3d.Camera3d =

@@ -112,7 +112,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3d {
 
     def panorama(): Texture3d.Texture3d = match Texture3d.fromArgb(2, 2, Vector#{0, 0, 0, 0}) {
         case Ok(t)  => t
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     /// 奥行きの書き出しで空を塗る場面は、background があっても一番奥の白で消す（GL は空の frag が白を塗る）。

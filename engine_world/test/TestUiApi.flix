@@ -73,7 +73,7 @@ mod TestUiApi {
         // effect が Assert だけで通ること自体が「Platform.GpuResources 不要」の証明。
         let count = spawnFrom(boxJson()) |> Option.map(ui ->
             let out = UiRender.renderUiWith(
-                _ -> bug!("no text nodes in this fixture"),
+                _ -> bug("no text nodes in this fixture"),
                 _ -> None,
                 ui, {x = 320.0, y = 240.0});
             List.length(out#drawables));

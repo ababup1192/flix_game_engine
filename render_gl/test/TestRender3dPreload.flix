@@ -139,7 +139,7 @@ mod Render3d.TestPreload {
                                                             rest = Vector#{ { translation = Vec3.zero(), rotation = Quat.identity(), scale = Vec3.one() } },
                                                             inverseBinds = None, rootTransform = Mat4.identity() }) {
         case Ok(s)  => s
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     def oneJointMesh(): Mesh3d.Mesh3d = match Mesh3d.fromArrays({
@@ -147,7 +147,7 @@ mod Render3d.TestPreload {
         colors = Vector#{ 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 }, indices = Vector#{ 0, 1, 2 },
         skin = Some({ joints = Vector#{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, weights = Vector#{ 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0 } }) }) {
         case Ok(m)  => m
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     def skinnedInstance(): Scene3d.Instance3d =
@@ -187,7 +187,7 @@ mod Render3d.TestPreload {
         let declared = Map.keysOf(sceneTextures(state));
         let other = match Texture3d.fromArgb(1, 1, Vector#{7}) {
             case Ok(t)  => t
-            case Err(_) => bug!("1 × 1 の絵は作れる")
+            case Err(_) => bug("1 × 1 の絵は作れる")
         };
         discard Render3d.GlMaterial.resolveTextureAs(gl, state, 5i64, sourceWith(other :: Nil, ""), "材質の絵", Texture3d.name(other), Texture3d.TextureUse.MaterialTexture);
         Render3d.GlRenderer.endFrame(gl, state, 100i64);
@@ -248,7 +248,7 @@ mod Render3d.TestPreload {
 
     def texture(): Texture3d.Texture3d = match Texture3d.fromArgb(1, 1, Vector#{0}) {
         case Ok(t)  => t
-        case Err(_) => bug!("1 × 1 の絵は作れる")
+        case Err(_) => bug("1 × 1 の絵は作れる")
     }
 
     /// 場面の textures の絵と全体の登録の絵は見つかり、どちらにも無い名前は見つからない（待つ側へ回る）。

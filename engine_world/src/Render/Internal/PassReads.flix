@@ -29,7 +29,7 @@ pub mod Render.Internal.PassReads {
                 case Render.Item.Text(_)     => Nil
                 case Render.Item.Styled(_) => Nil
                 case Render.Item.Box(_)      => Nil
-                case Render.Item.Clipped(_)  => bug!("Render.passReadNames: unwrapClip が Clipped を剥がすのでここには届かない")
+                case Render.Item.Clipped(_)  => bug("Render.passReadNames: unwrapClip が Clipped を剥がすのでここには届かない")
             }
         }) |> List.distinct
 
@@ -55,7 +55,7 @@ pub mod Render.Internal.PassReads {
             case Render.Item.Text(_)     => leaf
             case Render.Item.Styled(_) => leaf
             case Render.Item.Box(_)      => leaf
-            case Render.Item.Clipped(_)  => bug!("Render.renameReads: onLeafIO が Clipped を剥がすのでここには届かない")
+            case Render.Item.Clipped(_)  => bug("Render.renameReads: onLeafIO が Clipped を剥がすのでここには届かない")
         }, item)
 
     /// ビルボードの貼る絵の名前だけを f で替える（ほかの欄はそのまま）。

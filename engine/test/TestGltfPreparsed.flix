@@ -13,13 +13,13 @@ mod TestGltfPreparsed {
     def parsedOf(bytes: Vector[Int8]): Gltf.Internal.Parse.Parsed =
         match Gltf.Internal.Parse.parse(Gltf.Internal.Parse.readOptionsOf(options()), bytes) {
             case Ok(p)  => p
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     def roundTrip(p: Gltf.Internal.Parse.Parsed): Gltf.Internal.Parse.Parsed =
         match Gltf.Internal.Codec.deserialize(Gltf.Internal.Codec.serialize(p)) {
             case Ok(q)  => q
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     def same(name: String, x: Bool): List[String] = if (x) Nil else name :: Nil

@@ -33,7 +33,7 @@ mod TestCatalogContainer {
                 Assert.assertEq(
                     expected = (Map#{"a" => 10}, Set#{"extras"}),
                     (entries, metaKeys))
-            case None => bug!("expected container decode to succeed")
+            case None => bug("expected container decode to succeed")
         }
 
     /// containerKey が JSON 上に無いと decode は None を返す
@@ -70,7 +70,7 @@ mod TestCatalogContainer {
                 Assert.assertEq(
                     expected = (Map#{"a" => 10, "b" => 20}, Set#{"pool"}),
                     (entries, metaKeys))
-            case None => bug!("expected round-trip to succeed")
+            case None => bug("expected round-trip to succeed")
         }
 
     // ════════════════════════════════════════════════════════

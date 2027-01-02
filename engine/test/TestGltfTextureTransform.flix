@@ -12,7 +12,7 @@ mod TestGltf.TextureTransform {
 
     def firstPart(m: Model3d.Model3d): Model3d.ModelPart = match List.head(m#parts) {
         case Some(p) => p
-        case None    => bug!("part が無い")
+        case None    => bug("part が無い")
     }
 
     def transform(fields: String): String = ",\"extensions\":{\"KHR_texture_transform\":{${fields}}}"

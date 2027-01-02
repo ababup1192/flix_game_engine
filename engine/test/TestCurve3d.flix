@@ -1,7 +1,7 @@
 mod TestCurve3d {
     def mesh(shape: Curve3d.Shape): Mesh3d.Mesh3d =
         match Curve3d.build(shape, Color.rgb(1.0, 1.0, 1.0)) {
-            case Err(e) => bug!("${e}")
+            case Err(e) => bug("${e}")
             case Ok(m) => m
         }
 

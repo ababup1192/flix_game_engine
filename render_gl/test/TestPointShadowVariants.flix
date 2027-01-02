@@ -274,7 +274,7 @@ mod Render3d.TestPointShadowVariants {
     def atlasOf(scene: Scene3d.Scene3dCmd): Scene3d.PointShadows.Atlas =
         match Scene3d.PointShadows.atlasOf(Scene3d.Backend.pickLights(scene)) {
             case Some(a) => a
-            case None    => bug!("atlas が無い")
+            case None    => bug("atlas が無い")
         }
 
     @Test

@@ -14,7 +14,7 @@ mod Render3d.TestJointTexture {
         match Skin3d.make({ names = Vector.map(i -> "j${i}", indices), parents = Vector.map(i -> i - 1, indices), rest = Vector.map(_ -> rest, indices),
                             inverseBinds = None, rootTransform = Mat4.identity() }) {
             case Ok(skin) => Pose3d.compute(skin, Vector#{ { translation = Vec3.v3(x, 0.0, 0.0) | rest } })
-            case Err(e)   => bug!(e)
+            case Err(e)   => bug(e)
         }
 
     def rowsFrom(poses: List[Pose3d.Pose3d]): (List[Int32], Render3d.PoseRows.PoseRows) =

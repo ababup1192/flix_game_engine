@@ -158,7 +158,7 @@ pub mod YarnCommands.Param {
         let Handle.Handle(x) = h;
         match valueOf(h, args) |> Option.withDefault(default = x#fallback) {
             case Some(v) => v
-            case None    => bug!("YarnCommands.Param.get: ${nameOf(h)} に値が無い（parse が必須を見ている）")
+            case None    => bug("YarnCommands.Param.get: ${nameOf(h)} に値が無い（parse が必須を見ている）")
         }
 
     /// 引数の値（書いてなければ None）。
@@ -168,7 +168,7 @@ pub mod YarnCommands.Param {
         let Handle.Handle(x) = h;
         YarnCommands.rawOf(nameOf(h), args) |> Option.map(raw -> match x#decode(raw) {
             case Some(v) => v
-            case None    => bug!("YarnCommands.Param: ${nameOf(h)} の ${raw} を読めない（parse の型の検査と decode がずれている）")
+            case None    => bug("YarnCommands.Param: ${nameOf(h)} の ${raw} を読めない（parse の型の検査と decode がずれている）")
         })
 
     def nameOf(h: Handle[m, t]): String =

@@ -13,7 +13,7 @@ mod TestPluginStudio3d {
         let screen = Studio3d.camera(s, size, frame(), view()) |> Option.flatMap(c -> Camera3d.worldToScreen(c, size, s#center));
         match screen {
             case Some(p) => Assert.assertTrue(Float64.abs(p#x - 500.0) < 0.001 and Float64.abs(p#y - 110.0) < 0.001)
-            case None => bug!("target behind camera")
+            case None => bug("target behind camera")
         }
 
     @Test
@@ -46,7 +46,7 @@ mod TestPluginStudio3d {
         });
         match screen {
             case Some(p) => Assert.assertTrue(Float64.abs(p#y - frame()#y) < 0.001)
-            case None => bug!("tangent hidden")
+            case None => bug("tangent hidden")
         }
 
     @Test

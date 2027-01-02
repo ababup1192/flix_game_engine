@@ -46,7 +46,7 @@ mod TestYarnRunner {
         let (after, events) = YarnRunner.step(YarnRunner.Action.Choose(2), at(0.0), asked);
         let shownChoices = match YarnRunner.shownOf(after) {
             case YarnRunner.Shown.Choices(options) => List.length(options)
-            case _                               => bug!("選択肢を出したままのはず")
+            case _                               => bug("選択肢を出したままのはず")
         };
         Assert.assertEq(expected = (0, 2), (List.length(events), shownChoices))
 

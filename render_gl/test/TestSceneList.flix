@@ -638,7 +638,7 @@ mod Render3d.TestSceneList {
         let shared = materialOf(0.3);
         let uvMesh = match Mesh3d.withUvs(Vector#{ 0.0, 0.0, 1.0, 0.0, 0.0, 1.0 }, triangle(1.0)) {
             case Ok(m)  => m
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         };
         let skinned = Scene3d.meshInstance(Render3d.FakeGl.skinnedTriangle(), Mat4.identity()) |> Scene3d.withPose(poseAt(1.0)) |> Scene3d.withMaterial(shared);
         let instances = on(uvMesh, shared) :: on(triangle(2.0), shared) :: skinned :: on(uvMesh, shared) :: on(triangle(2.0), shared) :: skinned :: Nil;
@@ -765,7 +765,7 @@ mod Render3d.TestSceneList {
         let upload = (target, d, mode, n) -> {
             let members: MutList[Render3d.MeshDraw, Global] = MutList.empty(Global);
             List.range(0, n) |> List.forEach(i -> MutList.push(if (i == 31) d else original, members));
-            let c = match Render3d.InstanceValues.beginStream(stream, n, true) { case Some(x) => x case None => bug!("stream") };
+            let c = match Render3d.InstanceValues.beginStream(stream, n, true) { case Some(x) => x case None => bug("stream") };
             discard Render3d.InstanceValues.numberChanged(c, out, scratch, stream#next, members, mode,
                 { head = original, start = 0, count = n });
             let sent = MutList.empty(Global);
@@ -794,7 +794,7 @@ mod Render3d.TestSceneList {
         let fill = (d: Render3d.MeshDraw) -> {
             let members: MutList[Render3d.MeshDraw, Global] = MutList.empty(Global);
             List.range(0, 256) |> List.forEach(_ -> MutList.push(d, members));
-            let c = match Render3d.InstanceValues.beginStream(stream, 256, true) { case Some(x) => x case None => bug!("stream") };
+            let c = match Render3d.InstanceValues.beginStream(stream, 256, true) { case Some(x) => x case None => bug("stream") };
             discard Render3d.InstanceValues.numberChanged(c, out, scratch, stream#next, members, PackMode.Lit,
                 { head = d, start = 0, count = 256 })
         };
@@ -840,7 +840,7 @@ mod Render3d.TestSceneList {
 
     def argbTexture(): Texture3d.Texture3d = match Texture3d.fromArgb(2, 2, Vector#{0, 0, 0, 0}) {
         case Ok(t)  => t
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     /// 材質の絵は描く前に上がる（先に描く頂点の色の物の draw より前）。
@@ -873,7 +873,7 @@ mod Render3d.TestSceneList {
     /// 2 本目の uv を持つ三角形。
     def bakedTriangle(side: Float64): Mesh3d.Mesh3d = match Mesh3d.withUvs2(Vector#{ 0.0, 0.0, 1.0, 0.0, 0.0, 1.0 }, triangle(side)) {
         case Ok(m)  => m
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     /// lightmap の版の 2 行目は、同じ材質でも絵を付け直す（1 行だけの時より bindTexture が多い）。
@@ -1374,7 +1374,7 @@ mod Render3d.TestSceneList {
                      draws = draws, shadowPlans = Nil, multis = Nil };
         let rows = (pack: Bool) -> match buildScenePasses(pack, ctx, plan) {
             case (_, list) :: Nil => list
-            case _ => bug!("scene pass")
+            case _ => bug("scene pass")
         };
         let gl = rows(false);
         let gpu = rows(true);

@@ -63,7 +63,7 @@ pub mod FontAtlasBake {
         writeReplacing("${path}.key", key.getBytes(StandardCharsets.UTF_8));
         writeMetrics(entry, fontBytes, outDir);
         if (Option.isEmpty(RenderFontCache.decode(Files.readAllBytes(new File(path).toPath()), { textureName = "font_${entry#name}", effectRange = entry#effectRange })))
-            bug!("${path}: 書いたアトラスを decode が読めない — encode と decode の形がずれている")
+            bug("${path}: 書いたアトラスを decode が読めない — encode と decode の形がずれている")
         else
             { name = entry#name, path = path, side = baked#side, glyphCount = Map.size(baked#atlas#glyphs) }
 

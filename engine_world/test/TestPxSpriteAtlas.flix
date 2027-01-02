@@ -126,7 +126,7 @@ mod TestPxSpriteAtlas {
 
     /// 格子に出てこない legend の key（unused）では止まる resolver。
     def strictResolver(key: String): Color =
-        if (key == "unused") bug!("resolver に格子に無い key が来た") else mixedResolver(key)
+        if (key == "unused") bug("resolver に格子に無い key が来た") else mixedResolver(key)
 
     /// resolver は格子に出てくる字の key でだけ呼ばれる（使わない key で止まる resolver でも生成できる）。
     @Test

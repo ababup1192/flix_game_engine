@@ -15,7 +15,7 @@ mod TestMesh3dUv {
     def texturedPlate(): Mesh3d.Mesh3d =
         match Mesh3d.withUvs(plateUvs(), plate()) {
             case Ok(m)  => m
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     /// 1 辺 2 の立方体（6 面とも外から見て時計回り）。

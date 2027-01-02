@@ -98,7 +98,7 @@ mod SoftRaster3d.TestSoftRaster3dPointShadows {
             |> Option.flatMap(a -> List.head(a#lights) |> Option.map(light -> (a, light)));
         match found {
             case Some(pair) => pair
-            case None       => bug!("影を落とす灯りが無い")
+            case None       => bug("影を落とす灯りが無い")
         }
 
     /// bias 0・normalBias 0・pcf 0・strength 1 の影の割合（n = 受ける点から光への向き・g は上）。

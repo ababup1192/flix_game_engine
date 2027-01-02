@@ -68,7 +68,7 @@ mod TestCharacterBody3d {
         let path = CharacterBody3d.simulate(CollisionWorld3d.empty(), Nil, s(), Vec3.zero(), 0.1, 2, CharacterBody3d.bodyAt(Vec3.v3(0.0, 10.0, 0.0)));
         let speed = (b: CharacterBody3d.Body) -> match b#footing {
             case CharacterBody3d.Footing.Airborne(vy) => mm(vy)
-            case CharacterBody3d.Footing.OnFloor(_)   => bug!("床の無い所で床に立った")
+            case CharacterBody3d.Footing.OnFloor(_)   => bug("床の無い所で床に立った")
         };
         Assert.assertEq(expected = (9902, -980) :: (9706, -1960) :: Nil, path |> List.map(b -> (mm(b#feet#y), speed(b))))
 

@@ -84,13 +84,13 @@ mod TestPluginDrivetrain {
             case Some(a) =>
                 let angle = -0.1 - a#peakAngleDelta;
                 Assert.assertEq(expected = Some(7), Drivetrain.overloadedTooth(8, angle, a#peakTorque * 0.5, a))
-            case None => bug!("invalid drive")
+            case None => bug("invalid drive")
         }
 
     @Test
     def withinTorqueLimit(): Unit \ Assert =
         match Drivetrain.step(config(), input(), 0.01, initial()) {
             case Some(a) => Assert.assertTrue(Option.isEmpty(Drivetrain.overloadedTooth(8, 0.0, a#peakTorque, a)))
-            case None => bug!("invalid drive")
+            case None => bug("invalid drive")
         }
 }

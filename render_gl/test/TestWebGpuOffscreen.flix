@@ -104,7 +104,7 @@ mod WebGpuOffscreen.TestWebGpuOffscreen {
         }
     }
 
-    def unused(): a = bug!("この偽の device では呼ばない")
+    def unused(): a = bug("この偽の device では呼ばない")
 
     @Test
     def testRowsAreCopiedBottomFirstWithoutPadding(): Unit \ {Assert, IO} =

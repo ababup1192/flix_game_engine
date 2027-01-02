@@ -86,7 +86,7 @@ pub mod Render3d.UniformLayout {
     /// 位置の表 offsets から鍵 key の位置（表に無い鍵はプログラムの誤り）。
     pub def offsetOf(offsets: Map[f, Int32], key: f): Int32 with Order[f], ToString[f] = match Map.get(key, offsets) {
         case Some(at) => at
-        case None     => bug!("Render3d.UniformLayout: 欄 ${key} が表に無い")
+        case None     => bug("Render3d.UniformLayout: 欄 ${key} が表に無い")
     }
 
     // ── R3dScene（group 0 の binding 0） ──

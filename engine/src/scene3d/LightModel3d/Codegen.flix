@@ -61,10 +61,10 @@ pub mod LightModel3d.Codegen {
     def checkedLetName(name: String): String =
         let isAsciiLetter = (c: Char) -> (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z');
         if (String.length(name) > 0 and (String.toList(name) |> List.forAll(isAsciiLetter))) name
-        else bug!("LightModel3d: Let の名前「${name}」は英字だけにする")
+        else bug("LightModel3d: Let の名前「${name}」は英字だけにする")
 
     def numLit(x: Float64): String =
-        if (not Float64.isFinite(x)) bug!("LightModel3d: Num に有限でない数（NaN・無限）は置けない")
+        if (not Float64.isFinite(x)) bug("LightModel3d: Num に有限でない数（NaN・無限）は置けない")
         else numText(x)
 
     def numText(x: Float64): String =
@@ -93,7 +93,7 @@ pub mod LightModel3d.Codegen {
 
     def scalarInputCode(t: Target, env: Env, input: ScalarInput): String = match (t, input) {
         case (_, ScalarInput.ShadowLit) =>
-            if (env#light != Some(LightKind.Spot)) bug!("LightModel3d: ShadowLit は SumSpots の中だけで読める")
+            if (env#light != Some(LightKind.Spot)) bug("LightModel3d: ShadowLit は SumSpots の中だけで読める")
             else match t {
                 case Target.Flix => "${env#shadowFunction}(shadow, i, ${vec3InputCode(t, Vec3Input.Position, 0)}, ${vec3InputCode(t, Vec3Input.Position, 1)}, ${vec3InputCode(t, Vec3Input.Position, 2)})"
                 // GLSL の i はスポットの番号（Flix の i は並びの欄の位置）。spotShadow はその番号で uShadowSpot と比べる。
@@ -101,7 +101,7 @@ pub mod LightModel3d.Codegen {
                 case Target.Wgsl => "spotShadow(i, ${vec3InputName(Vec3Input.Position)})"
             }
         case (_, ScalarInput.PointShadowLit) =>
-            if (env#light != Some(LightKind.Point)) bug!("LightModel3d: PointShadowLit は SumPoints の中だけで読める")
+            if (env#light != Some(LightKind.Point)) bug("LightModel3d: PointShadowLit は SumPoints の中だけで読める")
             else match t {
                 // Flix の i は並びの欄の位置（点光源の番号 × pointStride）。
                 case Target.Flix => "Vector.get(i / ${LightModel3d.pointStride()}, pointLit)"
@@ -109,8 +109,8 @@ pub mod LightModel3d.Codegen {
                 case Target.Glsl => "r3d_pointLit[i]"
                 case Target.Wgsl => "r3d_pointLit[i]"
             }
-        case (Target.Glsl, ScalarInput.PhysicalUnits) => bug!("LightModel3d: GL の木は光の量の読み方を Some で書き込む（PhysicalUnits は CPU だけが読む）")
-        case (Target.Wgsl, ScalarInput.PhysicalUnits) => bug!("LightModel3d: WebGPU の木は光の量の読み方を Some で書き込む（PhysicalUnits は CPU だけが読む）")
+        case (Target.Glsl, ScalarInput.PhysicalUnits) => bug("LightModel3d: GL の木は光の量の読み方を Some で書き込む（PhysicalUnits は CPU だけが読む）")
+        case (Target.Wgsl, ScalarInput.PhysicalUnits) => bug("LightModel3d: WebGPU の木は光の量の読み方を Some で書き込む（PhysicalUnits は CPU だけが読む）")
         case (Target.Flix, _) => scalarInputName(input)
         case (Target.Glsl, ScalarInput.InverseUnitsPerMeterSquared) => "uInverseUnitsPerMeterSquared"
         case (Target.Wgsl, ScalarInput.InverseUnitsPerMeterSquared) => "r3dLight.uInverseUnitsPerMeterSquared"
@@ -301,7 +301,7 @@ pub mod LightModel3d.Codegen {
         case (LightKind.Spot, ScalarLightField.RangeSquared)  => "(r3d.uSpotRange[i].x * r3d.uSpotRange[i].x)"
         case (LightKind.Spot, ScalarLightField.OuterCos)      => "r3d.uSpotCone[i].x"
         case (LightKind.Spot, ScalarLightField.InnerCos)      => "r3d.uSpotCone[i].y"
-        case _                                                => bug!("LightModel3d: 点光源に円錐の縁は無い")
+        case _                                                => bug("LightModel3d: 点光源に円錐の縁は無い")
     }
 
     def axisSuffix(t: Target, axis: Int32): String = match (t, axis) {
@@ -325,7 +325,7 @@ pub mod LightModel3d.Codegen {
 
     def lightOf(env: Env, what: String): LightKind = match env#light {
         case Some(kind) => kind
-        case None       => bug!("LightModel3d: ${what} は SumPoints・SumSpots の中だけで読める")
+        case None       => bug("LightModel3d: ${what} は SumPoints・SumSpots の中だけで読める")
     }
 
     def fieldRead(offset: Int32): String =
@@ -337,7 +337,7 @@ pub mod LightModel3d.Codegen {
         case (LightKind.Spot, Vec3LightField.Position)  => "uSpotPos[i]"
         case (LightKind.Spot, Vec3LightField.Direction) => "uSpotDir[i]"
         case (LightKind.Spot, Vec3LightField.Color)     => "uSpotColor[i]"
-        case _                                          => bug!("LightModel3d: 点光源に向きは無い")
+        case _                                          => bug("LightModel3d: 点光源に向きは無い")
     }
 
     def glslScalarField(kind: LightKind, field: ScalarLightField): String = match (kind, field) {
@@ -345,7 +345,7 @@ pub mod LightModel3d.Codegen {
         case (LightKind.Spot, ScalarLightField.RangeSquared)  => "(uSpotRange[i] * uSpotRange[i])"
         case (LightKind.Spot, ScalarLightField.OuterCos)      => "uSpotCone[i].x"
         case (LightKind.Spot, ScalarLightField.InnerCos)      => "uSpotCone[i].y"
-        case _                                                => bug!("LightModel3d: 点光源に円錐の縁は無い")
+        case _                                                => bug("LightModel3d: 点光源に円錐の縁は無い")
     }
 
     def scalarFieldCode(t: Target, env: Env, field: ScalarLightField): String =
@@ -355,7 +355,7 @@ pub mod LightModel3d.Codegen {
             case Target.Wgsl => wgslScalarField(kind, field)
             case Target.Flix => match scalarFieldOffset(kind, field) {
                 case Some(offset) => fieldRead(offset)
-                case None         => bug!("LightModel3d: この光に無い欄")
+                case None         => bug("LightModel3d: この光に無い欄")
             }
         }
 
@@ -375,7 +375,7 @@ pub mod LightModel3d.Codegen {
                 ("${u}.x", "${u}.y", "${u}.z")
             case Target.Flix => match vec3FieldOffset(kind, field) {
                 case Some(offset) => (fieldRead(offset), fieldRead(offset + 1), fieldRead(offset + 2))
-                case None         => bug!("LightModel3d: この光に無い欄")
+                case None         => bug("LightModel3d: この光に無い欄")
             }
         }
 
@@ -438,7 +438,7 @@ pub mod LightModel3d.Codegen {
                 case Target.Wgsl => "&&"
             };
             // WhyNot: 右の文を左より前に流さない — 左が偽の時に右を計算しない約束が崩れる。右は文の要らない形だけを受ける。
-            if (not List.isEmpty(sr)) bug!("LightModel3d: Cond.And の右に Let・文の要る Select は置けない")
+            if (not List.isEmpty(sr)) bug("LightModel3d: Cond.And の右に Let・文の要る Select は置けない")
             else (sl, "(${cl} ${op} ${cr})")
     }
 
@@ -462,12 +462,12 @@ pub mod LightModel3d.Codegen {
 
     def lookupScalar(env: Env, name: String): String = match Map.get(name, env#scalars) {
         case Some(code) => code
-        case None       => bug!("LightModel3d: スカラーの名前 ${name} が束ねられていない")
+        case None       => bug("LightModel3d: スカラーの名前 ${name} が束ねられていない")
     }
 
     def lookupVec3(env: Env, name: String): (String, String, String) = match Map.get(name, env#vecs) {
         case Some(code) => code
-        case None       => bug!("LightModel3d: vec3 の名前 ${name} が束ねられていない")
+        case None       => bug("LightModel3d: vec3 の名前 ${name} が束ねられていない")
     }
 
     def dotCode(x: (String, String, String), y: (String, String, String)): String =
@@ -641,7 +641,7 @@ pub mod LightModel3d.Codegen {
     /// 名前の数え始めは外と分ける。
     // WhyNot: ループの中の名前を外と続けて数えない — 同じ中身のループ（lightingModel と lightmapLightingModel の点光源）が同じ字になり、1 つの関数で済む。
     def loopCode(t: Target, fresh: Ref[(String, Int32), r], env: Env, kind: LightKind, body: Vec3Expr): (List[Stmt], (String, String, String)) \ Read[r] + Write[r] =
-        if (Option.nonEmpty(env#light)) bug!("LightModel3d: 光のループの中に光のループは置けない")
+        if (Option.nonEmpty(env#light)) bug("LightModel3d: 光のループの中に光のループは置けない")
         else region inner {
             let innerFresh = Ref.fresh(inner, ("l", 0));
             let innerEnv = { light = Some(kind) | env };
@@ -859,7 +859,7 @@ pub mod LightModel3d.Codegen {
         let clash = loopList |> List.map(l -> { let (_, n, _) = l; n }) |> List.find(n -> Set.memberOf(n, entryNames));
         let body = List.join("\n", defs ::: loopDefs ::: extra);
         match clash {
-            case Some(n) => bug!("LightModel3d: ループの関数の名前 ${n} がエントリの名前とぶつかる（エントリの名前を替える）")
+            case Some(n) => bug("LightModel3d: ループの関数の名前 ${n} がエントリの名前とぶつかる（エントリの名前を替える）")
             case None    => flixHeader(m) + flixHelpers(identifiersIn(withoutDocLines(body))) + body + "}\n"
         }
     }
@@ -960,7 +960,7 @@ pub mod LightModel3d.Codegen {
     def checkedParams(name: String, declared: List[Param], e: Vec3Expr): List[Param] =
         let declaredSet = List.toSet(declared);
         let missing = paramsOfVec3(e) |> Set.toList |> List.filter(p -> not Set.memberOf(p, declaredSet));
-        if (List.isEmpty(missing)) declared else bug!("LightModel3d: ${name} の木が引数の並びに無い入力を読む（${List.length(missing)} 個）")
+        if (List.isEmpty(missing)) declared else bug("LightModel3d: ${name} の木が引数の並びに無い入力を読む（${List.length(missing)} 個）")
 
     def flixEntry(rc: Region[r], hooks: CpuHooks, loops: Ref[List[(String, String, String)], r], entry: CpuEntry): String \ Read[r] + Write[r] =
         let params = checkedParams(entry#name, entry#params, entry#model);
@@ -1019,7 +1019,7 @@ pub mod LightModel3d.Codegen {
             let args = List.flatMap(flixParamNames, params);
             let (x, y, z) = match vals {
                 case a :: b :: c :: Nil => (a, b, c)
-                case _                  => bug!("LightModel3d: ループの値は 3 つ")
+                case _                  => bug("LightModel3d: ループの値は 3 つ")
             };
             let inner = flixStmts(rc, hooks, loops, entry, 3, bodyStmts) +
                 "            ${fname}(${List.join(", ", ("lights" :: "i + ${stride}" :: args) ::: captured ::: ("(accX + ${x})" :: "(accY + ${y})" :: "(accZ + ${z})" :: Nil))})\n";
@@ -1069,8 +1069,8 @@ pub mod LightModel3d.Codegen {
             case _                      => false
         });
         let params = perPixel |> List.map(input -> "vec3 ${vec3InputName(input)}");
-        if (not List.isEmpty(missing)) bug!("LightModel3d: ${name} の木が引数の並びに無い画素ごとの入力を読む")
-        else if (List.exists(input -> not isPerPixel(input), perPixel)) bug!("LightModel3d: ${name} の引数の並びに uniform で読む入力がある")
+        if (not List.isEmpty(missing)) bug("LightModel3d: ${name} の木が引数の並びに無い画素ごとの入力を読む")
+        else if (List.exists(input -> not isPerPixel(input), perPixel)) bug("LightModel3d: ${name} の引数の並びに uniform で読む入力がある")
         else "vec3 ${name}(${List.join(", ", params)}) {\n" + glslStmts(1, kept) + "    return vec3(${x}, ${y}, ${z});\n}\n"
     }
 
@@ -1123,8 +1123,8 @@ pub mod LightModel3d.Codegen {
             case _                      => false
         });
         let params = perPixel |> List.map(input -> "${vec3InputName(input)}: vec3f");
-        if (not List.isEmpty(missing)) bug!("LightModel3d: ${name} の木が引数の並びに無い画素ごとの入力を読む")
-        else if (List.exists(input -> not isPerPixel(input), perPixel)) bug!("LightModel3d: ${name} の引数の並びに uniform で読む入力がある")
+        if (not List.isEmpty(missing)) bug("LightModel3d: ${name} の木が引数の並びに無い画素ごとの入力を読む")
+        else if (List.exists(input -> not isPerPixel(input), perPixel)) bug("LightModel3d: ${name} の引数の並びに uniform で読む入力がある")
         else "fn ${name}(${List.join(", ", params)}) -> vec3f {\n" + wgslStmts(1, kept) + "    return vec3f(${x}, ${y}, ${z});\n}\n"
     }
 

@@ -7,7 +7,7 @@ def lmTriangle(): Mesh3d.Mesh3d =
                                       color = Color.rgb(1.0, 1.0, 1.0) } :: Nil);
     match Mesh3d.withUvs2(Vector#{0.0, 0.0, 1.0, 0.0, 0.0, 1.0}, plain) {
         case Ok(m)  => m
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
 def lmName(): String = Texture3d.namePrefix() + "0123456789abcdef"
@@ -101,7 +101,7 @@ def testSkinnedIsNotUsed(): Unit \ Assert =
     let skin = twoJointSkin();
     let mesh = match Mesh3d.withUvs2(Vector#{0.0, 0.0, 1.0, 0.0, 0.0, 1.0}, triangleOnJoint(1)) {
         case Ok(m)  => m
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     };
     let i = Scene3d.meshInstance(mesh, Mat4.identity()) |> Scene3d.withMaterial(lmMaterial())
         |> Scene3d.withPose(Pose3d.compute(skin, Skin3d.restPose(skin))) |> Scene3d.withLightmap(Scene3d.lightmap(lmName()));
@@ -152,7 +152,7 @@ def testMissingUvs2ComesBeforeTheName(): Unit \ Assert =
 def lmFourByTwo(): Texture3d.Texture3d =
     match Texture3d.fromArgb(4, 2, Vector#{-1, -1, -16777216, -16777216, -1, -1, -16777216, -16777216}) {
         case Ok(t)  => t
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
 @Test

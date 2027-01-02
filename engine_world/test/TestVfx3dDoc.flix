@@ -8,10 +8,10 @@ mod TestVfx3dDoc {
         let json = volume("\"size\":[2,3,4],\"radius\":[[0,0.1],[1,1]],\"densityByHeight\":[[0,2],[1,0]],"
             + "\"heightScale\":0.8,\"density\":3,\"emission\":[[0.25,0],[0.75,2]],\"rotation\":-2,"
             + "\"twist\":-0.5,\"frequency\":4,\"baseColor\":\"#102030\",\"hotColor\":\"#ffffff\",\"slices\":5,\"resolution\":8");
-        let spec = match Vfx3dDoc.parse(json) { case Ok(s) => s case Err(e) => bug!(e) };
-        let group = match spec#groups { case g :: Nil => g case _ => bug!("expected one group") };
-        let layer = match group#layers { case l :: Nil => l case _ => bug!("expected one layer") };
-        let v = match layer#kind { case Vfx3dDoc.Kind.Volume(value) => value case _ => bug!("expected volume") };
+        let spec = match Vfx3dDoc.parse(json) { case Ok(s) => s case Err(e) => bug(e) };
+        let group = match spec#groups { case g :: Nil => g case _ => bug("expected one group") };
+        let layer = match group#layers { case l :: Nil => l case _ => bug("expected one layer") };
+        let v = match layer#kind { case Vfx3dDoc.Kind.Volume(value) => value case _ => bug("expected volume") };
         Assert.assertEq(expected = (0.0,0.1) :: (1.0,1.0) :: Nil, v#radius);
         Assert.assertEq(expected = (0.0,2.0) :: (1.0,0.0) :: Nil, v#densityByHeight);
         Assert.assertEq(expected = (0.25,0.0) :: (0.75,2.0) :: Nil, v#emission);
@@ -49,13 +49,13 @@ mod TestVfx3dDoc {
             + material("{\"kind\":\"param\",\"name\":\"vfxTime\"}"));
         let spec = match Vfx3dDoc.parse(json) {
             case Ok(s) => s
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         };
-        let group = match spec#groups { case g :: Nil => g case _ => bug!("expected one group") };
-        let layer = match group#layers { case l :: Nil => l case _ => bug!("expected one layer") };
+        let group = match spec#groups { case g :: Nil => g case _ => bug("expected one group") };
+        let layer = match group#layers { case l :: Nil => l case _ => bug("expected one layer") };
         let result = match layer#kind {
             case Vfx3dDoc.Kind.Ribbon(r) => (r#width, layer#opacity, r#segments, Option.map(ShaderDoc.paramNames, layer#material))
-            case _ => bug!("expected ribbon")
+            case _ => bug("expected ribbon")
         };
         Assert.assertEq(expected = ((0.0,0.25) :: (1.0,0.5) :: Nil, (0.25,1.0) :: (0.75,0.0) :: Nil, 256, Some("vfxTime" :: Nil)), result)
 
@@ -64,7 +64,7 @@ mod TestVfx3dDoc {
     def identifiesUnorderedCurve(): Unit \ Assert =
         let msg = match Vfx3dDoc.parse(ribbon("\"opacity\":[[0.5,1],[0.5,0]]")) {
             case Err(e) => e
-            case Ok(_) => bug!("accepted coincident keys")
+            case Ok(_) => bug("accepted coincident keys")
         };
         let required = "groups[0]" :: "body" :: "layers[0]" :: "火柱" :: "opacity" :: "increasing" :: Nil;
         Assert.assertEq(expected = Nil, List.filter(s -> not String.contains(substr = s, msg), required))

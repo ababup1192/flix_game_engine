@@ -176,7 +176,7 @@ pub mod WebLayer.Internal.WebGpuLayer {
     /// 解いておいた絵 1 枚を RGBA で読み、宣言の hasAlpha で上げる（偽なら alpha を 255 で埋める）。束に無い絵は起動時に要る素材なので止める。
     def uploadImageOrBug(gpu: BrowserWebGpu, paint: WebGpuPaint.Paint, entry: RenderAsset.TextureEntry): RenderAsset.TextureInfo \ IO =
         let path = entry#path;
-        if (not WebImages.has(path)) bug!("Failed to load texture: ${path}（書き出しの束に無い）")
+        if (not WebImages.has(path)) bug("Failed to load texture: ${path}（書き出しの束に無い）")
         else {
             let width = WebImages.width(path);
             let height = WebImages.height(path);

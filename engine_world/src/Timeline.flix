@@ -366,7 +366,7 @@ pub mod Timeline {
     pub def buildOrPanic(name: String, tempo: Tempo, steps: List[Step[a]]): Timeline[a] with Order[a], ToString[a] =
         match build(tempo, steps) {
             case Ok(tl)      => tl
-            case Err(errors) => bug!("Timeline ${name} の書き間違い: ${errors |> List.map(e -> ToString.toString(e)) |> String.intercalate(", ")}")
+            case Err(errors) => bug("Timeline ${name} の書き間違い: ${errors |> List.map(e -> ToString.toString(e)) |> String.intercalate(", ")}")
         }
 
     // ── 読む口（毎フレーム） ──

@@ -86,7 +86,7 @@ pub mod YarnCommands {
     pub def spec(name: String, summary: String, params: List[Field]): Spec =
         let s = { name = name, summary = summary, params = params };
         match problemOf(s) {
-            case Some(why) => bug!("YarnCommands.spec: ${why}")
+            case Some(why) => bug("YarnCommands.spec: ${why}")
             case None      => CommandSpec.CommandSpec(s)
         }
 
@@ -348,7 +348,7 @@ pub mod YarnCommands {
     def rawOf(name: String, args: Args): Option[String] =
         let Parsed.Parsed(a) = args;
         if (Set.memberOf(name, a#known)) Map.get(name, a#values)
-        else bug!("YarnCommands: <<${a#command}>> の表に無い引数 ${name} を読んだ（spec の一覧に Param.erase を足す）")
+        else bug("YarnCommands: <<${a#command}>> の表に無い引数 ${name} を読んだ（spec の一覧に Param.erase を足す）")
 
     // ── vocab.json ──
 

@@ -68,7 +68,7 @@ mod TestPointer {
     def endOf(gestures: List[Pointer.Gesture]): Pointer.Press =
         match List.last(gestures) {
             case Some(Pointer.Gesture.DragEnd(p)) => p
-            case _ => bug!("DragEnd で終わっていない")
+            case _ => bug("DragEnd で終わっていない")
         }
 
     /// 右へ 600px/秒で count コマ引いて、最後の点で離す。

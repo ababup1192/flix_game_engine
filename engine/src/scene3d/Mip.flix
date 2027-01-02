@@ -113,7 +113,7 @@ pub mod Mip {
 
     /// 埋めた行の数 filled が nh とそろった out。
     def filledOrBug(filled: Int32, nh: Int32, out: Array[a, r]): Array[a, r] =
-        if (filled == nh) out else bug!("Mip.fillRows: 埋めた行の数が合わない")
+        if (filled == nh) out else bug("Mip.fillRows: 埋めた行の数が合わない")
 
     def halveRows(tables: Tables[r], size: { w = Int32, h = Int32, nw = Int32, nh = Int32 }, src: Array[Int32, r], out: Array[Int32, r], j: Int32, end: Int32): Unit \ Read[r] + Write[r] =
         if (j >= end) ()

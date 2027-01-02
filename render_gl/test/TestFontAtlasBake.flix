@@ -41,7 +41,7 @@ mod TestFontAtlasBake {
         deleteTree(new File(root));
         match web {
             case Some(w) => (w, desktop)
-            case None    => bug!("書き出したアトラスを読み戻せない")
+            case None    => bug("書き出したアトラスを読み戻せない")
         }
 
     /// 1 字の距離場の矩形（左上から行ごと）の画素。

@@ -138,7 +138,7 @@ mod Siege {
         });
         match Texture3d.fromArgb(256,256,pixels) {
             case Ok(tex) => tex
-            case Err(msg) => bug!(msg)
+            case Err(msg) => bug(msg)
         }
     def surface(tex:Texture3d.Texture3d,metal:Float64,rough:Float64):Scene3d.Material3d =
         let mask = ShaderDoc.Field.Tex({name = Texture3d.name(tex),chan = ShaderDoc.TexChan.R});

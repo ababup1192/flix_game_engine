@@ -141,7 +141,7 @@ mod TestText {
         let fourth = List.drop(3, ds) |> List.head;
         match fourth {
             case Some(d) => Assert.assertEq(expected = (0.0, 18.0), (DrawCmd.positionOf(d)#x, DrawCmd.positionOf(d)#y))
-            case None    => bug!("4 文字目の Drawable が無い")
+            case None    => bug("4 文字目の Drawable が無い")
         }
 
     /// wrapWidth = None は折り返さない: "ABCA" は 1 行のまま、4 文字目は x=30・y=8（ascent）
@@ -152,7 +152,7 @@ mod TestText {
         let fourth = List.drop(3, ds) |> List.head;
         match fourth {
             case Some(d) => Assert.assertEq(expected = (30.0, 8.0), (DrawCmd.positionOf(d)#x, DrawCmd.positionOf(d)#y))
-            case None    => bug!("4 文字目の Drawable が無い")
+            case None    => bug("4 文字目の Drawable が無い")
         }
 
 }

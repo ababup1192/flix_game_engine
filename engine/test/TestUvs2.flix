@@ -11,7 +11,7 @@ mod TestGltf.Uvs2 {
 
     def okOr(m: Result[String, Mesh3d.Mesh3d]): Mesh3d.Mesh3d = match m {
         case Ok(mesh) => mesh
-        case Err(e)   => bug!(e)
+        case Err(e)   => bug(e)
     }
 
     def secondUvs(): Vector[Float64] = Vector#{0.1, 0.2, 0.3, 0.4, 0.5, 0.6}

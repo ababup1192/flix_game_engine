@@ -25,7 +25,7 @@ mod LwjglAssets {
         let data = STBImage.stbi_load(path, w, h, c, channels);
         if (Objects.isNull(data)) {
             discard MemoryStack.stackPop();
-            bug!("Failed to load texture: ${path}")
+            bug("Failed to load texture: ${path}")
         } else {
             let info = uploads#createImage(w.get(0), h.get(0), data, alpha);
             STBImage.stbi_image_free(data);

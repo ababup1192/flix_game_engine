@@ -89,7 +89,7 @@ pub mod GpuShot {
                         let next = paintWorld(session, app, prepare(world), cache);
                         unsafe { Read[Global], Write[Global] } as IO { Ref.put(State.Ready(session, next), state) };
                         writeFastPng(GpuOffscreen.readImage(session), shotPath())
-                    case _ if mode == Mode.On => bug!("FGE_GPU=on だが GPU が使えない")
+                    case _ if mode == Mode.On => bug("FGE_GPU=on だが GPU が使えない")
                     case _ => soft(world)
                 }
             }
@@ -199,7 +199,7 @@ pub mod GpuShot {
         (next, writeFastPng(GpuOffscreen.readImage(session), path))
 
     def unavailable(mode: Mode, why: String): Option[a] \ IO =
-        if (mode == Mode.On) bug!("FGE_GPU=on だが GPU で塗れない: ${why}")
+        if (mode == Mode.On) bug("FGE_GPU=on だが GPU で塗れない: ${why}")
         else {
             println("[render] GPU で塗れない: ${why} — SoftRaster で塗る（FGE_GPU=off で初めから SoftRaster）");
             None

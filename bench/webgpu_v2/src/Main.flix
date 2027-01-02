@@ -601,18 +601,18 @@ mod V2Main {
     pub def go(): Unit \ IO =
         let config = match (run { ProjectLoader.loadProject(".") } with Fs.FileRead.runWithIO) {
             case Ok(loaded) => loaded#config
-            case Err(why)   => bug!("project.json を読めない: ${why}")
+            case Err(why)   => bug("project.json を読めない: ${why}")
         };
         let kit = match (run { Room.loadMeshes() } with Fs.FileRead.runWithIO) {
             case Ok(meshes) => Room.kitOf(meshes)
-            case Err(why)   => bug!("家具を読めない: ${why}")
+            case Err(why)   => bug("家具を読めない: ${why}")
         };
         let width = config#designWidth * scale();
         let height = config#designHeight * scale();
         // WhyNot: 1 枚撮りの既定（history は透明）のまま撮らない — WebGPU の描き手はいつも前のコマを写すので、history を読む場面（billboardHistory）が比べられない。
         let session = match GlOffscreen.open({ config = config, scale = scale() }) {
             case Ok(opened) => GlOffscreen.withHistoryKept(opened)
-            case Err(why)   => bug!("GL を開けない: ${why}")
+            case Err(why)   => bug("GL を開けない: ${why}")
         };
         // V2_ONLY=carry は影の持ち越しの比べ（carry の行）だけを流す（make shadow-carry-check）。ほかの場面の比べと時間は測らない。
         // V2_ONLY=baked はベイクした影の場面（baked の行）だけを比べる。
@@ -623,7 +623,7 @@ mod V2Main {
         GlOffscreen.close(session);
         let ok = match outcome {
             case Ok(passed) => passed
-            case Err(why)   => bug!("WebGPU を開けない: ${why}")
+            case Err(why)   => bug("WebGPU を開けない: ${why}")
         };
         println("[webgpu-v2] ${if (ok) "OK" else "NG"}");
         if (ok) () else System.exit(1)

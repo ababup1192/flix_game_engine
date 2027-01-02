@@ -19,7 +19,7 @@ mod Render3d.TestInstanceCastShadows {
         let (plans, _) = planScenes(planner, caps(), answer, grouped);
         match List.head(plans) {
             case Some(pl) => (List.sumWith(s -> List.sumWith(b -> b#count, s#plain), pl#shadowPlans), List.sumWith(b -> b#count, pl#draws#plain))
-            case None     => bug!("plan")
+            case None     => bug("plan")
         }
 
     /// 既定（withInstanceCastShadows を呼ばない・真を渡す）は、影の地図にも場面の pass にも全部の体を描く（今と同じ）。

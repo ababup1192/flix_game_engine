@@ -4,7 +4,7 @@ mod TestPreload3d {
 
     /// World の値をそのまま key にし、instances を読むと止まる App。
     def appWithPlan(): App[Int32, ef] =
-        App.make(0) |> App.withPreload3d({ textures = _ -> bug!("頼みを作る時は読まない") | App.preload3d(world -> "floor${world}", _ -> bug!("頼みを作る時は読まない")) })
+        App.make(0) |> App.withPreload3d({ textures = _ -> bug("頼みを作る時は読まない") | App.preload3d(world -> "floor${world}", _ -> bug("頼みを作る時は読まない")) })
 
     def keyOf(app: App[Int32, ef], docGen: Int32, world: Int32): Option[String] =
         App.Internal.Paint.preloadCmd(app, docGen, world) |> Option.map(cmd -> cmd#key)

@@ -23,7 +23,7 @@ mod ElementalSurfaces {
 
     def material(doc: String): Scene3d.Material3d =
         match Util.Json.parse(doc) |> Result.flatMap(ShaderJson.parse) {
-            case Err(e) => bug!("ElementalSurfaces shader: ${e}")
+            case Err(e) => bug("ElementalSurfaces shader: ${e}")
             case Ok(spec) =>
                 let ShaderDoc.Out.Fill(out) = spec#out;
                 Scene3d.material({out = ShaderDoc.Out.Fill({shade = ShaderDoc.Shade.Solid(Color.rgb(0.0,0.0,0.0)),alpha = out#alpha}) | spec})
@@ -55,7 +55,7 @@ mod ElementalSurfaces {
         let flatten=vs -> vs |> List.flatMap(v -> v#x :: v#y :: v#z :: Nil) |> List.toVector;
         match Mesh3d.fromArrays({positions=flatten(Vector.toList(points)),normals=flatten(normals),colors=white,indices=meshIndices,skin=None}) {
             case Ok(m) => m
-            case Err(e) => bug!("ElementalSurfaces.wave: ${e}")
+            case Err(e) => bug("ElementalSurfaces.wave: ${e}")
         }
 
     def crystalShape(width: Float64,height: Float64,leanX: Float64,leanZ: Float64,angle: Float64): Mesh3d.Mesh3d =
@@ -184,7 +184,7 @@ mod ElementalSurfaces {
                 }
             });
             if(List.isEmpty(faces)) Nil else match Mesh3d.fromTexturedPolygons(faces) {
-                case Err(e) => bug!("ElementalSurfaces.chips: ${e}")
+                case Err(e) => bug("ElementalSurfaces.chips: ${e}")
                 case Ok(mesh) => (Scene3d.meshInstance(mesh,Mat4.identity()) |> Scene3d.withMaterial(mat) |> Scene3d.withInstanceCastShadows(false))::Nil
             }
         }
@@ -207,7 +207,7 @@ mod ElementalSurfaces {
         let uv = Vec2.v2(0.0,0.0)::Vec2.v2(0.0,1.0)::Vec2.v2(1.0,1.0)::Vec2.v2(1.0,0.0)::Nil;
         match Mesh3d.fromTexturedPolygons({points=p,uvs=uv,color=Color.rgb(1.0,1.0,1.0)}::Nil) {
             case Ok(mesh) => mesh
-            case Err(e) => bug!("ElementalSurfaces.groundQuad: ${e}")
+            case Err(e) => bug("ElementalSurfaces.groundQuad: ${e}")
         }
 
     pub def prepare(tag: String): Float64 -> List[Scene3d.Instance3d] =

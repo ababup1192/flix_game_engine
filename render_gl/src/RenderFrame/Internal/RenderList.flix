@@ -75,7 +75,7 @@ pub mod RenderFrame.Internal.RenderList {
         case 6 => ListRowKind.Scene3d
         case 7 => ListRowKind.Mask
         case 8 => ListRowKind.TexPoly
-        case _ => bug!("RenderList: 行の種類の番号 ${code} は無い")
+        case _ => bug("RenderList: 行の種類の番号 ${code} は無い")
     }
 
     /// 種類 → 欄 0 の番号。

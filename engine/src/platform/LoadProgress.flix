@@ -130,7 +130,7 @@ pub mod LoadProgress {
         run f() with handler LoadProgress {
             def report(_phase, _done, _total, k) = k(())
             def runTasks(phase, tasks, k) = { runTasksInOrder((_, _, _) -> (), phase, tasks); k(()) }
-            def imageDecoder(_k) = bug!("[LoadProgress] runNoop の下で imageDecoder を受け取った。画面なしで絵を解くなら HeadlessLoad.handle で包む（docs/migrations/0.81.0.md）")
+            def imageDecoder(_k) = bug("[LoadProgress] runNoop の下で imageDecoder を受け取った。画面なしで絵を解くなら HeadlessLoad.handle で包む（docs/migrations/0.81.0.md）")
             def downloads(k) = k(localDownloads())
         }
 
@@ -175,7 +175,7 @@ pub mod LoadProgress {
             LoadProgress.runTasks(phase, tasks);
             unsafe { Read[Global], Write[Global] } as IO { Array.toList(out) } |> List.map(y -> match y {
                 case Some(v) => v
-                case None    => bug!("LoadProgress.parMapWithProgress: handler の runTasks が全部の仕事を回さずに戻った")
+                case None    => bug("LoadProgress.parMapWithProgress: handler の runTasks が全部の仕事を回さずに戻った")
             })
         }
 }

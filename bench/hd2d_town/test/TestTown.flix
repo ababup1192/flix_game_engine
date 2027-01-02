@@ -15,14 +15,14 @@ mod TestTown {
     def mini(variant: String): TownMap =
         match DocJson.parse(miniJson()) |> Option.toOk("JSON が読めない") |> Result.flatMap(TownMap.decode(variant)) {
             case Ok(m)    => m
-            case Err(why) => bug!(why)
+            case Err(why) => bug(why)
         }
 
     /// 実際の大通りの地図（assets）。
     def avenue(): TownMap \ IO =
         match (run { TownMap.load("step", "assets/town_avenue.map.json") } with Fs.FileRead.runWithIO) {
             case Ok(m)    => m
-            case Err(why) => bug!(why)
+            case Err(why) => bug(why)
         }
 
     def near(a: Float64, b: Float64): Bool = Float64.abs(a - b) < 0.0001
@@ -61,7 +61,7 @@ mod TestTown {
         let json = String.dropRight(1, miniJson()) + props;
         match DocJson.parse(json) |> Option.toOk("JSON が読めない") |> Result.flatMap(TownMap.decode("step")) {
             case Ok(m)    => m
-            case Err(why) => bug!(why)
+            case Err(why) => bug(why)
         }
 
     @Test
@@ -409,7 +409,7 @@ mod TestTown {
     def cave(): TownMap =
         match DocJson.parse(caveJson()) |> Option.toOk("JSON が読めない") |> Result.flatMap(TownMap.decode("step")) {
             case Ok(m)    => m
-            case Err(why) => bug!(why)
+            case Err(why) => bug(why)
         }
 
     def caveQuads(material: String): Int32 =
@@ -479,7 +479,7 @@ mod TestTown {
     def testFireCaveReadsAllRockBoxes(): Unit \ {Assert, IO} =
         match (run { TownMap.load("step", "assets/fire_cave.map.json") } with Fs.FileRead.runWithIO) {
             case Ok(m)    => Assert.assertEq(expected = 172, List.length(m#rockBoxes))
-            case Err(why) => bug!(why)
+            case Err(why) => bug(why)
         }
 
     // ── 炎・氷の見た目の欄（StageFx） ──
@@ -487,13 +487,13 @@ mod TestTown {
     def fireMap(): (TownMap, StageFx.Fx) \ IO =
         match (run { TownMap.load("step", "assets/fire_cave.map.json") |> Result.flatMap(m -> StageFx.load("assets/fire_cave.map.json") |> Result.map(fx -> (m, fx))) } with Fs.FileRead.runWithIO) {
             case Ok(mf)   => mf
-            case Err(why) => bug!(why)
+            case Err(why) => bug(why)
         }
 
     def iceMap(): (TownMap, StageFx.Fx) \ IO =
         match (run { TownMap.load("step", "assets/ice_cave.map.json") |> Result.flatMap(m -> StageFx.load("assets/ice_cave.map.json") |> Result.map(fx -> (m, fx))) } with Fs.FileRead.runWithIO) {
             case Ok(mf)   => mf
-            case Err(why) => bug!(why)
+            case Err(why) => bug(why)
         }
 
     @Test

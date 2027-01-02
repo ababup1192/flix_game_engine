@@ -64,11 +64,11 @@ pub mod Render3d.ShaderLibrary {
 
     def atomOrBug(cutoutAlpha: String): String =
         if (ShaderText.isAtomText(cutoutAlpha)) cutoutAlpha
-        else bug!("Render3d.ShaderLibrary: cutout の α '${cutoutAlpha}' が名前・呼び出しの形でない（ShaderGen の約束が破れた）")
+        else bug("Render3d.ShaderLibrary: cutout の α '${cutoutAlpha}' が名前・呼び出しの形でない（ShaderGen の約束が破れた）")
 
     def templateOrBug(template: String): String =
         if (String.contains(substr = materialPartPlaceholder(), template)) template
-        else bug!("Render3d.ShaderLibrary: 材質の frag の字に部品を入れる所が無い")
+        else bug("Render3d.ShaderLibrary: 材質の frag の字に部品を入れる所が無い")
 
     /// GLSL の材質の部品 m の字（uniform の宣言と関数）。
     pub def glslPartText(m: ShaderGen.MaterialGlsl): String = m#uniforms + m#functions
@@ -90,13 +90,13 @@ pub mod Render3d.ShaderLibrary {
     /// 既定の一式（requiredKeysOf の「いつも」）の GLSL の字。無いのは同じ engine の版の表の約束が破れた所なので止める。
     pub def glslOrBug(s: ShaderSources, key: ShaderSourceKey): String = match s#provider#glsl(key) {
         case Some(text) => text
-        case None       => bug!("Render3d.ShaderLibrary: GLSL の字 ${Render3d.ShaderSourceKey.toKeyString(key)} が無い")
+        case None       => bug("Render3d.ShaderLibrary: GLSL の字 ${Render3d.ShaderSourceKey.toKeyString(key)} が無い")
     }
 
     /// glslOrBug の WGSL の版。
     pub def wgslOrBug(s: ShaderSources, key: ShaderSourceKey): String = match s#provider#wgsl(key) {
         case Some(text) => text
-        case None       => bug!("Render3d.ShaderLibrary: WGSL の字 ${Render3d.ShaderSourceKey.toKeyString(key)} が無い")
+        case None       => bug("Render3d.ShaderLibrary: WGSL の字 ${Render3d.ShaderSourceKey.toKeyString(key)} が無い")
     }
 
     /// 記録に依る鍵（既定でない変種・材質の形・+ao の pass）の GLSL の字。無ければ鍵ごとに 1 回知らせて None

@@ -4,7 +4,7 @@ mod TestRiver3d {
 
     def grid(c: River3d.Current): River3d.Grid = match River3d.build(c,36) {
         case Ok(g) => g
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     def rock(): River3d.Grid = grid({rocks=List#{{center=Vec2.zero(),radius=0.625}} | settings(1.0)})

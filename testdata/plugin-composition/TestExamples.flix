@@ -60,7 +60,7 @@ mod TestExamples {
             case items :: Nil =>
                 let rows = MultiMesh3d.fieldsOf(items)#transforms;
                 (Vector.get(3, rows), Vector.get(15, rows))
-            case _ => bug!("expected one batch")
+            case _ => bug("expected one batch")
         };
         Assert.assertEq(expected = ((0.0, 5.0), (5.0, 0.0), (0.0, 5.0)), (xs(0.0), xs(0.5), xs(1.0)))
 }

@@ -19,7 +19,7 @@ pub mod Render.Internal.Inspect {
                 case Render.Item.Shader(_) => acc
                 case Render.Item.Scene3d(_) => acc
                 case Render.Item.MultiMesh2d(_) => acc
-                case Render.Item.Clipped(_) => bug!("Render.glyphFingerprint: unwrapClip が Clipped を剥がすのでここには届かない")
+                case Render.Item.Clipped(_) => bug("Render.glyphFingerprint: unwrapClip が Clipped を剥がすのでここには届かない")
             }
         }, -3750763034362895579i64)
 
@@ -42,7 +42,7 @@ pub mod Render.Internal.Inspect {
             case (Render.Item.MultiMesh2d(g), _) => Set.insert(Render.Internal.MultiMeshItem.textureOf(g), acc)
             case (Render.Item.Box(_), _)     => acc
             case (Render.Item.Scene3d(_), _) => acc
-            case (Render.Item.Clipped(_), _) => bug!("Render.assetNames: unwrapClip が Clipped を剥がすのでここには届かない")
+            case (Render.Item.Clipped(_), _) => bug("Render.assetNames: unwrapClip が Clipped を剥がすのでここには届かない")
         }, Set.empty())
     }
 
@@ -60,7 +60,7 @@ pub mod Render.Internal.Inspect {
                 case Render.Item.Shader(_) => acc
                 case Render.Item.Scene3d(_) => acc
                 case Render.Item.MultiMesh2d(_) => acc
-                case Render.Item.Clipped(_) => bug!("Render.missingGlyphs: unwrapClip が Clipped を剥がすのでここには届かない")
+                case Render.Item.Clipped(_) => bug("Render.missingGlyphs: unwrapClip が Clipped を剥がすのでここには届かない")
             }
         }, Map.empty())
 
@@ -126,7 +126,7 @@ pub mod Render.Internal.Inspect {
                 case Render.Item.Styled(_) => markIfShared(z, surfaceZs, sceneZs, found, acc)
                 case Render.Item.Poly(_)        => markIfShared(z, surfaceZs, sceneZs, found, acc)
                 case Render.Item.MultiMesh2d(_) => markIfShared(z, surfaceZs, sceneZs, found, acc)
-                case Render.Item.Clipped(_)     => bug!("Render.surfaceZShared: unwrapClip が Clipped を剥がすのでここには届かない")
+                case Render.Item.Clipped(_)     => bug("Render.surfaceZShared: unwrapClip が Clipped を剥がすのでここには届かない")
             }
         }, ((Set.empty(): Set[Int32]), (Set.empty(): Set[Int32]), (Set.empty(): Set[Int32])));
         Set.toList(shared)

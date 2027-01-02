@@ -23,7 +23,7 @@ def quarterTurnY(): Quat.Quat = { x = 0.0, y = Num.sqrt(0.5), z = 0.0, w = Num.s
 
 def okOrBug(r: Result[String, a]): a = match r {
     case Ok(v) => v
-    case Err(e) => bug!(e)
+    case Err(e) => bug(e)
 }
 
 /// ジョイント 1 本（原点・回さない）のスキン。

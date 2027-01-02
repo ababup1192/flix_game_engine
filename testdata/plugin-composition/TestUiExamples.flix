@@ -49,7 +49,7 @@ mod TestUiExamples {
         let centered = Ui.column(root :: Nil) |> Ui.align(Ui.Align.Center) |> Ui.justify(Ui.Justify.Center) |> Ui.fill;
         match Ui.rectOf(key, Ui.arrange(config(theme), centered, Ui.initial())) {
             case Some(r) => { x = r#position#x + r#size#x / 2.0, y = r#position#y + r#size#y / 2.0 }
-            case None => bug!("no rect for ${key}")
+            case None => bug("no rect for ${key}")
         }
 
     def click(at: Vec2.Vec2): App.Frame =
@@ -111,7 +111,7 @@ mod TestUiExamples {
         let base = BacklogExample.sample();
         let said = match List.find(r -> Option.nonEmpty(r#mark), base#backlog#rows) {
             case Some(r) => r
-            case None => bug!("no returnable row")
+            case None => bug("no returnable row")
         };
         let row = i ->
             if (Int32.modulo(i, 2) == 0) { text = "台詞 ${i}" | said }

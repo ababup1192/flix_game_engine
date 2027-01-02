@@ -326,7 +326,7 @@ mod Explore {
         let decoder = LoadProgress.imageDecoder();
         match load(Images.readImageWith(decoder), knobs) {
             case Ok(res)  => appOf(res)
-            case Err(why) => bug!("[hd2d_town] 町を組めない: ${why}")
+            case Err(why) => bug("[hd2d_town] 町を組めない: ${why}")
         }
 
     /// ウィンドウありの入口（make explore）。つまみは環境変数 SHADOW_MAP・DOF・POST（ExploreDoc.qualityWith）。

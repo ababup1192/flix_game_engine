@@ -47,12 +47,12 @@ pub mod UiFonts {
     /// load して、読めない時と themes の名前が足りない時は起動を止める。
     pub def loadOrBug(themes: List[UiTheme.Theme], paths: List[(String, String)]): Fonts \ Fs.FileRead =
         match load(paths) {
-            case Err(e) => bug!("UiFonts: フォントを読めない — ${e}")
+            case Err(e) => bug("UiFonts: フォントを読めない — ${e}")
             case Ok(fonts) =>
                 let have = paths |> List.map(fst) |> List.toSet;
                 let missing = names(themes) |> List.filter(n -> not Set.memberOf(n, have));
                 if (List.isEmpty(missing)) fonts
-                else bug!("UiFonts: テーマが使うフォントの道が無い — ${List.join(", ", missing)}")
+                else bug("UiFonts: テーマが使うフォントの道が無い — ${List.join(", ", missing)}")
         }
 
     /// どの字も 1 em の仮の表（テストでフォントを読まない時）。

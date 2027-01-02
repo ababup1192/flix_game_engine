@@ -42,7 +42,7 @@ pub mod Mesh3d.Internal {
     pub def withVertexTintsOrBug(tints: Vector[Float64], m: Mesh3d.Mesh3d): Mesh3d.Mesh3d =
         let r = Mesh3d.recOf(m);
         if (Vector.length(tints) != Vector.length(r#vertices#positions))
-            bug!("Mesh3d.Internal.withVertexTintsOrBug: tint の数 ${Vector.length(tints)} が頂点の数 × 3（${Vector.length(r#vertices#positions)}）と食い違う")
+            bug("Mesh3d.Internal.withVertexTintsOrBug: tint の数 ${Vector.length(tints)} が頂点の数 × 3（${Vector.length(r#vertices#positions)}）と食い違う")
         else Mesh3d.Mesh3dData.Mesh3dData({ vertices = { tints = Some(tints) | r#vertices } | r })
 
     /// m の頂点ごとの線形の tint（withVertexTintsOrBug で付けた形だけ。ほかは None）。

@@ -196,7 +196,7 @@ mod Render3d.GlRows {
             case SceneRowKind.Material    => drawMaterialRow(gl, state, gen, frame, row)
             case SceneRowKind.VertexColor => drawShapeRow(gl, state, frame, false, row)
             case SceneRowKind.Skinned     => drawShapeRow(gl, state, frame, true, row)
-            case SceneRowKind.Billboard   => bug!("Render3d.GlRows.drawRow: ビルボードの行は drawBillboardRuns が描く（firstBillboard と firstBlended の間の行はここへ来ない）")
+            case SceneRowKind.Billboard   => bug("Render3d.GlRows.drawRow: ビルボードの行は drawBillboardRuns が描く（firstBillboard と firstBlended の間の行はここへ来ない）")
         };
         // WhyNot: 末尾を呼び出しで終えない — 行が物の数だけある場面で drawRowsFrom のループが JIT から外れる（docs/performance.md の 13 節）。
         ()

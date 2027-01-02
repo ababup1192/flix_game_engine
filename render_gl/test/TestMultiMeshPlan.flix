@@ -36,7 +36,7 @@ mod Render3d.TestMultiMeshPlan {
         let (plans, _) = planScenes(planner, caps(), answer, grouped);
         match List.head(plans) {
             case Some(pl) => (grouped, pl)
-            case None     => bug!("plan")
+            case None     => bug("plan")
         }
 
     /// plan に 0 番から番号を振った場面と、振った体の数（番号の次）。
@@ -123,7 +123,7 @@ mod Render3d.TestMultiMeshPlan {
         let (plans, _) = planScenes(planner, caps(), Vector#{}, grouped);
         let (visible, hidden) = match plans {
             case first :: second :: Nil => (first, second)
-            case _ => bug!("expected two scene plans")
+            case _ => bug("expected two scene plans")
         };
         let (_, frontCount) = numberedOf(grouped, visible);
         let (_, behindCount) = numberedOf(grouped, hidden);
@@ -351,7 +351,7 @@ mod Render3d.TestMultiMeshPlan {
             case (_ :: a :: Nil, b :: Nil) =>
                 let handles = (x: Render3d.ScenePlan.GroupedScene) -> (List.map(g -> g#handle, x#groups), List.map(m -> m#handle, x#multis));
                 Assert.assertEq(expected = ((1 :: Nil, 1 :: Nil), (0 :: Nil, 0 :: Nil)), (handles(a), handles(b)))
-            case _ => bug!("scene count")
+            case _ => bug("scene count")
         }
 
     /// 同じ MultiMesh を違うシェーダーの版で使うとき、前の場面のフラグを残さない。
@@ -364,7 +364,7 @@ mod Render3d.TestMultiMeshPlan {
             let rows = Render3d.MultiMeshPlan.groupedOf(planner, Render3d.ScenePlan.freshTables(), _ -> true, false, v, false, mm :: Nil);
             match rows {
                 case row :: Nil => Option.map(pair -> Render3d.ProgramKey.variantOfKind(snd(pair))#psx, row#surface)
-                case _ => bug!("multi count")
+                case _ => bug("multi count")
             }
         };
         Assert.assertEq(expected = (Some(false), Some(true), Some(false)), (check(false), check(true), check(false)))

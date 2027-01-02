@@ -330,7 +330,7 @@ mod TestMultiMesh3d {
     @Test
     def testTransformRange(): Unit \ Assert =
         let base = crowd(5);
-        let move = (i: Int32) -> if (i == 3 or i == 4) worldAt(100 + i) else bug!("unexpected index");
+        let move = (i: Int32) -> if (i == 3 or i == 4) worldAt(100 + i) else bug("unexpected index");
         let far = base |> MultiMesh3d.withTransformsIn({start = 3, end = 10}, move);
         let restored = far |> MultiMesh3d.withTransformsIn({start = 3, end = 5}, worldAt)
             |> MultiMesh3d.withTransformsIn({start = -1, end = 0}, move)

@@ -12,7 +12,7 @@ mod TestShadowmaskBake {
 
     def okOf(r: Result[String, a]): a = match r {
         case Ok(v)  => v
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     def material(): Scene3d.Material3d =
@@ -123,8 +123,8 @@ mod SoftRaster3d.PointShadows.TestBakedPages {
         let scene = { pointShadows = Some(Scene3d.pointShadowMap()), instances = Scene3d.meshInstance(floor, Mat4.identity()) :: Nil,
                       pointLights = { position = Vec3.v3(1.0, 2.2, 1.0), color = { r = 1.0, g = 1.0, b = 1.0 }, intensity = 2.0, range = 6.0 } :: Nil
                       | Scene3d.scene(camera, { x = 32.0, y = 32.0 }) };
-        let atlas = match Scene3d.PointShadows.atlasOf(Scene3d.Backend.pickLights(scene)) { case Some(a) => a case None => bug!("atlas が無い") };
-        let light = match List.head(atlas#lights) { case Some(l) => l case None => bug!("灯りが無い") };
+        let atlas = match Scene3d.PointShadows.atlasOf(Scene3d.Backend.pickLights(scene)) { case Some(a) => a case None => bug("atlas が無い") };
+        let light = match List.head(atlas#lights) { case Some(l) => l case None => bug("灯りが無い") };
         let at = (i: Int32) -> i == light#pointIndex;
         let lights = Vector.range(0, Scene3d.maxPointLights()) |> Vector.map(i -> if (at(i)) Some((light, Vector.empty())) else None);
         let slots = Vector.range(0, Scene3d.maxPointLights()) |> Vector.map(i ->

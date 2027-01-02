@@ -185,7 +185,7 @@ mod TestAnnotate {
         let rect = { position = { x = 5.0, y = 5.0 }, size = { x = 10.0, y = 10.0 } };
         match Annotate.hits(_ -> None, rect, near :: far :: Nil) {
             case hit :: Nil => Assert.assertEq(expected = ("box", "", 0.0, 0.0), hitTuple(hit))
-            case _          => bug!("矩形に重なる描画物は 1 件だけのはず")
+            case _          => bug("矩形に重なる描画物は 1 件だけのはず")
         }
 
     // ========================================================================
@@ -292,9 +292,9 @@ mod TestAnnotate {
                         Assert.assertEq(expected = (20.0, 20.0, 10.0),
                             (DrawCmd.scaleOf(d)#x, DrawCmd.scaleOf(d)#y,
                              DrawCmd.styleToSpec(style)#cornerRadius))
-                    case None => bug!("円の描画命令には角丸スタイルが付いているはず")
+                    case None => bug("円の描画命令には角丸スタイルが付いているはず")
                 }
-            case _ => bug!("円 1 個は描画命令 1 件になるはず")
+            case _ => bug("円 1 個は描画命令 1 件になるはず")
         }
 
     /// 箱は見え方と一緒に動く（位置は toScreen・大きさは zoom 倍）。デザイン 200×100・中央 (100,50)・2 倍・pan (30,-10):

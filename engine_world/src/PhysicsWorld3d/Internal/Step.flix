@@ -663,7 +663,7 @@ pub mod PhysicsWorld3d.Internal.Step {
                 case (Some(a), Some(b)) =>
                     Array.put(a, (m + k) * 2, pab);
                     Array.put(b, (m + k) * 2 + 1, pab)
-                case _ => bug!("missing 3D joint endpoint")
+                case _ => bug("missing 3D joint endpoint")
             };
             bindJointsOrBug(ids, joints, pab, k + 1, m)
         }

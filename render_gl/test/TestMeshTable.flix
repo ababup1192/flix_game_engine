@@ -192,7 +192,7 @@ mod Render3d.TestMeshTable {
 
     def pixel(argb: Int32): Texture3d.Texture3d = match Texture3d.fromArgb(1, 1, Vector#{ argb }) {
         case Ok(t)  => t
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     /// 色の違う 20 枚の絵は 20 の鍵・画素の同じ別の値は前の鍵。

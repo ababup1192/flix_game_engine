@@ -27,7 +27,7 @@ mod PsxRoom {
             else if (Int32.remainder(x / 4, 2) == 0) argb(150, 104, 66) else argb(118, 80, 50);
         match Texture3d.fromArgb(16, 16, Vector.range(0, 256) |> Vector.map(k -> texel(Int32.remainder(k, 16), k / 16))) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     /// 部屋の床（8 m × 6 m）より 1 cm 上の板目の床。1 m に絵 1 枚。
@@ -38,7 +38,7 @@ mod PsxRoom {
                                                       uvs = { x = 0.0, y = d } :: { x = 0.0, y = 0.0 } :: { x = w, y = 0.0 } :: { x = w, y = d } :: Nil,
                                                       color = Color.rgb(1.0, 1.0, 1.0) } :: Nil) {
             case Ok(m)  => m
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         };
         Scene3d.meshInstance(mesh, Mat4.identity()) |> Scene3d.withMaterial(Scene3d.texturedMaterial(Texture3d.name(tex), ShaderDoc.FilterMode.Nearest))
 

@@ -114,7 +114,7 @@ mod TestFrustum {
                                                             rest = Vector#{ { translation = Vec3.zero(), rotation = Quat.identity(), scale = Vec3.one() } },
                                                             inverseBinds = None, rootTransform = Mat4.identity() }) {
         case Ok(s)  => s
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     def oneJointMesh(): Mesh3d.Mesh3d = match Mesh3d.fromArrays({
@@ -122,7 +122,7 @@ mod TestFrustum {
         colors = Vector#{ 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 }, indices = Vector#{ 0, 1, 2 },
         skin = Some({ joints = Vector#{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, weights = Vector#{ 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0 } }) }) {
         case Ok(m)  => m
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 }
 

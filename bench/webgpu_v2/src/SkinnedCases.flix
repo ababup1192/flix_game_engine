@@ -20,7 +20,7 @@ mod V2Skinned {
         match Skin3d.make({ names = Vector#{ "root", "waist", "chest" }, parents = Vector#{ -1, 0, 1 },
                             rest = Vector#{ at(0.0), at(segment() * meter()), at(segment() * meter()) }, inverseBinds = None, rootTransform = Mat4.identity() }) {
             case Ok(s)  => s
-            case Err(e) => bug!("人形のスキンを作れない: ${e}")
+            case Err(e) => bug("人形のスキンを作れない: ${e}")
         }
 
     /// 柱の 4 つの側面（外から見て時計回り）。skinned = ジョイントの重みを付ける。面ごとに頂点を持ち、法線と色は面で同じ。uv は面の横（0..1）と高さ（0..1）。
@@ -54,14 +54,14 @@ mod V2Skinned {
         let mesh = match Mesh3d.fromArrays({ positions = positions, normals = normals, colors = colors, indices = indices,
                                               skin = if (skinned) Some({ joints = Vector.flatMap(fst, jointsAndWeights), weights = Vector.flatMap(snd, jointsAndWeights) }) else None }) {
             case Ok(m)  => m
-            case Err(e) => bug!("人形の形を作れない: ${e}")
+            case Err(e) => bug("人形の形を作れない: ${e}")
         };
         if (not withUv) mesh
         else {
             let uvs = Vector.range(0, vertexCount) |> Vector.flatMap(i -> { let (_, k, side) = vertexOf(i); Vector#{ Int32.toFloat64(side), 1.0 - Int32.toFloat64(k) / Int32.toFloat64(n) } });
             match Mesh3d.withUvs(uvs, mesh) {
                 case Ok(m)  => m
-                case Err(e) => bug!("人形の uv を付けられない: ${e}")
+                case Err(e) => bug("人形の uv を付けられない: ${e}")
             }
         }
 

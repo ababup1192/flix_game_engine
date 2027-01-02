@@ -115,7 +115,7 @@ pub mod Vfx3d {
 
     def meshOrBug(result: Result[String, Mesh3d.Mesh3d]): Mesh3d.Mesh3d = match result {
         case Ok(mesh) => mesh
-        case Err(why) => bug!(why)
+        case Err(why) => bug(why)
     }
 
     def quad(): Mesh3d.Mesh3d =
