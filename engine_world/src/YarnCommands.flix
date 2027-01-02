@@ -57,7 +57,7 @@ pub mod YarnCommands {
     type alias Row = { name = String, pos = Int32, kind = Kind, need = Need, words = List[String], names = List[DocRef], shape = Shape, group = String, scope = String }
 
     /// 型付きの引数のハンドル。decode は 1 つの値の字を読む（parse を通った字なら Some）。
-    enum Handle[_: Type, t: Type]({ field = Field, decode = String -> Option[t], encode = t -> String, fallback = Option[t] })
+    enum Handle[n: Type, t: Type]({ field = Field, decode = String -> Option[t], encode = t -> String, fallback = Option[t] })
 
     /// コマンド 1 つの引数の表。
     enum CommandSpec({ name = String, summary = String, params = List[Field] })

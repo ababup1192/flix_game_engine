@@ -19,7 +19,7 @@ pub mod Simulation3d {
                                   separation = Float64, maxSpeed = Float64, maxForce = Float64, margin = Float64,
                                   target = Option[Vec3.Vec3], targetWeight = Float64 }
 
-    enum PresetData[_k] { case PresetData(Simulation3d.Internal.PresetRules) }
+    enum PresetData[k] { case PresetData(Simulation3d.Internal.PresetRules) }
 
     /// 仕事の規則（閉じた型。中身はデータで、関数も kernel の名前も持たない）。
     pub type alias Preset[k] = PresetData[k]
