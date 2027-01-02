@@ -839,7 +839,7 @@ pub mod Render3d.WebGpuRenderer {
         shadows |> List.forEach(_ -> carried |> List.forEach(c -> WebGpuStatic.addRowCounts(counts, c#shadowCounts)));
         let (callsBefore, meshBefore) = Render3d.Counts.drawCallsSoFar(counts);
         visible |> List.forEach(c -> WebGpuStatic.addRowCounts(counts, c#litCounts));
-        let drawn = passes |> List.sumWith(match (_, list) -> countRowsOf(counts, list)) + List.sumWith(c -> c#litCounts#drawn + c#rows#combinedAway, visible);
+        let drawn = (passes |> List.sumWith(match (_, list) -> countRowsOf(counts, list))) + List.sumWith(c -> c#litCounts#drawn + c#rows#combinedAway, visible);
         let placed = StaticRows.placedCountOf(scene, List.map(c -> c#rows, carried));
         countInstances(counts, placed + StaticRows.multiMeshCountOf(scene), drawn);
         StaticRows.countKinds(counts, scene);

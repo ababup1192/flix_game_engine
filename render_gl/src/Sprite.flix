@@ -119,22 +119,22 @@ mod RenderSprite {
                         Vector.forEachWithIndex((k, at) -> writeXY(data, firstVert + k, Vector.get(at, vs), r, g, b, alpha), order);
                         Vector.length(order)
                     case _ =>
-                        DrawCmd.polygonTriangles(pc) |> List.foldLeft((i, tri) -> {
+                        (DrawCmd.polygonTriangles(pc) |> List.foldLeft((i, tri) -> {
                             let (v0, v1, v2) = tri;
                             writeXY(data, i,     v0, r, g, b, alpha);
                             writeXY(data, i + 1, v1, r, g, b, alpha);
                             writeXY(data, i + 2, v2, r, g, b, alpha);
                             i + 3
-                        }, firstVert) - firstVert
+                        }, firstVert)) - firstVert
                 }
             case Some(_) =>
-                DrawCmd.gradTriangles(pc) |> List.foldLeft((i, tri) -> {
+                (DrawCmd.gradTriangles(pc) |> List.foldLeft((i, tri) -> {
                     let (v0, v1, v2) = tri;
                     writeTinted(data, i,     v0);
                     writeTinted(data, i + 1, v1);
                     writeTinted(data, i + 2, v2);
                     i + 3
-                }, firstVert) - firstVert
+                }, firstVert)) - firstVert
         }
 
     def writeXY(data: FloatBuffer, vert: Int32, v: Vec2.Vec2,
@@ -544,13 +544,13 @@ mod RenderSprite {
 
     /// mask の多角形の列（画面の座標）を三角形にほどき、頂点 6 floats（位置と白）を入れ物の firstVert 番目から書く。書いた頂点数を返す。
     pub def writeMaskVerts(data: FloatBuffer, firstVert: Int32, maskPolys: List[List[Vec2.Vec2]]): Int32 \ IO =
-        maskPolys |> List.foldLeft((i, poly) -> Triangulate.triangles(poly) |> List.foldLeft((j, tri) -> {
+        (maskPolys |> List.foldLeft((i, poly) -> Triangulate.triangles(poly) |> List.foldLeft((j, tri) -> {
             let (v0, v1, v2) = tri;
             writeXY(data, j,     v0, 1.0f32, 1.0f32, 1.0f32, 1.0f32);
             writeXY(data, j + 1, v1, 1.0f32, 1.0f32, 1.0f32, 1.0f32);
             writeXY(data, j + 2, v2, 1.0f32, 1.0f32, 1.0f32, 1.0f32);
             j + 3
-        }, i), firstVert) - firstVert
+        }, i), firstVert)) - firstVert
 
     /// stencil を全部 0 にする（scissor を外してから。張り直すのは呼ぶ側）。
     pub def clearStencil(gl: GlContext): Unit \ IO =
