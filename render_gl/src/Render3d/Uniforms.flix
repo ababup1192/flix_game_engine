@@ -223,7 +223,7 @@ pub mod Render3d.Uniforms {
     /// handlesOf の、表に無い名前があれば止める版。
     def handlesOfOrBug(sources: List[String]): List[R3dUniform] = match handlesOf(sources) {
         case (known, Nil) => known
-        case (_, unknown) => bug!("Render3d.Uniforms: GLSL の uniform ${unknown} が handle の表に無い")
+        case (_, unknown) => bug("Render3d.Uniforms: GLSL の uniform ${unknown} が handle の表に無い")
     }
 
     /// handle u の location を引く handle（点光源の影の配列は要素ごと）。
@@ -604,7 +604,7 @@ pub mod Render3d.Uniforms {
             { name = r#name, ty = ty, glsl = Some({ base = r#name, swizzle = "" }), wgsl = wgsl, glslType = r#glsl, length = r#length }
     }
 
-    def notReadableOrBug(handle: String, array: String, i: Int32): a = bug!("Render3d.Uniforms: ${handle}(${i}) は location を引くだけの handle（木では ${array} を読む）")
+    def notReadableOrBug(handle: String, array: String, i: Int32): a = bug("Render3d.Uniforms: ${handle}(${i}) は location を引くだけの handle（木では ${array} を読む）")
 
     /// 番号の無い handle の全部を木で読む物（生成した字が読む uniform を探す候補）。
     pub def namedRefs(): List[ShaderAst.UniformRef] = plainHandles() |> List.map(refOf)

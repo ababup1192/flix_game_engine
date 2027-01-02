@@ -60,7 +60,7 @@ mod TestFrameAllocBits {
     def matrixFrom(seed: Int64): Mat4.Mat4 =
         match Mat4.ofColumns(List.toVector(numbersFrom(seed, 16))) {
             case Ok(m)  => m
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     /// 3 点の面 1 枚の形（境界の角が点の座標そのものになる）。
@@ -238,7 +238,7 @@ mod TestFrameAllocBits {
         };
         Array.toList(out) |> List.map(y -> match y {
             case Some(v) => v
-            case None    => bug!("TestFrameAllocBits.parMapEach: 仕事が結果を置かずに終わった")
+            case None    => bug("TestFrameAllocBits.parMapEach: 仕事が結果を置かずに終わった")
         })
     }
 

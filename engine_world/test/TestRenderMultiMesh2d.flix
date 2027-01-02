@@ -53,7 +53,7 @@ mod TestRenderMultiMesh2d {
 
     def spriteOf(rect: Option[Rect2.Rect2]): Render.Item = match Render.sprite("fish", 3) {
         case Render.Item.Sprite(s) => Render.Item.Sprite({ sourceRect = rect | s })
-        case _                     => bug!("TestRenderMultiMesh2d.spriteOf: sprite は Sprite")
+        case _                     => bug("TestRenderMultiMesh2d.spriteOf: sprite は Sprite")
     }
 
     def fish(x: Float64, y: Float64, turns: Float64, size: Float64, red: Float64, rect: Option[Rect2.Rect2]): Render.PlacedItem =

@@ -14,7 +14,7 @@ mod Vfx3dVolume {
     // インデックスと UV は同じグリッドから作る。ずれは呼び手の入力エラーとして扱えない。
     def meshOrBug(result: Result[String, Mesh3d.Mesh3d]): Mesh3d.Mesh3d = match result {
         case Ok(mesh) => mesh
-        case Err(why) => bug!(why)
+        case Err(why) => bug(why)
     }
 
     pub def grid(resolution: Int32): Grid =

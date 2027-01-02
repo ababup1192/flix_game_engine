@@ -264,7 +264,7 @@ pub mod ShaderAst {
     pub type alias Definition = Def
 
     /// 木の組み方の誤り（呼んだプログラマの前提が破れた所）で止める。全部の版を組むテスト（TestShaderDump）が当てる。
-    def invalidOrBug(message: String): a = bug!(message)
+    def invalidOrBug(message: String): a = bug(message)
 
     // ── 中身の取り出し（printer と検査が使う） ──
 

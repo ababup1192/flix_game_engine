@@ -13,7 +13,7 @@ mod TestVfx3dVolume {
     @Test
     def testSharedVolumeMaterialUsesRegisteredId(): Unit \ Assert =
         let json = "{\"version\":1,\"duration\":2,\"groups\":[{\"id\":\"scene\",\"layers\":[{\"kind\":\"volume\",\"id\":\"first\",\"materialId\":\"fog\",\"life\":2},{\"kind\":\"volume\",\"id\":\"second\",\"materialId\":\"fog\",\"life\":2}]}]}";
-        let spec = match Vfx3dDoc.parse(json) { case Ok(value) => value case Err(error) => bug!(error) };
+        let spec = match Vfx3dDoc.parse(json) { case Ok(value) => value case Err(error) => bug(error) };
         let effect = Vfx3d.prepare(spec,{id = "room", position = Vec3.zero(), rotation = Vec3.zero(), seed = 13},Nil);
         let materials = Map.singleton("fog",{source = "test", steps = 16, parameters = List.toVector(Nil)});
         let drawn = Vfx3d.applyToWithWebGpuVolumes(Vfx3d.sampleAt(effect,0.75,None),scene(-4.0),materials);
@@ -26,7 +26,7 @@ mod TestVfx3dVolume {
 
     def withField(slices: Int32, field: Vfx3dVolume.Field): Vfx3d.Player =
         let text = "{\"version\":1,\"duration\":2,\"groups\":[{\"id\":\"all\",\"layers\":[{\"id\":\"fog\",\"kind\":\"volume\",\"life\":2,\"size\":[2,2,2],\"resolution\":2,\"slices\":${slices}}]}]}";
-        let spec = match Vfx3dDoc.parse(text) {case Err(why) => bug!(why) case Ok(s) => s};
+        let spec = match Vfx3dDoc.parse(text) {case Err(why) => bug(why) case Ok(s) => s};
         let fields = Map.singleton("fog",field);
         Vfx3d.prepareWithVolumes(spec,{id = "test", position = Vec3.zero(), rotation = Vec3.zero(), seed = 0},Nil,fields)
 
@@ -79,7 +79,7 @@ mod TestVfx3dVolume {
     @Test
     def testRayMaterialPreservesSliceFallbackAndLocalClock(): Unit \ Assert =
         let spec = match Vfx3dDoc.parse("{\"version\":1,\"duration\":2,\"groups\":[{\"id\":\"effect\",\"layers\":[{\"id\":\"gas\",\"kind\":\"volume\",\"start\":0.25,\"life\":1.5,\"size\":[2,3,2]},{\"id\":\"smoke\",\"kind\":\"volume\",\"life\":2,\"slices\":4,\"resolution\":8}]}]}") {
-            case Err(why) => bug!(why)
+            case Err(why) => bug(why)
             case Ok(s) => s
         };
         let placement = {id = "shot", position = Vec3.zero(), rotation = Vec3.zero(), seed = 1};

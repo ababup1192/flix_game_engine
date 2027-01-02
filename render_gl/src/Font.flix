@@ -556,7 +556,7 @@ mod RenderFont {
         // あるので、ここへ届くのは詰め方（シェルフパッキング）側の不具合。
         let glyphs =
             if (finalSt#overflow > 0)
-                bug!("フォント '${entry#name}' の ${finalSt#overflow} 字が ${bitmapSize}x${bitmapSize} "
+                bug("フォント '${entry#name}' の ${finalSt#overflow} 字が ${bitmapSize}x${bitmapSize} "
                     + "アトラスに収まりません（焼きサイズ ${bakeSize} は下見では収まる見積もりでした "
                     + "— engine の詰め方の不具合）")
             else

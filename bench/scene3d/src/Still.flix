@@ -20,7 +20,7 @@ mod Still {
     def roomScene(): (HeadlessRender.RenderConfig, HeadlessRender.SoftScene) \ IO =
         match (run { Room.loadMeshes() } with Fs.FileRead.runWithIO) {
             case Err(why) =>
-                bug!("[scene3d] 家具を読めない: ${why}")
+                bug("[scene3d] 家具を読めない: ${why}")
             case Ok(meshes) =>
                 let kit = Room.kitOf(meshes);
                 let atlas = HeadlessFont.buildUiAtlas(ttf(), ttf());

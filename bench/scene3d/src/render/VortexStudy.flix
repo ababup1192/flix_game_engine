@@ -18,7 +18,7 @@ mod VortexStudy {
         },List.range(0,36));
         match Mesh3d.fromTexturedPolygons(polygons) {
             case Ok(mesh) => mesh
-            case Err(msg) => bug!(msg)
+            case Err(msg) => bug(msg)
         }
 
     def material(t: Float64, seed: Int32, opacity: Float64, hot: Float64, card: Bool): Scene3d.Material3d =

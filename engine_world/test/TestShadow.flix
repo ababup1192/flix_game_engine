@@ -350,7 +350,7 @@ mod TestShadow {
     /// gradPolygon の頂点と濃さ（Poly でない物は bug!）。
     def polyOf(p: Render.PlacedItem): (List[Vec2.Vec2], List[Float64]) = match p#item {
         case Render.Item.Poly(poly) => (poly#vertices, poly#grad |> Option.getWithDefault(Nil) |> List.map(t -> t#alpha))
-        case _                      => bug!("影は gradPolygon のはず")
+        case _                      => bug("影は gradPolygon のはず")
     }
 
     def runsShadow(runs: List[PxSprite.Run], light: Vec2.Vec2): List[Render.PlacedItem] =

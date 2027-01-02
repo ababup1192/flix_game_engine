@@ -56,7 +56,7 @@ mod TestWeather3d {
         let w = Weather3d.defaults();
         let original = match Texture3d.fromArgb(1, 1, Vector#{-1}) {
             case Ok(t) => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         };
         let tex = Texture3d.withComputeGrid({hz = 120, step = "step", resolve = "resolve", a = 1.0, b = 1.0, c = 1.0}, original);
         let ok = match Weather3d.withWeather(w, Weather3d.settings(), tex) {

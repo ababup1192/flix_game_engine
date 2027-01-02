@@ -43,7 +43,7 @@ mod GpuOffscreen.TestGpuOffscreenPassMaterialDawn {
             Vector#{(Vector.get(3 * i, positions) + 8.0) / 16.0, (8.0 - Vector.get(3 * i + 1, positions)) / 16.0});
         match Mesh3d.withUvs(uvs, plain) {
             case Ok(m)  => m
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     /// 光を受けず、Pass の絵 name の色をそのまま出す材質。

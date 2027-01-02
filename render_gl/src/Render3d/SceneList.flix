@@ -95,7 +95,7 @@ mod Render3d.SceneList {
         case 2 => SceneRowKind.Skinned
         case 3 => SceneRowKind.Material
         case 4 => SceneRowKind.Billboard
-        case _ => bug!("Render3d.SceneList: 行の種類の番号 ${code} は無い")
+        case _ => bug("Render3d.SceneList: 行の種類の番号 ${code} は無い")
     }
 
     /// 種類 → 欄 0 の番号。

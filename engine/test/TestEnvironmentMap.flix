@@ -38,7 +38,7 @@ mod TestEnvironmentMap {
     def sample(): Texture3d.Texture3d =
         match Texture3d.fromArgb(2, 1, Vector#{ Int32.bitwiseOr(-16777216, 0x804020), Int32.bitwiseOr(-16777216, 0x204080) }) {
             case Ok(t)  => t
-            case Err(_) => bug!("TestEnvironmentMap: 絵が作れない")
+            case Err(_) => bug("TestEnvironmentMap: 絵が作れない")
         }
 
     /// 既定は強さ 1・箱なし・背景には描かない。環境マップの無い場面は None。

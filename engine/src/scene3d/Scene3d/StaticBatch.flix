@@ -265,19 +265,19 @@ pub mod Scene3d.StaticBatch {
     /// 元の形の 2 本目の uv を写しただけの並びから作るので、数は食い違わない（食い違えば作る所の誤り）。
     def shadowmaskUvsOrBug(key: String, uvs: Vector[Float64], m: Mesh3d.Mesh3d): Mesh3d.Mesh3d = match Mesh3d.Internal.withShadowmaskUvs(key, uvs, m) {
         case Ok(withUv2) => withUv2
-        case Err(e)      => bug!("Scene3d.StaticBatch.combine: ${e}")
+        case Err(e)      => bug("Scene3d.StaticBatch.combine: ${e}")
     }
 
     /// 元の形の頂点を写しただけの並びから作るので、数と番号の範囲は食い違わない（食い違えば作る所の誤り）。
     def meshOrBug(arrays: Arrays): Mesh3d.Mesh3d =
         match Mesh3d.fromArrays({ positions = arrays#positions, normals = arrays#normals, colors = arrays#colors, indices = arrays#indices, skin = None }) {
             case Ok(m)  => m
-            case Err(e) => bug!("Scene3d.StaticBatch.combine: ${e}")
+            case Err(e) => bug("Scene3d.StaticBatch.combine: ${e}")
         }
 
     def uvsOrBug(uvs: Vector[Float64], m: Mesh3d.Mesh3d): Mesh3d.Mesh3d = match Mesh3d.withUvs(uvs, m) {
         case Ok(withUv) => withUv
-        case Err(e)     => bug!("Scene3d.StaticBatch.combine: ${e}")
+        case Err(e)     => bug("Scene3d.StaticBatch.combine: ${e}")
     }
 
     /// つないだ形の中身の鍵の元: 物ごとの (元の形の鍵, world の 16 の値のビット, 掛けた tint のビット) を ContentHash で混ぜた 64 bit の鍵と物の数。

@@ -386,7 +386,7 @@ mod RenderShader {
         if (success == GlConst.FALSE) {
             let log = gl.getShaderInfoLog(shader);
             println("Shader compilation error: ${log}");
-            bug!("Shader failed")
+            bug("Shader failed")
         } else ();
         shader
 
@@ -401,7 +401,7 @@ mod RenderShader {
         if (success == GlConst.FALSE) {
             let log = gl.getProgramInfoLog(program);
             println("Shader linking error: ${log}");
-            bug!("Linking failed")
+            bug("Linking failed")
         } else ();
         gl.deleteShader(vs);
         gl.deleteShader(fs);

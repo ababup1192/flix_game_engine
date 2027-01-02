@@ -98,7 +98,7 @@ pub mod WebLayer {
     /// 既定は WebGPU で描く（使えなければ理由を console に出して WebGL2 で描く）。頁が ?fge=webgl2 で開かれていれば WebGL2 で描く。
     // WhyNot: 2D の入口で glb の Worker の輪へ入らない — glb の読み手まで 3D を使わないゲームの wasm に入る。頁は Worker の失敗を受けてメインで読む。
     pub def withProject(rootDir: String, f: Unit -> a \ ef): a \ ef - Platform.Services - LoadProgress + IO + Fs.FileRead =
-        if (WebLayer.Internal.GlbWorker.isWorker()) bug!("[glb-worker] WebLayer.withProject（2D の入口）は glb を Worker で解かない")
+        if (WebLayer.Internal.GlbWorker.isWorker()) bug("[glb-worker] WebLayer.withProject（2D の入口）は glb を Worker で解かない")
         else withProject2d(rootDir, f)
 
     def withProject2d(rootDir: String, f: Unit -> a \ ef): a \ ef - Platform.Services - LoadProgress + IO + Fs.FileRead =
@@ -193,7 +193,7 @@ pub mod WebLayer {
     def loadBootConfigOrBug(rootDir: String): GameEngine.EngineConfig \ IO + Fs.FileRead =
         match ProjectLoader.loadProject(rootDir) {
             case Ok(proj) => bootConfigOf(proj)
-            case Err(msg) => bug!("Failed to load project.json: ${msg}")
+            case Err(msg) => bug("Failed to load project.json: ${msg}")
         }
 
     /// WebGPU で描く。webgpu の文脈を取る前に落ちたら、理由を console に出して WebGL2 で描く。

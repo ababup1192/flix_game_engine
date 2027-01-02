@@ -101,7 +101,7 @@ mod Render3d.TestSceneUniforms {
         let flat = Mesh3d.fromPolygons({ points = Vec3.v3(x * 0.25 - 1.0, 0.0, 0.0) :: Vec3.v3(x * 0.25 - 0.8, 0.0, 0.0) :: Vec3.v3(x * 0.25 - 1.0, 0.2, 0.0) :: Nil, color = { r = 1.0, g = 1.0, b = 1.0 } } :: Nil);
         match Mesh3d.withUvs(Vector#{ 0.0, 0.0, 1.0, 0.0, 0.0, 1.0 }, flat) {
             case Ok(m)  => m
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     def textured(): Scene3d.Material3d = Scene3d.texturedMaterial("chars", ShaderDoc.FilterMode.Nearest)

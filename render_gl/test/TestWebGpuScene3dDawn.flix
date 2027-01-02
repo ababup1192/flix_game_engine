@@ -214,7 +214,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
     def preloadCmd(key: String): Scene3d.PreloadCmd =
         let tex = match Texture3d.fromArgb(4, 4, Vector.range(0, 16) |> Vector.map(i -> if (Int32.remainder(i, 2) == 0) -1 else -16777216)) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         };
         let textured = Scene3d.meshInstance(Mesh3d.withBoxUvs(1.0, Render3d.FakeGl.plainTriangle()), Mat4.identity())
             |> Scene3d.withMaterial(Scene3d.texturedMaterial(Texture3d.name(tex), ShaderDoc.FilterMode.Linear));
@@ -362,7 +362,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
         discard Render3d.MeshTable.ensure(meshes, Render3d.WebGpuRows.meshAllocator(gpu, meshStore), later, quad);
         let small = match Texture3d.fromArgb(2, 2, Vector#{-1, -1, -1, -1}) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         };
         discard Render3d.WebGpuMaterials.ensureEnvironmentTexture(materials, { textureOf = _ -> checked_ecast(None), own = Map#{Texture3d.name(small) => small} },
                                                                    { textureById = _ -> checked_ecast(None), encoding = { encoder = () -> gpu.createCommandEncoder("unused"), notePass = () -> checked_ecast(()) }, noteCopy = () -> checked_ecast(()) },
@@ -380,7 +380,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
     def texturedGroups(): (List[Scene3d.StaticGroup], Scene3d.Scene3dCmd) =
         let texs = List.range(1, 5) |> List.map(k -> match Texture3d.fromArgb(4, 4, Vector.range(0, 16) |> Vector.map(i -> i * k)) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         });
         let groups = texs |> List.mapWithIndex((k, tex) -> {
             let inst = Scene3d.meshInstance(Mesh3d.withBoxUvs(1.0, Render3d.FakeGl.plainTriangle()), Mat4.translate(Vec3.v3(Int32.toFloat64(k), 0.0, 10.0)))
@@ -431,7 +431,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
         let RendererData.RendererData({gen = gen, materials = materials | _}) = renderer;
         let small = match Texture3d.fromArgb(2, 2, Vector#{-1, -1, -1, -1}) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         };
         discard Render3d.WebGpuMaterials.ensureEnvironmentTexture(materials, { textureOf = _ -> checked_ecast(None), own = Map#{Texture3d.name(small) => small} },
                                                                    { textureById = _ -> checked_ecast(None), encoding = { encoder = () -> gpu.createCommandEncoder("unused"), notePass = () -> checked_ecast(()) }, noteCopy = () -> checked_ecast(()) },
@@ -515,7 +515,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
         let host = quietHost(gpu);
         let tex = match Texture3d.fromArgb(2, 2, Vector#{-1, -1, -1, -1}) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         };
         let source = { textureOf = host#textureOf, own = Map.empty() };
         let base = scene()#scene;

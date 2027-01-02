@@ -57,7 +57,7 @@ pub mod YarnCommands {
     type alias Row = { name = String, pos = Int32, kind = Kind, need = Need, words = List[String], names = List[DocRef], shape = Shape, group = String, scope = String }
 
     /// 型付きの引数のハンドル。decode は 1 つの値の字を読む（parse を通った字なら Some）。
-    enum Handle[_: Type, t: Type]({ field = Field, decode = String -> Option[t], encode = t -> String, fallback = Option[t] })
+    enum Handle[n: Type, t: Type]({ field = Field, decode = String -> Option[t], encode = t -> String, fallback = Option[t] })
 
     /// コマンド 1 つの引数の表。
     enum CommandSpec({ name = String, summary = String, params = List[Field] })
@@ -86,7 +86,7 @@ pub mod YarnCommands {
     pub def spec(name: String, summary: String, params: List[Field]): Spec =
         let s = { name = name, summary = summary, params = params };
         match problemOf(s) {
-            case Some(why) => bug!("YarnCommands.spec: ${why}")
+            case Some(why) => bug("YarnCommands.spec: ${why}")
             case None      => CommandSpec.CommandSpec(s)
         }
 
@@ -348,7 +348,7 @@ pub mod YarnCommands {
     def rawOf(name: String, args: Args): Option[String] =
         let Parsed.Parsed(a) = args;
         if (Set.memberOf(name, a#known)) Map.get(name, a#values)
-        else bug!("YarnCommands: <<${a#command}>> の表に無い引数 ${name} を読んだ（spec の一覧に Param.erase を足す）")
+        else bug("YarnCommands: <<${a#command}>> の表に無い引数 ${name} を読んだ（spec の一覧に Param.erase を足す）")
 
     // ── vocab.json ──
 

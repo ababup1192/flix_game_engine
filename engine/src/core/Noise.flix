@@ -120,7 +120,7 @@ pub mod Noise {
     pub def buildField[r: Region](rc: Region[r], kind: FieldKind, xs: Array[Float64, r], ys: Array[Float64, r], seed: Int32): Array[Float64, r] \ Read[r] + Write[r] =
         let w = Array.length(xs);
         let h = Array.length(ys);
-        if (Int32.toInt64(w) * Int32.toInt64(h) > 2147483647i64) bug!("Noise.buildField: width * height が Int32 を超えた")
+        if (Int32.toInt64(w) * Int32.toInt64(h) > 2147483647i64) bug("Noise.buildField: width * height が Int32 を超えた")
         else {
             let out = Array.repeat(rc, w * h, 0.0);
             if (w > 0 and h > 0) {

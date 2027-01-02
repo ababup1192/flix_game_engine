@@ -109,7 +109,7 @@ mod FinalCut {
     /// 区間を出すだけ（絵は描かない）。
     pub def plan(): Unit \ IO =
         match (run { load(cutPath()) } with Fs.FileRead.runWithIO) {
-            case Err(why) => bug!("[hd2d_town] 台本が読めない: ${why}")
+            case Err(why) => bug("[hd2d_town] 台本が読めない: ${why}")
             case Ok(cut)  =>
                 describe(cut) |> List.forEach(println);
                 println("total ${Int32.toString(totalFrames(cut))} ${Float64.toString(Int32.toFloat64(totalFrames(cut)) / 30.0)}")
@@ -121,7 +121,7 @@ mod FinalCut {
     /// 通しのコマを CPU で描く（FRAMES_DIR = 書く所・既定 debug/final_frames）。
     pub def frames(): Unit \ IO =
         match (run { load(cutPath()) } with Fs.FileRead.runWithIO) {
-            case Err(why) => bug!("[hd2d_town] 台本が読めない: ${why}")
+            case Err(why) => bug("[hd2d_town] 台本が読めない: ${why}")
             case Ok(cut)  => framesOf(cut)
         }
 
@@ -137,7 +137,7 @@ mod FinalCut {
         let indices = wanted |> List.filterMap(f -> locate(cut, f - 1) |> Option.map(fst)) |> List.toSet |> Set.toList;
         describe(cut) |> List.forEach(line -> println("[hd2d_town] ${line}"));
         match loadShots(cut, identity, indices) {
-            case Err(why)   => bug!("[hd2d_town] 場面を組めない: ${why}")
+            case Err(why)   => bug("[hd2d_town] 場面を組めない: ${why}")
             case Ok(setups) =>
                 let atlas = HeadlessFont.buildUiAtlas("assets/Xolonium-Regular.ttf", "assets/Xolonium-Regular.ttf");
                 let cfg = { design = BuildVideo.design(), scale = scale, outDir = outDir, fontTtf = "assets/Xolonium-Regular.ttf", fontAtlas = atlas,

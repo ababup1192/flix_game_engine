@@ -929,7 +929,7 @@ pub mod App {
     pub def startOrBug(app: App[w, ef], name: String, args: Map[String, String]): w \ ef + Fs.FileRead =
         match buildStart(app, loadProjectDesign("."), name, args) {
             case Ok(world) => world
-            case Err(why)  => bug!("App.startOrBug: ${why}")
+            case Err(why)  => bug("App.startOrBug: ${why}")
         }
 
     // ── flow（e2e の手順・動画の手順・遊んだ記録の再生）──

@@ -137,7 +137,7 @@ mod TestScene3dStaticBatch {
                                        indices = Vector.range(0, count), skin = None });
         match mesh {
             case Ok(m)  => Scene3d.meshInstance(m, Mat4.identity())
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     @Test
@@ -379,7 +379,7 @@ mod TestScene3dStaticBatch {
         let uvs = Vector.range(0, count * 2) |> Vector.map(k -> base + Int32.toFloat64(k / 2));
         match Mesh3d.Internal.withShadowmaskUvs(key, uvs, f#mesh) {
             case Ok(m)  => Scene3d.meshInstance(m, f#world) |> Scene3d.withMaterial(textured())
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     @Test

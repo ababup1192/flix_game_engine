@@ -12,7 +12,7 @@ mod TestSurface3d {
         let i = Scene3d.instanceFieldsOf(item);
         match i#material {
             case Some(m) => Scene3d.materialFieldsOf(m)
-            case None => bug!("missing surface")
+            case None => bug("missing surface")
         }
 
     def sample(s: Surface3d.Settings, eye: Vec3.Vec3): ShaderEval.MaterialSample =
@@ -54,7 +54,7 @@ mod TestSurface3d {
             steps = 4, tint = Color.rgb(1.0,1.0,1.0), mask = "window"});
         let fields = density -> match Scene3d.instanceFieldsOf(make({eye = Vec3.zero(), center = Vec3.v3(0.0,0.0,1.0), density = density}))#material {
             case Some(m) => Scene3d.materialFieldsOf(m)
-            case None => bug!("expected scatter material")
+            case None => bug("expected scatter material")
         };
         let a = fields(0.0);
         let b = fields(0.1);

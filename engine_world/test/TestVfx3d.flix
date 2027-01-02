@@ -4,7 +4,7 @@ mod TestVfx3d {
 
     def playerWith(seed: Int32): Vfx3d.Player =
         match Vfx3dDoc.parse(asset()) {
-            case Err(why) => bug!(why)
+            case Err(why) => bug(why)
             case Ok(spec) => Vfx3d.prepare(spec, { id = "placed", position = Vec3.v3(3.0, 0.0, 0.0), rotation = Vec3.zero(), seed = seed }, Nil)
         }
 
@@ -41,7 +41,7 @@ mod TestVfx3d {
     def testSeedAndBirthPosition(): Unit \ Assert =
         let text = "{\"version\":1,\"duration\":3,\"groups\":[{\"id\":\"g\",\"layers\":[{\"id\":\"sparks\",\"kind\":\"particles\",\"life\":3,\"count\":1,\"particleLife\":2,\"spread\":[1,1,1],\"path\":{\"travel\":[30,0,0]}}]}]}";
         let p = match Vfx3dDoc.parse(text) {
-            case Err(why) => bug!(why)
+            case Err(why) => bug(why)
             case Ok(spec) => Vfx3d.prepare(spec, { id = "seed-vector", position = Vec3.zero(), rotation = Vec3.zero(), seed = 0 }, Nil)
         };
         let xyz = Vfx3d.sampleAt(p, 1.0, None)#instances |> List.map(item -> {
@@ -66,17 +66,17 @@ mod TestVfx3d {
     def motionPlayer(kind: String, fields: String): Vfx3d.Player =
         let json = "{\"version\":1,\"duration\":2,\"groups\":[{\"id\":\"g\",\"layers\":[{\"id\":\"one\",\"life\":2,\"kind\":\"" + kind + "\"," + fields + "}]}]}";
         match Vfx3dDoc.parse(json) {
-            case Err(why) => bug!(why)
+            case Err(why) => bug(why)
             case Ok(s) => Vfx3d.prepare(s,{id = "motion",seed = 73,position = Vec3.zero(),rotation = Vec3.zero()},Nil)
         }
 
     def firstOf(s: Vfx3d.Sample): Scene3d.InstanceFields = match s#instances {
         case obj :: _ => Scene3d.instanceFieldsOf(obj)
-        case Nil => bug!("expected an active layer")
+        case Nil => bug("expected an active layer")
     }
 
     def sampleCell(values: Vector[Float64], i: Int32): Float64 =
-        match List.drop(i,Vector.toList(values)) { case x :: _ => x case Nil => bug!("vertex cell out of range") }
+        match List.drop(i,Vector.toList(values)) { case x :: _ => x case Nil => bug("vertex cell out of range") }
 
     @Test
     def testBentRibbonHandlesStationaryRow(): Unit \ Assert =
@@ -102,7 +102,7 @@ mod TestVfx3d {
     def testParticleMaterialParametersScrubAndSolo(): Unit \ Assert =
         let p = motionPlayer("particles","\"count\":2,\"rate\":2,\"material\":{\"out\":{\"kind\":\"fill\",\"shade\":{\"kind\":\"solid\",\"color\":\"#ffff00\"},\"alpha\":{\"kind\":\"math2\",\"op\":\"mul\",\"a\":{\"kind\":\"param\",\"name\":\"vfxParticleRandom\"},\"b\":{\"kind\":\"param\",\"name\":\"vfxParticleAge\"}}}}");
         let values = (t, solo) -> Vfx3d.sampleAt(p,t,solo)#instances |> List.map(obj -> {
-            let m = match Scene3d.instanceFieldsOf(obj)#material { case Some(v) => v case None => bug!("expected material") };
+            let m = match Scene3d.instanceFieldsOf(obj)#material { case Some(v) => v case None => bug("expected material") };
             let params = Scene3d.materialFieldsOf(m)#params;
             (Map.get("vfxParticleRandom",params),Map.get("vfxParticleAge",params))
         });
@@ -113,6 +113,6 @@ mod TestVfx3d {
         match a {
             case (Some(r0),Some(age0)) :: (Some(r1),Some(age1)) :: Nil =>
                 Assert.assertTrue(r0 >= 0.0 and r0 < 1.0 and r1 >= 0.0 and r1 < 1.0 and r0 != r1 and age0 == 0.5 and Float64.abs(age1-1.0/3.0)<1.0e-7)
-            case _ => bug!("expected both params on both births")
+            case _ => bug("expected both params on both births")
         }
 }

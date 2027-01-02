@@ -30,7 +30,7 @@ mod TestMeshArraysFixed {
 
     def okOrBug(r: Result[String, a]): a = match r {
         case Ok(x)  => x
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     /// 四角・五角形・三角（全部の頂点に vt）。負の番号と v/vt/vn の形を混ぜる。

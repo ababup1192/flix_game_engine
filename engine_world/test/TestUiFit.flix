@@ -177,7 +177,7 @@ mod TestUiFit {
         };
         match loaded {
             case Ok(f) => f
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     def asciiKit(): Label.Kit = Label.kit(ctx(), theme(), unevenAscii())

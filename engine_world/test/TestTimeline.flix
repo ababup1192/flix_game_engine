@@ -10,7 +10,7 @@ mod TestTimeline {
 
     def built(r: Result[List[BuildError[a]], Timeline.Timeline[a]]): Timeline.Timeline[a] = match r {
         case Ok(tl) => tl
-        case Err(_) => bug!("時刻表の書き間違い")
+        case Err(_) => bug("時刻表の書き間違い")
     }
 
     def startOf(tag: a, tl: Timeline.Timeline[a]): Float64 with Order[a] =

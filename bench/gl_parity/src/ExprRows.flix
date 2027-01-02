@@ -210,7 +210,7 @@ mod ExprRows {
                       directionalLight = Some(light) | Scene3d.scene(camera, { x = 160.0, y = 90.0 }) };
         let setup = match Scene3d.Backend.directionalShadowOf(scene) {
             case Some(s) => s
-            case None    => bug!("ExprRows: 太陽の影の設定が作れない")
+            case None    => bug("ExprRows: 太陽の影の設定が作れない")
         };
         let shadowProbes = List.range(0, count()) |> List.map(_ -> {
             let p = Vec3.v3(uniform(rng, -6.0, 6.0), uniform(rng, -4.0, 4.0), uniform(rng, -1.0, 10.0));
@@ -633,7 +633,7 @@ mod ExprRows {
     def firstSet(inputs: Inputs): LightSet =
         match List.head(inputs#sets) {
             case Some(s) => s
-            case None    => bug!("ExprRows: 光の組が空")
+            case None    => bug("ExprRows: 光の組が空")
         }
 
     /// 点光源とスポットを共に持つ最初の光の組（壊した式と影の行が使う）。

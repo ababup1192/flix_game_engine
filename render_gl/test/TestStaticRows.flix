@@ -621,7 +621,7 @@ mod Render3d.TestStaticRows {
         let withUv = Mesh3d.withUvs(Vector#{ 0.0, 0.0, 1.0, 0.0, 0.0, 1.0 }, plain) |> Result.flatMap(m -> if (baked) Mesh3d.withUvs2(Vector#{ 0.0, 0.0, 1.0, 0.0, 0.0, 1.0 }, m) else Ok(m));
         match withUv {
             case Ok(m)  => m
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     /// 形 1〜6 を 2 つずつ（instancing の行になる）置き、形 k に材質 materialAt(k) を付けた集まり。行は形の順に来るので、材質が交互に並ぶ。
@@ -674,7 +674,7 @@ mod Render3d.TestStaticRows {
     def testLightmappedRowsKeepArrivalOrder(): Unit \ {Assert, IO} =
         let t = match Texture3d.fromArgb(2, 2, Vector#{0, 0, 0, 0}) {
             case Ok(made) => made
-            case Err(e)   => bug!(e)
+            case Err(e)   => bug(e)
         };
         let answer = (requests: Vector[Render3d.ScenePlan.MaterialRequest]) -> Vector.map(_ -> 3, requests);
         let rows = build(freshPlanner(Render3d.DrawMode.Instanced), freshTables(), answer, false, { textures = t :: Nil | sceneOf(Nil) },
@@ -706,7 +706,7 @@ mod Render3d.TestStaticRows {
     def stepUntilBuilt(planner: Render3d.ScenePlan.Planner, steps: BuildSteps[CarriedRows], b: Render3d.StaticRows.Build[CarriedRows], calls: Int32): CarriedRows \ IO =
         match stepBuild(planner, steps, b, () -> 0i64, 0i64) {
             case Some(rows) => rows
-            case None       => if (calls > 1000) bug!("1000 回進めても作り終えない") else stepUntilBuilt(planner, steps, b, calls + 1)
+            case None       => if (calls > 1000) bug("1000 回進めても作り終えない") else stepUntilBuilt(planner, steps, b, calls + 1)
         }
 
     // ── draw call の知らせ ──

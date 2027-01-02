@@ -25,7 +25,7 @@ mod TestMesh3dTangents {
         let arrays = { positions = shape#positions, normals = shape#normals, colors = Vector.map(_ -> 1.0, shape#positions), indices = shape#indices, skin = None };
         match Mesh3d.fromArrays(arrays) |> Result.flatMap(Mesh3d.withUvs(shape#uvs)) {
             case Ok(mesh) => Mesh3d.tangents(mesh) |> Option.getWithDefault(Vector.empty())
-            case Err(why) => bug!("TestMesh3dTangents: ${why}")
+            case Err(why) => bug("TestMesh3dTangents: ${why}")
         }
 
     def at3(k: Int32, v: Vector[Float64]): Vec3.Vec3 = Vec3.v3(Vector.get(k * 3, v), Vector.get(k * 3 + 1, v), Vector.get(k * 3 + 2, v))

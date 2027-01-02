@@ -181,7 +181,7 @@ mod TestGltf {
 
     def okOrBug(r: Result[String, a]): a = match r {
         case Ok(v) => v
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     /// 形の頂点 v の位置。
@@ -194,17 +194,17 @@ mod TestGltf {
 
     def skinOf(m: Model3d.Model3d): Skin3d.Skin3d = match m#skin {
         case Some(s) => s
-        case None => bug!("skin が無い")
+        case None => bug("skin が無い")
     }
 
     def clipOf(m: Model3d.Model3d, name: String): AnimationClip3d.AnimationClip3d = match Map.get(name, m#clips) {
         case Some(c) => c
-        case None => bug!("クリップ ${name} が無い")
+        case None => bug("クリップ ${name} が無い")
     }
 
     def jointOf(skin: Skin3d.Skin3d, name: String): Int32 = match Skin3d.jointIndex(skin, name) {
         case Some(j) => j
-        case None => bug!("ジョイント ${name} が無い")
+        case None => bug("ジョイント ${name} が無い")
     }
 
     // ════════════════════════════════════════════════════════════════════
@@ -341,12 +341,12 @@ mod TestGltf {
 
     def partAt(m: Model3d.Model3d, k: Int32): Model3d.ModelPart = match List.nth(k, m#parts) {
         case Some(p) => p
-        case None => bug!("part ${k} が無い")
+        case None => bug("part ${k} が無い")
     }
 
     def materialA(m: Model3d.Model3d): Scene3d.MaterialFields = match partAt(m, 0)#material {
         case Some(mat) => Scene3d.materialFieldsOf(mat)
-        case None => bug!("板 A に材質が無い")
+        case None => bug("板 A に材質が無い")
     }
 
     /// primitive ごとに part が 2 つ。

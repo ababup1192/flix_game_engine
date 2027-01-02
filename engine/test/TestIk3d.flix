@@ -139,7 +139,7 @@ mod TestIk3d {
     @Test
     def testIkOverAnAnimatedPoseReachesTheTarget(): Unit \ Assert =
         let root = Mat4.mul(Mat4.rotateY(0.9), Mat4.scale(Vec3.v3(0.01, 0.01, 0.01)));
-        let skin = match Skin3d.make({ names = Vector#{ "hip", "thigh", "shin", "ankle", "toe" }, parents = parents(), rest = local(), inverseBinds = None, rootTransform = root }) { case Ok(s) => s case Err(e) => bug!(e) };
+        let skin = match Skin3d.make({ names = Vector#{ "hip", "thigh", "shin", "ankle", "toe" }, parents = parents(), rest = local(), inverseBinds = None, rootTransform = root }) { case Ok(s) => s case Err(e) => bug(e) };
         let goal = Vec3.v3(0.25, 0.45, 0.2);
         let world = Skin3d.jointWorlds(parents(), local());
         let turns = Skin3d.jointWorldRotations(parents(), local());

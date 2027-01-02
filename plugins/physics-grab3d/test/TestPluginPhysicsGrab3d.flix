@@ -10,7 +10,7 @@ mod TestPluginPhysicsGrab3d {
     def body(w: PhysicsWorld3d.PhysicsWorld3d): PhysicsWorld3d.BodyState =
         match PhysicsWorld3d.bodyOf(3, w) {
             case Some(b) => b
-            case None => bug!("missing body")
+            case None => bug("missing body")
         }
 
     @Test

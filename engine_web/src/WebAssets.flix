@@ -44,7 +44,7 @@ mod WebAssets {
 
     /// 解いておいた画像 1 枚を上げる。NEAREST フィルタ + REPEAT（RenderTexture.uploadBytes と同じ）。
     def uploadImage(gl: GlContext, path: String, alpha: Bool): RenderAsset.TextureInfo \ IO =
-        if (not WebImages.has(path)) bug!("Failed to load texture: ${path}（書き出しの束に無い）")
+        if (not WebImages.has(path)) bug("Failed to load texture: ${path}（書き出しの束に無い）")
         else {
             let texId = gl.createTexture();
             gl.bindTexture(GlConst.TEXTURE_2D, texId);

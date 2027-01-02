@@ -72,7 +72,7 @@ mod TestLabelMore {
         let path = "../render_gl/test/assets/fonts/KaiseiTokumin-Regular.ttf";
         let loaded = match (run { UiFonts.load(("t", path) :: Nil) } with Fs.FileRead.runWithIO) {
             case Ok(f) => f
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         };
         let label = Label.of(Role.Custom("damage"), "1181") |> Label.rich(Label.Rich.On);
         let place = { rect = rect(0.0, 0.0, 300.0, 80.0), on = onFrame(0.0), z = 0 };

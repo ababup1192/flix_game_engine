@@ -24,7 +24,7 @@ mod TestTexture3dHdr {
 
     def decoded(bytes: Vector[Int8]): Vector[Float64] = match Texture3d.decodeHdr(bytes) {
         case Ok(t)  => halvesOf(t)
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     /// 平らな行: RGBE (128, 64, 32, 129) は (1, 0.5, 0.25)・α は 1。

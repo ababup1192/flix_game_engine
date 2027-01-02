@@ -248,7 +248,7 @@ mod TestApp {
             { world = onCenter :: Nil, hud = Nil });
         let size = match List.head(composed) |> Option.map(p -> p#item) {
             case Some(Render.Item.Box(b)) => (b#size#x, b#size#y)
-            case _                        => bug!("composeScene の先頭は Box のはず")
+            case _                        => bug("composeScene の先頭は Box のはず")
         };
         Assert.assertEq(expected = (Some((160.0, 120.0)), (2.0, 2.0)), (atOf(composed), size))
 
@@ -270,7 +270,7 @@ mod TestApp {
             { world = onMiddle :: Nil, hud = Nil });
         let size = match List.head(composed) |> Option.map(p -> p#item) {
             case Some(Render.Item.Box(b)) => (b#size#x, b#size#y)
-            case _                        => bug!("composeScene の先頭は Box のはず")
+            case _                        => bug("composeScene の先頭は Box のはず")
         };
         Assert.assertEq(expected = (Some((160.0, 120.0)), (2.0, 2.0)), (atOf(composed), size))
 
@@ -847,7 +847,7 @@ mod TestApp {
             let got = MutList.empty(rc);
             discard run App.freshWorld(app, testViewport()) with handler LoadProgress {
                 def report(phase, done, total, k) = { MutList.push((phase, done, total), got); k(()) }
-                def runTasks(_phase, _tasks, _k) = bug!("このテストは仕事を回さない")
+                def runTasks(_phase, _tasks, _k) = bug("このテストは仕事を回さない")
                 def imageDecoder(k) = k(ImageData.failingDecoder("このテストは絵を解かない"))
                 def downloads(k) = k(LoadProgress.localDownloads())
             };

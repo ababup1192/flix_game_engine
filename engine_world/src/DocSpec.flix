@@ -41,7 +41,7 @@ pub mod DocSpec {
         let keys = rows |> List.map(row -> row#key);
         let repeated = repeatedKeys(keys);
         if (List.isEmpty(repeated)) List.toSet(keys)
-        else bug!("DocSpec.make: ${docName} の鍵が重なっている: ${String.intercalate(", ", repeated)}")
+        else bug("DocSpec.make: ${docName} の鍵が重なっている: ${String.intercalate(", ", repeated)}")
 
     /// json を seed の上に読む。返すのは読んだ値と、既定値のままにした欄・知らない鍵の行。
     pub def read(spec: Spec[r], seed: r, json: Json): (r, List[String]) =

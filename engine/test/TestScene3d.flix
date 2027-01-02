@@ -107,7 +107,7 @@ def testCamera3dPointStraightAheadMapsToCenter(): Unit \ Assert =
     let camera = cameraAt(Vec3.v3(0.0, 1.5, 0.0), 0.0);
     match Camera3d.worldToScreen(camera, { x = 200.0, y = 100.0 }, Vec3.v3(0.0, 1.5, 10.0)) {
         case Some(p) => Assert.assertTrue(Float64.abs(p#x - 100.0) < 0.001 and Float64.abs(p#y - 50.0) < 0.001)
-        case None    => bug!("the point in front of the camera was not projected")
+        case None    => bug("the point in front of the camera was not projected")
     }
 
 /// yaw 0 で +X（東）にある点は、画面の右半分（x > 100）に写る。鏡写しになると左へ出る。
@@ -116,7 +116,7 @@ def testCamera3dPlusXAppearsOnRightAtYawZero(): Unit \ Assert =
     let camera = cameraAt(Vec3.zero(), 0.0);
     match Camera3d.worldToScreen(camera, { x = 200.0, y = 100.0 }, Vec3.v3(5.0, 0.0, 10.0)) {
         case Some(p) => Assert.assertTrue(p#x > 100.0)
-        case None    => bug!("the point in front of the camera was not projected")
+        case None    => bug("the point in front of the camera was not projected")
     }
 
 /// yaw 90 度では +X（東）を向くので、東の点が真ん中 (100, 50) に写る。
@@ -125,7 +125,7 @@ def testCamera3dYawQuarterLooksEast(): Unit \ Assert =
     let camera = cameraAt(Vec3.zero(), Num.pi() / 2.0);
     match Camera3d.worldToScreen(camera, { x = 200.0, y = 100.0 }, Vec3.v3(10.0, 0.0, 0.0)) {
         case Some(p) => Assert.assertTrue(Float64.abs(p#x - 100.0) < 0.001 and Float64.abs(p#y - 50.0) < 0.001)
-        case None    => bug!("the point east of the camera was not projected")
+        case None    => bug("the point east of the camera was not projected")
     }
 
 /// 目の後ろの点は写らない。
@@ -140,7 +140,7 @@ def testCamera3dLensShiftDownMovesStraightAheadUp(): Unit \ Assert =
     let camera = { lensShift = Vec2.v2(0.0, -0.25) | cameraAt(Vec3.zero(), 0.0) };
     match Camera3d.worldToScreen(camera, { x = 200.0, y = 100.0 }, Vec3.v3(0.0, 0.0, 10.0)) {
         case Some(p) => Assert.assertTrue(Float64.abs(p#x - 100.0) < 0.001 and Float64.abs(p#y - 25.0) < 0.001)
-        case None    => bug!("the point in front of the camera was not projected")
+        case None    => bug("the point in front of the camera was not projected")
     }
 
 /// レンズシフト x = 0.25 では、真っ直ぐ前の点は画面の幅の 1/4 だけ左（x = 50）に写る。
@@ -149,7 +149,7 @@ def testCamera3dLensShiftRightMovesStraightAheadLeft(): Unit \ Assert =
     let camera = { lensShift = Vec2.v2(0.25, 0.0) | cameraAt(Vec3.zero(), 0.0) };
     match Camera3d.worldToScreen(camera, { x = 200.0, y = 100.0 }, Vec3.v3(0.0, 0.0, 10.0)) {
         case Some(p) => Assert.assertTrue(Float64.abs(p#x - 50.0) < 0.001)
-        case None    => bug!("the point in front of the camera was not projected")
+        case None    => bug("the point in front of the camera was not projected")
     }
 
 /// レンズシフトのあるカメラで、画面の点から伸ばしたレイは worldToScreen でその点に戻る（2 つが同じ値を読む）。
@@ -161,7 +161,7 @@ def testCamera3dLensShiftRayRoundTripsThroughWorldToScreen(): Unit \ Assert =
     let far = Vec3.add(Ray3d.origin(ray), Vec3.mul(Ray3d.direction(ray), 20.0));
     match Camera3d.worldToScreen(camera, size, far) {
         case Some(p) => Assert.assertTrue(Float64.abs(p#x - 70.0) < 0.001 and Float64.abs(p#y - 150.0) < 0.001)
-        case None    => bug!("the point on the ray was not projected")
+        case None    => bug("the point on the ray was not projected")
     }
 
 /// 水平のカメラを下へずらすと、目より下の地面の点が写る範囲（視錐台）に入る。ずらさなければ入らない。

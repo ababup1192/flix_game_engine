@@ -118,7 +118,7 @@ mod Render3d.WebGpuMipmaps.TestWebGpuMipmapsDawn {
     def platformSource(key: String, tex: ShaderEval.TexData): Render3d.TextureSource =
         match Texture3d.fromPlatformImage({ key = key, width = tex#width, height = tex#height }) {
             case Ok(t)  => { textureOf = _ -> checked_ecast(None), own = Map#{Texture3d.name(t) => t} }
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     /// 写す口 images を付けた材質の置き場へ、Dawn で機種の側の絵 key（画素 tex）を上げた答え。

@@ -8,7 +8,7 @@ mod Render3d.TestGlCarriedUploads {
     /// u の右の角まで絵を貼った三角形。
     def uvTriangle(u: Float64): Mesh3d.Mesh3d = match Mesh3d.withUvs(Vector#{ 0.0, 0.0, u, 0.0, 0.0, 1.0 }, plainTriangle()) {
         case Ok(m)  => m
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     def wallAt(u: Float64, x: Float64): Scene3d.Instance3d =

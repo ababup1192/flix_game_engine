@@ -20,7 +20,7 @@ mod TestExplore {
     def town(): TownMap =
         match DocJson.parse(gridJson()) |> Option.toOk("JSON が読めない") |> Result.flatMap(TownMap.decode("")) {
             case Ok(m)    => m
-            case Err(why) => bug!(why)
+            case Err(why) => bug(why)
         }
 
     def grid(): CollisionGrid.Grid =

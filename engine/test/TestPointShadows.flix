@@ -22,7 +22,7 @@ mod TestPointShadows {
     def atlasOf(lamps: List[Scene3d.PointLight], m: Scene3d.PointShadowMap): Scene3d.PointShadows.Atlas =
         match Scene3d.PointShadows.atlasOf(sceneWith(lamps, m)) {
             case Some(a) => a
-            case None    => bug!("atlasOf が None")
+            case None    => bug("atlasOf が None")
         }
 
     def near(a: Float64, b: Float64): Bool = Float64.abs(a - b) < 1.0e-9

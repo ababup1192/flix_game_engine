@@ -10,7 +10,7 @@ mod V2Baked {
 
     def okOf(r: Result[String, a]): a = match r {
         case Ok(v)  => v
-        case Err(e) => bug!("V2Baked: ${e}")
+        case Err(e) => bug("V2Baked: ${e}")
     }
 
     def solid(name: String, c: Color): Scene3d.Material3d =

@@ -48,7 +48,7 @@ mod TestStaticLayers {
     @Test
     def testItemsAreNotBuiltBySubmit(): Unit \ {Assert, IO} =
         let app = App.make(0) |> drawing |> App.withStaticLayers(_ ->
-            { id = "a", key = "k", items = () -> bug!("items は描き手が作り直す時だけ呼ぶ") } :: Nil);
+            { id = "a", key = "k", items = () -> bug("items は描き手が作り直す時だけ呼ぶ") } :: Nil);
         Assert.assertEq(expected = ("a", "k") :: Nil, fst(layersOf(app, 0)))
 
     /// 同じ id が 2 度並ぶと知らせる。

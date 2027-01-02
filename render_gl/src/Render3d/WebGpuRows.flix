@@ -230,6 +230,6 @@ mod Render3d.WebGpuRows {
             case SceneRowKind.VertexColor => (ds#drawer#shape)(pass, mesh)
             case SceneRowKind.Skinned     => (ds#drawer#skinned)(pass, mesh)
             case SceneRowKind.Material    => (ds#drawer#material)(pass, ds#list, row, mesh)
-            case SceneRowKind.Billboard   => bug!("Render3d.WebGpuRows.isBound: ビルボードの行は drawRow が drawer#billboard へ渡す（形を引かない）")
+            case SceneRowKind.Billboard   => bug("Render3d.WebGpuRows.isBound: ビルボードの行は drawRow が drawer#billboard へ渡す（形を引かない）")
         }
 }

@@ -25,7 +25,7 @@ mod RenderAudio {
         let pcm = STBVorbis.stb_vorbis_decode_filename(path, channelsBuf, sampleRateBuf);
         if (Objects.isNull(pcm)) {
             discard MemoryStack.stackPop();
-            bug!("Failed to decode OGG: ${path}")
+            bug("Failed to decode OGG: ${path}")
         } else {
             let channels = channelsBuf.get(0);
             let sampleRate = sampleRateBuf.get(0);
@@ -49,7 +49,7 @@ mod RenderAudio {
             |> Option.getWithDefault((Int16.toInt32(hdr.getShort(22)), hdr.getInt(24), Int16.toInt32(hdr.getShort(34))));
         let dataOffset = match AudioUtil.findDataChunkOffset(i -> hdr.get(i), i -> hdr.getInt(i), hdr.limit(), 12) {
             case Some(off) => off
-            case None      => bug!("WAV data chunk not found: ${path}")
+            case None      => bug("WAV data chunk not found: ${path}")
         };
         let dataSize = hdr.getInt(dataOffset + 4);
         let pcmStart = dataOffset + 8;

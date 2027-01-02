@@ -14,7 +14,7 @@ mod V2Materials {
         });
         match Texture3d.fromArgb(n, n, px) {
             case Ok(t)    => t
-            case Err(why) => bug!("市松の絵を作れない: ${why}")
+            case Err(why) => bug("市松の絵を作れない: ${why}")
         }
 
     /// 横縞の法線マップ（緑が上・明るい行と暗い行で傾きを交互に）。
@@ -23,7 +23,7 @@ mod V2Materials {
         let px = Vector.range(0, n * n) |> Vector.map(i -> if (Int32.remainder(i / n / 4, 2) == 0) opaque(128, 192, 255) else opaque(128, 64, 255));
         match Texture3d.fromArgb(n, n, px) {
             case Ok(t)    => t
-            case Err(why) => bug!("縞の絵を作れない: ${why}")
+            case Err(why) => bug("縞の絵を作れない: ${why}")
         }
 
     /// 不透明の ARGB（0〜255 の r・g・b）。

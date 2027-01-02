@@ -13,7 +13,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Shader(_) => leaf
             case Render.Item.Scene3d(_) => leaf
             case Render.Item.MultiMesh2d(_) => leaf
-            case Render.Item.Clipped(_) => bug!("Render.rounded: onLeaf が Clipped を剥がすのでここには届かない")
+            case Render.Item.Clipped(_) => bug("Render.rounded: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def fade(alpha: Float64, item: Render.Item): Render.Item =
@@ -26,7 +26,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Shader(s) => Render.Item.Shader({ alpha = alpha | s })
             case Render.Item.MultiMesh2d(g) => Render.Item.MultiMesh2d({ alpha = alpha | g })
             case Render.Item.Scene3d(_) => leaf
-            case Render.Item.Clipped(_) => bug!("Render.fade: onLeaf が Clipped を剥がすのでここには届かない")
+            case Render.Item.Clipped(_) => bug("Render.fade: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def fadeAll(alpha: Float64, items: List[Render.PlacedItem]): List[Render.PlacedItem] =
@@ -48,7 +48,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.MultiMesh2d(g) => Render.Item.MultiMesh2d({ alpha = g#alpha * k | g })
             // 3D の場面は濃さを持たない。
             case Render.Item.Scene3d(_) => leaf
-            case Render.Item.Clipped(_) => bug!("Render.fadeBy: onLeaf が Clipped を剥がすのでここには届かない")
+            case Render.Item.Clipped(_) => bug("Render.fadeBy: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def blended(mode: DrawCmd.BlendMode, item: Render.Item): Render.Item =
@@ -61,7 +61,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Text(_) => leaf
             case Render.Item.Styled(_) => leaf
             case Render.Item.Scene3d(_) => leaf
-            case Render.Item.Clipped(_) => bug!("Render.blended: onLeaf が Clipped を剥がすのでここには届かない")
+            case Render.Item.Clipped(_) => bug("Render.blended: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def snapped(step: Float64, item: Render.Item): Render.Item =
@@ -75,7 +75,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Box(_) => leaf
             case Render.Item.Shader(_) => leaf
             case Render.Item.Scene3d(_) => leaf
-            case Render.Item.Clipped(_) => bug!("Render.snapped: onLeaf が Clipped を剥がすのでここには届かない")
+            case Render.Item.Clipped(_) => bug("Render.snapped: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def snappedAll(step: Float64, items: List[Render.PlacedItem]): List[Render.PlacedItem] =
@@ -115,7 +115,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Box(_) => leaf
             case Render.Item.Shader(_) => leaf
             case Render.Item.Scene3d(_) => leaf
-            case Render.Item.Clipped(_) => bug!("Render.tinted: onLeaf が Clipped を剥がすのでここには届かない")
+            case Render.Item.Clipped(_) => bug("Render.tinted: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def tintedAll(color: Color, items: List[Render.PlacedItem]): List[Render.PlacedItem] =
@@ -131,7 +131,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Shader(_) => leaf
             case Render.Item.Scene3d(_) => leaf
             case Render.Item.MultiMesh2d(_) => leaf
-            case Render.Item.Clipped(_) => bug!("Render.masked: onLeaf が Clipped を剥がすのでここには届かない")
+            case Render.Item.Clipped(_) => bug("Render.masked: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def squashedY(k: Float64, item: Render.Item): Render.Item =
@@ -144,7 +144,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Shader(_) => leaf
             case Render.Item.Scene3d(_) => leaf
             case Render.Item.MultiMesh2d(_) => leaf
-            case Render.Item.Clipped(_) => bug!("Render.squashedY: onLeaf が Clipped を剥がすのでここには届かない")
+            case Render.Item.Clipped(_) => bug("Render.squashedY: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def boxAsPoly(item: Render.Item): Render.Item =
@@ -162,7 +162,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Shader(_) => leaf
             case Render.Item.Scene3d(_) => leaf
             case Render.Item.MultiMesh2d(_) => leaf
-            case Render.Item.Clipped(_) => bug!("Render.boxAsPoly: onLeaf が Clipped を剥がすのでここには届かない")
+            case Render.Item.Clipped(_) => bug("Render.boxAsPoly: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     /// その箱が「ただの単色の矩形」か（角丸・枠線・縞・市松がどれも無い）。
@@ -190,7 +190,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.MultiMesh2d(g) => Render.Item.MultiMesh2d({ rotation = g#rotation + t | g })
             case Render.Item.Shader(_) => leaf
             case Render.Item.Scene3d(_) => leaf
-            case Render.Item.Clipped(_) => bug!("Render.turned: onLeaf が Clipped を剥がすのでここには届かない")
+            case Render.Item.Clipped(_) => bug("Render.turned: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def turnedAll(t: Float64, pivot: Vec2.Vec2, items: List[Render.PlacedItem]): List[Render.PlacedItem] =
@@ -210,7 +210,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Box(_) => { at = Render.rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
             case Render.Item.Poly(_) => { at = Render.rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
             case Render.Item.MultiMesh2d(_) => { at = Render.rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
-            case Render.Item.Clipped(_) => bug!("Render.rotatedAroundAll: leafOf が Clipped を剥がすのでここには届かない")
+            case Render.Item.Clipped(_) => bug("Render.rotatedAroundAll: leafOf が Clipped を剥がすのでここには届かない")
         })
 
     /// その item が「自分の軸で回るときの中心」（画面座標）。turnedAll はこの点を pivot の
@@ -225,7 +225,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Shader(_) => placed#at
             case Render.Item.Scene3d(_) => placed#at
             case Render.Item.MultiMesh2d(_) => placed#at
-            case Render.Item.Clipped(_) => bug!("Render.anchorOf: leafOf が Clipped を剥がすのでここには届かない")
+            case Render.Item.Clipped(_) => bug("Render.anchorOf: leafOf が Clipped を剥がすのでここには届かない")
         }
 
     pub def outline(color: Color, width: Float64, item: Render.Item): Render.Item =
@@ -239,7 +239,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Shader(_) => leaf
             case Render.Item.Scene3d(_) => leaf
             case Render.Item.MultiMesh2d(_) => leaf
-            case Render.Item.Clipped(_) => bug!("Render.outline: onLeaf が Clipped を剥がすのでここには届かない")
+            case Render.Item.Clipped(_) => bug("Render.outline: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def outlineA(border: { color = Color, alpha = Float64, width = Float64 }, item: Render.Item): Render.Item =
@@ -254,7 +254,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Shader(_) => leaf
             case Render.Item.Scene3d(_) => leaf
             case Render.Item.MultiMesh2d(_) => leaf
-            case Render.Item.Clipped(_) => bug!("Render.outlineA: onLeaf が Clipped を剥がすのでここには届かない")
+            case Render.Item.Clipped(_) => bug("Render.outlineA: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def striped(stripe: { color = Color, alpha = Float64, width = Float64, period = Float64, dir = Int32 },
@@ -271,7 +271,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Shader(_) => leaf
             case Render.Item.Scene3d(_) => leaf
             case Render.Item.MultiMesh2d(_) => leaf
-            case Render.Item.Clipped(_) => bug!("Render.striped: onLeaf が Clipped を剥がすのでここには届かない")
+            case Render.Item.Clipped(_) => bug("Render.striped: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def checker(c: { color = Color, alpha = Float64, cell = Float64 }, item: Render.Item): Render.Item =
@@ -286,7 +286,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Shader(_) => leaf
             case Render.Item.Scene3d(_) => leaf
             case Render.Item.MultiMesh2d(_) => leaf
-            case Render.Item.Clipped(_) => bug!("Render.checker: onLeaf が Clipped を剥がすのでここには届かない")
+            case Render.Item.Clipped(_) => bug("Render.checker: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def scaled(factor: Float64, item: Render.Item): Render.Item =
@@ -320,7 +320,7 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Scene3d(s) => Render.Item.Scene3d({ size = Vec2.mul(s#size, factor) | s })
             // 群れごと at を軸に広がる（間隔も）。1 匹ずつ大きくするのは MultiMesh2d.withScales。
             case Render.Item.MultiMesh2d(g) => Render.Item.MultiMesh2d({ scale = g#scale * factor | g })
-            case Render.Item.Clipped(_) => bug!("Render.scaled: onLeaf が Clipped を剥がすのでここには届かない")
+            case Render.Item.Clipped(_) => bug("Render.scaled: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     // WhyNot: 字でない物に掛けた時に止めない・知らせない — ほかの修飾（rounded・outline など）と同じく、効かない種類は素通しにそろえる。
@@ -337,6 +337,6 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Shader(_) => leaf
             case Render.Item.Scene3d(_) => leaf
             case Render.Item.MultiMesh2d(_) => leaf
-            case Render.Item.Clipped(_) => bug!("Render.styled: onLeaf が Clipped を剥がすのでここには届かない")
+            case Render.Item.Clipped(_) => bug("Render.styled: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 }

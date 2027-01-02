@@ -47,7 +47,7 @@ mod Video {
         let loaded = (run { TownMap.load(variant(), mapPath()) } with Fs.FileRead.runWithIO)
             |> Result.flatMap(m -> TownScene.load(m, look, if (skipNpcColumn) Some(m#walk#col) else None, Nil) |> Result.map(res -> (m, res)));
         match loaded {
-            case Err(why)     => bug!("[hd2d_town] 町を組めない: ${why}")
+            case Err(why)     => bug("[hd2d_town] 町を組めない: ${why}")
             case Ok((m, res)) =>
                 println("[hd2d_town] ${TownMap.describe(m)}");
                 (m, res)

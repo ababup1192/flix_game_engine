@@ -43,7 +43,7 @@ mod TestRenderScene3d {
 
     def sizeOf(item: Render.Item): (Float64, Float64) = match item {
         case Render.Item.Scene3d(sc) => xy(sc#size)
-        case _                       => bug!("Scene3d ではない")
+        case _                       => bug("Scene3d ではない")
     }
 
     def xy(v: Vec2.Vec2): (Float64, Float64) = (v#x, v#y)

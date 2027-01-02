@@ -22,7 +22,7 @@ mod TestEcsTween {
         match outs {
             case (_key, EcsTween.Out.VecOut(v)) :: Nil =>
                 Assert.assertEq(expected = (50.0, 25.0), (v#x, v#y))
-            case _ => bug!("expected a single VecOut")
+            case _ => bug("expected a single VecOut")
         }
 
     /// EaseIn（序盤ゆっくり）では 0.5 秒時点の進捗が 0.25（0.5×0.5）になり、
@@ -34,7 +34,7 @@ mod TestEcsTween {
         match outs {
             case (_key, EcsTween.Out.VecOut(v)) :: Nil =>
                 Assert.assertEq(expected = (25.0, 12.5), (v#x, v#y))
-            case _ => bug!("expected a single VecOut")
+            case _ => bug("expected a single VecOut")
         }
 
     // ========================================================================
@@ -49,7 +49,7 @@ mod TestEcsTween {
         match outs {
             case (_key, EcsTween.Out.VecOut(v)) :: Nil =>
                 Assert.assertEq(expected = (100.0, 50.0), (v#x, v#y))
-            case _ => bug!("expected a single VecOut")
+            case _ => bug("expected a single VecOut")
         }
 
     /// 完了すると進行中ではなくなり（isActive=false）、完了キー一覧にそのキーが乗る。
@@ -85,7 +85,7 @@ mod TestEcsTween {
         match (Map.get((1, 0), byKey), Map.get((1, 1), byKey)) {
             case (Some(EcsTween.Out.VecOut(v)), Some(EcsTween.Out.ScalarOut(a))) =>
                 Assert.assertEq(expected = (50.0, 25.0, 0.5), (v#x, v#y, a))
-            case _ => bug!("expected both channels to produce output")
+            case _ => bug("expected both channels to produce output")
         }
 
     // ========================================================================
@@ -100,7 +100,7 @@ mod TestEcsTween {
         match outs {
             case (_key, EcsTween.Out.VecOut(v)) :: Nil =>
                 Assert.assertEq(expected = (100.0, 50.0), (v#x, v#y))
-            case _ => bug!("expected a single VecOut")
+            case _ => bug("expected a single VecOut")
         }
 
     /// yoyo は完了(1.0秒)で出発点 (0, 0) に戻る（往って還る 1 往復）。
@@ -111,7 +111,7 @@ mod TestEcsTween {
         match outs {
             case (_key, EcsTween.Out.VecOut(v)) :: Nil =>
                 Assert.assertEq(expected = (0.0, 0.0), (v#x, v#y))
-            case _ => bug!("expected a single VecOut")
+            case _ => bug("expected a single VecOut")
         }
 
 

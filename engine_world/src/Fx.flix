@@ -247,9 +247,9 @@ pub mod Fx {
                 else if (u <= p#at) u * u / (2.0 * p#at)
                 else p#at / 2.0 + (1.0 - p#at) / 2.0 - (1.0 - u) * (1.0 - u) / (2.0 * (1.0 - p#at))
             case FxDoc.CurveSpec.Flicker(_) =>
-                bug!("Fx.curveIntegral: flicker は速度カーブに使えない（FxDoc.parse が弾く）")
+                bug("Fx.curveIntegral: flicker は速度カーブに使えない（FxDoc.parse が弾く）")
             case FxDoc.CurveSpec.Pulse(_)   =>
-                bug!("Fx.curveIntegral: pulse は速度カーブに使えない（FxDoc.parse が弾く）")
+                bug("Fx.curveIntegral: pulse は速度カーブに使えない（FxDoc.parse が弾く）")
         }
 
     /// u * rate の整数段（flicker のチラつきの区切り番号）。

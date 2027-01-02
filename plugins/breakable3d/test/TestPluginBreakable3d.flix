@@ -70,11 +70,11 @@ mod TestPluginBreakable3d {
         let first = Breakable3d.update(0.01, PhysicsWorld3d.step(suspended()), state);
         let saved = match Breakable3d.watchOf(10, first#state) {
             case Some(item) => item
-            case _ => bug!("missing watch")
+            case _ => bug("missing watch")
         };
         let w = match PhysicsWorld3d.fromBytes(PhysicsWorld3d.toBytes(first#world)) {
             case Ok(world) => world
-            case _ => bug!("invalid snapshot")
+            case _ => bug("invalid snapshot")
         };
         let loaded = Breakable3d.update(0.01, w, Breakable3d.restore(10, saved, Breakable3d.unwatch(10, first#state)));
         let result = Breakable3d.update(0.01, PhysicsWorld3d.step(loaded#world), loaded#state);

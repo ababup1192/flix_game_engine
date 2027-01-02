@@ -451,7 +451,7 @@ pub mod VideoOut {
         match writeGl(settings, video, passesOf, prep, jobs) {
             case Ok(keys) => (Painter.Gl, keys)
             case Err(why) =>
-                if (settings#gpu == GpuShot.Mode.On) bug!("[video] FGE_GPU=on だが GPU で塗れない: ${why}")
+                if (settings#gpu == GpuShot.Mode.On) bug("[video] FGE_GPU=on だが GPU で塗れない: ${why}")
                 else {
                     let remedy = if (String.contains(substr = "ffmpeg を立てられない", why)) " 原因: ffmpeg が見つからない。直し方: bin/fge ffmpeg --require で探した所と入れ方を見る" else "";
                     println("[video] GPU が使えない: ${why} — SoftRaster（約 10 倍遅い）で塗る。${remedy}");

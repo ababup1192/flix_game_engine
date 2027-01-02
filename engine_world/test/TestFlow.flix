@@ -250,13 +250,13 @@ mod TestFlow {
             case Ok(script) => match Flow.play(recordedApp(), { design = Vec2.zero(), limit = 1000 }, script,
                                                { world = start(), state = App.freshStepState() }) {
                 case Ok(outcome) => outcome
-                case Err(failure) => bug!(failure#why)
+                case Err(failure) => bug(failure#why)
             }
-            case Err(problems) => bug!(Flow.Parse.problemsText(problems))
+            case Err(problems) => bug(Flow.Parse.problemsText(problems))
         };
         let rec = match Flow.Record.open(path) {
             case Some(opened) => opened
-            case None         => bug!("記録を開けない")
+            case None         => bug("記録を開けない")
         };
         original#frames |> List.forEach(played -> Flow.Record.frame(rec, played#step#frame, Some("n=${played#step#after#n}|t=${played#step#after#t}")));
         Flow.Record.close(rec);
@@ -283,7 +283,7 @@ mod TestFlow {
         let path = "build/flow-test/fold.flow";
         let rec = match Flow.Record.open(path) {
             case Some(opened) => opened
-            case None         => bug!("記録を開けない")
+            case None         => bug("記録を開けない")
         };
         recordedFrames() |> List.forEach(frame -> Flow.Record.frame(rec, frame, None));
         Flow.Record.close(rec);
@@ -315,7 +315,7 @@ mod TestFlow {
         let path = "build/flow-test/look.flow";
         let rec = match Flow.Record.open(path) {
             case Some(opened) => opened
-            case None         => bug!("記録を開けない")
+            case None         => bug("記録を開けない")
         };
         Flow.Record.frame(rec, lookFrame(), None);
         Flow.Record.frame(rec, lookFrame(), None);
@@ -365,7 +365,7 @@ mod TestFlow {
         let path = "build/flow-test/buttons.flow";
         let rec = match Flow.Record.open(path) {
             case Some(opened) => opened
-            case None         => bug!("記録を開けない")
+            case None         => bug("記録を開けない")
         };
         let right = App.withMouseButtons(Set#{}, Set#{GameEngine.MouseButton.Right}, lookFrame());
         let both = App.withMouseButtons(Set#{GameEngine.MouseButton.Right},
@@ -382,7 +382,7 @@ mod TestFlow {
         let path = "build/flow-test/click-none.flow";
         let rec = match Flow.Record.open(path) {
             case Some(opened) => opened
-            case None         => bug!("記録を開けない")
+            case None         => bug("記録を開けない")
         };
         let held = { mouseClickedButtons = Set#{} | App.withMouseButtons(Set#{}, Set#{GameEngine.MouseButton.Right}, lookFrame()) };
         Flow.Record.frame(rec, held, None);

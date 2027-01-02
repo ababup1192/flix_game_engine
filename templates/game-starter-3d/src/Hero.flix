@@ -41,7 +41,7 @@ mod Hero {
     // WhyNot: 読めないまま遊ばせない。主人公が出ないので、ここで止める。
     pub def loadOrBug(): List[Part] \ Fs.FileRead + IO + LoadProgress = match load() {
         case Ok(ps)   => ps
-        case Err(why) => bug!("[hero] 主人公のモデルを読めない: ${why}")
+        case Err(why) => bug("[hero] 主人公のモデルを読めない: ${why}")
     }
 
     def swing(role: Role, p: Pose): Float64 =

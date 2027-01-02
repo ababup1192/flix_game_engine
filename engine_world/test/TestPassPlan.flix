@@ -210,12 +210,12 @@ mod TestPassPlan {
             def preload3d(_cmd, k) = k(Scene3d.noPreload())
             def preload3dWithin(_cmd, _budgetMs, k) = k(Scene3d.noPreload())
         } with handler Platform.GpuResources {
-            def initTileBuffer(_instances, _k) = bug!("unused")
-            def updateTileBuffer(_vaoId, _instances, _k) = bug!("unused")
+            def initTileBuffer(_instances, _k) = bug("unused")
+            def updateTileBuffer(_vaoId, _instances, _k) = bug("unused")
             def ensureTexture(_name, _key, _w, _h, _argb, k) = k(())
             def dropTexture(_name, k) = k(())
             def ensureGlyphs(_textureName, _codepoints, k) = k(())
-            def getFontAtlas(_name, _k) = bug!("unused")
+            def getFontAtlas(_name, _k) = bug("unused")
             def getTextureInfo(_name, k) = k(None)
             def buildProgram(_spec, k) = k(GpuHandle.wrapShaderProgram(0))
         })
@@ -273,17 +273,17 @@ mod TestPassPlan {
         let make = item -> Render.passPlan(pass("a", item :: Nil) :: Nil);
         let setTime = (item: Render.PlacedItem) -> match item#item {
             case Render.Item.Shader(sh) => { item = Render.Item.Shader({ t = 3.0 | sh }) | item }
-            case _ => bug!("expected a shader")
+            case _ => bug("expected a shader")
         };
         let value = (plan: Render.PassPlan) -> match plan#passes {
             case p :: Nil => match p#items {
                 case placed :: Nil => match placed#item {
                     case Render.Item.Shader(sh) => (sh#spec, sh#t)
-                    case _ => bug!("expected a shader")
+                    case _ => bug("expected a shader")
                 }
-                case _ => bug!("expected one item")
+                case _ => bug("expected one item")
             }
-            case _ => bug!("expected one pass")
+            case _ => bug("expected one pass")
         };
         let initial = readsFill("a");
         let first = Render.Internal.PassReads.resolveReusing(facts, Set.empty(), make(initial), None);

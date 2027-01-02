@@ -7,7 +7,7 @@ mod TestUiFonts {
     def bytesOf(path: String): Vector[Int8] \ IO =
         match (run { Fs.FileRead.readBytes(path) } with Fs.FileRead.runWithIO) {
             case Ok(b) => b
-            case Err(_) => bug!("テストのフォントが無い: ${path}")
+            case Err(_) => bug("テストのフォントが無い: ${path}")
         }
 
     /// disk の上で (名前 "t" の道 path) を読む。

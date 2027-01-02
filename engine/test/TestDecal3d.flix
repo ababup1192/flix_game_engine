@@ -47,7 +47,7 @@ mod TestDecal3d {
 
     def onlyMesh(xs: List[Scene3d.Instance3d]): Mesh3d.Mesh3d = match xs {
         case i :: Nil => fieldsOf(i)#mesh
-        case _        => bug!("置いた物が 1 つでない")
+        case _        => bug("置いた物が 1 つでない")
     }
 
     def round3(x: Float64): Int32 = Float64.round(x * 1000.0) |> Float64.tryToInt32 |> Option.getWithDefault(0)
@@ -190,7 +190,7 @@ mod TestDecal3d {
                                               colors = Vector#{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0},
                                               indices = Vector#{0, 1, 2, 0, 2, 3}, skin = None }) {
             case Ok(m)  => m
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         };
         let out = Decal3d.buildInstances(front() :: Nil, Scene3d.meshInstance(mesh, Mat4.identity()) :: Nil) |> onlyMesh;
         let xs = pointsOf(Scene3d.meshInstance(out, Mat4.identity()) :: Nil) |> List.map(p -> p#x);
@@ -207,7 +207,7 @@ mod TestDecal3d {
     def litWall(): Scene3d.Instance3d =
         let mesh = match Mesh3d.withUvs2(Vector#{0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0}, wallMesh(2.0, white())) {
             case Ok(m)  => m
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         };
         let lm = { uvRect = { position = Vec2.v2(0.5, 0.5), size = Vec2.v2(0.5, 0.5) } | Scene3d.lightmap(Texture3d.namePrefix() + "0123456789abcdef") };
         Scene3d.meshInstance(mesh, Mat4.identity()) |> Scene3d.withMaterial(grime()) |> Scene3d.withLightmap(lm)
@@ -288,7 +288,7 @@ mod TestDecal3d {
                                               indices = Mesh3d.indices(base),
                                               skin = Some({ joints = Vector.repeat(16, 0), weights = Vector#{1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0} }) }) {
             case Ok(m)  => m
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         };
         Scene3d.meshInstance(mesh, Mat4.identity()) |> Scene3d.withName("ghost")
 

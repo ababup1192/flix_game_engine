@@ -21,7 +21,7 @@ mod Render3d.FakeGl {
         let rest = { translation = Vec3.zero(), rotation = Quat.identity(), scale = Vec3.one() };
         match Skin3d.make({ names = Vector#{ "root" }, parents = Vector#{ -1 }, rest = Vector#{ rest }, inverseBinds = None, rootTransform = Mat4.identity() }) {
             case Ok(skin) => skin
-            case Err(e)   => bug!(e)
+            case Err(e)   => bug(e)
         }
 
     /// ジョイント 1 本を x へ動かした姿勢（joint 行列の 13 個目の数が x）。
@@ -197,7 +197,7 @@ mod Render3d.FakeGl {
                                   colors = Vector#{ 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 }, indices = Vector#{ 0, 1, 2 },
                                   skin = Some({ joints = Vector#{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, weights = Vector#{ 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0 } }) }) {
             case Ok(mesh) => mesh
-            case Err(e)   => bug!(e)
+            case Err(e)   => bug(e)
         }
 
     pub def skinnedAt(pose: Pose3d.Pose3d): Scene3d.Instance3d =

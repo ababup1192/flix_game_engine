@@ -13,12 +13,12 @@ mod Render3d.TestGpuMipmap {
 
     def argbTexture(w: Int32, h: Int32): Texture3d.Texture3d = match Texture3d.fromArgb(w, h, Vector.repeat(w * h, 0)) {
         case Ok(t)  => t
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     def platformTexture(): Texture3d.Texture3d = match Texture3d.fromPlatformImage({ key = "rooms/wall.jpg@v1", width = 4, height = 2 }) {
         case Ok(t)  => t
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     def sourceWith(own: List[Texture3d.Texture3d], registered: String): Render3d.TextureSource =
@@ -120,7 +120,7 @@ mod Render3d.TestGpuMipmap {
 
     def uvTriangle(): Mesh3d.Mesh3d = match Mesh3d.withUvs(Vector#{ 0.0, 0.0, 1.0, 0.0, 0.0, 1.0 }, plainTriangle()) {
         case Ok(m)  => m
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     /// uv つきの三角形を材質 m で 2 コマ描いた時に、タンジェントの location 6 を有効にした回数。

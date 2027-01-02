@@ -20,7 +20,7 @@ def sunSceneWith(camera: Camera3d.Camera3d, light: Option[Scene3d.DirectionalLig
 def sunSetupOf(scene: Scene3d.Scene3dCmd): Scene3d.SunShadowSetup =
     match Scene3d.Backend.directionalShadowOf(scene) {
         case Some(s) => s
-        case None    => bug!("TestScene3dSun: 影の設定が作れない")
+        case None    => bug("TestScene3dSun: 影の設定が作れない")
     }
 
 def sunShadowScene(camera: Camera3d.Camera3d): Scene3d.Scene3dCmd =

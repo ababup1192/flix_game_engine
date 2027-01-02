@@ -1084,6 +1084,6 @@ pub mod UiDoc {
     pub def loadOrBug(path: String): Spec \ Fs.FileRead =
         match load(path) {
             case Ok(spec) => spec
-            case Err(e)   => bug!("UiDoc.load(${path}): ${DocJson.describe(e)}")
+            case Err(e)   => bug("UiDoc.load(${path}): ${DocJson.describe(e)}")
         }
 }

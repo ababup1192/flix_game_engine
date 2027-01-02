@@ -17,7 +17,7 @@ mod V2Atlas {
     pub def atlas(): Texture3d.Texture3d =
         match Texture3d.fromArgb(64, 64, Vector.range(0, 64 * 64) |> Vector.map(i -> atlasPixel(Int32.remainder(i, 64), i / 64))) {
             case Ok(t)    => t
-            case Err(why) => bug!("アトラスを作れない: ${why}")
+            case Err(why) => bug("アトラスを作れない: ${why}")
         }
 
     /// 左上のタイルの uv（0..0.25）を貼った 1 m の四角（points は時計回り・uv は同じ順の角）。
@@ -40,7 +40,7 @@ mod V2Atlas {
         }));
         match Mesh3d.fromTexturedPolygons(List.append(floor, wall)) {
             case Ok(m)    => m
-            case Err(why) => bug!("床を作れない: ${why}")
+            case Err(why) => bug("床を作れない: ${why}")
         }
 
     /// low が真なら地面すれすれ（目の高さ 1.2 m）・偽なら見下ろし（HD-2D の画角）。capped が真なら mip のレベルの数を 16 px のタイルの分（Scene3d.atlasMipLevelsFor）までにする。

@@ -64,7 +64,7 @@ mod RenderFrame.TestRenderList {
         case 9  => RenderFrame.Internal.RenderList.clipY1At(rows, row)
         case 10 => RenderFrame.Internal.RenderList.bufferAt(rows, row)
         case 11 => RenderFrame.Internal.RenderList.valuesAt(rows, row)
-        case _  => bug!("TestRenderList.cellAt: 欄 ${col} は無い")
+        case _  => bug("TestRenderList.cellAt: 欄 ${col} は無い")
     }
 
     /// 種類の番号（cellAt の欄 0 と比べる）。

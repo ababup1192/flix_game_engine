@@ -12,7 +12,7 @@ mod TestTexture3d {
     def quadTexture(): Texture3d.Texture3d =
         match Texture3d.fromArgb(2, 2, quad()) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     /// argb の 2 × 2 を PNG のバイトにする。

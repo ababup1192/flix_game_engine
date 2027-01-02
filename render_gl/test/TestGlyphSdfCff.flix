@@ -105,7 +105,7 @@ mod TestGlyphSdfCff {
     /// 1 字の距離場（0..255）と、字の原点から見た左上の画素。
     def cellOf(font: RenderFont.BakedFont, cp: Int32): Cell \ IO =
         match Map.get(cp, font#atlas#glyphs) {
-            case None    => bug!("字 ${cp} がアトラスに無い")
+            case None    => bug("字 ${cp} がアトラスに無い")
             case Some(g) =>
                 let side = font#side;
                 let sideF = Int32.toFloat64(side);

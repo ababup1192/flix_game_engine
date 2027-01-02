@@ -8,7 +8,7 @@ mod TestSoftRaster3dMaterialOcclusionScene {
     def aoTexture(): Texture3d.Texture3d =
         match Texture3d.fromArgb(1, 1, Vector#{ Int32.bitwiseOr(Int32.leftShift(255, 24), Int32.leftShift(64, 16)) }) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     def material(occluded: Bool): Scene3d.Material3d =

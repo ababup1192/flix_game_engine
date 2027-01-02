@@ -140,11 +140,11 @@ pub mod Platform {
         let held = unsafe { Read[Global], Write[Global] } as IO { Ref.fresh(Global, None) };
         run f() with handler Tasks {
             def startTask(task, k) =
-                if (unsafe { Read[Global], Write[Global] } as IO { Option.nonEmpty(Ref.get(held)) }) bug!("Platform.Tasks: 前に預けた仕事を finishTask で受け取る前に、次を預けた")
+                if (unsafe { Read[Global], Write[Global] } as IO { Option.nonEmpty(Ref.get(held)) }) bug("Platform.Tasks: 前に預けた仕事を finishTask で受け取る前に、次を預けた")
                 else { unsafe { Read[Global], Write[Global] } as IO { Ref.put(Some(task), held) }; k(()) }
             def finishTask(k) = match unsafe { Read[Global], Write[Global] } as IO { Ref.get(held) } {
                 case Some(task) => { unsafe { Read[Global], Write[Global] } as IO { Ref.put(None, held) }; k(task()) }
-                case None       => bug!("Platform.Tasks: finishTask の前に startTask で預けていない")
+                case None       => bug("Platform.Tasks: finishTask の前に startTask で預けていない")
             }
         }
 

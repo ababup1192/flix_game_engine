@@ -43,7 +43,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuPointShadowsDawn {
     def lampScene(pointShadows: Bool, units: Scene3d.LightUnits): Scene3d.RenderCmd =
         let tex = match Texture3d.fromArgb(4, 4, Vector.range(0, 16) |> Vector.map(i -> if (Int32.remainder(i, 2) == 0) -1 else -16777216)) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         };
         let glossy = Scene3d.texturedMaterial(Texture3d.name(tex), ShaderDoc.FilterMode.Linear) |> Scene3d.withMetallicRoughness(0.5, 0.4);
         let textured = Scene3d.meshInstance(Mesh3d.withBoxUvs(1.0, Render3d.FakeGl.plainTriangle()), Mat4.translate(Vec3.v3(0.5, 0.0, 0.0)))

@@ -30,7 +30,7 @@ mod TestGltf.Nodes {
 
     def nodeAt(k: Int32, m: Model3d.Model3d): Model3d.ModelNode = match List.nth(k, m#nodes) {
         case Some(n) => n
-        case None    => bug!("nodes[${k}] が無い")
+        case None    => bug("nodes[${k}] が無い")
     }
 
     /// 小数 3 桁で丸めた (x, y, z)。

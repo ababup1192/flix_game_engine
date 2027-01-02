@@ -381,16 +381,16 @@ pub mod Render {
     pub def atCenter(center: Vec2.Vec2, size: Vec2.Vec2, item: Item): PlacedItem =
         match leafOf(item) {
             case Item.Poly(_) =>
-                bug!("Render.atCenter: Poly は at がそのまま中心 — { at = center, item = … } と書く")
+                bug("Render.atCenter: Poly は at がそのまま中心 — { at = center, item = … } と書く")
             case Item.MultiMesh2d(_) =>
-                bug!("Render.atCenter: 群れの位置は at を原点にした値 — { at = center, item = … } と書く")
+                bug("Render.atCenter: 群れの位置は at を原点にした値 — { at = center, item = … } と書く")
             case Item.Sprite(_)  => centered(center, size, item)
             case Item.Text(_)    => centered(center, size, item)
             case Item.Styled(_) => centered(center, size, item)
             case Item.Box(_)     => centered(center, size, item)
             case Item.Shader(_)  => centered(center, size, item)
             case Item.Scene3d(_) => centered(center, size, item)
-            case Item.Clipped(_) => bug!("Render.atCenter: leafOf が Clipped を剥がすのでここには届かない")
+            case Item.Clipped(_) => bug("Render.atCenter: leafOf が Clipped を剥がすのでここには届かない")
         }
 
     def centered(center: Vec2.Vec2, size: Vec2.Vec2, item: Item): PlacedItem =
@@ -406,7 +406,7 @@ pub mod Render {
             case Item.Styled(_) => None
             case Item.Box(_) => None
             case Item.Poly(_) => None
-            case Item.Clipped(_) => bug!("Render.asShader: 呼び手が unwrapClip で Clipped を剥がしてから渡す")
+            case Item.Clipped(_) => bug("Render.asShader: 呼び手が unwrapClip で Clipped を剥がしてから渡す")
             case Item.Shader(v) => Some(v)
             case Item.Scene3d(_) => None
             case Item.MultiMesh2d(_) => None
@@ -419,7 +419,7 @@ pub mod Render {
             case Item.Styled(_) => None
             case Item.Box(_) => None
             case Item.Poly(_) => None
-            case Item.Clipped(_) => bug!("Render.asScene3d: 呼び手が unwrapClip で Clipped を剥がしてから渡す")
+            case Item.Clipped(_) => bug("Render.asScene3d: 呼び手が unwrapClip で Clipped を剥がしてから渡す")
             case Item.Shader(_) => None
             case Item.Scene3d(v) => Some(v)
             case Item.MultiMesh2d(_) => None
@@ -432,7 +432,7 @@ pub mod Render {
             case Item.Styled(_) => None
             case Item.Box(_) => None
             case Item.Poly(_) => None
-            case Item.Clipped(_) => bug!("Render.asMultiMesh2d: 呼び手が unwrapClip で Clipped を剥がしてから渡す")
+            case Item.Clipped(_) => bug("Render.asMultiMesh2d: 呼び手が unwrapClip で Clipped を剥がしてから渡す")
             case Item.Shader(_) => None
             case Item.Scene3d(_) => None
             case Item.MultiMesh2d(v) => Some(v)
@@ -986,7 +986,7 @@ pub mod Render {
             case Item.Poly(_)        => None
             case Item.Shader(_)      => None
             case Item.Scene3d(_)     => None
-            case Item.Clipped(_)     => bug!("Render.multiMeshCountsOf: leafOf が Clipped を剥がすのでここには届かない")
+            case Item.Clipped(_)     => bug("Render.multiMeshCountsOf: leafOf が Clipped を剥がすのでここには届かない")
         })
 
     /// Clipped を剥がし、(芯の item, 有効な clip 矩形) を返す。入れ子の clip 矩形は交差する。
@@ -1035,14 +1035,14 @@ pub mod Render {
                                s#centered, s#flipH, s#flipV, s#sourceRect, s#zIndex, s#blend,
                                s#maskPolys, s#squashY, pos) :: Nil
             case Item.Sprite(_) =>
-                bug!("Render: fit needs the texture size — draw with Render.drawWith(textureInfoOf), or don't use Render.fitted")
+                bug("Render: fit needs the texture size — draw with Render.drawWith(textureInfoOf), or don't use Render.fitted")
             case Item.Styled(s) => Render.Internal.Extract.styledDrawables(s, pos)
             case Item.Text(t) =>
                 Render.Internal.Extract.textDrawables(t#text, t#fontAtlas, t#fontSize, t#tint, t#alpha, t#rotation, t#zIndex, t#wrapWidth, pos)
             case Item.Box(b) =>
                 Render.Internal.Extract.boxDrawable(b#size, b#color, b#alpha, b#rotation, b#style, b#zIndex, b#blend, pos) :: Nil
             case Item.Poly(_) =>
-                bug!("Render.toDrawables: Poly は Drawable にならない（draw が PolygonRenderCmd へ振り分ける）")
+                bug("Render.toDrawables: Poly は Drawable にならない（draw が PolygonRenderCmd へ振り分ける）")
             case Item.Shader(s) =>
                 // GL の無い経路（SoftRaster / F8 注釈）向けの代表色ベタ塗り。本物のシェーダーは
                 // Platform.Draw2d.drawSurface が別チャンネルで描くので、ここは「面がそこにある」ことだけ残す。

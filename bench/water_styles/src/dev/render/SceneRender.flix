@@ -99,7 +99,7 @@ mod SceneRender {
     def frames(): List[(String, Frame)] \ Fs.FileRead + IO =
         let assets = match HeadlessLoad.handle(() -> WaterKit.load("assets/water", WaterKit.defaults())) {
             case Ok(data) => data
-            case Err(reason) => bug!(reason)
+            case Err(reason) => bug(reason)
         };
         let terrain = Scene3d.meshInstance(Mesh3d.fromPolygons(List.append(ground(),rocks())),Mat4.identity());
         let base = PostStack.preset(PostStack.Preset.SunnyCity);
@@ -111,11 +111,11 @@ mod SceneRender {
             };
             let init = match WaterKit.build(assets, {style=shot#style,quality=quality | Water3d.profile()}) {
                 case Ok(water) => water
-                case Err(reason) => bug!(reason)
+                case Err(reason) => bug(reason)
             };
             let layer = if (shot#name == "wake") match WaterKit.withSources(List#{{center=Vec2.v2(0.0,1.0),radius=0.66,strength=2.0}},init) {
                 case Ok(l) => l
-                case Err(reason) => bug!(reason)
+                case Err(reason) => bug(reason)
             } else init;
             let count = if (not movie()) 1 else if (shot#style == Water3d.Style.Photoreal) 216 else 96;
             List.range(0,count) |> List.map(i -> {
@@ -137,7 +137,7 @@ mod SceneRender {
         let gallery = frames();
         let initial = match gallery {
             case (_,first) :: _ => first
-            case Nil => bug!("No water styles")
+            case Nil => bug("No water styles")
         };
         let starts = List.map(pair -> {
             let (name,frame) = pair;

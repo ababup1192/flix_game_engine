@@ -226,7 +226,7 @@ mod TestDrawHash {
         match Skin3d.make({ names = Vector#{ "root" }, parents = Vector#{ -1 }, rest = Vector#{ rest },
                             inverseBinds = None, rootTransform = Mat4.identity() }) {
             case Ok(skin) => Pose3d.compute(skin, Vector#{ { rotation = rotation | rest } })
-            case Err(e)   => bug!(e)
+            case Err(e)   => bug(e)
         }
 
     // カメラのレンズシフトが違えば鍵が違う（0 の時は鍵に書かないので、前の場面の鍵は変わらない）。
@@ -394,7 +394,7 @@ mod TestDrawHash {
         let base = sceneAt(Mat4.identity());
         let panorama = (c: Int32) -> match Texture3d.fromArgb(2, 1, Vector#{ c, c }) {
             case Ok(t)  => t
-            case Err(_) => bug!("TestDrawHash: 絵が作れない")
+            case Err(_) => bug("TestDrawHash: 絵が作れない")
         };
         let env = Scene3d.environmentMap(panorama(-16777216));
         let at = (e: Option[Scene3d.EnvironmentMap]) -> keyOf(inputs(), { req = { scenes = { scene = { environmentMap = e | base#scene } | base } :: Nil | f#req } | f });
@@ -527,7 +527,7 @@ mod TestDrawHash {
         let loaded = run Fs.FileRead.readBytes(path) |> Result.mapErr(e -> "${path}: 読めない（${e}）") |> Result.flatMap(Gltf.decodeWith(HeadlessLoad.stbDecoder(), Gltf.defaultLoadOptions(), None)) with Fs.FileRead.runWithIO;
         let model = match loaded {
             case Ok(m)  => m
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         };
         let instances = model#parts |> List.map(part -> {
             let placed = Scene3d.meshInstance(part#mesh, Mat4.translate(Vec3.v3(0.0, 0.0, 3.0)));
@@ -582,7 +582,7 @@ mod TestDrawHash {
         let base = sceneAt(Mat4.identity());
         let texture = (argb: Int32) -> match Texture3d.fromArgb(1, 1, Vector#{ argb }) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         };
         let withTexture = (t: Texture3d.Texture3d) -> keyOf(inputs(), { req = { scenes = { scene = { textures = t :: Nil | base#scene } | base } :: Nil | f#req } | f });
         let moved = Mesh3d.fromPolygons({ points = Vec3.v3(0.0, 1.0, 0.0) :: Vec3.v3(1.0, 1.0, 0.0) :: Vec3.v3(1.0, 0.5, 0.0) :: Nil,

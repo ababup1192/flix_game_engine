@@ -15,7 +15,7 @@ mod SoftRaster3d.TestLightmap {
 
     def okOf(r: Result[String, a]): a = match r {
         case Ok(v)  => v
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     def channels(p: Int32): (Int32, Int32, Int32, Int32) =

@@ -124,8 +124,8 @@ mod TestUiAppReview {
             App.Internal.Paint.buildPainted(app, WarnSink.quiet(), None, size(), Display.desktop(size()), world,
                                             App.Internal.Paint.plainLook(Nil), App.Internal.Paint.freshTileCache())
         } with handler Platform.GpuResources {
-            def initTileBuffer(_instances, _k) = bug!("unused")
-            def updateTileBuffer(_vaoId, _instances, _k) = bug!("unused")
+            def initTileBuffer(_instances, _k) = bug("unused")
+            def updateTileBuffer(_vaoId, _instances, _k) = bug("unused")
             def ensureTexture(_name, _key, _w, _h, _argb, k) = k(())
             def dropTexture(_name, k) = k(())
             def ensureGlyphs(_textureName, _codepoints, k) = k(())
@@ -215,8 +215,8 @@ mod TestUiAppReview {
             App.Internal.Paint.buildPainted(app, warn, None, size(), Display.desktop(size()), 0,
                                             App.Internal.Paint.plainLook(Nil), App.Internal.Paint.freshTileCache())
         } with handler Platform.GpuResources {
-            def initTileBuffer(_instances, _k) = bug!("unused")
-            def updateTileBuffer(_vaoId, _instances, _k) = bug!("unused")
+            def initTileBuffer(_instances, _k) = bug("unused")
+            def updateTileBuffer(_vaoId, _instances, _k) = bug("unused")
             def ensureTexture(_name, _key, _w, _h, _argb, k) = k(())
             def dropTexture(_name, k) = k(())
             def ensureGlyphs(_textureName, _codepoints, k) = k(())

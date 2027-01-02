@@ -145,6 +145,6 @@ pub mod Decal3d.Internal.Merge {
             |> Result.flatMap(m -> if (withUv2) Mesh3d.withUvs2(verts |> Vector.flatMap(v -> Vector#{v#uv2#x, v#uv2#y}), m) else Ok(m));
         match built {
             case Ok(m)  => m
-            case Err(e) => bug!("Decal3d.buildInstances: 切った頂点から作る形の数が食い違う — ${e}")
+            case Err(e) => bug("Decal3d.buildInstances: 切った頂点から作る形の数が食い違う — ${e}")
         }
 }

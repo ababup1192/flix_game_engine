@@ -45,17 +45,17 @@ pub mod App.Internal.Physics {
 
     /// withFixedStep を宣言した App の中身。無ければ止める（可変の dt で物理を進めない）。
     def fixedStepOrBug(r: App.Rec[w, ef]): App.Rec[w, ef] =
-        if (Option.nonEmpty(App.Internal.RecFields.simOf(r)#fixedStep)) r else bug!("App.addPhysics2d・addPhysics3d は App.withFixedStep の後に呼ぶ（物理は固定刻みでしか進めない）")
+        if (Option.nonEmpty(App.Internal.RecFields.simOf(r)#fixedStep)) r else bug("App.addPhysics2d・addPhysics3d は App.withFixedStep の後に呼ぶ（物理は固定刻みでしか進めない）")
 
     /// まだ物理を繋いでいない App の中身。繋いであれば止める（2 つの物理の貯めを持たない）。
     def firstPhysicsOrBug(r: App.Rec[w, ef]): App.Rec[w, ef] =
-        if (Option.isEmpty(App.Internal.RecFields.simOf(r)#physics)) r else bug!("App.addPhysics2d・addPhysics3d は 1 つの App に 1 回だけ（2D と 3D を一緒に繋げない）")
+        if (Option.isEmpty(App.Internal.RecFields.simOf(r)#physics)) r else bug("App.addPhysics2d・addPhysics3d は 1 つの App に 1 回だけ（2D と 3D を一緒に繋げない）")
 
     /// 刻みのナノ秒。物理の World の刻みが withFixedStep と違えば止める（刻みの持ち主は withFixedStep の 1 か所）。
     def stepNanosOrBug(hook: Hook[w], fixedDt: Float64, world: w): Int64 =
         let stepNanos = nanosOf(fixedDt);
         if (nanosOf(hook#stepSecondsOf(world)) == stepNanos) stepNanos
-        else bug!("PhysicsWorld2d・PhysicsWorld3d の empty の刻み（${hook#stepSecondsOf(world)} 秒）が App.withFixedStep（${fixedDt} 秒）と違う")
+        else bug("PhysicsWorld2d・PhysicsWorld3d の empty の刻み（${hook#stepSecondsOf(world)} 秒）が App.withFixedStep（${fixedDt} 秒）と違う")
 
     /// 秒をナノ秒の整数に（四捨五入）。
     pub def nanosOf(seconds: Float64): Int64 =

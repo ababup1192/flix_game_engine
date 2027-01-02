@@ -225,7 +225,7 @@ build_dispatcher() {
         echo "            case \"$e\" => $e()"
     done
     echo "            case \"__fge_aot_train\" => aotTrain()"
-    echo "            case _ => bug!(\"headless-run: 知らない入口 \${name}\")"
+    echo "            case _ => bug(\"headless-run: 知らない入口 \${name}\")"
     echo "        }"
     echo ""
     echo "    // AOT キャッシュの作り手（headless-run が裏で流す）。jar の全クラスを初期化せずに読むだけで、副作用は無い。"

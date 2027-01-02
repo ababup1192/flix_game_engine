@@ -41,7 +41,7 @@ mod FrameStream {
         throwFailure(stream);
         let ready = if (List.isEmpty(stream#idle)) receiveOldest(stream) else stream;
         match ready#idle {
-            case Nil          => bug!("FrameStream: 読み戻しの置き場が無い")
+            case Nil          => bug("FrameStream: 読み戻しの置き場が無い")
             case slot :: rest =>
                 (slot#start)();
                 { idle = rest, pending = List.append(ready#pending, (slot, times) :: Nil) | ready }

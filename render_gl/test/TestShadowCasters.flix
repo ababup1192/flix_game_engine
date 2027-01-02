@@ -25,7 +25,7 @@ mod Render3d.TestShadowCasters {
         let (plans, _) = planScenes(planner, caps(), answer, grouped);
         match List.head(plans) {
             case Some(pl) => pl
-            case None     => bug!("plan")
+            case None     => bug("plan")
         }
 
     /// 影の地図の光が、位置 at の点光源の面か。
@@ -100,7 +100,7 @@ mod Render3d.TestShadowCasters {
 
     def orBug(r: Result[String, a]): a = match r {
         case Ok(x)  => x
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     /// 置いた物 i の控え（並べ方は texel 0.5・余白 1・絵の幅 64・塊の左上 (0, 0)）。

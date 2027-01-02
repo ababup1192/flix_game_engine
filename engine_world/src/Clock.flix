@@ -50,8 +50,8 @@ pub mod Clock {
     /// 実時間の時計の名前。App だけが進め、frame#realNow で配る。
     pub enum Real
 
-    /// 時計 c で測った秒。型引数は中身に出てこないので名前を `_` にして種を書く（名前を付けると E8518 の使っていない型引数）。
-    enum Stamp[_: Type](Float64)
+    /// 時計 c で測った秒。型引数 c は中身に出てこない（時計を型で分けるためだけにある）。
+    enum Stamp[c: Type](Float64)
 
     /// 時計 c で測った時刻。Float64 から直には作れない（nowOf / prevOf と zero / never / after が作る）。
     /// zero と after を組めばどの時計の時刻も作れるので、src では初期値（zero / never）と
@@ -90,7 +90,7 @@ pub mod Clock {
     // ── 時計 ──
 
     /// 時計 c。now = 今の時刻、prev = 前のフレームの時刻（音を鳴らす区間 (prev, now] の頭）。
-    enum Ticker[_: Type]({ now = Float64, prev = Float64 })
+    enum Ticker[c: Type]({ now = Float64, prev = Float64 })
 
     /// 時計 c。
     pub type alias Clock[c] = Ticker[c]

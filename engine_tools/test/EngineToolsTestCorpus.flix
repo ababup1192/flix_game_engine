@@ -40,6 +40,6 @@ mod EngineToolsTestCorpus {
         lock.unlock();
         match built {
             case Ok(entry) => entry
-            case Err(why)  => bug!("EngineToolsTestCorpus.memo ${key}: ${why}")
+            case Err(why)  => bug("EngineToolsTestCorpus.memo ${key}: ${why}")
         }
 }

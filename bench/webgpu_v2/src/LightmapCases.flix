@@ -16,7 +16,7 @@ mod V2Lightmaps {
         });
         match Texture3d.fromArgb(n, n, px) {
             case Ok(t)    => t
-            case Err(why) => bug!("lightmap の絵を作れない: ${why}")
+            case Err(why) => bug("lightmap の絵を作れない: ${why}")
         }
 
     /// 形 mesh（箱投影の uv つき）に、1 本目の uv を部屋 1 つ分（32 m 四方）で 0..1 へ縮めた 2 本目の uv を付ける。
@@ -24,7 +24,7 @@ mod V2Lightmaps {
         let uvs = Mesh3d.uvs(mesh) |> Option.getWithDefault(Vector.empty());
         match Mesh3d.withUvs2(uvs |> Vector.map(u -> 0.5 + u / 32.0), mesh) {
             case Ok(m)    => m
-            case Err(why) => bug!("2 本目の uv を付けられない: ${why}")
+            case Err(why) => bug("2 本目の uv を付けられない: ${why}")
         }
 
     /// 部屋の置いた物を、箱投影の uv と 2 本目の uv・材質 material・lightmap lm に替えた場面（絵 textures と lightmap の絵を場面に載せる）。

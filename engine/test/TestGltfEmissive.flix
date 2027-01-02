@@ -54,7 +54,7 @@ mod TestGltf.Emissive {
 
     def firstPart(m: Model3d.Model3d): Model3d.ModelPart = match List.head(m#parts) {
         case Some(p) => p
-        case None    => bug!("part が無い")
+        case None    => bug("part が無い")
     }
 
     /// 最初の part の材質の spec の名前（材質が無ければ None）。

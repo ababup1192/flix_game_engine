@@ -270,7 +270,7 @@ pub mod Render.Internal.Extract {
     /// 寸法を引かない道（Render.toDrawables）の群れ。切り出しつきは Sprite と同じく止まる。
     pub def multiMeshPlainOrBug(g: Render.Internal.MultiMeshItem.Group, pos: Vec2.Vec2): List[GameEngine.Drawable] =
         match MultiMesh2d.fieldsOf(g#mesh)#sourceRect {
-            case Some(_) => bug!("Render: sourceRect needs the texture size — draw with Render.drawWith(textureInfoOf), or pass sourceRect=None")
+            case Some(_) => bug("Render: sourceRect needs the texture size — draw with Render.drawWith(textureInfoOf), or pass sourceRect=None")
             case None    => multiMeshDrawables(None, g, pos)
         }
 
@@ -435,7 +435,7 @@ pub mod Render.Internal.Extract {
                        sourceRect: Option[Rect2.Rect2], zIndex: Int32, blend: DrawCmd.BlendMode,
                        maskPolys: List[List[Vec2.Vec2]], squashY: Float64, pos: Vec2.Vec2): GameEngine.Drawable =
         match sourceRect {
-            case Some(_) => bug!("Render: sourceRect needs the texture size — draw with Render.drawWith(textureInfoOf), or pass sourceRect=None")
+            case Some(_) => bug("Render: sourceRect needs the texture size — draw with Render.drawWith(textureInfoOf), or pass sourceRect=None")
             case None    =>
                 squashedOrSame(squashY, DrawCmd.fromParts(
                   texture,

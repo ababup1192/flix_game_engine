@@ -261,7 +261,7 @@ mod TestSoftRaster3d {
     def quadTexture(): Texture3d.Texture3d =
         match Texture3d.fromArgb(2, 2, Vector#{ -65536, -16776961, -16711936, -1 }) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     /// plate と同じ板に、左上の角が uv (0, 0)・右下の角が (1, 1) の uv を付けた物。
@@ -272,7 +272,7 @@ mod TestSoftRaster3d {
               color = color } :: Nil);
         match mesh {
             case Ok(m)  => Scene3d.meshInstance(m, Mat4.identity())
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     // 画面いっぱいの板に絵を貼ると、uv (0, 0) の絵の左上（赤）が画面の左上に、右下（白）が画面の右下に出る。
@@ -301,7 +301,7 @@ mod TestSoftRaster3d {
     def flatNormalMap(argb: Int32): Texture3d.Texture3d =
         match Texture3d.fromArgb(2, 2, Vector#{ argb, argb, argb, argb }) {
             case Ok(t)  => t
-            case Err(e) => bug!(e)
+            case Err(e) => bug(e)
         }
 
     /// 法線マップ map（strength）の白い材質の板を、light の点光源だけで照らした真ん中の画素の緑の成分。map が None なら法線マップなし。
@@ -497,7 +497,7 @@ mod TestSoftRaster3d {
 
     def okOf(r: Result[String, a]): a = match r {
         case Ok(v)  => v
-        case Err(e) => bug!(e)
+        case Err(e) => bug(e)
     }
 
     /// 頂点 1 つ分の v を 4 頂点分に並べる。

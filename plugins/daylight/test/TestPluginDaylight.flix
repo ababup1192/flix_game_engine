@@ -27,7 +27,7 @@ mod TestPluginDaylight {
         let authored = light({sky = Some(sky) | base});
         let panorama = match Texture3d.fromArgb(2, 1, Vector#{-1, -1}) {
             case Ok(t) => Scene3d.environmentMap(t) |> Scene3d.withEnvironmentAsBackground(true)
-            case Err(_) => bug!("invalid test panorama")
+            case Err(_) => bug("invalid test panorama")
         };
         let indoor = light({environmentMap = Some(panorama) | base});
         Assert.assertTrue(Option.isEmpty(solid#sky) and Option.map(c -> c#r, solid#environment#background) == Some(0.0) and

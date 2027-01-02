@@ -15,7 +15,7 @@ mod V2Environment {
             else V2Materials.opaque(110 - (y - 32), 80 - (y - 32) / 2, 50);
         match Texture3d.fromArgb(128, 64, Vector.range(0, 128 * 64) |> Vector.map(k -> texel(Int32.remainder(k, 128), k / 128))) {
             case Ok(t)    => t
-            case Err(why) => bug!("パノラマの絵を作れない: ${why}")
+            case Err(why) => bug("パノラマの絵を作れない: ${why}")
         }
 
     /// 半径 1 の球（緯度 14・経度 20 の分割・法線は位置と同じ向き・外から見て時計回り。bench/gl_parity の sphereMesh と同じ形）。
@@ -40,7 +40,7 @@ mod V2Environment {
         match Mesh3d.fromArrays({ positions = coords, normals = coords, colors = vertices |> Vector.flatMap(_ -> Vector#{1.0, 1.0, 1.0}),
                                   indices = List.toVector(triangles), skin = None }) {
             case Ok(mesh) => mesh
-            case Err(why) => bug!("球を作れない: ${why}")
+            case Err(why) => bug("球を作れない: ${why}")
         }
 
     /// 金色の球を metallic（左から 0・0.5・1）× roughness（上から 0.1・0.4・0.7・1）で 3 列 × 4 行に並べた置いた物。
@@ -93,6 +93,6 @@ mod V2Environment {
         let px = Vector.range(0, n * n) |> Vector.map(i -> if (Int32.remainder(i / 4 + (i / n) / 4, 2) == 0) V2Materials.opaque(240, 240, 240) else V2Materials.opaque(30, 40, 110));
         match Texture3d.fromArgb(n, n, px) {
             case Ok(t)    => t
-            case Err(why) => bug!("市松の絵を作れない: ${why}")
+            case Err(why) => bug("市松の絵を作れない: ${why}")
         }
 }
